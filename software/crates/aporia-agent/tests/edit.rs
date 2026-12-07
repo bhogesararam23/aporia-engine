@@ -269,3 +269,74 @@ fn a_path_that_leaves_the_workspace_is_refused() {
     .expect_err("escape");
     assert_eq!(failure.class, aporia_agent::tools::ErrorClass::Denied);
 }
+
+#[test]
+fn a_write_never_consumes_a_project_file_that_looks_like_its_temporary() {
+    let source = Temp::new("src-tmp");
+    fs::write(source.path().join("rule.py"), b"original\n").expect("file");
+    // Names the old implementation (`with_extension("aporia-tmp")`) would have written to and then
+    // renamed away.
+    fs::write(
+        source.path().join("rule.aporia-tmp"),
+        b"precious user data\n",
+    )
+    .expect("file");
+    fs::write(source.path().join("notes"), b"no extension\n").expect("file");
+    let workspace = Temp::new("ws-tmp");
+    let (sandbox, _) =
+        Sandbox::create(source.path(), &workspace.path().join("copy")).expect("sandbox");
+    let instrument = std::env::current_exe().expect("exe");
+    let scope = Scope {
+        allow_exec: Vec::new(),
+        allow_write: true,
+        max_turns: 8,
+        max_tool_calls: 16,
+        timeout_ms: 60_000,
+    };
+    let mut registry = Registry::new();
+    edit::register(&mut registry).expect("edit tools");
+    let mut session = TestSession {
+        investigation: Investigation::default(),
+        events: Vec::new(),
+    };
+    let cancel = AtomicBool::new(false);
+    let mut context = ToolContext::new(&sandbox, source.path(), &instrument, Some(&scope), &cancel)
+        .with_session(&mut session);
+
+    for path in ["rule.py", "notes"] {
+        dispatch(
+            &registry,
+            &mut context,
+            &call(
+                "write_file",
+                &format!(r#"{{"path":"{path}","content":"changed\n"}}"#),
+            ),
+        )
+        .expect("write");
+    }
+
+    let copy = workspace.path().join("copy");
+    assert_eq!(
+        fs::read_to_string(copy.join("rule.aporia-tmp")).expect("the neighbour survives"),
+        "precious user data\n"
+    );
+    assert_eq!(
+        fs::read_to_string(copy.join("rule.py")).expect("read"),
+        "changed\n"
+    );
+    assert_eq!(
+        fs::read_to_string(copy.join("notes")).expect("read"),
+        "changed\n"
+    );
+    let leftovers: Vec<String> = fs::read_dir(&copy)
+        .expect("dir")
+        .filter_map(Result::ok)
+        .map(|entry| entry.file_name().to_string_lossy().to_string())
+        .filter(|name| name.ends_with(".aporia-tmp") && name != "rule.aporia-tmp")
+        .collect();
+    assert!(
+        leftovers.is_empty(),
+        "temporary files left behind: {leftovers:?}"
+    );
+    assert_eq!(session.investigation.changes.len(), 2);
+}
