@@ -248,6 +248,35 @@ fn a_silent_endpoint_times_out() {
 }
 
 #[test]
+fn a_server_that_trickles_bytes_cannot_hold_the_request_open() {
+    // The headers promise a huge body and then one byte arrives every 50 ms. Each read finishes well
+    // inside the 600 ms read timeout, so a per-read timeout never fires and the request would last
+    // for as long as the body takes to arrive (here: hours). The deadline covers the whole call.
+    let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
+    let port = listener.local_addr().expect("addr").port();
+    thread::spawn(move || {
+        let (mut stream, _) = listener.accept().expect("accept");
+        let _ = read_request(&mut stream);
+        let _ = stream.write_all(
+            b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 1000000\r\n\r\n",
+        );
+        while stream.write_all(b" ").is_ok() {
+            thread::sleep(Duration::from_millis(50));
+        }
+    });
+    let mut provider =
+        HttpProvider::new(&format!("http://127.0.0.1:{port}/v1"), "m", 600).expect("provider");
+    let started = std::time::Instant::now();
+    let error = provider.complete(&request()).expect_err("must fail");
+    let took = started.elapsed();
+    assert_eq!(error, ProviderError::Timeout, "{error:?}");
+    assert!(
+        took < Duration::from_secs(3),
+        "the deadline did not bound the whole request: {took:?}"
+    );
+}
+
+#[test]
 fn https_is_refused_at_construction_with_a_reason() {
     let error = HttpProvider::new("https://example.test/v1", "m", 100).expect_err("must fail");
     let ProviderError::Malformed(reason) = error else {

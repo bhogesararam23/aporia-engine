@@ -286,3 +286,42 @@ fn a_reader_that_goes_away_ends_the_command_quietly_not_with_a_panic() {
         );
     }
 }
+
+#[test]
+fn the_provider_timeout_is_a_flag_with_a_range_on_every_front_end() {
+    // The 120-second value used to be fixed in the source. `--provider-timeout` is how long one
+    // request to the model may take in total; `--timeout` is the investigation's own budget.
+    for command in ["agent", "investigate"] {
+        for bad in ["0", "3600001", "soon"] {
+            let out = aporia()
+                .args([
+                    command,
+                    "no-such-project",
+                    "--objective",
+                    "x",
+                    "--provider",
+                    "scripted:none.json",
+                    "--provider-timeout",
+                    bad,
+                ])
+                .output()
+                .expect("aporia runs");
+            assert_eq!(
+                out.status.code(),
+                Some(2),
+                "{command} --provider-timeout {bad}: {}",
+                text(&out.stderr)
+            );
+            assert!(
+                text(&out.stderr).contains("--provider-timeout"),
+                "{command} {bad}: {}",
+                text(&out.stderr)
+            );
+        }
+        let help = aporia().args([command, "--help"]).output().expect("runs");
+        assert!(
+            text(&help.stdout).contains("--provider-timeout"),
+            "{command} usage does not mention the flag"
+        );
+    }
+}

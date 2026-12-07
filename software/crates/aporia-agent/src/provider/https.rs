@@ -14,8 +14,7 @@ use super::wire::{self, Endpoint};
 use super::{ModelProvider, ModelRequest, ModelResponse, ProviderError};
 use aporia_store::Json;
 use native_tls::{Certificate, TlsConnector};
-use std::net::{TcpStream, ToSocketAddrs};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// The total attempts one request may make, including the first.
 const MAX_ATTEMPTS: u32 = 3;
@@ -128,32 +127,15 @@ impl HttpsProvider {
         Ok(self)
     }
 
-    fn connect(&self) -> Result<native_tls::TlsStream<TcpStream>, ProviderError> {
-        let address = format!("{}:{}", self.host, self.port);
-        let addresses = address
-            .to_socket_addrs()
-            .map_err(|error| ProviderError::Unreachable(format!("{address}: {error}")))?;
-        let mut last = None;
-        for address in addresses {
-            match TcpStream::connect_timeout(&address, self.timeout) {
-                Ok(stream) => {
-                    stream
-                        .set_read_timeout(Some(self.timeout))
-                        .map_err(|error| ProviderError::Unreachable(error.to_string()))?;
-                    stream
-                        .set_write_timeout(Some(self.timeout))
-                        .map_err(|error| ProviderError::Unreachable(error.to_string()))?;
-                    return self.connector.connect(&self.host, stream).map_err(|error| {
-                        ProviderError::Unreachable(format!("TLS handshake: {error}"))
-                    });
-                }
-                Err(error) => last = Some(error),
-            }
-        }
-        Err(ProviderError::Unreachable(format!(
-            "could not connect to {address}: {}",
-            last.map_or_else(|| "no address".to_string(), |error| error.to_string())
-        )))
+    /// Open the TCP connection and finish the TLS handshake, all within `deadline`.
+    fn connect(
+        &self,
+        deadline: Instant,
+    ) -> Result<native_tls::TlsStream<wire::Deadlined>, ProviderError> {
+        let stream = wire::connect(&self.host, self.port, deadline)?;
+        self.connector
+            .connect(&self.host, stream)
+            .map_err(|error| ProviderError::Unreachable(format!("TLS handshake: {error}")))
     }
 
     /// Whether trying again is honest: the request never got an answer, or the server asked
@@ -195,11 +177,14 @@ impl ModelProvider for HttpsProvider {
             .as_ref()
             .map(|key| vec![("Authorization".to_string(), format!("Bearer {key}"))])
             .unwrap_or_default();
+        // One deadline for the whole call, retries included: the time a request is allowed is the
+        // time the person configured, not that multiplied by the number of attempts.
+        let deadline = Instant::now() + self.timeout;
         let mut attempt = 0;
         loop {
             attempt += 1;
             let result = self
-                .connect()
+                .connect(deadline)
                 .and_then(|mut stream| {
                     wire::exchange(
                         &mut stream,
@@ -220,8 +205,12 @@ impl ModelProvider for HttpsProvider {
                 Ok(response) => return Ok(response),
                 Err(error) => {
                     let error = self.redact_error(error);
-                    if attempt < MAX_ATTEMPTS && Self::retryable(&error) {
-                        std::thread::sleep(Duration::from_millis(BACKOFF_MS * u64::from(attempt)));
+                    let backoff = Duration::from_millis(BACKOFF_MS * u64::from(attempt));
+                    if attempt < MAX_ATTEMPTS
+                        && Self::retryable(&error)
+                        && Instant::now() + backoff < deadline
+                    {
+                        std::thread::sleep(backoff);
                         continue;
                     }
                     return Err(error);
