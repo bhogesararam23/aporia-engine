@@ -41,7 +41,7 @@ git ls-files | grep -c "^docs/"
 ```sh
 cd software
 cargo build --release
-cargo test --release                   # the whole suite; 623 tests across 13 crates
+cargo test --release                   # the whole suite; the summary lines give the counts
 cargo fmt --all --check
 cargo clippy --workspace --all-targets
 ```

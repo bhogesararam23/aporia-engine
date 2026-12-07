@@ -163,7 +163,8 @@ software/crates/
   aporia-cli        the command line: `aporia run <model.ap>` (optionally `--program`, `--archive`),
                     `aporia replay`, `aporia report`, `aporia compare`, `aporia bench`, and
                     `aporia investigate`
-software/benchmarks/  35 corpus entries with declared ground truth, the frozen protocol files the
+software/benchmarks/  the corpus of models with declared ground truth (`aporia-bench list`
+                    prints every entry), the frozen protocol files the
                     experiments read before they run, and the committed measurements
 software/examples/    external programs in other languages and the models they answer for —
                       `beam.py` (Python 3, standard library only), `beam.ap`, and a human-authored
@@ -177,7 +178,8 @@ documentation/        product charter, agent workflow, architecture, adapter pro
 
 ## Build and run
 
-Rust 1.88 or newer (edition 2024; everything published here was built with 1.99.0) and the C toolchain
+Rust 1.88 or newer (edition 2024; the minimum is the `rust-version` in `software/Cargo.toml`, and the tree
+is built and tested with 1.99.0 on Windows and 1.97.0 on Linux x86_64) and the C toolchain
 your target needs — MSVC plus the Windows SDK on `*-pc-windows-msvc`, `cc` on Linux, the Xcode command
 line tools on macOS. On Linux the HTTPS provider also needs the OpenSSL development files and
 `pkg-config` (`libssl-dev pkg-config` on Debian and Ubuntu); macOS and Windows use the platform TLS
@@ -188,7 +190,7 @@ dependency, and no service to configure. From `software/`:
 
 ```sh
 cargo build --release                 # the workspace
-cargo test --release                  # 623 tests across 13 crates
+cargo test --release                  # every crate's tests; the summary line gives the count
 cargo fmt --all --check && cargo clippy --workspace --all-targets
 cargo run --release -p aporia-cli -- run benchmarks/aerospace/projectile_sign_mutant/model.ap
 cargo run --release -p aporia-bench -- list      # what the corpus contains
@@ -316,16 +318,20 @@ command was refused. `1` is not `aporia run`'s status `1` — a corpus whose gro
 different problem from a model that flagged a region, and the README says so rather than letting the
 number carry both meanings.
 
-On Windows with Smart App Control enabled, freshly linked test binaries can be refused by policy
+### Windows with Smart App Control (developer note)
+
+On Linux and macOS the commands above are the whole workflow; `scripts/test.sh`, `scripts/clippy.sh` and
+`scripts/dev-env.sh` are helpers for one Windows setup and are not needed elsewhere.
+
+With Smart App Control enabled, freshly linked test binaries on Windows can be refused by policy
 (`os error 4551`) until Microsoft's cloud verdict arrives. `scripts/test.sh` runs the release profile,
 forces a genuine re-link on retry, and prints why it is waiting. That is a machine policy, not a
 project failure.
 
-The same policy blocks the `cargo-clippy` executable, so `cargo clippy` cannot be started here at all.
-`cargo clippy` is a thin driver that sets `RUSTC_WORKSPACE_WRAPPER` to `clippy-driver` and re-enters
-`cargo check`; `clippy-driver` is allowed, so `scripts/clippy.sh` performs that substitution and reports
-clippy's own findings on the same command line. It is the gate the workspace lints in `Cargo.toml` are
-written against, not a weakened stand-in.
+The same policy can block the `cargo-clippy` executable. `cargo clippy` is a thin driver that sets
+`RUSTC_WORKSPACE_WRAPPER` to `clippy-driver` and re-enters `cargo check`; `clippy-driver` is allowed, so
+`scripts/clippy.sh` performs that substitution and reports clippy's own findings on the same command
+line, against the same workspace lints in `Cargo.toml`.
 
 ## A model looks like this
 
