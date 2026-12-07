@@ -273,7 +273,19 @@ fn an_allowlisted_child_sees_only_listed_inherited_variables() {
         .with_env_allowlist(vec!["PATH".to_string()]);
     let outcome = sandbox.exec(&spec);
     assert_eq!(outcome.status, ExecStatus::Completed, "{outcome:?}");
-    let mut names: Vec<String> = outcome.stdout.text.lines().map(str::to_string).collect();
+    // Windows names its variables case-insensitively and the child sees `Path`, not `PATH`.
+    let mut names: Vec<String> = outcome
+        .stdout
+        .text
+        .lines()
+        .map(|name| {
+            if cfg!(windows) {
+                name.to_ascii_uppercase()
+            } else {
+                name.to_string()
+            }
+        })
+        .collect();
     names.sort();
     assert_eq!(
         names,

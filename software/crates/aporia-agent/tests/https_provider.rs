@@ -65,10 +65,7 @@ fn identity() -> Identity {
 
 /// A TLS server that answers each request with the next scripted response.
 fn spawn(responses: Vec<(u16, String)>) -> MockTls {
-    // The URL says `localhost`, so the server listens where `localhost` resolves to. Binding
-    // 127.0.0.1 by number worked wherever the name resolved to IPv4 first and failed with
-    // "connection refused" on a macOS runner, where it resolves to ::1.
-    let listener = TcpListener::bind(("localhost", 0)).expect("bind");
+    let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
     let addr = listener.local_addr().expect("addr");
     let acceptor = TlsAcceptor::new(identity()).expect("acceptor");
     let received = Arc::new(Mutex::new(Vec::new()));
@@ -194,6 +191,10 @@ fn scan(dir: &std::path::Path) {
 }
 
 #[test]
+#[cfg_attr(
+    target_os = "macos",
+    ignore = "macOS rejects the fixture certificate's 10-year validity: see fixtures/tls/README.txt"
+)]
 fn a_tls_round_trip_carries_the_bearer_credential_and_parses_the_answer() {
     let server = spawn(vec![(200, completion("the answer"))]);
     let mut provider = client(&server);
@@ -210,6 +211,10 @@ fn a_tls_round_trip_carries_the_bearer_credential_and_parses_the_answer() {
 }
 
 #[test]
+#[cfg_attr(
+    target_os = "macos",
+    ignore = "macOS rejects the fixture certificate's 10-year validity: see fixtures/tls/README.txt"
+)]
 fn tool_calls_survive_the_tls_wire() {
     let body = r#"{"choices":[{"message":{"role":"assistant","content":null,"tool_calls":[{"id":"call_1","type":"function","function":{"name":"read_file","arguments":"{\"path\":\"a.txt\"}"}}]}}]}"#;
     let server = spawn(vec![(200, body.to_string())]);
@@ -222,6 +227,10 @@ fn tool_calls_survive_the_tls_wire() {
 }
 
 #[test]
+#[cfg_attr(
+    target_os = "macos",
+    ignore = "macOS rejects the fixture certificate's 10-year validity: see fixtures/tls/README.txt"
+)]
 fn an_error_body_that_echoes_the_key_is_redacted() {
     let echo = format!("{{\"error\":\"invalid key {KEY}\"}}");
     let server = spawn(vec![(401, echo)]);
@@ -248,6 +257,10 @@ fn an_error_body_that_echoes_the_key_is_redacted() {
 }
 
 #[test]
+#[cfg_attr(
+    target_os = "macos",
+    ignore = "macOS rejects the fixture certificate's 10-year validity: see fixtures/tls/README.txt"
+)]
 fn a_503_is_retried_and_then_succeeds() {
     let server = spawn(vec![
         (503, "{\"error\":\"busy\"}".to_string()),
@@ -260,6 +273,10 @@ fn a_503_is_retried_and_then_succeeds() {
 }
 
 #[test]
+#[cfg_attr(
+    target_os = "macos",
+    ignore = "macOS rejects the fixture certificate's 10-year validity: see fixtures/tls/README.txt"
+)]
 fn retries_are_bounded_and_the_last_error_is_returned() {
     let server = spawn(vec![
         (503, "{\"error\":\"busy\"}".to_string()),
@@ -273,6 +290,10 @@ fn retries_are_bounded_and_the_last_error_is_returned() {
 }
 
 #[test]
+#[cfg_attr(
+    target_os = "macos",
+    ignore = "macOS rejects the fixture certificate's 10-year validity: see fixtures/tls/README.txt"
+)]
 fn a_malformed_answer_is_not_retried() {
     let server = spawn(vec![(200, "this is not json".to_string())]);
     let mut provider = client(&server);
@@ -306,6 +327,10 @@ fn a_named_but_unset_key_variable_is_a_refusal() {
 }
 
 #[test]
+#[cfg_attr(
+    target_os = "macos",
+    ignore = "macOS rejects the fixture certificate's 10-year validity: see fixtures/tls/README.txt"
+)]
 fn the_key_never_reaches_the_investigation_record() {
     // Two turns over real TLS: a read_file call, then finish. The record must not contain the key.
     let read_turn = r#"{"choices":[{"message":{"role":"assistant","content":null,"tool_calls":[{"id":"call-read","type":"function","function":{"name":"read_file","arguments":"{\"path\":\"notes.md\"}"}}]}}]}"#;

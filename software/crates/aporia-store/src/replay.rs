@@ -2,10 +2,13 @@
 //!
 //! This is the claim APORIA has to be able to make. A finding is only reproducible if re-executing
 //! the recorded inputs on the recorded A-IR produces the *same bits*, not approximately the same
-//! numbers — a comparison that would be meaningless here, since NaN does not compare equal to
-//! itself and a one-ulp difference is exactly what the differential channel is built to notice. So
-//! outputs, traces, raised flags and instruction-step counts are all compared as bit patterns and
-//! integers.
+//! numbers — a one-ulp difference is exactly what the differential channel is built to notice. So
+//! outputs, traces, raised flags and instruction-step counts are compared as bit patterns and
+//! integers, with one deliberate exception: any NaN matches any NaN. IEEE 754 does not say which
+//! sign or payload an invalid operation produces, and processors disagree (`sqrt(-1)` is
+//! `0xfff8…` on x86 and `0x7ff8…` on Arm), so an archive written on one would otherwise fail to
+//! reproduce on the other for a reason that is not the arithmetic. That a value is NaN is still
+//! compared, and the `invalid_domain` and `nan` flags are compared exactly.
 //!
 //! Replay happens at the A-IR level rather than from the model source, for two reasons: an adapter
 //! that handed APORIA a program has no `.ap` file to give back, and the IR is the thing that was
@@ -72,7 +75,7 @@ pub fn replay(model: &Model, loaded_records: &aporia_runtime::Records, cfg: Exec
         let mut local: Vec<Mismatch> = Vec::new();
         if outcome.outputs.len() == o.y.len() {
             for (i, (found, expected)) in outcome.outputs.iter().zip(&o.y).enumerate() {
-                if found.to_bits() != expected.to_bits() {
+                if !same_output(*found, *expected) {
                     local.push(Mismatch {
                         observation: o.id,
                         field: "output",
@@ -108,7 +111,7 @@ pub fn replay(model: &Model, loaded_records: &aporia_runtime::Records, cfg: Exec
                 found: outcome.steps.to_string(),
             });
         }
-        if outcome.traces != o.traces {
+        if !same_traces(&outcome.traces, &o.traces) {
             local.push(Mismatch {
                 observation: o.id,
                 field: "traces",
@@ -165,6 +168,22 @@ pub fn replay_loaded(loaded: &Loaded) -> Result<Replay, StoreError> {
     Ok(replay)
 }
 
+/// Bit-identical, except that every NaN equals every other NaN (see the module note).
+fn same_output(found: f64, expected: f64) -> bool {
+    found.to_bits() == expected.to_bits() || (found.is_nan() && expected.is_nan())
+}
+
+/// Traces compare as numbers (so `0.0` and `-0.0` agree, as they always did), with NaN equal to NaN.
+fn same_traces(found: &[Vec<f64>], expected: &[Vec<f64>]) -> bool {
+    found.len() == expected.len()
+        && found.iter().zip(expected).all(|(a, b)| {
+            a.len() == b.len()
+                && a.iter()
+                    .zip(b)
+                    .all(|(x, y)| x == y || (x.is_nan() && y.is_nan()))
+        })
+}
+
 fn bit_text(v: f64) -> String {
     format!("{v} (bits {:016x})", v.to_bits())
 }
@@ -175,4 +194,47 @@ fn describe_series(series: &[Vec<f64>]) -> String {
         .map(|s| format!("{} points", s.len()))
         .collect::<Vec<_>>()
         .join(", ")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn any_nan_matches_any_nan_and_nothing_else_does() {
+        let negative = f64::from_bits(0xfff8_0000_0000_0000);
+        let positive = f64::from_bits(0x7ff8_0000_0000_0000);
+        assert!(negative.is_nan() && positive.is_nan());
+        assert!(same_output(negative, positive));
+        assert!(same_output(1.5, 1.5));
+        assert!(!same_output(1.5, f64::from_bits(1.5f64.to_bits() + 1)));
+        assert!(!same_output(f64::NAN, 1.0));
+        // Zero keeps its sign in the outputs, which are compared as bits.
+        assert!(!same_output(0.0, -0.0));
+        assert!(same_traces(&[vec![negative, 1.0]], &[vec![positive, 1.0]]));
+        assert!(!same_traces(&[vec![1.0]], &[vec![2.0]]));
+        assert!(!same_traces(&[vec![1.0]], &[vec![1.0, 1.0]]));
+    }
+
+    #[test]
+    fn an_archive_written_with_the_other_architectures_nan_still_reproduces() {
+        // The committed archive was written on x86, where `sqrt` of a negative is the NaN with the
+        // sign bit set. Flip every stored NaN to the other sign, as an Arm machine would have
+        // written it, and the replay on this machine must still reproduce it.
+        let dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../aporia-cli/tests/fixtures/archive-sqrt_domain");
+        let mut loaded = Loaded::open(&dir).expect("the committed archive opens");
+        let mut flipped = 0;
+        for record in &mut loaded.records.items {
+            for y in &mut record.y {
+                if y.is_nan() {
+                    *y = f64::from_bits(y.to_bits() ^ (1 << 63));
+                    flipped += 1;
+                }
+            }
+        }
+        assert!(flipped > 0, "the fixture no longer contains a NaN output");
+        let replayed = replay_loaded(&loaded).expect("replays");
+        assert!(replayed.reproduced, "{}", replayed.summary());
+    }
 }

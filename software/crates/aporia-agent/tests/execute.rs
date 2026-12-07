@@ -212,6 +212,19 @@ fn exec_in_runs_the_child_in_the_named_directory() {
 }
 
 /// Names the child can see, from the fixture's `env` command, with the ones every child gets.
+/// Environment variable names are case-insensitive on Windows, and a child sees them in whatever case
+/// the parent held (`ComSpec`, `Path`), so the comparison with the allowlist ignores case there and
+/// only there.
+fn on_list(allowed: &[String], name: &str) -> bool {
+    allowed.iter().any(|allowed| {
+        if cfg!(windows) {
+            allowed.eq_ignore_ascii_case(name)
+        } else {
+            allowed == name
+        }
+    })
+}
+
 fn visible_names(result: &aporia_agent::execute::TaskResult) -> Vec<String> {
     assert_eq!(result.status, "completed", "{result:?}");
     result
@@ -233,7 +246,7 @@ fn a_first_slice_command_sees_only_the_minimal_environment() {
     let allowed = aporia_sandbox::minimal_environment();
     for name in visible_names(&result) {
         assert!(
-            allowed.contains(&name),
+            on_list(&allowed, &name),
             "{name} reached the child but is not on the minimal allowlist"
         );
     }
@@ -255,7 +268,7 @@ fn a_first_slice_instrument_run_sees_only_the_minimal_environment() {
         .collect();
     for name in seen {
         assert!(
-            allowed.iter().any(|allowed| allowed == name),
+            on_list(&allowed, name),
             "{name} reached the instrument child but is not on the minimal allowlist"
         );
     }

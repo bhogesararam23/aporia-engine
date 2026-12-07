@@ -38,6 +38,8 @@ those are read later, possibly by another build.
   it, and name an unlisted or altered file as an integrity failure, exit `5`, not an input error (#28,
   #29).
 - `write_file` uses a unique exclusive temporary name (#26).
+- `aporia replay` treats any NaN as equal to any other NaN: the sign and payload of an invalid operation's NaN differ between x86 and Arm, and an archive written on one used to fail to replay on the other. Everything else is still compared bit for bit, and the `nan`/`invalid_domain` flags exactly.
+- CI (`.github/workflows/ci.yml`) runs fmt, clippy, release tests on Linux, macOS and Windows, debug tests and the 1.88 minimum-version check (#11).
 - The workspace tests compile on Linux (#9), the `source_git` test no longer fails when `GIT_CONFIG_COUNT`
   is set (#10) and the lint gate is clean on current stable clippy (#12).
 - A signal kill is recorded as a signal, not `exited -1` (#24).
