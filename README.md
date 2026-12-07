@@ -244,6 +244,10 @@ silence read as a clean result. A model that loses every digit of its answer, su
 A program-backed model is compared in f32 or against the reference only when the program can answer
 that way, and the `channel` lines show when it cannot.
 
+An evaluation the interpreter had to cut off at its step budget (20 million steps) did not finish, so its
+outputs are not results: each is reported as a finding (`was not computed`), the summary says
+`aborted N/M evaluations hit the step budget`, and the run exits `1` instead of calling the region trusted.
+
 `--archive DIR` writes the run out as an archive — model text, A-IR, every execution, the atlas
 table, the boundary bands, the search decisions, the fitted calibration and a manifest that digests
 each file — and `aporia replay <archive-dir>` reads it back. Those are two different questions and they
