@@ -18,8 +18,8 @@ earlier claims in that same file.
 ## Layout
 
 ```
-software/crates/          13 Rust crates, one concern each (the list is in the root README)
-software/benchmarks/      the corpus (22 entries, 21 swept), the 26 committed measurements,
+software/crates/          the Rust crates, one concern each (the list is in the root README)
+software/benchmarks/      the corpus, the committed measurements (indexed in results/README.md),
                           the archives a ladder run wrote (git-ignored, regenerable)
 software/examples/        external programs in other languages, with their models
 software/scripts/         shell helpers — convenience and one lint substitution, never semantics
@@ -27,6 +27,11 @@ documentation/            this directory: the developer-facing docs, tracked and
 docs/                     INTERNAL. Planning, decision records, the agent canvas. Never published:
                           .gitignore keeps /docs/ out of the repository entirely
 ```
+
+Unit tests of the large modules live beside them, not inside them: `atlas.rs`, `campaign.rs`,
+`analyse.rs`, `truth.rs` and `lower.rs` each have a `<module>/tests.rs` (declared with
+`#[cfg(test)] mod tests;`), which is still the module's own child and so still reaches its private
+items. A new module's tests start inline and move out when they pass the module's own length.
 
 `docs/` being untracked is not a tidiness rule. It holds the working notes that later became
 `documentation/` pages and measurement prose, and publishing half of a reasoning chain is worse than
