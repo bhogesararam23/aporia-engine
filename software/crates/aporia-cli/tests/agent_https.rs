@@ -228,3 +228,67 @@ fn an_api_key_env_without_https_is_a_usage_error() {
         String::from_utf8_lossy(&out.stderr)
     );
 }
+
+#[test]
+fn investigate_takes_the_same_provider_flags_as_agent() {
+    // `investigate` could not reach HTTPS and had no `--api-key-env` or `--ca-file`: it kept its own
+    // provider parser. It now shares the one in `aporia-agent`, so the flags and their refusals match.
+    let root = Temp::new("investigate-flags");
+    let source = root.0.join("src");
+    std::fs::create_dir_all(&source).expect("dir");
+    let run = |extra: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_aporia"))
+            .arg("investigate")
+            .arg(&source)
+            .args(["--objective", "x"])
+            .args(extra)
+            .stdin(Stdio::null())
+            .output()
+            .expect("aporia runs")
+    };
+    // A key variable with a provider that has no key to carry.
+    let out = run(&[
+        "--provider",
+        "http://127.0.0.1:1/v1",
+        "--model",
+        "m",
+        "--api-key-env",
+        "K",
+    ]);
+    assert_eq!(out.status.code(), Some(2));
+    assert!(
+        String::from_utf8_lossy(&out.stderr)
+            .contains("--api-key-env is only used by an HTTPS provider"),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    // HTTPS is a provider here too, and it still needs a model.
+    let out = run(&["--provider", "https://127.0.0.1:1/v1"]);
+    assert_eq!(out.status.code(), Some(2));
+    assert!(
+        String::from_utf8_lossy(&out.stderr).contains("needs --model"),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    // A named variable that is not set is a provider failure naming the variable, not "unknown
+    // provider": the HTTPS path was reached.
+    let out = run(&[
+        "--provider",
+        "https://127.0.0.1:1/v1",
+        "--model",
+        "m",
+        "--api-key-env",
+        "APORIA_TEST_KEY_THAT_IS_NOT_SET",
+    ]);
+    assert_eq!(
+        out.status.code(),
+        Some(11),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(
+        String::from_utf8_lossy(&out.stderr).contains("APORIA_TEST_KEY_THAT_IS_NOT_SET"),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+}

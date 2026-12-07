@@ -44,6 +44,7 @@ pub use plan::{
     Finding, FindingKind, Gap, Operation, Plan, Priority, Severity, Task, TaskTool, ValidatedPlan,
     ValidatedTask, parse_finding, parse_plan, validate_plan,
 };
+pub use provider::spec::ProviderSpec;
 pub use provider::{
     Message, ModelProvider, ModelRequest, ModelResponse, ProviderError, Role, ToolCall, ToolSchema,
 };

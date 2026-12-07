@@ -290,22 +290,34 @@ fn validate_destination(destination: &str, context: &ToolContext) -> Result<Path
             ));
         }
     }
-    for (name, root) in [
-        ("the source project", context.source()),
-        ("the workspace", context.sandbox().root()),
-    ] {
-        let root = root.canonicalize().unwrap_or_else(|_| root.to_path_buf());
-        let near = canonical_parent(&absolute);
-        if near.starts_with(&root) {
-            return Err(ToolFailure::new(
-                ErrorClass::Denied,
-                format!(
-                    "the destination is inside {name}; export writes outside it, never into it"
-                ),
-            ));
-        }
+    if let Some(name) = root_containing(
+        &absolute,
+        &[
+            ("the source project", context.source()),
+            ("the workspace", context.sandbox().root()),
+        ],
+    ) {
+        return Err(ToolFailure::new(
+            ErrorClass::Denied,
+            format!("the destination is inside {name}; export writes outside it, never into it"),
+        ));
     }
     Ok(absolute)
+}
+
+/// The name of the first of `roots` that holds `absolute`, if any.
+///
+/// The one rule for "is this export destination inside the project or the workspace", used by the
+/// tool and by `aporia agent export`: it canonicalises the deepest existing ancestor, so a file
+/// that does not exist yet, below directories that do not exist yet, is still compared by where it
+/// would really land, and a link anywhere on the way in is followed rather than trusted.
+#[must_use]
+pub fn root_containing<'a>(absolute: &Path, roots: &[(&'a str, &Path)]) -> Option<&'a str> {
+    let near = canonical_parent(absolute);
+    roots.iter().find_map(|(name, root)| {
+        let root = root.canonicalize().unwrap_or_else(|_| root.to_path_buf());
+        near.starts_with(&root).then_some(*name)
+    })
 }
 
 /// Canonicalise the deepest existing ancestor so a not-yet-created file still compares honestly.

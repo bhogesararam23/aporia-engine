@@ -20,8 +20,9 @@ project ──▶ inspect ──▶ propose ──▶ approve ──▶ execute 
 
 ```sh
 aporia investigate <project-dir> --objective TEXT --provider PROVIDER \
-    [--model NAME] [--workdir DIR] [--approve] \
-    [--allow-exec PROGRAM]... [--max-turns N] [--max-tool-calls N] [--timeout MS]
+    [--model NAME] [--api-key-env VAR] [--ca-file FILE] [--workdir DIR] [--approve] \
+    [--allow-exec PROGRAM]... [--max-turns N] [--max-tool-calls N] [--timeout MS] \
+    [--provider-timeout MS]
 
 aporia investigate report <investigation-dir>
 ```
@@ -29,8 +30,14 @@ aporia investigate report <investigation-dir>
 - `--provider scripted:<transcript.json>` consumes a committed transcript. It is a test double and the
   offline demo; the report says **no model was consulted**.
 - `--provider http://host:port/v1 --model NAME` talks to a local OpenAI-compatible endpoint over plain
-  HTTP. `aporia investigate` has no TLS and no vendor adapter; HTTPS endpoints (with `--api-key-env` and
-  `--ca-file`) are served by `aporia agent`, described in [agent-workbench.md](agent-workbench.md).
+  HTTP, and `--provider https://host/v1 --model NAME` the same over TLS, with `--api-key-env VAR` (the
+  *name* of the variable holding the key) and `--ca-file FILE`. These flags, their checks and the
+  provider code are shared with `aporia agent` (one `ProviderSpec` in `aporia-agent`), so the two
+  commands cannot disagree about what a provider flag means. There is no vendor-specific adapter.
+- **`investigate` or `agent`?** `investigate` is the first slice, kept and unchanged: one run, one plan,
+  approved once, with no conversation, resume or export. Use `aporia agent`
+  ([agent-workbench.md](agent-workbench.md)) for anything that needs to be paused, resumed, revised or
+  exported, or where you want to talk to the session.
 - The plan is printed and **refused** unless `--approve` is given or standard input is a terminal.
 - `--allow-exec` names a bare program an `exec` task may run. With none, any `exec` task is rejected
   before approval.

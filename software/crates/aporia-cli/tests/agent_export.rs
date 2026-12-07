@@ -511,3 +511,23 @@ fn a_record_whose_manifest_does_not_cover_the_report_says_the_report_is_not_veri
         "an unverified report was listed as verified: {out}"
     );
 }
+
+#[cfg(unix)]
+#[test]
+fn a_destination_below_a_link_to_the_source_is_refused_even_when_its_directories_do_not_exist() {
+    // `--out LINK/a/b/p.patch` where LINK points into the project and `a/b` do not exist yet. The
+    // command used to resolve only the destination's immediate parent, which did not exist, so it
+    // compared the unresolved path, called it outside, and creating the directories wrote through
+    // the link into the source. The tool and the command now share one containment rule.
+    let (source, _workdir, root) = recorded("deep-link");
+    let out_dir = Temp::new("out-deep-link");
+    let link = out_dir.path().join("elsewhere");
+    std::os::unix::fs::symlink(source.path(), &link).expect("link");
+    let destination = link.join("a").join("b").join("p.patch");
+    let (exit, _out, err) = export(&root, &destination, &["--yes", "--force"]);
+    assert_eq!(exit, Exit::Usage, "{err}");
+    assert!(
+        !source.path().join("a").exists(),
+        "directories were created inside the source through the link"
+    );
+}
