@@ -65,7 +65,10 @@ fn identity() -> Identity {
 
 /// A TLS server that answers each request with the next scripted response.
 fn spawn(responses: Vec<(u16, String)>) -> MockTls {
-    let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
+    // The URL says `localhost`, so the server listens where `localhost` resolves to. Binding
+    // 127.0.0.1 by number worked wherever the name resolved to IPv4 first and failed with
+    // "connection refused" on a macOS runner, where it resolves to ::1.
+    let listener = TcpListener::bind(("localhost", 0)).expect("bind");
     let addr = listener.local_addr().expect("addr");
     let acceptor = TlsAcceptor::new(identity()).expect("acceptor");
     let received = Arc::new(Mutex::new(Vec::new()));
