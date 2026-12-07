@@ -60,9 +60,12 @@ fn usage() -> &'static str {
      \x20     sandbox copy. PROVIDER is scripted:<transcript.json> or http://host:port/v1.\n\
      \x20 investigate report <dir>  verify and print a finished investigation\n\
      \x20 agent <project> --objective TEXT --provider PROVIDER\n\
-     \x20     [--model NAME] [--workdir DIR] [--allow-exec PROGRAM]... [--allow-write]\n\
+     \x20     [--model NAME] [--api-key-env VAR] [--ca-file FILE] [--workdir DIR]\n\
+     \x20     [--allow-exec PROGRAM]... [--allow-write]\n\
      \x20     [--max-turns N] [--max-tool-calls N] [--timeout MS] [--provider-timeout MS]\n\
      \x20     [--batch]\n\
+     \x20     PROVIDER here may also be https://host/v1 (with --model; --api-key-env names the\n\
+     \x20     variable holding the bearer key, --ca-file adds a PEM root certificate).\n\
      \x20     open an interactive investigation: the agent inspects the project, proposes a\n\
      \x20     plan, and waits for your approval before anything runs. `agent list` shows the\n\
      \x20     investigations this work directory holds; `agent report <dir>` prints one.\n\

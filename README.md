@@ -179,9 +179,12 @@ documentation/        product charter, agent workflow, architecture, adapter pro
 
 Rust 1.88 or newer (edition 2024; everything published here was built with 1.99.0) and the C toolchain
 your target needs — MSVC plus the Windows SDK on `*-pc-windows-msvc`, `cc` on Linux, the Xcode command
-line tools on macOS. Python 3 and git are optional and each used by one thing: the language-boundary
-fixture and three checkout tests. There is no other dependency, nothing to download and no service to
-configure. From `software/`:
+line tools on macOS. On Linux the HTTPS provider also needs the OpenSSL development files and
+`pkg-config` (`libssl-dev pkg-config` on Debian and Ubuntu); macOS and Windows use the platform TLS
+library and need nothing extra. Python 3 and git are optional and each used by one thing: the
+language-boundary fixture and three checkout tests. Apart from the TLS binding (`native-tls`, used only
+by `aporia agent` for HTTPS endpoints) and the handful of crates `cargo` fetches for it, there is no
+dependency, and no service to configure. From `software/`:
 
 ```sh
 cargo build --release                 # the workspace

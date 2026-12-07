@@ -31,13 +31,15 @@ const MAX_PROVIDER_TIMEOUT_MS: u64 = 3_600_000;
 
 fn usage() -> &'static str {
     "usage: aporia agent <project-dir> --objective TEXT --provider PROVIDER\n\
-     \x20   [--model NAME] [--workdir DIR] [--allow-exec PROGRAM]... [--allow-write]\n\
+     \x20   [--model NAME] [--api-key-env VAR] [--ca-file FILE] [--workdir DIR]\n\
+     \x20   [--allow-exec PROGRAM]... [--allow-write]\n\
      \x20   [--max-turns N] [--max-tool-calls N] [--timeout MS] [--provider-timeout MS]\n\
      \x20   [--batch]\n\
      \x20 open an interactive investigation. The agent inspects the project, proposes a plan, and\n\
      \x20 waits for your approval before anything runs. PROVIDER is `scripted:<transcript.json>`\n\
      \x20 or `http://host:port/v1` / `https://host/v1` (with --model; HTTPS also takes\n\
-     \x20 --api-key-env VAR, the environment variable holding the bearer key).\n\
+     \x20 --api-key-env VAR, the environment variable holding the bearer key, and --ca-file FILE,\n\
+     \x20 an extra PEM root certificate to trust).\n\
      \x20 aporia agent list [--workdir DIR]\n\
      \x20   list the investigations this work directory holds\n\
      \x20 aporia agent resume <investigation-dir> --provider PROVIDER [--model NAME] [--batch]\n\

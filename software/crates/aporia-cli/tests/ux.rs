@@ -325,3 +325,29 @@ fn the_provider_timeout_is_a_flag_with_a_range_on_every_front_end() {
         );
     }
 }
+
+#[test]
+fn the_usage_text_mentions_every_flag_the_agent_actually_takes() {
+    // The HTTPS provider and its flags shipped while the help text still described a plain-HTTP
+    // tool. The agent's flag parser is the source of truth; this pins the help to it.
+    let overview = text(&aporia().arg("help").output().expect("runs").stdout);
+    let agent = text(
+        &aporia()
+            .args(["agent", "--help"])
+            .output()
+            .expect("runs")
+            .stdout,
+    );
+    for flag in [
+        "--api-key-env",
+        "--ca-file",
+        "--provider-timeout",
+        "--allow-write",
+        "--batch",
+    ] {
+        assert!(overview.contains(flag), "`aporia help` omits {flag}");
+        assert!(agent.contains(flag), "`aporia agent --help` omits {flag}");
+    }
+    assert!(overview.contains("https://host/v1"), "{overview}");
+    assert!(agent.contains("https://host/v1"), "{agent}");
+}

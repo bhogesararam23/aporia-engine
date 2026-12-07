@@ -252,7 +252,9 @@ digest still covers every byte read. It writes no JSON and knows nothing about m
 its refusals, the orchestrator state machine, the investigation journal and the host-generated report.
 The provider trait is the only seam a language model touches. Two implementations exist: a scripted
 transcript (a test double and the offline demonstration, labelled as such in the record) and an
-OpenAI-compatible local HTTP endpoint with a hand-written client (no dependency, no TLS).
+OpenAI-compatible HTTP endpoint with a hand-written client (no dependency). The workbench adds an
+HTTPS provider on the same wire code, using the platform TLS library through `native-tls`; that is the
+repository's one runtime dependency, and it is used only for HTTPS.
 
 `aporia-cli` adds `investigate` and `investigate report` and keeps its existing role: words, permissions
 and exit statuses. The plan is printed and refused unless `--approve` is given or stdin is a terminal.
