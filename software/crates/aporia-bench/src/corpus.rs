@@ -6,6 +6,7 @@
 //! model's own rules on a dense grid, which is what makes the numbers in `results/` measurements
 //! against something instead of measurements of an assumption.
 
+use crate::outln;
 use crate::truth::{Truth, grid, index_point};
 use aporia_dsl::lower::compile;
 use aporia_ir::Model;
@@ -321,7 +322,7 @@ fn verify_entry(e: &Entry, per_axis: usize) -> Vec<Problem> {
         });
     }
     if boundary_layer > 0 {
-        println!(
+        outln!(
             "  {}:{} boundary-layer points violate next to the declared region (within one grid \
              step): {}",
             e.id(),

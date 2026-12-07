@@ -14,6 +14,7 @@ use aporia_agent::scope::{ApprovalRequest, Decision};
 use aporia_agent::tools::{
     Registry, command, control, edit, export, files, instrument, intel, results, source_git,
 };
+use aporia_bench::outln;
 use aporia_store::Json;
 use std::io::{BufRead, IsTerminal, Write};
 use std::path::{Path, PathBuf};
@@ -391,16 +392,16 @@ fn render_event(event: &EngineEvent) {
         } => {
             let mark = if *ok { "ok" } else { "failed" };
             let first = detail.lines().next().unwrap_or("");
-            println!("  [{mark}] {name}: {first}");
+            outln!("  [{mark}] {name}: {first}");
         }
         EngineEvent::PlanProposed { version } => {
-            println!("  plan version {version} was proposed");
+            outln!("  plan version {version} was proposed");
         }
         EngineEvent::Experiment { id, status } => {
-            println!("  experiment {id} is {status}");
+            outln!("  experiment {id} is {status}");
         }
         EngineEvent::Finished { outcome } => {
-            println!("investigation {outcome}");
+            outln!("investigation {outcome}");
         }
         _ => {}
     }

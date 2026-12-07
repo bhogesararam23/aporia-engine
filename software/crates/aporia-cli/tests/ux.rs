@@ -248,3 +248,41 @@ fn an_argument_that_is_not_unicode_is_a_usage_error_not_a_panic() {
         assert!(!shown.contains("panicked"), "{command}: {shown}");
     }
 }
+
+#[cfg(unix)]
+#[test]
+fn a_reader_that_goes_away_ends_the_command_quietly_not_with_a_panic() {
+    use std::io::Read;
+    use std::process::Stdio;
+    // `aporia bench list | head -c 20` used to panic ("failed printing to stdout: Broken pipe") and
+    // exit 101, a status outside the documented table. The reader here is closed before the child
+    // has started up, so its first write finds nobody there.
+    for argv in [vec!["bench", "list"], vec!["help"], vec!["bench", "audit"]] {
+        let mut child = aporia()
+            .args(&argv)
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .expect("aporia starts");
+        drop(child.stdout.take());
+        let mut stderr = String::new();
+        child
+            .stderr
+            .take()
+            .expect("stderr")
+            .read_to_string(&mut stderr)
+            .expect("read stderr");
+        let status = child.wait().expect("wait");
+        assert_eq!(
+            status.code(),
+            Some(0),
+            "`aporia {}`: {stderr}",
+            argv.join(" ")
+        );
+        assert!(
+            !stderr.contains("panicked"),
+            "`aporia {}`: {stderr}",
+            argv.join(" ")
+        );
+    }
+}
