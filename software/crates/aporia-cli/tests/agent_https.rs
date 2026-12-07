@@ -54,7 +54,10 @@ fn identity() -> Identity {
 
 /// One TLS server answering one chat-completions request with a `finish` call.
 fn spawn_finish_server() -> (u16, std::thread::JoinHandle<Option<String>>) {
-    let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
+    // The URL says `localhost`, so listen where `localhost` resolves to rather than on 127.0.0.1 by
+    // number. A client may try `::1` first; where nothing listens there the refused attempt can be
+    // slow, and with the server bound to 127.0.0.1 the Windows CI runner timed out in these tests.
+    let listener = TcpListener::bind(("localhost", 0)).expect("bind");
     let port = listener.local_addr().expect("addr").port();
     let acceptor = TlsAcceptor::new(identity()).expect("acceptor");
     let handle = std::thread::spawn(move || {
