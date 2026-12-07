@@ -175,6 +175,32 @@ fn assert_record(root: &Path, project: &Path) {
     assert!(report.contains("Journal:"), "{report}");
     assert!(report.contains("aporia agent export"), "{report}");
 
+    // `aporia agent report` names the investigation by its directory, as the person typed it.
+    let mut out: Vec<u8> = Vec::new();
+    let mut err: Vec<u8> = Vec::new();
+    let directory = root.display().to_string();
+    let exit = agent::command(
+        &["report".to_string(), directory.clone()],
+        &mut out,
+        &mut err,
+    );
+    let shown = String::from_utf8_lossy(&out);
+    assert_eq!(
+        exit,
+        Exit::Clean,
+        "{shown}{}",
+        String::from_utf8_lossy(&err)
+    );
+    assert_eq!(
+        shown.lines().next(),
+        Some(format!("investigation {directory}").as_str()),
+        "{shown}"
+    );
+    assert!(
+        !shown.contains("[\""),
+        "a Debug-formatted list leaked: {shown}"
+    );
+
     let summary = std::fs::read_to_string(root.join("investigation.json")).expect("summary");
     let document = Json::parse(&summary).expect("json");
     let fields = aporia_agent::json::fields(&document).expect("object");

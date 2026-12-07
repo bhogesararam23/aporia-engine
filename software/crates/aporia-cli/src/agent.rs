@@ -1083,7 +1083,7 @@ fn report_command(flags: &[String], out: &mut dyn Write, err: &mut dyn Write) ->
     let root = Path::new(positional[0]);
     match aporia_agent::verify_record(root) {
         Ok(summary) => {
-            let _ = writeln!(out, "investigation {positional:?}");
+            let _ = writeln!(out, "investigation {}", positional[0]);
             let _ = writeln!(out, "outcome {}", summary.outcome);
             let _ = writeln!(
                 out,
