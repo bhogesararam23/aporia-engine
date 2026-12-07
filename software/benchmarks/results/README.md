@@ -4,10 +4,20 @@ This directory holds the output of `aporia-bench run`, and this file explains wh
 including where they say the method does not work, and where an earlier version of this file said
 something the data does not support.
 
-Forty-five files are committed. The E1 ladder below is retained as the strategy comparison, E2 as the
+Every `results-*.json` in this directory is listed in the table below, and
+`cargo test --release -p aporia-bench --test results_index` fails when a file is missing from it or a
+row names a file that is not here. The E1 ladder below is retained as the strategy comparison, E2 as the
 evidence ablation that tests H1, the eleven `e1-geometry` documents as the same ablation run against a
-corpus whose regions are not axis-aligned, and the eight `e1-3b-trust-resolution` documents as the first
-experiment whose second axis is the rule that decides when a leaf may be called trusted.
+corpus whose regions are not axis-aligned, the eight `e1-3b-trust-resolution` documents as the first
+experiment whose second axis is the rule that decides when a leaf may be called trusted, and the four
+`e1-4-resolution-demand` and four `e1-5-spatial-uncertainty-cost` documents as the two experiments that
+put a scale requirement on certification.
+
+None of the files is dispensable: the E1.4 and E1.5 reproduction gates re-measure published arms and
+compare them with these bytes, so moving a file out of the tree (to a release asset or LFS) would turn a
+check that runs in a clean checkout into one that needs a download. The size (about 40 MB in the working
+tree, a small fraction of that in the packed repository) is the cost of that. `aporia-bench verdict`
+already takes any path, so a copy kept elsewhere is read the same way.
 
 | file | what it is |
 |---|---|
@@ -56,6 +66,14 @@ experiment whose second axis is the rule that decides when a leaf may be called 
 | `results-0b9c90d6963d.json` | E1.3b `no-physical-both-trust-rules`, identity `0b9c90d6963d` |
 | `results-3cf4f9cc3d2d.json` | E1.3b `only-physical-current-trust`, identity `3cf4f9cc3d2d` |
 | `results-ecc765727d4b.json` | E1.3b `only-physical-both-trust-rules`, identity `ecc765727d4b` |
+| `results-bf3964c8d2d9.json` | E1.4 `A-current`, protocol `e1-4-resolution-demand`, identity `bf3964c8d2d9` |
+| `results-9a242fe5a8aa.json` | E1.4 `B-demand`, identity `9a242fe5a8aa` |
+| `results-2b75924a550c.json` | E1.4 `C-withhold`, identity `2b75924a550c` |
+| `results-5b437246799a.json` | E1.4 `D-demand-and-withhold`, identity `5b437246799a` |
+| `results-70c361de4f69.json` | E1.5 `A-current`, protocol `e1-5-spatial-uncertainty-cost`, identity `70c361de4f69` |
+| `results-d90d9fa0a9fb.json` | E1.5 `B-size`, identity `d90d9fa0a9fb` |
+| `results-c43da22fe65c.json` | E1.5 `C-density`, identity `c43da22fe65c` |
+| `results-7a1c11fbd1bf.json` | E1.5 `D-density-and-demand`, identity `7a1c11fbd1bf` |
 
 Every `plan` block now records the rates that cost evaluations (`probe_every`, `numerical_every`,
 `differential_every`, `symmetric_every`, `refine_every`, `calibrate_every`): a measurement whose
