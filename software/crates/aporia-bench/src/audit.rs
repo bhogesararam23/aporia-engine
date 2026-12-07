@@ -303,7 +303,7 @@ fn new_entries_state_a_rung(entries: &[Entry]) -> Vec<Problem> {
             continue;
         }
         let ratio = mine / theirs;
-        if ratio < 0.5 || ratio > 2.0 {
+        if !(0.5..=2.0).contains(&ratio) {
             out.push(Problem {
                 entry: e.id(),
                 detail: format!(
