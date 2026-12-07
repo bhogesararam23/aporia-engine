@@ -278,3 +278,27 @@ fn a_link_is_refused_rather_than_followed_out_of_the_source() {
     );
     assert!(!workspace.exists());
 }
+
+#[cfg(unix)]
+#[test]
+fn a_link_named_like_an_ignored_directory_is_skipped_not_fatal() {
+    let temp = project();
+    let source = temp.path().join("project");
+    let workspace = temp.path().join("work");
+    // A symlinked virtual environment or dependency directory is common; neither the link nor what
+    // it points at is copied, and the copy still succeeds.
+    std::fs::remove_dir_all(source.join(".venv")).expect("replace the directory with a link");
+    std::os::unix::fs::symlink("/nonexistent/venv", source.join(".venv")).expect("link");
+    std::os::unix::fs::symlink("/etc", source.join(".mypy_cache")).expect("link");
+
+    let (sandbox, report) = Sandbox::create(&source, &workspace).expect("the copy succeeds");
+
+    assert!(report.ignored.contains(&".venv".to_string()), "{report:?}");
+    assert!(
+        report.ignored.contains(&".mypy_cache".to_string()),
+        "{report:?}"
+    );
+    assert!(!sandbox.root().join(".venv").exists());
+    assert!(!sandbox.root().join(".mypy_cache").exists());
+    assert!(report.files.iter().all(|f| !f.path.contains("hostname")));
+}

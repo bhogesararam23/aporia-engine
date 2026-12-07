@@ -132,7 +132,9 @@ impl std::fmt::Display for SandboxError {
             ),
             Self::ReparsePoint(path) => write!(
                 f,
-                "{path} is a link or junction; the copy refuses to follow content out of the source"
+                "{path} is a link or junction; the copy refuses to follow content out of the source \
+                 (remove it, or move it out of the project; links named like an ignored directory, \
+                 such as .venv or node_modules, are skipped)"
             ),
             Self::UnsupportedFileType(path) => {
                 write!(f, "{path} is not a regular file or a directory")
@@ -309,11 +311,16 @@ impl Copier {
                     action: "read metadata",
                     source: error,
                 })?;
-            if is_reparse_point(&metadata) {
-                return Err(SandboxError::ReparsePoint(display));
-            }
             let file_type = metadata.file_type();
-            if file_type.is_symlink() {
+            let is_link = is_reparse_point(&metadata) || file_type.is_symlink();
+            // A link with an ignored name (`.venv`, `node_modules`, `target`, …) is skipped like the
+            // directory it stands for. The refusal below is for links the copy would otherwise
+            // have to follow or reproduce, not for names it was never going to copy.
+            if is_link && IGNORED_DIRS.contains(&name.to_string_lossy().as_ref()) {
+                self.report.ignored.push(display);
+                continue;
+            }
+            if is_link {
                 return Err(SandboxError::ReparsePoint(display));
             }
             if file_type.is_dir() {
