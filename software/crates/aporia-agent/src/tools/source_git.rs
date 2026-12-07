@@ -110,18 +110,17 @@ impl Tool for SourceGit {
                 "the git query was cancelled",
             )),
             ExecStatus::Completed => {
-                let code = outcome.exit_code.unwrap_or(-1);
-                if code != 0 {
+                if outcome.exit_code != Some(0) {
                     return Err(ToolFailure::new(
                         ErrorClass::Execution,
-                        format!("git exited {code}: {}", outcome.stderr.text.trim()),
+                        format!("git {}: {}", outcome.ended_by(), outcome.stderr.text.trim()),
                     ));
                 }
                 Ok(ToolOutput {
                     text: outcome.stdout.text.trim_end().to_string(),
                     data: Json::object(vec![
                         ("query", Json::text(query)),
-                        ("exit_code", Json::count(code.max(0) as u64)),
+                        ("exit_code", Json::count(0)),
                         ("stdout", Json::text(outcome.stdout.text)),
                     ]),
                     artifacts: Vec::new(),

@@ -298,3 +298,41 @@ fn the_schema_of_the_command_tool_is_what_the_model_is_offered() {
     assert!(aporia_agent::json::field(fields, "required").is_some());
     let _ = Json::Null;
 }
+
+#[cfg(unix)]
+#[test]
+fn a_signal_kill_is_recorded_as_a_signal_and_never_as_exit_code_zero() {
+    let (source, _workspace, sandbox, instrument) = fixture();
+    let approved = scope("sh");
+    let failure = run(
+        &sandbox,
+        source.path(),
+        &instrument,
+        Some(&approved),
+        r#"{"argv":["sh","-c","kill -9 $$"]}"#,
+    )
+    .expect_err("killed by a signal");
+    assert_eq!(failure.class, ErrorClass::Execution);
+    assert!(
+        failure
+            .message
+            .contains("was terminated by signal 9 (SIGKILL)"),
+        "{}",
+        failure.message
+    );
+    assert!(
+        !failure.message.contains("exited -1"),
+        "{}",
+        failure.message
+    );
+    let fields = aporia_agent::json::fields(&failure.data).expect("data");
+    assert!(
+        matches!(
+            aporia_agent::json::field(fields, "exit_code"),
+            Some(Json::Null)
+        ),
+        "exit_code must be null, not 0: {:?}",
+        failure.data
+    );
+    assert_eq!(aporia_agent::json::u64_value(fields, "signal"), Ok(9));
+}

@@ -115,7 +115,12 @@ impl Captured {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ExecOutcome {
     pub status: ExecStatus,
+    /// The exit status, when the process ended by exiting. `None` when it was killed by a signal
+    /// (see [`ExecOutcome::signal`]), was stopped by the sandbox, or never started.
     pub exit_code: Option<i32>,
+    /// The signal that ended the process, on platforms that report one (Unix). A segmentation
+    /// fault, an out-of-memory kill and `kill -9` end up here, not in `exit_code`.
+    pub signal: Option<i32>,
     pub duration_ms: u64,
     pub stdout: Captured,
     pub stderr: Captured,
@@ -311,6 +316,7 @@ pub fn exec_in_with_cancel(
     ExecOutcome {
         status,
         exit_code: exit_status.and_then(|status| status.code()),
+        signal: exit_status.and_then(terminating_signal),
         duration_ms: elapsed(started),
         stdout,
         stderr,
@@ -403,10 +409,62 @@ fn failure(reason: String, started: Instant, complete: bool) -> ExecOutcome {
     ExecOutcome {
         status: ExecStatus::LaunchFailed(reason),
         exit_code: None,
+        signal: None,
         duration_ms: elapsed(started),
         stdout: Captured::empty(),
         stderr: Captured::empty(),
         output_complete: complete,
+    }
+}
+
+#[cfg(unix)]
+fn terminating_signal(status: ExitStatus) -> Option<i32> {
+    use std::os::unix::process::ExitStatusExt;
+    status.signal()
+}
+
+#[cfg(not(unix))]
+fn terminating_signal(_status: ExitStatus) -> Option<i32> {
+    None
+}
+
+impl ExecOutcome {
+    /// How the process ended, as a phrase that completes "`prog` …": `exited 3`, or
+    /// `was terminated by signal 9 (SIGKILL)` when a signal ended it, which has no exit code.
+    #[must_use]
+    pub fn ended_by(&self) -> String {
+        match (self.exit_code, self.signal) {
+            (Some(code), _) => format!("exited {code}"),
+            (None, Some(signal)) => {
+                format!(
+                    "was terminated by signal {signal} ({})",
+                    signal_name(signal)
+                )
+            }
+            (None, None) => "ended without an exit status".to_string(),
+        }
+    }
+}
+
+/// The conventional name of a signal that ends a process, for a sentence a person can read.
+#[must_use]
+pub fn signal_name(signal: i32) -> &'static str {
+    match signal {
+        1 => "SIGHUP",
+        2 => "SIGINT",
+        3 => "SIGQUIT",
+        4 => "SIGILL",
+        6 => "SIGABRT",
+        7 => "SIGBUS",
+        8 => "SIGFPE",
+        9 => "SIGKILL",
+        11 => "SIGSEGV",
+        13 => "SIGPIPE",
+        14 => "SIGALRM",
+        15 => "SIGTERM",
+        24 => "SIGXCPU",
+        25 => "SIGXFSZ",
+        _ => "an unnamed signal",
     }
 }
 

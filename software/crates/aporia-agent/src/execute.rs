@@ -65,9 +65,8 @@ impl TaskResult {
             ("status", Json::text(&self.status)),
             (
                 "exit_code",
-                self.exit_code.map_or(Json::Null, |code| {
-                    Json::count(u64::try_from(code).unwrap_or(0))
-                }),
+                self.exit_code
+                    .map_or(Json::Null, |code| Json::count(u64::from(code as u32))),
             ),
             ("duration_ms", Json::count(self.duration_ms)),
             ("stdout", captured_json(&self.stdout)),
