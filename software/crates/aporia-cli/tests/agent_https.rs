@@ -44,7 +44,10 @@ fn identity() -> Identity {
     }
     #[cfg(not(windows))]
     {
-        Identity::from_pkcs8(include_bytes!("../../aporia-agent/tests/fixtures/tls/cert.pem"), include_bytes!("../../aporia-agent/tests/fixtures/tls/key-pkcs8.pem"))
+        Identity::from_pkcs8(
+            include_bytes!("../../aporia-agent/tests/fixtures/tls/cert.pem"),
+            include_bytes!("../../aporia-agent/tests/fixtures/tls/key-pkcs8.pem"),
+        )
         .expect("test identity")
     }
 }

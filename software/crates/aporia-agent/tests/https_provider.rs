@@ -55,8 +55,11 @@ fn identity() -> Identity {
     }
     #[cfg(not(windows))]
     {
-        Identity::from_pkcs8(include_bytes!("fixtures/tls/cert.pem"), include_bytes!("fixtures/tls/key-pkcs8.pem"))
-            .expect("test identity (pkcs8)")
+        Identity::from_pkcs8(
+            include_bytes!("fixtures/tls/cert.pem"),
+            include_bytes!("fixtures/tls/key-pkcs8.pem"),
+        )
+        .expect("test identity (pkcs8)")
     }
 }
 
