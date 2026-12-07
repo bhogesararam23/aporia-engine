@@ -1,0 +1,101 @@
+# The gates `documentation/developer-guide.md` names, run on every push and pull request, on the three
+# platforms `documentation/portability.md` claims. The Linux compile failure in the HTTPS tests and the
+# `GIT_CONFIG_COUNT` failure in `source_git` both went unnoticed for want of this file.
+#
+# The jobs call cargo directly. `software/scripts/*.sh` are wrappers for one Windows machine's
+# Smart App Control policy and are not what CI should depend on.
+
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+defaults:
+  run:
+    working-directory: software
+
+jobs:
+  lint:
+    name: fmt and clippy
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: software
+      - run: cargo fmt --all --check
+      - run: cargo clippy --workspace --all-targets -- -D warnings
+
+  test:
+    name: test (${{ matrix.os }}, release)
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: software
+      - run: cargo build --workspace --all-targets --release
+      # Release is the profile the project documents and measures in. `--no-fail-fast` so one red
+      # test does not hide the others behind it.
+      - run: cargo test --workspace --release --no-fail-fast
+
+  test-debug:
+    name: test (ubuntu-latest, debug)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: software
+      # Debug builds enable overflow checks and debug assertions that release builds skip.
+      - run: cargo test --workspace --no-fail-fast
+
+  msrv:
+    name: minimum supported Rust (1.88)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # `rust-version` in software/Cargo.toml. Keep the two in step.
+      - uses: dtolnay/rust-toolchain@1.88
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: software
+      - run: cargo check --workspace --all-targets
+
+  commits:
+    name: every commit builds
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: software
+      - run: bash software/scripts/verify-commits.sh "origin/${{ github.base_ref }}..HEAD"
