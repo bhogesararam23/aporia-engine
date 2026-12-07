@@ -8,6 +8,7 @@
 pub mod http;
 pub mod https;
 pub mod scripted;
+pub mod spec;
 pub mod wire;
 
 use aporia_store::Json;

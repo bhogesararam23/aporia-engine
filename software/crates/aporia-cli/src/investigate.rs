@@ -7,8 +7,7 @@
 
 use crate::run::Exit;
 use aporia_agent::{
-    AgentError, Approve, Outcome, RunConfig, Severity, provider::http::HttpProvider,
-    provider::scripted::ScriptedProvider, run, verify_record,
+    AgentError, Approve, Outcome, ProviderSpec, RunConfig, Severity, run, verify_record,
 };
 use std::io::{IsTerminal, Write};
 use std::path::PathBuf;
@@ -22,12 +21,12 @@ const DEFAULT_WORKDIR: &str = ".aporia/investigations";
 
 fn usage() -> &'static str {
     "usage: aporia investigate <project-dir> --objective TEXT --provider PROVIDER\n\
-     \x20   [--model NAME] [--workdir DIR] [--approve]\n\
+     \x20   [--model NAME] [--api-key-env VAR] [--ca-file FILE] [--workdir DIR] [--approve]\n\
      \x20   [--allow-exec PROGRAM]... [--max-turns N] [--max-tool-calls N] [--timeout MS]\n\
      \x20   [--provider-timeout MS]\n\
      \x20   inspect a project, propose an evidence-backed plan, and run the approved tasks in a\n\
-     \x20   sandbox copy. PROVIDER is `scripted:<transcript.json>` or `http://host:port/v1`\n\
-     \x20   (with --model). The plan is printed and refused unless --approve is given or stdin\n\
+     \x20   sandbox copy. PROVIDER is `scripted:<transcript.json>`, `http://host:port/v1` or\n\
+     \x20   `https://host/v1` (with --model; HTTPS also takes --api-key-env and --ca-file). The plan is printed and refused unless --approve is given or stdin\n\
      \x20   is a terminal. --allow-exec names a program an exec task may run; with none, exec\n\
      \x20   tasks are rejected. The source is read; all execution happens in the copy.\n\
      \x20 investigate report <investigation-dir>\n\
@@ -39,17 +38,13 @@ fn usage() -> &'static str {
      \x20     13 the record could not be written\n"
 }
 
-#[derive(Debug)]
-enum ProviderArg {
-    Scripted(PathBuf),
-    Http(String),
-}
-
 struct Args {
     project: PathBuf,
     objective: String,
-    provider: ProviderArg,
+    provider: ProviderSpec,
     model: Option<String>,
+    api_key_env: Option<String>,
+    ca_file: Option<PathBuf>,
     workdir: PathBuf,
     approve: bool,
     allow_exec: Vec<String>,
@@ -77,29 +72,16 @@ pub fn command(flags: &[String], out: &mut dyn Write, err: &mut dyn Write) -> Ex
         }
     };
 
-    let provider: Box<dyn aporia_agent::ModelProvider> = match &args.provider {
-        ProviderArg::Scripted(path) => match ScriptedProvider::load(path) {
-            Ok(provider) => Box::new(provider),
-            Err(error) => {
-                let _ = writeln!(err, "aporia investigate: {error}");
-                return Exit::Provider;
-            }
-        },
-        ProviderArg::Http(base) => {
-            let Some(model) = &args.model else {
-                let _ = writeln!(
-                    err,
-                    "aporia investigate: an HTTP provider needs --model NAME"
-                );
-                return Exit::Usage;
-            };
-            match HttpProvider::new(base, model, args.provider_timeout_ms) {
-                Ok(provider) => Box::new(provider),
-                Err(error) => {
-                    let _ = writeln!(err, "aporia investigate: {error}");
-                    return Exit::Provider;
-                }
-            }
+    let provider = match args.provider.open(
+        args.model.as_deref(),
+        args.api_key_env.as_deref(),
+        args.ca_file.as_deref(),
+        args.provider_timeout_ms,
+    ) {
+        Ok(provider) => provider,
+        Err(error) => {
+            let _ = writeln!(err, "aporia investigate: {error}");
+            return Exit::Provider;
         }
     };
 
@@ -231,6 +213,8 @@ fn parse(flags: &[String]) -> Result<Args, String> {
     let mut objective = None;
     let mut provider = None;
     let mut model = None;
+    let mut api_key_env: Option<String> = None;
+    let mut ca_file: Option<PathBuf> = None;
     let mut workdir = PathBuf::from(DEFAULT_WORKDIR);
     let mut approve = false;
     let mut allow_exec = Vec::new();
@@ -251,21 +235,11 @@ fn parse(flags: &[String]) -> Result<Args, String> {
         match flag {
             "--objective" => objective = Some(value(&mut index, "--objective")?),
             "--provider" => {
-                let text = value(&mut index, "--provider")?;
-                if let Some(path) = text.strip_prefix("scripted:") {
-                    if path.is_empty() {
-                        return Err("--provider scripted: needs a transcript path".to_string());
-                    }
-                    provider = Some(ProviderArg::Scripted(PathBuf::from(path)));
-                } else if text.starts_with("http://") {
-                    provider = Some(ProviderArg::Http(text));
-                } else {
-                    return Err(
-                        "--provider must be `scripted:<path>` or `http://host:port/v1`".to_string(),
-                    );
-                }
+                provider = Some(ProviderSpec::parse(&value(&mut index, "--provider")?)?);
             }
             "--model" => model = Some(value(&mut index, "--model")?),
+            "--api-key-env" => api_key_env = Some(value(&mut index, "--api-key-env")?),
+            "--ca-file" => ca_file = Some(PathBuf::from(value(&mut index, "--ca-file")?)),
             "--workdir" => workdir = PathBuf::from(value(&mut index, "--workdir")?),
             "--approve" => approve = true,
             "--allow-exec" => allow_exec.push(value(&mut index, "--allow-exec")?),
@@ -299,9 +273,7 @@ fn parse(flags: &[String]) -> Result<Args, String> {
         return Err("--objective must be 1 to 4096 characters".to_string());
     }
     let provider = provider.ok_or_else(|| "--provider is required".to_string())?;
-    if matches!(provider, ProviderArg::Scripted(_)) && model.is_some() {
-        return Err("--model is only used by an HTTP provider".to_string());
-    }
+    provider.check_flags(model.as_deref(), api_key_env.as_deref(), ca_file.as_deref())?;
     if max_turns == 0 || max_turns > 1_000 {
         return Err("--max-turns must be between 1 and 1000".to_string());
     }
@@ -329,6 +301,8 @@ fn parse(flags: &[String]) -> Result<Args, String> {
         objective,
         provider,
         model,
+        api_key_env,
+        ca_file,
         workdir,
         approve,
         allow_exec,

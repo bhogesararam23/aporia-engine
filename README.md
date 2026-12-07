@@ -24,8 +24,8 @@ ran. The instrument the agent calls stays deterministic and replayable.
 ## The agent workflow
 
 ```sh
-aporia investigate <project> --objective "…" --provider scripted:<transcript>|http://host:port/v1 \
-    [--model NAME] [--approve] [--allow-exec PROGRAM]… [--workdir DIR]
+aporia investigate <project> --objective "…" --provider scripted:<transcript>|http(s)://host/v1 \
+    [--model NAME] [--api-key-env VAR] [--ca-file FILE] [--approve] [--allow-exec PROGRAM]… [--workdir DIR]
 aporia investigate report <investigation-dir>
 ```
 

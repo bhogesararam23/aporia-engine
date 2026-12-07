@@ -44,3 +44,4 @@ Cargo.lock text eol=lf
 LICENSE text eol=lf
 documentation/*.md text eol=lf
 software/examples/* text eol=lf
+*.yml text eol=lf
