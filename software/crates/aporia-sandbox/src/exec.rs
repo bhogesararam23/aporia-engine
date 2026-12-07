@@ -161,7 +161,11 @@ pub fn is_sensitive_env(name: &str) -> bool {
         "CREDENTIAL",
         "AUTH_SOCK",
     ];
-    const PREFIXES: [&str; 8] = [
+    // `GIT_CONFIG_*` is one family: `GIT_CONFIG_KEY_n` already matches the `KEY` needle, and git treats a
+    // `GIT_CONFIG_COUNT` whose keys are missing as a fatal error, so the family is dropped as a unit
+    // (its values may carry credential helpers and token-bearing URL rewrites in any case).
+    const PREFIXES: [&str; 9] = [
+        "GIT_CONFIG_",
         "OPENAI_",
         "ANTHROPIC_",
         "AWS_",

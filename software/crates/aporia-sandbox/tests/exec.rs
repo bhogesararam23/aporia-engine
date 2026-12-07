@@ -196,6 +196,11 @@ fn credential_shaped_names_are_refused_the_environment() {
         "AWS_CREDENTIAL",
         "MY_SECRET",
         "SSH_AUTH_SOCK",
+        // One family, dropped as a unit: keeping only `GIT_CONFIG_COUNT` makes git exit 128.
+        "GIT_CONFIG_COUNT",
+        "GIT_CONFIG_KEY_0",
+        "GIT_CONFIG_VALUE_0",
+        "GIT_CONFIG_PARAMETERS",
     ] {
         assert!(
             is_sensitive_env(name),
