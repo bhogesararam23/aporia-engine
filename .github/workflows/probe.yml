@@ -1,0 +1,14 @@
+name: probe
+on:
+  pull_request:
+jobs:
+  probe:
+    runs-on: macos-latest
+    defaults:
+      run:
+        working-directory: software
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo test --release -p aporia-agent --test zz_probe 2>&1 | tail -60
+      - run: sw_vers; ipconfig getifaddr en0 || true; dscacheutil -q host -a name localhost || true
