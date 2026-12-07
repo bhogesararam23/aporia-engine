@@ -24,13 +24,7 @@ use crate::run::Exit;
 pub fn command(dir: &std::path::Path, out: &mut dyn std::io::Write) -> Exit {
     let loaded = match Loaded::open(dir) {
         Ok(loaded) => loaded,
-        Err(e) => {
-            eprintln!(
-                "aporia: cannot read the archive at `{}`: {e}",
-                dir.display()
-            );
-            return Exit::Input;
-        }
+        Err(e) => return crate::report::unreadable(dir, &e, out),
     };
     let model: Model = match aporia_ir::from_text(&loaded.air_text) {
         Ok(model) => model,

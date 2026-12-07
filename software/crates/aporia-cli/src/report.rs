@@ -16,17 +16,46 @@ use aporia_store::{Json, Loaded};
 
 use crate::run::Exit;
 
+/// An archive that could not be opened: damaged, or not an archive at all.
+///
+/// Opening parses every artefact, so a truncated or deleted file stops it before any digest is
+/// compared. That is still the question the manifest answers, so it is asked again here from the raw
+/// bytes: a directory that no longer matches its manifest is an integrity failure (the archive is not
+/// the one that was written), not "unusable input".
+pub(crate) fn unreadable(
+    dir: &std::path::Path,
+    error: &aporia_store::StoreError,
+    out: &mut dyn std::io::Write,
+) -> Exit {
+    if let Ok(problems) = aporia_store::verify_directory(dir)
+        && !problems.is_empty()
+    {
+        let _ = writeln!(
+            out,
+            "integrity  the archive does not match its manifest: {} problem(s)",
+            problems.len()
+        );
+        for problem in &problems {
+            let _ = writeln!(out, "  {problem}");
+        }
+        let _ = writeln!(
+            out,
+            "verdict  INTEGRITY FAILURE: this is not the archive that was written"
+        );
+        return Exit::Integrity;
+    }
+    eprintln!(
+        "aporia: cannot read the archive at `{}`: {error}",
+        dir.display()
+    );
+    Exit::Input
+}
+
 /// `aporia report <archive-dir>`.
 pub fn command(dir: &std::path::Path, out: &mut dyn std::io::Write) -> Exit {
     let loaded = match Loaded::open(dir) {
         Ok(loaded) => loaded,
-        Err(e) => {
-            eprintln!(
-                "aporia: cannot read the archive at `{}`: {e}",
-                dir.display()
-            );
-            return Exit::Input;
-        }
+        Err(e) => return unreadable(dir, &e, out),
     };
     let integrity = loaded.integrity_problems();
     let _ = writeln!(
