@@ -154,6 +154,106 @@ impl Tool for ExportChangeset {
     }
 }
 
+/// What is at an export destination right now. The leaf is looked at without following a link: a
+/// destination that is a symbolic link would otherwise send the write wherever the link points,
+/// including into the source project the export is forbidden to touch.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DestinationState {
+    /// Nothing is there; the export creates the file.
+    Missing,
+    /// A regular file is there; the export replaces it only when told to.
+    File,
+    /// A symbolic link is there; the export refuses it.
+    Link,
+    /// A directory or another kind of file is there; the export refuses it.
+    Other,
+}
+
+/// Look at the destination itself, not at what a link on it points to.
+#[must_use]
+pub fn destination_state(path: &Path) -> DestinationState {
+    match std::fs::symlink_metadata(path) {
+        Err(_) => DestinationState::Missing,
+        Ok(meta) if meta.file_type().is_symlink() => DestinationState::Link,
+        Ok(meta) if meta.is_file() => DestinationState::File,
+        Ok(_) => DestinationState::Other,
+    }
+}
+
+/// Write an exported patch to `destination`.
+///
+/// - A symbolic link, a directory or another special file at the destination is refused.
+/// - An existing regular file is refused unless `replace` is true, and then it is replaced by writing
+///   a sibling file and renaming it over the destination, so the write never goes through a link or
+///   into another name of the same file (a hard link into the source project, say).
+/// - A new file is created exclusively, so a file that appears between the check and the write is
+///   refused, not overwritten.
+/// - A parent directory that cannot be created is an error that names it.
+///
+/// # Errors
+///
+/// A sentence saying why nothing was written.
+pub fn write_export(destination: &Path, bytes: &[u8], replace: bool) -> Result<(), String> {
+    use std::io::Write as _;
+    let shown = destination.display();
+    match destination_state(destination) {
+        DestinationState::Link => {
+            return Err(format!(
+                "{shown} is a symbolic link; export never writes through a link"
+            ));
+        }
+        DestinationState::Other => {
+            return Err(format!("{shown} exists and is not a regular file"));
+        }
+        DestinationState::File if !replace => {
+            return Err(format!("{shown} already exists; it is not replaced"));
+        }
+        DestinationState::File | DestinationState::Missing => {}
+    }
+    if let Some(parent) = destination.parent()
+        && !parent.as_os_str().is_empty()
+    {
+        std::fs::create_dir_all(parent)
+            .map_err(|error| format!("cannot create {}: {error}", parent.display()))?;
+    }
+    if destination_state(destination) == DestinationState::Missing {
+        let mut file = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(destination)
+            .map_err(|error| {
+                if error.kind() == std::io::ErrorKind::AlreadyExists {
+                    format!("{shown} appeared while exporting; it is not replaced")
+                } else {
+                    format!("cannot write {shown}: {error}")
+                }
+            })?;
+        return file
+            .write_all(bytes)
+            .map_err(|error| format!("cannot write {shown}: {error}"));
+    }
+    let name = destination
+        .file_name()
+        .map(|name| name.to_string_lossy().to_string())
+        .unwrap_or_default();
+    let temporary =
+        destination.with_file_name(format!(".{name}.aporia-export-{}", std::process::id()));
+    let written = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&temporary)
+        .and_then(|mut file| file.write_all(bytes).and_then(|()| file.flush()))
+        .map_err(|error| format!("cannot write {}: {error}", temporary.display()))
+        .and_then(|()| {
+            std::fs::rename(&temporary, destination)
+                .map_err(|error| format!("cannot replace {shown}: {error}"))
+        });
+    if written.is_err() {
+        let _ = std::fs::remove_file(&temporary);
+    }
+    written
+}
+
 /// A destination must be a plain file path outside the source project and the workspace.
 fn validate_destination(destination: &str, context: &ToolContext) -> Result<PathBuf, ToolFailure> {
     let path = Path::new(destination);
@@ -175,6 +275,21 @@ fn validate_destination(destination: &str, context: &ToolContext) -> Result<Path
             })?
             .join(path)
     };
+    match destination_state(&absolute) {
+        DestinationState::Missing => {}
+        DestinationState::Link => {
+            return Err(ToolFailure::new(
+                ErrorClass::Denied,
+                "the destination is a symbolic link; export never writes through a link",
+            ));
+        }
+        DestinationState::File | DestinationState::Other => {
+            return Err(ToolFailure::new(
+                ErrorClass::InvalidArguments,
+                "the destination already exists; choose a new file name, an export never replaces one",
+            ));
+        }
+    }
     for (name, root) in [
         ("the source project", context.source()),
         ("the workspace", context.sandbox().root()),

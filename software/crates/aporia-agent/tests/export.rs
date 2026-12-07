@@ -264,3 +264,69 @@ fn exporting_without_changes_is_a_not_found_failure() {
     let journal = fs::read_to_string(root.join("journal.jsonl")).expect("journal");
     assert!(journal.contains("nothing to export"), "{journal}");
 }
+
+/// Run the scripted investigation that edits `rule.txt` and asks to export to `destination`, and
+/// return the journal text.
+fn journal_of_export_to(tag: &str, destination: &Path, source: &Temp) -> String {
+    let workdir = Temp::new(&format!("work-{tag}"));
+    let mut engine = Engine::start(
+        config(source, &workdir, responses(destination)),
+        Box::new(AutoApprove),
+        registry(),
+    )
+    .expect("engine");
+    let outcome = match engine.resume().expect("resume") {
+        Wait::Done(outcome) => outcome,
+        Wait::Approval(_) => panic!("auto controller decides"),
+    };
+    assert_eq!(outcome, Outcome::Completed);
+    fs::read_to_string(record_dir(&workdir).join("journal.jsonl")).expect("journal")
+}
+
+#[test]
+fn an_existing_destination_is_never_replaced_by_a_model_requested_export() {
+    let source = project("src-exists");
+    let out = Temp::new("out-exists");
+    let destination = out.path().join("patch.diff");
+    fs::write(&destination, b"precious\n").expect("existing file");
+    let journal = journal_of_export_to("exists", &destination, &source);
+    assert_eq!(fs::read(&destination).expect("file"), b"precious\n");
+    assert!(journal.contains("already exists"), "{journal}");
+    assert!(
+        !journal.contains("\"kind\":\"changeset.exported\""),
+        "{journal}"
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn a_symbolic_link_destination_is_refused_and_the_target_is_untouched() {
+    let source = project("src-link");
+    let out = Temp::new("out-link");
+    let target = source.path().join("rule.txt");
+    let link = out.path().join("latest.patch");
+    std::os::unix::fs::symlink(&target, &link).expect("link");
+    let journal = journal_of_export_to("link", &link, &source);
+    assert_eq!(
+        fs::read_to_string(&target).expect("source"),
+        "original line\n",
+        "the source project was written through the link"
+    );
+    assert!(journal.contains("symbolic link"), "{journal}");
+    assert!(
+        !journal.contains("\"kind\":\"changeset.exported\""),
+        "{journal}"
+    );
+}
+
+#[test]
+fn write_export_refuses_a_destination_that_appears_before_the_write() {
+    let out = Temp::new("out-race");
+    let destination = out.path().join("patch.diff");
+    export::write_export(&destination, b"first\n", false).expect("created");
+    let error = export::write_export(&destination, b"second\n", false).expect_err("exists");
+    assert!(error.contains("already exists"), "{error}");
+    assert_eq!(fs::read(&destination).expect("file"), b"first\n");
+    export::write_export(&destination, b"third\n", true).expect("replaced on request");
+    assert_eq!(fs::read(&destination).expect("file"), b"third\n");
+}

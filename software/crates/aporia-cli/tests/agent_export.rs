@@ -266,3 +266,166 @@ fn a_destination_inside_the_source_is_refused() {
     assert_eq!(exit, Exit::Usage);
     assert!(!inside.exists(), "the source was written");
 }
+
+/// Run `aporia agent export` in-process with the given extra flags and return the exit and both
+/// streams.
+fn export(root: &Path, destination: &Path, extra: &[&str]) -> (Exit, String, String) {
+    let mut flags = vec![
+        "export".to_string(),
+        root.display().to_string(),
+        "--out".to_string(),
+        destination.display().to_string(),
+    ];
+    flags.extend(extra.iter().map(ToString::to_string));
+    let mut out: Vec<u8> = Vec::new();
+    let mut err: Vec<u8> = Vec::new();
+    let exit = agent::command(&flags, &mut out, &mut err);
+    (
+        exit,
+        String::from_utf8_lossy(&out).to_string(),
+        String::from_utf8_lossy(&err).to_string(),
+    )
+}
+
+fn recorded(tag: &str) -> (Temp, Temp, PathBuf) {
+    let source = project(&format!("src-{tag}"));
+    let workdir = Temp::new(&format!("work-{tag}"));
+    let transcript = workdir.path().join("t.json");
+    transcript_with_change(&transcript);
+    let root = finished_record(&source, &workdir, &transcript);
+    (source, workdir, root)
+}
+
+#[cfg(unix)]
+#[test]
+fn a_destination_that_is_a_link_into_the_source_is_refused_and_the_source_is_untouched() {
+    // `--out` is a link to a file in the project. Only the parent of the destination used to be
+    // resolved, so the check passed and the write went through the link into the source.
+    let (source, _workdir, root) = recorded("link");
+    let target = source.path().join("rule.txt");
+    let out_dir = Temp::new("out-link");
+    let link = out_dir.path().join("latest.patch");
+    std::os::unix::fs::symlink(&target, &link).expect("link");
+
+    for extra in [&["--yes"][..], &["--yes", "--force"][..]] {
+        let (exit, _out, err) = export(&root, &link, extra);
+        assert_eq!(exit, Exit::Usage, "{extra:?}: {err}");
+        assert!(err.contains("symbolic link"), "{extra:?}: {err}");
+        assert_eq!(
+            fs::read_to_string(&target).expect("source"),
+            "original line\n",
+            "{extra:?}: the source project was written through the link"
+        );
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn a_destination_that_is_a_dangling_link_is_refused_too() {
+    let (_source, _workdir, root) = recorded("dangling");
+    let out_dir = Temp::new("out-dangling");
+    let link = out_dir.path().join("latest.patch");
+    std::os::unix::fs::symlink(out_dir.path().join("nowhere"), &link).expect("link");
+    let (exit, _out, err) = export(&root, &link, &["--yes", "--force"]);
+    assert_eq!(exit, Exit::Usage, "{err}");
+    assert!(
+        !out_dir.path().join("nowhere").exists(),
+        "the link was followed"
+    );
+}
+
+#[test]
+fn an_existing_file_is_not_replaced_unless_told_to_and_the_prompt_says_so() {
+    let (_source, _workdir, root) = recorded("exists");
+    let out_dir = Temp::new("out-exists");
+    let destination = out_dir.path().join("change.patch");
+    fs::write(&destination, b"precious\n").expect("existing file");
+
+    // `--yes` alone does not overwrite: a script must not clobber a file silently.
+    let (exit, _out, err) = export(&root, &destination, &["--yes"]);
+    assert_eq!(exit, Exit::Usage, "{err}");
+    assert!(err.contains("already exists"), "{err}");
+    assert!(err.contains("--force"), "{err}");
+    assert_eq!(fs::read(&destination).expect("file"), b"precious\n");
+
+    // With `--force` it is replaced, and nothing is left beside it.
+    let (exit, _out, err) = export(&root, &destination, &["--yes", "--force"]);
+    assert_eq!(exit, Exit::Clean, "{err}");
+    let patch = fs::read_to_string(&destination).expect("patch");
+    assert!(patch.contains("+fixed line"), "{patch}");
+    let names: Vec<String> = fs::read_dir(out_dir.path())
+        .expect("dir")
+        .filter_map(Result::ok)
+        .map(|entry| entry.file_name().to_string_lossy().to_string())
+        .collect();
+    assert_eq!(names, vec!["change.patch".to_string()], "{names:?}");
+}
+
+#[test]
+fn the_confirmation_names_a_file_that_will_be_replaced() {
+    let (_source, _workdir, root) = recorded("prompt");
+    let out_dir = Temp::new("out-prompt");
+    let destination = out_dir.path().join("change.patch");
+    fs::write(&destination, b"old\n").expect("existing file");
+    let mut child = aporia()
+        .args(["agent", "export"])
+        .arg(&root)
+        .arg("--out")
+        .arg(&destination)
+        .arg("--force")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("spawn");
+    child
+        .stdin
+        .as_mut()
+        .expect("stdin")
+        .write_all(b"n\n")
+        .expect("answer");
+    drop(child.stdin.take());
+    let out = child.wait_with_output().expect("wait");
+    let shown = String::from_utf8_lossy(&out.stdout);
+    assert!(shown.contains("(exists, will be replaced)"), "{shown}");
+    assert_eq!(fs::read(&destination).expect("file"), b"old\n", "refused");
+}
+
+#[cfg(unix)]
+#[test]
+fn replacing_a_file_never_writes_into_another_name_of_the_same_file() {
+    // A hard link from the destination to a project file: writing in place would rewrite the
+    // project. Replacing by rename swaps the directory entry and leaves the project file alone.
+    let (source, _workdir, root) = recorded("hard");
+    let out_dir = Temp::new("out-hard");
+    let destination = out_dir.path().join("change.patch");
+    fs::hard_link(source.path().join("rule.txt"), &destination).expect("hard link");
+    let (exit, _out, err) = export(&root, &destination, &["--yes", "--force"]);
+    assert_eq!(exit, Exit::Clean, "{err}");
+    assert_eq!(
+        fs::read_to_string(source.path().join("rule.txt")).expect("source"),
+        "original line\n"
+    );
+    assert!(
+        fs::read_to_string(&destination)
+            .expect("patch")
+            .contains("+fixed line")
+    );
+}
+
+#[test]
+fn a_parent_directory_that_cannot_be_created_is_reported_by_name() {
+    let (_source, _workdir, root) = recorded("parent");
+    let out_dir = Temp::new("out-parent");
+    // A regular file where a directory is needed.
+    fs::write(out_dir.path().join("blocker"), b"x").expect("file");
+    let destination = out_dir
+        .path()
+        .join("blocker")
+        .join("nested")
+        .join("p.patch");
+    let (exit, _out, err) = export(&root, &destination, &["--yes"]);
+    assert_eq!(exit, Exit::Input, "{err}");
+    assert!(err.contains("cannot create"), "{err}");
+    assert!(err.contains("blocker"), "{err}");
+}

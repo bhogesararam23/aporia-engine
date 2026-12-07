@@ -11,6 +11,7 @@ use aporia_agent::provider::http::HttpProvider;
 use aporia_agent::provider::https::HttpsProvider;
 use aporia_agent::provider::scripted::ScriptedProvider;
 use aporia_agent::scope::{ApprovalRequest, Decision};
+use aporia_agent::tools::export::{DestinationState, destination_state, write_export};
 use aporia_agent::tools::{
     Registry, command, control, edit, export, files, instrument, intel, results, source_git,
 };
@@ -43,7 +44,7 @@ fn usage() -> &'static str {
      \x20   continue an open investigation from its journal; completed work is not re-run\n\
      \x20 aporia agent status <investigation-dir>\n\
      \x20   print an investigation's checkpoint without executing anything\n\
-     \x20 aporia agent export <investigation-dir> --out FILE [--yes]\n\
+     \x20 aporia agent export <investigation-dir> --out FILE [--yes] [--force]\n\
      \x20   write the workspace's net changes as a unified diff, only with your approval\n\
      \x20 aporia agent report <investigation-dir>\n\
      \x20   print a finished investigation's report without executing anything\n\
@@ -868,10 +869,11 @@ fn status_command(flags: &[String], out: &mut dyn Write, err: &mut dyn Write) ->
 }
 
 /// Parse the export flags.
-fn parse_export(flags: &[String]) -> Result<(PathBuf, PathBuf, bool), String> {
+fn parse_export(flags: &[String]) -> Result<ExportArgs, String> {
     let mut record: Option<PathBuf> = None;
     let mut destination: Option<PathBuf> = None;
     let mut yes = false;
+    let mut force = false;
     let mut index = 0;
     while index < flags.len() {
         let flag = flags[index].as_str();
@@ -884,6 +886,7 @@ fn parse_export(flags: &[String]) -> Result<(PathBuf, PathBuf, bool), String> {
                 destination = Some(PathBuf::from(path));
             }
             "--yes" => yes = true,
+            "--force" => force = true,
             other if other.starts_with("--") => {
                 return Err(format!("unknown flag `{other}`"));
             }
@@ -898,7 +901,22 @@ fn parse_export(flags: &[String]) -> Result<(PathBuf, PathBuf, bool), String> {
     }
     let record = record.ok_or_else(|| "an investigation directory is required".to_string())?;
     let destination = destination.ok_or_else(|| "--out FILE is required".to_string())?;
-    Ok((record, destination, yes))
+    Ok(ExportArgs {
+        record,
+        destination,
+        yes,
+        force,
+    })
+}
+
+/// What `aporia agent export` was asked to do.
+struct ExportArgs {
+    record: PathBuf,
+    destination: PathBuf,
+    /// Skip the confirmation prompt.
+    yes: bool,
+    /// Replace the destination if a regular file is already there. `--yes` alone never does.
+    force: bool,
 }
 
 /// Whether the destination is outside both the source project and the workspace. The file may
@@ -935,9 +953,67 @@ fn journal_export(record: &Path, destination: &Path, files: usize) -> Result<(),
     opened.refresh_manifest().map_err(|error| error.to_string())
 }
 
+/// What is at the export destination decides whether the export can proceed at all: `Ok(true)` means
+/// an existing file will be replaced, `Ok(false)` that a new one is created. A link is refused
+/// outright (it could point into the source); a file that is already there is replaced only with
+/// `--force`, so `--yes` in a script cannot silently overwrite something.
+fn check_destination(absolute: &Path, force: bool, err: &mut dyn Write) -> Result<bool, Exit> {
+    let refusal = match destination_state(absolute) {
+        DestinationState::Missing => return Ok(false),
+        DestinationState::File if force => return Ok(true),
+        DestinationState::File => "already exists; pass --force to replace it",
+        DestinationState::Link => "is a symbolic link; export never writes through a link",
+        DestinationState::Other => "exists and is not a regular file",
+    };
+    let _ = writeln!(err, "aporia agent export: {} {refusal}", absolute.display());
+    Err(Exit::Usage)
+}
+
+/// Ask whether to write the patch. `None` means the person said yes; `Some(exit)` ends the command
+/// (they said no, there was no answer, or the answer could not be read).
+fn confirm_export(
+    absolute: &Path,
+    replacing: bool,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> Option<Exit> {
+    let note = if replacing {
+        " (exists, will be replaced)"
+    } else {
+        ""
+    };
+    let _ = write!(
+        out,
+        "write the patch to {}{note}? [y/N] ",
+        absolute.display()
+    );
+    let _ = out.flush();
+    let mut line = String::new();
+    match std::io::stdin().read_line(&mut line) {
+        Ok(0) => {}
+        Ok(_) => {
+            let answer = line.trim().to_ascii_lowercase();
+            if answer == "y" || answer == "yes" {
+                return None;
+            }
+        }
+        Err(error) => {
+            let _ = writeln!(err, "aporia agent export: cannot read the answer: {error}");
+            return Some(Exit::Input);
+        }
+    }
+    let _ = writeln!(out, "export refused; nothing written");
+    Some(Exit::Clean)
+}
+
 /// `aporia agent export <dir> --out FILE [--yes]`: the person authorises the write directly.
 fn export_command(flags: &[String], out: &mut dyn Write, err: &mut dyn Write) -> Exit {
-    let (record, destination, yes) = match parse_export(flags) {
+    let ExportArgs {
+        record,
+        destination,
+        yes,
+        force,
+    } = match parse_export(flags) {
         Ok(parsed) => parsed,
         Err(reason) => {
             let _ = writeln!(err, "aporia agent export: {reason}");
@@ -974,6 +1050,10 @@ fn export_command(flags: &[String], out: &mut dyn Write, err: &mut dyn Write) ->
         );
         return Exit::Usage;
     }
+    let replacing = match check_destination(&absolute, force, err) {
+        Ok(replacing) => replacing,
+        Err(exit) => return exit,
+    };
     let digest = aporia_store::digest::sha256_hex(set.patch.as_bytes());
     let _ = writeln!(
         out,
@@ -990,36 +1070,11 @@ fn export_command(flags: &[String], out: &mut dyn Write, err: &mut dyn Write) ->
             set.binary.join(", ")
         );
     }
-    if !yes {
-        let _ = write!(out, "write the patch to {}? [y/N] ", absolute.display());
-        let _ = out.flush();
-        let mut line = String::new();
-        match std::io::stdin().read_line(&mut line) {
-            Ok(0) => {
-                let _ = writeln!(out, "export refused; nothing written");
-                return Exit::Clean;
-            }
-            Ok(_) => {}
-            Err(error) => {
-                let _ = writeln!(err, "aporia agent export: cannot read the answer: {error}");
-                return Exit::Input;
-            }
-        }
-        let answer = line.trim().to_ascii_lowercase();
-        if answer != "y" && answer != "yes" {
-            let _ = writeln!(out, "export refused; nothing written");
-            return Exit::Clean;
-        }
+    if !yes && let Some(exit) = confirm_export(&absolute, replacing, out, err) {
+        return exit;
     }
-    if let Some(parent) = absolute.parent() {
-        let _ = std::fs::create_dir_all(parent);
-    }
-    if let Err(error) = std::fs::write(&absolute, set.patch.as_bytes()) {
-        let _ = writeln!(
-            err,
-            "aporia agent export: cannot write {}: {error}",
-            absolute.display()
-        );
+    if let Err(error) = write_export(&absolute, set.patch.as_bytes(), replacing) {
+        let _ = writeln!(err, "aporia agent export: {error}");
         return Exit::Input;
     }
     // The export is journalled, and a finished record's manifest is refreshed so its integrity

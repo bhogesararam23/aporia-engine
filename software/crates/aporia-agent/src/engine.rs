@@ -721,11 +721,10 @@ impl Engine {
                 return Ok(());
             }
         };
-        let target = std::path::Path::new(&destination);
-        if let Some(parent) = target.parent() {
-            let _ = std::fs::create_dir_all(parent);
-        }
-        match std::fs::write(target, &bytes) {
+        // An export from the model's request creates a new file and never replaces one (the tool
+        // refused an existing destination before asking; this refuses one that appeared since).
+        match crate::tools::export::write_export(std::path::Path::new(&destination), &bytes, false)
+        {
             Ok(()) => {
                 self.journal(
                     "changeset.exported",
