@@ -33,13 +33,42 @@ fn digest_of(path: &Path) -> Option<String> {
     fs::read(path).ok().map(|bytes| sha256_hex(&bytes))
 }
 
+static TEMPORARY_SEQUENCE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// A name for the temporary file that cannot be a project file: the target's own name, kept whole
+/// and extended, plus the process and a counter. `with_extension` replaced the extension instead,
+/// so `rule.py` and `rule.txt` shared a temporary and a project's own `rule.aporia-tmp` was
+/// overwritten and then renamed away without being recorded.
+fn temporary_name(path: &Path) -> std::path::PathBuf {
+    let name = path
+        .file_name()
+        .map_or_else(|| "file".into(), std::ffi::OsStr::to_os_string);
+    let mut temporary = std::ffi::OsString::from(".");
+    temporary.push(name);
+    temporary.push(format!(
+        ".{}.{}.aporia-tmp",
+        std::process::id(),
+        TEMPORARY_SEQUENCE.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+    ));
+    path.with_file_name(temporary)
+}
+
 /// Write the bytes to the workspace atomically: a temporary file beside the target, synced, then
-/// renamed over it.
+/// renamed over it. The temporary is created exclusively, so it never follows a link or replaces
+/// a file that was already there.
 fn write_atomically(path: &Path, bytes: &[u8]) -> Result<(), String> {
-    let temporary = path.with_extension("aporia-tmp");
-    fs::write(&temporary, bytes).map_err(|error| error.to_string())?;
-    if let Ok(file) = fs::File::open(&temporary) {
-        let _ = file.sync_all();
+    use std::io::Write as _;
+    let temporary = temporary_name(path);
+    let mut file = fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&temporary)
+        .map_err(|error| error.to_string())?;
+    let written = file.write_all(bytes).and_then(|()| file.sync_all());
+    drop(file);
+    if let Err(error) = written {
+        let _ = fs::remove_file(&temporary);
+        return Err(error.to_string());
     }
     fs::rename(&temporary, path).map_err(|error| {
         let _ = fs::remove_file(&temporary);
