@@ -19,10 +19,8 @@ fn names_in(text: &str) -> BTreeSet<String> {
         let tail = &rest[start..];
         let end = tail.find(".json").map_or(tail.len(), |i| i + ".json".len());
         let name = &tail[..end];
-        if name.ends_with(".json")
-            && name[..name.len() - ".json".len()]
-                .chars()
-                .all(|c| c.is_ascii_alphanumeric() || c == '-')
+        if let Some(stem) = name.strip_suffix(".json")
+            && stem.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
         {
             found.insert(name.to_string());
         }
@@ -38,7 +36,7 @@ fn every_results_file_has_a_row_and_every_row_has_a_file() {
         .expect("the results directory exists")
         .filter_map(Result::ok)
         .map(|e| e.file_name().to_string_lossy().to_string())
-        .filter(|n| n.starts_with("results-") && n.ends_with(".json"))
+        .filter(|n| n.starts_with("results-") && n.strip_suffix(".json").is_some())
         .collect();
     assert!(!on_disk.is_empty(), "no results found in {dir:?}");
 
