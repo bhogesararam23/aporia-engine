@@ -58,6 +58,43 @@ pub const COMMANDS: [&str; 9] = [
     "list", "verify", "audit", "reach", "run", "verdict", "scan", "explain", "e2",
 ];
 
+/// The process's arguments after the program name, or the reason one of them cannot be used.
+///
+/// `std::env::args()` panics on an argument that is not valid Unicode, and a file name on Linux or
+/// macOS is an arbitrary byte string, so a path the user can legitimately have would crash the
+/// process with exit 101 -- a status outside the documented table. The commands take their
+/// arguments as text, so such an argument is refused here, by position and by a lossy rendering the
+/// reader can recognise, as a usage error.
+///
+/// # Errors
+///
+/// A sentence naming the offending argument.
+pub fn arguments() -> Result<Vec<String>, String> {
+    text_arguments(std::env::args_os().skip(1))
+}
+
+/// [`arguments`] over any sequence, so the refusal can be tested without a process.
+///
+/// # Errors
+///
+/// A sentence naming the first argument that is not valid Unicode.
+pub fn text_arguments(
+    raw: impl IntoIterator<Item = std::ffi::OsString>,
+) -> Result<Vec<String>, String> {
+    raw.into_iter()
+        .enumerate()
+        .map(|(index, argument)| {
+            argument.into_string().map_err(|bad| {
+                format!(
+                    "argument {} ({:?}) is not valid Unicode; rename the file or pass a path that is",
+                    index + 1,
+                    bad.to_string_lossy()
+                )
+            })
+        })
+        .collect()
+}
+
 #[must_use]
 pub fn usage(program: &str) -> String {
     // The arm names come from the enum that owns them, the same discipline that killed the `halton`
@@ -1268,4 +1305,40 @@ pub fn run_e2(flags: &[String]) -> Result<i32, String> {
         print!("{}", crate::e2::report(full, &comparisons));
     }
     Ok(0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::text_arguments;
+    use std::ffi::OsString;
+
+    fn os(words: &[&str]) -> Vec<OsString> {
+        words.iter().map(OsString::from).collect()
+    }
+
+    #[test]
+    fn ordinary_arguments_pass_through_unchanged() {
+        assert_eq!(
+            text_arguments(os(&["run", "model.ap", "--budget", "10"])),
+            Ok(vec![
+                "run".to_string(),
+                "model.ap".to_string(),
+                "--budget".to_string(),
+                "10".to_string()
+            ])
+        );
+        assert_eq!(text_arguments(os(&[])), Ok(Vec::new()));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_first_non_unicode_argument_is_named_by_position() {
+        use std::os::unix::ffi::OsStringExt;
+        let mut raw = os(&["run"]);
+        raw.push(OsString::from_vec(b"\xff.ap".to_vec()));
+        raw.push(OsString::from_vec(b"\xfe".to_vec()));
+        let error = text_arguments(raw).expect_err("not Unicode");
+        assert!(error.starts_with("argument 2 ("), "{error}");
+        assert!(error.contains("is not valid Unicode"), "{error}");
+    }
 }

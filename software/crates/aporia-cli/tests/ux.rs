@@ -227,3 +227,24 @@ fn an_objective_called_help_does_not_print_usage_and_succeed() {
     );
     assert_ne!(out.status.code(), Some(0), "{}", text(&out.stderr));
 }
+
+#[cfg(unix)]
+#[test]
+fn an_argument_that_is_not_unicode_is_a_usage_error_not_a_panic() {
+    use std::ffi::OsStr;
+    use std::os::unix::ffi::OsStrExt;
+    // A path with a byte that is not UTF-8 is a legal Linux file name. It used to panic inside
+    // `std::env::args()` (exit 101, a status outside the documented table).
+    let bad = OsStr::from_bytes(b"\xff.ap");
+    for command in ["run", "replay", "report", "bench"] {
+        let out = aporia()
+            .arg(command)
+            .arg(bad)
+            .output()
+            .expect("aporia runs");
+        let shown = text(&out.stderr);
+        assert_eq!(out.status.code(), Some(2), "{command}: {shown}");
+        assert!(shown.contains("is not valid Unicode"), "{command}: {shown}");
+        assert!(!shown.contains("panicked"), "{command}: {shown}");
+    }
+}

@@ -18,7 +18,13 @@
 use aporia_bench::cli;
 
 fn main() {
-    let args: Vec<String> = std::env::args().skip(1).collect();
+    let args = match cli::arguments() {
+        Ok(args) => args,
+        Err(e) => {
+            eprintln!("aporia-bench: {e}");
+            std::process::exit(2);
+        }
+    };
     let command = args.first().map_or("help", String::as_str);
     match cli::dispatch("aporia-bench", command, &args[1..]) {
         Ok(code) => std::process::exit(code),

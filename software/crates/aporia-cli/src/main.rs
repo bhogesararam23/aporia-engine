@@ -76,7 +76,13 @@ fn usage() -> &'static str {
 }
 
 fn main() {
-    let args: Vec<String> = std::env::args().skip(1).collect();
+    let args = match aporia_bench::cli::arguments() {
+        Ok(args) => args,
+        Err(error) => {
+            eprintln!("aporia: {error}");
+            std::process::exit(Exit::Usage.code());
+        }
+    };
     let exit = match args.first().map(String::as_str) {
         None => {
             eprint!("{}", usage());
