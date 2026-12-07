@@ -29,7 +29,8 @@ aporia investigate report <investigation-dir>
 - `--provider scripted:<transcript.json>` consumes a committed transcript. It is a test double and the
   offline demo; the report says **no model was consulted**.
 - `--provider http://host:port/v1 --model NAME` talks to a local OpenAI-compatible endpoint over plain
-  HTTP. There is no TLS and no vendor adapter in this slice.
+  HTTP. `aporia investigate` has no TLS and no vendor adapter; HTTPS endpoints (with `--api-key-env` and
+  `--ca-file`) are served by `aporia agent`, described in [agent-workbench.md](agent-workbench.md).
 - The plan is printed and **refused** unless `--approve` is given or standard input is a terminal.
 - `--allow-exec` names a bare program an `exec` task may run. With none, any `exec` task is rejected
   before approval.

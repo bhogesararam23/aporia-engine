@@ -285,17 +285,21 @@ them; its own limits are in the next section, and the first slice keeps working 
   2 KiB per README. The summary says when it truncated; facts are not a claim that an absent thing is
   missing.
 - **Approval is one-shot.** The model cannot add or change a task afterwards. A follow-up it suggests is
-  recorded and reported, not executed. There is no resume of an interrupted investigation.
+  recorded and reported, not executed. `aporia investigate` cannot resume an interrupted investigation
+  (`aporia agent resume` can).
 - **No live language model was tested.** There was no provider key or local endpoint on the build
   machine. The HTTP provider is tested against a local mock server, and the committed demonstration uses
   a human-authored scripted transcript. The record labels a scripted provider as one; no live-model
   quality claim is made.
-- **No TLS and no vendor adapter.** The HTTP provider speaks plain HTTP to a local endpoint. HTTPS is
-  refused at construction rather than half-supported. There is no authentication header and no support
-  for content-part responses; an endpoint that needs either is not supported by this slice.
-- **No patch-and-verify stage.** The tasks are observations: the instrument run and `exec`. The agent
-  does not edit the project, compare a modified version, or run regression tests for a change. The
-  charter's stage 7 is future work.
+- **`aporia investigate` has no TLS and no vendor adapter.** Its HTTP provider speaks plain HTTP to a
+  local endpoint, and HTTPS is refused at construction rather than half-supported. There is no
+  authentication header and no support for content-part responses; an endpoint that needs either needs
+  `aporia agent`, which has an HTTPS provider with bearer authentication (see the workbench section
+  below).
+- **`aporia investigate` has no patch-and-verify stage.** Its tasks are observations: the instrument run
+  and `exec`. It does not edit the project, compare a modified version, or run regression tests for a
+  change. `aporia agent` does edit the workspace copy, compare results and export a patch (see the
+  workbench section below); the charter's stage 7 is future work for `investigate`.
 - **Follow-ups are a list, not a ranked backlog.** `suggest_experiment` records a question, rationale,
   method and cost; the report prints the list. It is not ranked against the remaining gaps, and the
   agent cannot start one without a new investigation.
