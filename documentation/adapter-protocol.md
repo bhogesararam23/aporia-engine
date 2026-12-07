@@ -148,7 +148,7 @@ Everything else — the declared rules, divergence, sensitivity probes, symmetry
 fusion, the atlas, findings, archives and the report — runs identically for a foreign model, with
 nothing special-cased. `software/crates/aporia-adapter/tests/python_program.rs` asserts that a program
 written in a language sharing no code with APORIA satisfies all of it, and
-`software/crates/aporia-search/src/campaign.rs` asserts that the analysis path is the same one.
+`software/crates/aporia-search/src/campaign/tests.rs` asserts that the analysis path is the same one.
 
 ## Writing one
 
