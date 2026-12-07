@@ -20,7 +20,7 @@ aporia agent list [--workdir DIR]
 aporia agent resume <investigation-dir> --provider PROVIDER [--model NAME] \
     [--provider-timeout MS] [--batch]
 aporia agent status <investigation-dir>
-aporia agent export <investigation-dir> --out FILE [--yes]
+aporia agent export <investigation-dir> --out FILE [--yes] [--force]
 aporia agent report <investigation-dir>
 ```
 
