@@ -10,7 +10,6 @@ description = "The Trust Atlas: an adaptive partition of the parameter space, it
 
 [dependencies]
 aporia-ir = { path = "../aporia-ir" }
-aporia-evidence = { path = "../aporia-evidence" }
 
 [lints]
 workspace = true

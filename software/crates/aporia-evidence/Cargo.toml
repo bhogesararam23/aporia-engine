@@ -8,8 +8,5 @@ authors.workspace = true
 repository.workspace = true
 description = "Evidence as first-class data: five channels, robust calibration, correlation-aware fusion and Pareto ranking."
 
-[dependencies]
-aporia-ir = { path = "../aporia-ir" }
-
 [lints]
 workspace = true

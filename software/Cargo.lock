@@ -43,7 +43,6 @@ dependencies = [
 name = "aporia-boundary"
 version = "0.1.0"
 dependencies = [
- "aporia-evidence",
  "aporia-ir",
 ]
 
@@ -73,9 +72,6 @@ dependencies = [
 [[package]]
 name = "aporia-evidence"
 version = "0.1.0"
-dependencies = [
- "aporia-ir",
-]
 
 [[package]]
 name = "aporia-ir"
