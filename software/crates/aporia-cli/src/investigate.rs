@@ -61,10 +61,7 @@ pub fn command(flags: &[String], out: &mut dyn Write, err: &mut dyn Write) -> Ex
     if flags.first().map(String::as_str) == Some("report") {
         return report_command(&flags[1..], out, err);
     }
-    if flags
-        .iter()
-        .any(|arg| arg == "--help" || arg == "-h" || arg == "help")
-    {
+    if crate::run::help_requested(flags) {
         let _ = write!(out, "{}", usage());
         return Exit::Clean;
     }
@@ -172,10 +169,7 @@ fn exit_for(outcome: Outcome, findings: &[aporia_agent::Finding]) -> Exit {
 }
 
 fn report_command(flags: &[String], out: &mut dyn Write, err: &mut dyn Write) -> Exit {
-    if flags
-        .iter()
-        .any(|arg| arg == "--help" || arg == "-h" || arg == "help")
-    {
+    if crate::run::help_requested(flags) {
         let _ = write!(out, "{}", usage());
         return Exit::Clean;
     }

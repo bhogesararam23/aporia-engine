@@ -99,10 +99,7 @@ enum ProviderArg {
 
 /// The command. `out` is for the conversation, `err` for refusals.
 pub fn command(flags: &[String], out: &mut dyn Write, err: &mut dyn Write) -> Exit {
-    if flags
-        .iter()
-        .any(|arg| arg == "--help" || arg == "-h" || arg == "help")
-    {
+    if crate::run::help_requested(flags) {
         let _ = write!(out, "{}", usage());
         return Exit::Clean;
     }
