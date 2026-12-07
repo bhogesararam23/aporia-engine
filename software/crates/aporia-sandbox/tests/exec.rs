@@ -274,3 +274,36 @@ fn the_default_environment_is_the_parents_minus_credential_shaped_names() {
         "the child inherited something the scrub was supposed to remove"
     );
 }
+
+#[cfg(unix)]
+#[test]
+fn a_process_killed_by_a_signal_reports_the_signal_not_an_exit_code() {
+    let (_temp, sandbox) = sandbox();
+    let spec = ExecSpec::new(vec![
+        "sh".to_string(),
+        "-c".to_string(),
+        "kill -9 $$".to_string(),
+    ])
+    .with_env_allowlist(vec!["PATH".to_string()]);
+    let outcome = sandbox.exec(&spec);
+    assert_eq!(outcome.status, ExecStatus::Completed);
+    assert_eq!(outcome.exit_code, None);
+    assert_eq!(outcome.signal, Some(9));
+    assert_eq!(outcome.ended_by(), "was terminated by signal 9 (SIGKILL)");
+}
+
+#[cfg(unix)]
+#[test]
+fn a_normal_exit_has_a_code_and_no_signal() {
+    let (_temp, sandbox) = sandbox();
+    let spec = ExecSpec::new(vec![
+        "sh".to_string(),
+        "-c".to_string(),
+        "exit 3".to_string(),
+    ])
+    .with_env_allowlist(vec!["PATH".to_string()]);
+    let outcome = sandbox.exec(&spec);
+    assert_eq!(outcome.exit_code, Some(3));
+    assert_eq!(outcome.signal, None);
+    assert_eq!(outcome.ended_by(), "exited 3");
+}

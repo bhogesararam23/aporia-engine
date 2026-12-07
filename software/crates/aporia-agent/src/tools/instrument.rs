@@ -115,8 +115,7 @@ impl Tool for InstrumentRun {
         ]);
         match outcome.status {
             ExecStatus::Completed => {
-                let code = outcome.exit_code.unwrap_or(-1);
-                if code != 0 {
+                if outcome.exit_code != Some(0) {
                     let excerpt = if outcome.stderr.text.trim().is_empty() {
                         outcome.stdout.text.trim().to_string()
                     } else {
@@ -124,7 +123,7 @@ impl Tool for InstrumentRun {
                     };
                     return Err(ToolFailure::new(
                         ErrorClass::Execution,
-                        format!("the instrument exited {code}: {excerpt}"),
+                        format!("the instrument {}: {excerpt}", outcome.ended_by()),
                     )
                     .with_data(data));
                 }

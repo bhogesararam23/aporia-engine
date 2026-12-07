@@ -155,12 +155,19 @@ impl Tool for RunCommand {
 
         match outcome.status {
             ExecStatus::Completed => {
-                let code = outcome.exit_code.unwrap_or(-1);
-                data = merge(
-                    data,
-                    Json::object(vec![("exit_code", Json::count(code.max(0) as u64))]),
-                );
-                if code == 0 {
+                // A process killed by a signal has no exit code: record that as null plus the
+                // signal, never as 0, which is the value that means success.
+                let mut ending = vec![(
+                    "exit_code",
+                    outcome
+                        .exit_code
+                        .map_or(Json::Null, |code| Json::count(u64::from(code as u32))),
+                )];
+                if let Some(signal) = outcome.signal {
+                    ending.push(("signal", Json::count(signal as u64)));
+                }
+                data = merge(data, Json::object(ending));
+                if outcome.exit_code == Some(0) {
                     let mut text = String::new();
                     let _ = writeln!(
                         text,
@@ -197,7 +204,7 @@ impl Tool for RunCommand {
                 let excerpt = excerpt(&outcome.stderr.text, &outcome.stdout.text);
                 Err(ToolFailure::new(
                     ErrorClass::Execution,
-                    format!("`{}` exited {code}: {excerpt}", argv.join(" ")),
+                    format!("`{}` {}: {excerpt}", argv.join(" "), outcome.ended_by()),
                 )
                 .with_data(data))
             }
