@@ -1,0 +1,81 @@
+# Changelog
+
+All notable changes to APORIA are recorded here. The version is `0.1.0` and has not been released, so
+there is one **Unreleased** section; entries name the issue they close where there is one. Changes to a
+format that a record is written in are also listed under [Record schemas](#record-schemas), because
+those are read later, possibly by another build.
+
+## Unreleased
+
+### Changed behaviour you can see
+
+- `aporia run` samples the numerical and differential channels by default (every 11th point) and has
+  `--numerical-every N` / `--differential-every N`; the summary lists what each channel did and the
+  verdict names the channels that did not run (#39). A model that is wrong by the same amount
+  everywhere is now `SUSPICIOUS` with the reference path on.
+- An evaluation cut off at the interpreter's step budget is reported as a finding and counted in the
+  summary instead of being read as a result; `aporia run` exits `1` for it (#40).
+- `aporia agent` and `aporia investigate`:
+  - a provider request is bounded by one deadline across DNS, connect, TLS handshake, request and
+    retries, and `--provider-timeout MS` sets it (#22);
+  - `agent export` refuses a destination that is a link or an existing file unless `--force` is given
+    (#30);
+  - `agent report` prints what it verified, and the derived `report.md` and `investigation.json` are
+    verified against the manifest (#31);
+  - a timeout, a cancel and a normal exit end the command's whole process group (#25);
+  - children receive one minimal environment (`aporia_sandbox::minimal_environment()`) on every
+    execution path, and credential-shaped names are read as words, including the `GIT_CONFIG_*` family
+    (#10, #27);
+  - the sandbox copy skips a link named like an ignored directory instead of aborting (#23);
+  - the provider's own error is kept when a session fails, chunked responses are decoded, errors are
+    classified by status first, and a provider error body is cut on a character boundary instead of
+    panicking (#19, #20, #21).
+- Command line: the bare word `help` is a help request only when it stands alone (#17); a non-Unicode
+  argument is a usage error, exit `2`, instead of a panic (#16); a closed standard output ends the
+  command quietly, exit `0` for a broken pipe and `13` for a real write error (#15).
+- The parser bounds expression and loop nesting (128) and the rendered diagnostics (#14, #52).
+- `aporia replay`, `report` and `compare` verify every archive file against the manifest before parsing
+  it, and name an unlisted or altered file as an integrity failure, exit `5`, not an input error (#28,
+  #29).
+- `write_file` uses a unique exclusive temporary name (#26).
+- The workspace tests compile on Linux (#9), the `source_git` test no longer fails when `GIT_CONFIG_COUNT`
+  is set (#10) and the lint gate is clean on current stable clippy (#12).
+- A signal kill is recorded as a signal, not `exited -1` (#24).
+- `aporia agent report` prints the investigation directory, not a Debug vector (#18).
+
+### Documentation
+
+- The README, usage text and documentation describe HTTPS as shipped (#32) and no longer hard-code
+  test or crate counts (#13, #33).
+- Added `SECURITY.md`, `CONTRIBUTING.md`, issue and pull request templates, and this file (#34).
+
+## Record schemas
+
+What is written, what a reader does with an older or newer one, and what has changed. A record is
+never rewritten by a newer build; it is read, and an unknown version is refused by name rather than
+guessed at.
+
+| record | field | current | reader behaviour |
+|---|---|---|---|
+| analysis archive `manifest.json` | `"schema"` | `aporia.experiment/1` | any other value is refused, naming the value |
+| archive `findings/*.apx` | `"schema"` | `aporia.finding/1` | any other value is refused |
+| archive `summary.json` | `"schema"` | `aporia.summary/1` | written, read by `report` |
+| `aporia compare --json` | `"schema"` | `aporia.compare/1` | output format only |
+| agent record `manifest.json`, `investigation.json` | `"schema"` | `2` | |
+| agent `session.json` (checkpoint) | `"schema"` | `1` | a different value is refused; a corrupt or unreadable checkpoint is rebuilt from the journal |
+
+Changes within a schema, with the reader's treatment of records that predate them:
+
+- **Archive `manifest.json` config** — `absolute_differential: true` is written under `config` only
+  when a run used it (`aporia run`); a run that did not has exactly the bytes it had before, so older
+  archives and the benchmark's are unchanged (#39). `compare` shows it as present on one side only.
+- **Archive verification** — every file in the archive must be listed in the manifest with a matching
+  digest, and a file that is present but unlisted is an integrity problem (#28, #29).
+- **Agent record manifest** — gained a `derived` object holding the digests of `report.md` and
+  `investigation.json` (#31). A record written before that has no `derived` object, and the reader
+  verifies only what the manifest names: the journal chain and the `sandbox.json` digest, as before.
+- **Evidence strengths** — the Differential channel's calibration is unchanged for the benchmark and
+  the library; only `aporia run` opts into the fixed strength (`Config::absolute_differential`).
+
+If you change what a record contains, bump the schema when an old reader would misread it, keep the
+reader tolerant of the older shape when it can, and add a line here.
