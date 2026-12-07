@@ -19,8 +19,9 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
-/// How long to wait for the pipes after the direct child has ended. A grandchild that inherited
-/// stdout can keep them open forever; the outcome reports whether both streams reached EOF.
+/// How long to wait for the pipes after the child has ended. A descendant that left the child's
+/// process group while holding stdout can keep them open forever; the outcome reports whether both
+/// streams reached EOF.
 const DRAIN_GRACE: Duration = Duration::from_secs(2);
 
 /// Bytes retained by default from each stream. The digest still covers everything read.
@@ -276,9 +277,9 @@ pub fn exec_in(directory: &Path, spec: &ExecSpec) -> ExecOutcome {
     exec_in_with_cancel(directory, spec, None)
 }
 
-/// The same execution with a cancellation flag. When the flag is set, the direct child is killed
-/// and the outcome says `Cancelled`. Descendants are not tracked: a grandchild can survive the
-/// kill, which is why draining has its own deadline -- the same limitation the timeout has.
+/// The same execution with a cancellation flag. When the flag is set, the child and the process
+/// group it leads are killed and the outcome says `Cancelled`. A descendant that started its own
+/// session or group is not reached, which is why draining keeps its own deadline.
 #[must_use]
 pub fn exec_in_with_cancel(
     directory: &Path,
@@ -347,6 +348,13 @@ fn spawn(directory: &Path, spec: &ExecSpec) -> Result<Child, String> {
         command.env(name, value);
     }
     command.env("APORIA_SANDBOX", "1");
+    // The child leads a process group of its own, so that [`end_tree`] can end it and everything it
+    // started. Without this a timeout killed the direct child and left its workers running.
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        command.process_group(0);
+    }
     command
         .spawn()
         .map_err(|error| format!("cannot start `{}`: {error}", spec.argv[0]))
@@ -362,28 +370,60 @@ enum WaitEnd {
 fn wait_for(child: &mut Child, deadline: Instant, cancel: Option<&AtomicBool>) -> WaitEnd {
     loop {
         if cancel.is_some_and(|flag| flag.load(Ordering::SeqCst)) {
-            let _ = child.kill();
-            let _ = child.wait();
+            end_tree(child);
             return WaitEnd::Cancelled;
         }
         match child.try_wait() {
-            Ok(Some(status)) => return WaitEnd::Exited(status),
+            Ok(Some(status)) => {
+                // The child is gone; anything it left running is not part of the result and would
+                // go on writing into the workspace after the tool result is recorded.
+                end_descendants(child);
+                return WaitEnd::Exited(status);
+            }
             Ok(None) => {
                 if Instant::now() >= deadline {
-                    let _ = child.kill();
-                    let _ = child.wait();
+                    end_tree(child);
                     return WaitEnd::TimedOut;
                 }
                 thread::sleep(Duration::from_millis(5));
             }
             Err(error) => {
-                let _ = child.kill();
-                let _ = child.wait();
+                end_tree(child);
                 return WaitEnd::Failed(format!("cannot wait for the child: {error}"));
             }
         }
     }
 }
+
+/// End the child and everything it started, and reap the child.
+fn end_tree(child: &mut Child) {
+    end_descendants(child);
+    let _ = child.kill();
+    let _ = child.wait();
+}
+
+/// Kill the process group the child leads (Unix), or its process tree (Windows). Best effort: the
+/// group may already be empty, which is the usual case and not an error.
+#[cfg(unix)]
+fn end_descendants(child: &Child) {
+    use rustix::process::{Pid, Signal, kill_process_group};
+    if let Some(group) = i32::try_from(child.id()).ok().and_then(Pid::from_raw) {
+        let _ = kill_process_group(group, Signal::KILL);
+    }
+}
+
+#[cfg(windows)]
+fn end_descendants(child: &Child) {
+    // `taskkill /T` walks the tree; there is no safe-Rust job-object API in `std`.
+    let _ = Command::new("taskkill")
+        .args(["/T", "/F", "/PID", &child.id().to_string()])
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status();
+}
+
+#[cfg(not(any(unix, windows)))]
+fn end_descendants(_child: &Child) {}
 
 fn finish_capture(
     stdout_state: &Arc<Mutex<CaptureState>>,
