@@ -23,11 +23,16 @@ const DEFAULT_MAX_TURNS: usize = 32;
 const DEFAULT_MAX_TOOL_CALLS: usize = 64;
 const DEFAULT_TOTAL_TIMEOUT_MS: u64 = 600_000;
 const DEFAULT_WORKDIR: &str = ".aporia/investigations";
+/// How long one request to the model may take in total (name lookup, connection, handshake, request
+/// and response). `--provider-timeout` changes it; `--timeout` is the investigation's own budget.
+const DEFAULT_PROVIDER_TIMEOUT_MS: u64 = 120_000;
+const MAX_PROVIDER_TIMEOUT_MS: u64 = 3_600_000;
 
 fn usage() -> &'static str {
     "usage: aporia agent <project-dir> --objective TEXT --provider PROVIDER\n\
      \x20   [--model NAME] [--workdir DIR] [--allow-exec PROGRAM]... [--allow-write]\n\
-     \x20   [--max-turns N] [--max-tool-calls N] [--timeout MS] [--batch]\n\
+     \x20   [--max-turns N] [--max-tool-calls N] [--timeout MS] [--provider-timeout MS]\n\
+     \x20   [--batch]\n\
      \x20 open an interactive investigation. The agent inspects the project, proposes a plan, and\n\
      \x20 waits for your approval before anything runs. PROVIDER is `scripted:<transcript.json>`\n\
      \x20 or `http://host:port/v1` / `https://host/v1` (with --model; HTTPS also takes\n\
@@ -89,6 +94,7 @@ struct Args {
     max_turns: usize,
     max_tool_calls: usize,
     timeout_ms: u64,
+    provider_timeout_ms: u64,
     batch: bool,
 }
 
@@ -133,6 +139,7 @@ pub fn command(flags: &[String], out: &mut dyn Write, err: &mut dyn Write) -> Ex
         args.model.as_deref(),
         args.api_key_env.as_deref(),
         args.ca_file.as_deref(),
+        args.provider_timeout_ms,
     ) {
         Ok(provider) => provider,
         Err(error) => {
@@ -608,6 +615,7 @@ fn build_provider(
     model: Option<&str>,
     api_key_env: Option<&str>,
     ca_file: Option<&Path>,
+    timeout_ms: u64,
 ) -> Result<Box<dyn aporia_agent::ModelProvider>, String> {
     match arg {
         ProviderArg::Scripted(path) => Ok(Box::new(
@@ -616,13 +624,13 @@ fn build_provider(
         ProviderArg::Http(base) => {
             let model = model.ok_or_else(|| "an HTTP provider needs --model NAME".to_string())?;
             Ok(Box::new(
-                HttpProvider::new(base, model, 120_000).map_err(|error| error.to_string())?,
+                HttpProvider::new(base, model, timeout_ms).map_err(|error| error.to_string())?,
             ))
         }
         ProviderArg::Https(base) => {
             let model = model.ok_or_else(|| "an HTTPS provider needs --model NAME".to_string())?;
             let provider =
-                HttpsProvider::new(base, model, 120_000).map_err(|error| error.to_string())?;
+                HttpsProvider::new(base, model, timeout_ms).map_err(|error| error.to_string())?;
             let provider = match api_key_env {
                 Some(variable) => provider
                     .with_api_key_env(variable)
@@ -651,7 +659,18 @@ struct ResumeArgs {
     model: Option<String>,
     api_key_env: Option<String>,
     ca_file: Option<PathBuf>,
+    provider_timeout_ms: u64,
     batch: bool,
+}
+
+/// Check a `--provider-timeout` value: at least a millisecond, at most an hour.
+fn provider_timeout(milliseconds: u64) -> Result<u64, String> {
+    if milliseconds == 0 || milliseconds > MAX_PROVIDER_TIMEOUT_MS {
+        return Err(format!(
+            "--provider-timeout must be between 1 and {MAX_PROVIDER_TIMEOUT_MS} milliseconds"
+        ));
+    }
+    Ok(milliseconds)
 }
 
 /// The provider a `--provider` value names.
@@ -678,6 +697,7 @@ fn parse_resume(flags: &[String]) -> Result<ResumeArgs, String> {
     let mut model: Option<String> = None;
     let mut api_key_env: Option<String> = None;
     let mut ca_file: Option<PathBuf> = None;
+    let mut provider_timeout_ms = DEFAULT_PROVIDER_TIMEOUT_MS;
     let mut batch = false;
     let mut index = 0;
     while index < flags.len() {
@@ -697,6 +717,12 @@ fn parse_resume(flags: &[String]) -> Result<ResumeArgs, String> {
             "--model" => model = Some(value(&mut index, "--model")?),
             "--api-key-env" => api_key_env = Some(value(&mut index, "--api-key-env")?),
             "--ca-file" => ca_file = Some(PathBuf::from(value(&mut index, "--ca-file")?)),
+            "--provider-timeout" => {
+                provider_timeout_ms = provider_timeout(number(
+                    &value(&mut index, "--provider-timeout")?,
+                    "--provider-timeout",
+                )?)?;
+            }
             "--batch" => batch = true,
             other if other.starts_with("--") => {
                 return Err(format!("unknown flag `{other}`"));
@@ -727,6 +753,7 @@ fn parse_resume(flags: &[String]) -> Result<ResumeArgs, String> {
         model,
         api_key_env,
         ca_file,
+        provider_timeout_ms,
         batch,
     })
 }
@@ -747,6 +774,7 @@ fn resume_command(flags: &[String], out: &mut dyn Write, err: &mut dyn Write) ->
         args.model.as_deref(),
         args.api_key_env.as_deref(),
         args.ca_file.as_deref(),
+        args.provider_timeout_ms,
     ) {
         Ok(provider) => provider,
         Err(error) => {
@@ -1106,6 +1134,9 @@ fn report_command(flags: &[String], out: &mut dyn Write, err: &mut dyn Write) ->
     }
 }
 
+// One flag per match arm, then the cross-flag checks: splitting it would scatter the order in which
+// a bad command line is reported.
+#[allow(clippy::too_many_lines)]
 fn parse(flags: &[String]) -> Result<Args, String> {
     let mut project = None;
     let mut objective = None;
@@ -1119,6 +1150,7 @@ fn parse(flags: &[String]) -> Result<Args, String> {
     let mut max_turns = DEFAULT_MAX_TURNS;
     let mut max_tool_calls = DEFAULT_MAX_TOOL_CALLS;
     let mut timeout_ms = DEFAULT_TOTAL_TIMEOUT_MS;
+    let mut provider_timeout_ms = DEFAULT_PROVIDER_TIMEOUT_MS;
     let mut batch = false;
     let mut index = 0;
     while index < flags.len() {
@@ -1149,6 +1181,12 @@ fn parse(flags: &[String]) -> Result<Args, String> {
                     number(&value(&mut index, "--max-tool-calls")?, "--max-tool-calls")?;
             }
             "--timeout" => timeout_ms = number(&value(&mut index, "--timeout")?, "--timeout")?,
+            "--provider-timeout" => {
+                provider_timeout_ms = provider_timeout(number(
+                    &value(&mut index, "--provider-timeout")?,
+                    "--provider-timeout",
+                )?)?;
+            }
             other if other.starts_with("--") => {
                 return Err(format!("unknown flag `{other}`"));
             }
@@ -1201,6 +1239,7 @@ fn parse(flags: &[String]) -> Result<Args, String> {
         max_turns,
         max_tool_calls,
         timeout_ms,
+        provider_timeout_ms,
         batch,
     })
 }

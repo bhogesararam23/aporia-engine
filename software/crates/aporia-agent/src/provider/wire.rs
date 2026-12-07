@@ -9,6 +9,9 @@ use crate::json;
 use aporia_store::Json;
 use std::fmt::Write as _;
 use std::io::{Read, Write};
+use std::net::{IpAddr, SocketAddr, TcpStream, ToSocketAddrs};
+use std::sync::mpsc;
+use std::time::{Duration, Instant};
 
 pub const MAX_HEADER_BYTES: usize = 64 * 1024;
 pub const MAX_BODY_BYTES: u64 = 4 * 1024 * 1024;
@@ -101,6 +104,102 @@ fn split_authority(authority: &str, default_port: u16) -> Result<(String, u16), 
 fn parse_port(text: &str) -> Result<u16, ProviderError> {
     text.parse::<u16>()
         .map_err(|_| ProviderError::Malformed(format!("`{text}` is not a port")))
+}
+
+/// A socket whose every read and write is bounded by one deadline for the whole request.
+///
+/// `set_read_timeout` bounds a *single* read, so a server that sends one byte every few seconds can
+/// keep a request alive indefinitely while never exceeding it. Here each operation first re-arms the
+/// socket with the time that is left, and fails with `TimedOut` once there is none, so the total is
+/// bounded however the bytes arrive. It wraps the TCP stream, underneath TLS, so the handshake is
+/// bounded by the same deadline.
+#[derive(Debug)]
+pub struct Deadlined {
+    stream: TcpStream,
+    deadline: Instant,
+}
+
+impl Deadlined {
+    fn remaining(&self) -> std::io::Result<Duration> {
+        let left = self.deadline.saturating_duration_since(Instant::now());
+        if left.is_zero() {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::TimedOut,
+                "the request deadline passed",
+            ));
+        }
+        Ok(left)
+    }
+}
+
+impl Read for Deadlined {
+    fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+        self.stream.set_read_timeout(Some(self.remaining()?))?;
+        self.stream.read(buffer)
+    }
+}
+
+impl Write for Deadlined {
+    fn write(&mut self, buffer: &[u8]) -> std::io::Result<usize> {
+        self.stream.set_write_timeout(Some(self.remaining()?))?;
+        self.stream.write(buffer)
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        self.stream.flush()
+    }
+}
+
+/// Resolve `host:port` without waiting longer than the deadline.
+///
+/// `ToSocketAddrs` has no timeout of its own and a resolver that is unreachable can block for a long
+/// time, so a name is resolved on a helper thread and abandoned (not interrupted: std cannot) when
+/// the deadline passes. An address literal needs no resolver and is not looked up.
+fn resolve(host: &str, port: u16, deadline: Instant) -> Result<Vec<SocketAddr>, ProviderError> {
+    let bare = host.trim_start_matches('[').trim_end_matches(']');
+    if let Ok(ip) = bare.parse::<IpAddr>() {
+        return Ok(vec![SocketAddr::new(ip, port)]);
+    }
+    let left = deadline.saturating_duration_since(Instant::now());
+    if left.is_zero() {
+        return Err(ProviderError::Timeout);
+    }
+    let (send, receive) = mpsc::channel();
+    let name = format!("{host}:{port}");
+    let lookup = name.clone();
+    std::thread::spawn(move || {
+        let _ = send.send(
+            lookup
+                .to_socket_addrs()
+                .map(Iterator::collect::<Vec<SocketAddr>>),
+        );
+    });
+    match receive.recv_timeout(left) {
+        Ok(Ok(addresses)) => Ok(addresses),
+        Ok(Err(error)) => Err(ProviderError::Unreachable(format!("{name}: {error}"))),
+        Err(_) => Err(ProviderError::Timeout),
+    }
+}
+
+/// Open a TCP connection to `host:port`, resolving and connecting within `deadline` in total (not
+/// per address), and return it with every later read and write bounded by the same deadline.
+pub fn connect(host: &str, port: u16, deadline: Instant) -> Result<Deadlined, ProviderError> {
+    let addresses = resolve(host, port, deadline)?;
+    let mut last = None;
+    for address in addresses {
+        let left = deadline.saturating_duration_since(Instant::now());
+        if left.is_zero() {
+            return Err(ProviderError::Timeout);
+        }
+        match TcpStream::connect_timeout(&address, left) {
+            Ok(stream) => return Ok(Deadlined { stream, deadline }),
+            Err(error) => last = Some(error),
+        }
+    }
+    Err(ProviderError::Unreachable(format!(
+        "could not connect to {host}:{port}: {}",
+        last.map_or_else(|| "no address".to_string(), |error| error.to_string())
+    )))
 }
 
 /// One HTTP exchange over an already-connected stream. `extra_headers` carry the authorization

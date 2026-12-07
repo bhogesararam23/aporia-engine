@@ -8,8 +8,7 @@
 use super::wire::{self, Endpoint};
 use super::{ModelProvider, ModelRequest, ModelResponse, ProviderError};
 use aporia_store::Json;
-use std::net::{TcpStream, ToSocketAddrs};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// A client for a local OpenAI-compatible chat-completions endpoint.
 #[derive(Debug)]
@@ -53,38 +52,15 @@ impl HttpProvider {
             label,
         })
     }
-
-    fn connect(&self) -> Result<TcpStream, ProviderError> {
-        let address = format!("{}:{}", self.host, self.port);
-        let addresses = address
-            .to_socket_addrs()
-            .map_err(|error| ProviderError::Unreachable(format!("{address}: {error}")))?;
-        let mut last = None;
-        for address in addresses {
-            match TcpStream::connect_timeout(&address, self.timeout) {
-                Ok(stream) => {
-                    stream
-                        .set_read_timeout(Some(self.timeout))
-                        .map_err(|error| ProviderError::Unreachable(error.to_string()))?;
-                    stream
-                        .set_write_timeout(Some(self.timeout))
-                        .map_err(|error| ProviderError::Unreachable(error.to_string()))?;
-                    return Ok(stream);
-                }
-                Err(error) => last = Some(error),
-            }
-        }
-        Err(ProviderError::Unreachable(format!(
-            "could not connect to {address}: {}",
-            last.map_or_else(|| "no address".to_string(), |error| error.to_string())
-        )))
-    }
 }
 
 impl ModelProvider for HttpProvider {
     fn complete(&mut self, request: &ModelRequest) -> Result<ModelResponse, ProviderError> {
         let body = wire::encode_request(&self.model, request).to_compact();
-        let mut stream = self.connect()?;
+        // One deadline for the whole call -- name lookup, connection, request and response -- so a
+        // slow endpoint cannot hold it open by trickling bytes.
+        let deadline = Instant::now() + self.timeout;
+        let mut stream = wire::connect(&self.host, self.port, deadline)?;
         let (_, text) = wire::exchange(&mut stream, &self.host, self.port, &self.path, &body, &[])?;
         let document = Json::parse(&text).map_err(|error| {
             ProviderError::Malformed(format!("the answer is not JSON: {error}"))

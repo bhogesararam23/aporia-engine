@@ -14,10 +14,11 @@ with it in a terminal:
 aporia agent <project-dir> --objective TEXT --provider PROVIDER \
     [--model NAME] [--api-key-env VAR] [--ca-file FILE] [--workdir DIR] \
     [--allow-exec PROGRAM]... [--allow-write] \
-    [--max-turns N] [--max-tool-calls N] [--timeout MS] [--batch]
+    [--max-turns N] [--max-tool-calls N] [--timeout MS] [--provider-timeout MS] [--batch]
 
 aporia agent list [--workdir DIR]
-aporia agent resume <investigation-dir> --provider PROVIDER [--model NAME] [--batch]
+aporia agent resume <investigation-dir> --provider PROVIDER [--model NAME] \
+    [--provider-timeout MS] [--batch]
 aporia agent status <investigation-dir>
 aporia agent export <investigation-dir> --out FILE [--yes]
 aporia agent report <investigation-dir>

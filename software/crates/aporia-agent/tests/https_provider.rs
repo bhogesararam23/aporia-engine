@@ -351,3 +351,41 @@ fn the_key_never_reaches_the_investigation_record() {
     scan(&workdir);
     let _ = std::fs::remove_dir_all(&root);
 }
+
+#[test]
+fn a_tls_handshake_that_never_completes_is_bounded_by_the_deadline() {
+    // The endpoint accepts the TCP connection and then says nothing, so the handshake would wait for
+    // the first read timeout per attempt. One deadline covers the handshake, every attempt and the
+    // time between them.
+    let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
+    let port = listener.local_addr().expect("addr").port();
+    let holder = std::thread::spawn(move || {
+        let mut held = Vec::new();
+        listener.set_nonblocking(false).expect("blocking");
+        for _ in 0..3 {
+            if let Ok((stream, _)) = listener.accept() {
+                held.push(stream);
+            }
+        }
+        std::thread::sleep(std::time::Duration::from_secs(4));
+    });
+    let mut provider = HttpsProvider::new(&format!("https://127.0.0.1:{port}/v1"), "m", 700)
+        .expect("provider")
+        .with_root_certificate_pem(CERT)
+        .expect("root");
+    let started = std::time::Instant::now();
+    let error = provider.complete(&request()).expect_err("must fail");
+    let took = started.elapsed();
+    assert!(
+        matches!(
+            error,
+            ProviderError::Unreachable(_) | ProviderError::Timeout
+        ),
+        "{error:?}"
+    );
+    assert!(
+        took < std::time::Duration::from_millis(2_500),
+        "three attempts each took the full timeout: {took:?}"
+    );
+    drop(holder);
+}

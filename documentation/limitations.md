@@ -338,7 +338,11 @@ What the workbench does not claim, in the same spirit. Its contract is
   refused by `git apply`, not merged.
 - **HTTPS is tested against a local TLS endpoint, not a live vendor.** The provider uses the platform
   trust store (`native-tls`), retries only connection failures, timeouts and 429/5xx statuses (three
-  attempts), and redacts the bearer key from echoed error bodies. No live model endpoint was available
+  attempts), and redacts the bearer key from echoed error bodies. One request has one deadline,
+  `--provider-timeout MS` (default 120 000), covering name lookup, connection, TLS handshake, request,
+  response and the retries together; a server that trickles bytes cannot extend it. A name lookup that
+  blocks past the deadline is abandoned, not interrupted: its helper thread lives until the system
+  resolver returns. No live model endpoint was available
   on the build machine, so no live-model quality claim is made; the committed demonstrations remain
   scripted transcripts.
 - **The conversation is bounded, the record is not.** Past 256 KiB of tool output the oldest results

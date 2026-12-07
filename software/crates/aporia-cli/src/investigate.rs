@@ -17,12 +17,14 @@ const DEFAULT_MAX_TURNS: usize = 16;
 const DEFAULT_MAX_TOOL_CALLS: usize = 32;
 const DEFAULT_TOTAL_TIMEOUT_MS: u64 = 300_000;
 const DEFAULT_PROVIDER_TIMEOUT_MS: u64 = 120_000;
+const MAX_PROVIDER_TIMEOUT_MS: u64 = 3_600_000;
 const DEFAULT_WORKDIR: &str = ".aporia/investigations";
 
 fn usage() -> &'static str {
     "usage: aporia investigate <project-dir> --objective TEXT --provider PROVIDER\n\
      \x20   [--model NAME] [--workdir DIR] [--approve]\n\
      \x20   [--allow-exec PROGRAM]... [--max-turns N] [--max-tool-calls N] [--timeout MS]\n\
+     \x20   [--provider-timeout MS]\n\
      \x20   inspect a project, propose an evidence-backed plan, and run the approved tasks in a\n\
      \x20   sandbox copy. PROVIDER is `scripted:<transcript.json>` or `http://host:port/v1`\n\
      \x20   (with --model). The plan is printed and refused unless --approve is given or stdin\n\
@@ -54,6 +56,7 @@ struct Args {
     max_turns: usize,
     max_tool_calls: usize,
     timeout_ms: u64,
+    provider_timeout_ms: u64,
 }
 
 /// The command. `out` is for progress and reports, `err` for refusals.
@@ -90,7 +93,7 @@ pub fn command(flags: &[String], out: &mut dyn Write, err: &mut dyn Write) -> Ex
                 );
                 return Exit::Usage;
             };
-            match HttpProvider::new(base, model, DEFAULT_PROVIDER_TIMEOUT_MS) {
+            match HttpProvider::new(base, model, args.provider_timeout_ms) {
                 Ok(provider) => Box::new(provider),
                 Err(error) => {
                     let _ = writeln!(err, "aporia investigate: {error}");
@@ -220,6 +223,9 @@ fn shown(path: &std::path::Path) -> String {
         .map_or(text.clone(), str::to_string)
 }
 
+// One flag per match arm, then the cross-flag checks: splitting it would scatter the order in which
+// a bad command line is reported.
+#[allow(clippy::too_many_lines)]
 fn parse(flags: &[String]) -> Result<Args, String> {
     let mut project = None;
     let mut objective = None;
@@ -231,6 +237,7 @@ fn parse(flags: &[String]) -> Result<Args, String> {
     let mut max_turns = DEFAULT_MAX_TURNS;
     let mut max_tool_calls = DEFAULT_MAX_TOOL_CALLS;
     let mut timeout_ms = DEFAULT_TOTAL_TIMEOUT_MS;
+    let mut provider_timeout_ms = DEFAULT_PROVIDER_TIMEOUT_MS;
     let mut index = 0;
     while index < flags.len() {
         let flag = flags[index].as_str();
@@ -268,6 +275,12 @@ fn parse(flags: &[String]) -> Result<Args, String> {
                     number(&value(&mut index, "--max-tool-calls")?, "--max-tool-calls")?;
             }
             "--timeout" => timeout_ms = number(&value(&mut index, "--timeout")?, "--timeout")?,
+            "--provider-timeout" => {
+                provider_timeout_ms = number(
+                    &value(&mut index, "--provider-timeout")?,
+                    "--provider-timeout",
+                )?;
+            }
             other if other.starts_with("--") => {
                 return Err(format!("unknown flag `{other}`"));
             }
@@ -298,6 +311,11 @@ fn parse(flags: &[String]) -> Result<Args, String> {
     if timeout_ms == 0 || timeout_ms > 86_400_000 {
         return Err("--timeout must be between 1 and 86400000 milliseconds".to_string());
     }
+    if provider_timeout_ms == 0 || provider_timeout_ms > MAX_PROVIDER_TIMEOUT_MS {
+        return Err(format!(
+            "--provider-timeout must be between 1 and {MAX_PROVIDER_TIMEOUT_MS} milliseconds"
+        ));
+    }
     if allow_exec.iter().any(|program| {
         program.is_empty()
             || program.contains('/')
@@ -317,6 +335,7 @@ fn parse(flags: &[String]) -> Result<Args, String> {
         max_turns,
         max_tool_calls,
         timeout_ms,
+        provider_timeout_ms,
     })
 }
 
