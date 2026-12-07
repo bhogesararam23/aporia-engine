@@ -1,4 +1,4 @@
-# dev-env.sh — put a plain Git Bash / MSYS2 shell into the state a "Developer Command
+# dev-env.sh — (Windows only) put a plain Git Bash / MSYS2 shell into the state a "Developer Command
 # Prompt for VS 2022" would give you, so `cargo` can find the MSVC toolset and the
 # Windows SDK without vcvars64.bat.
 #

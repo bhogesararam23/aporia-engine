@@ -1,6 +1,9 @@
-# clippy.sh — run the lint gate on this machine.
+# clippy.sh — run the lint gate where `cargo clippy` itself cannot be started.
 #
-# `cargo clippy` is refused here. Smart App Control blocks `cargo-clippy.exe` by hash
+# A helper for one Windows setup. Everywhere else, `cargo clippy --workspace --all-targets` is the
+# documented command and is the same gate; this script performs the same lints.
+#
+# On the Windows machine this was written for, `cargo clippy` is refused. Smart App Control blocks `cargo-clippy.exe` by hash
 # (`os error 4551`) and the verdict has not arrived, so the command that normally checks
 # lints cannot be spawned at all. What `cargo clippy` actually does is set
 # `RUSTC_WORKSPACE_WRAPPER` to `clippy-driver` and re-enter `cargo check`; the driver is a

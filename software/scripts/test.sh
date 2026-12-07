@@ -1,6 +1,9 @@
 # test.sh — run the workspace tests, working around Windows Smart App Control.
 #
-# On this machine `VerifiedAndReputablePolicyState = 1`, so Smart App Control evaluates every
+# A helper for one Windows setup. On Linux and macOS, `cargo test --release` is the documented way
+# and this script is not needed (it still works: the retry only triggers on the Windows refusal).
+#
+# On the Windows machine this was written for, `VerifiedAndReputablePolicyState = 1`, so Smart App Control evaluates every
 # freshly linked executable by hash against Microsoft's cloud. A binary that has never been seen is
 # refused with `ERROR_FILE_BLOCKED` (os error 4551) until the verdict arrives, which happens seconds
 # to a couple of minutes after the link. Compilation, `cargo check` and clippy are unaffected because
