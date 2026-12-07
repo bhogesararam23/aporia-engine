@@ -242,7 +242,25 @@ fn signed_gap(l: f64, cmp: CmpOp, r: f64, tolerance: f64) -> f64 {
 pub fn divergence(model: &Model, o: &Observation) -> Vec<Evidence> {
     let mut out = Vec::new();
     for (j, y) in o.y.iter().enumerate() {
-        if y.is_nan() {
+        if o.flags.step_budget {
+            // The interpreter stopped this evaluation at its step budget, so every output is
+            // whatever the environment held at the cut, not a result. Nothing downstream may read it
+            // as one: without this a model that never finished (`loop 4000000000`) had no NaN, no
+            // violated rule and no disagreement to report, and came back TRUSTED.
+            out.push(
+                Evidence::new(
+                    Channel::Physical,
+                    Subject::Divergence { output: j as u16 },
+                    1.0,
+                    vec![o.id],
+                    format!(
+                        "{} was not computed: the evaluation was cut off at the step budget",
+                        model.outputs[j].name
+                    ),
+                )
+                .absolute(1.0),
+            );
+        } else if y.is_nan() {
             out.push(
                 Evidence::new(
                     Channel::Physical,
@@ -1397,6 +1415,21 @@ mod tests {
         let o = record(&m, 5, &[-1.0]);
         assert_eq!(constraints(&m, &o).len(), 1);
         assert_eq!(divergence(&m, &o).len(), 1);
+    }
+
+    #[test]
+    fn an_evaluation_cut_off_at_the_step_budget_is_a_divergence_not_a_result() {
+        let m = model("model s \"\" {\n input x in [0, 1]\n let y = x\n}\n");
+        let mut o = record(&m, 0, &[0.5]);
+        assert!(
+            divergence(&m, &o).is_empty(),
+            "a finished run has nothing to report"
+        );
+        o.flags.step_budget = true;
+        let d = divergence(&m, &o);
+        assert_eq!(d.len(), m.outputs.len());
+        assert!(d.iter().all(|e| e.is_fixed() && e.strength == 1.0), "{d:?}");
+        assert!(d[0].detail.contains("step budget"), "{}", d[0].detail);
     }
 
     #[test]

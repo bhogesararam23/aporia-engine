@@ -257,6 +257,7 @@ fn report(model: &Model, campaign: &Campaign, execution: &str) -> String {
             coverage.unplaced
         );
     }
+    aborted_line(campaign, &mut out);
     let _ = writeln!(out, "calibration {}", campaign.calibrator.describe());
     channel_lines(campaign, &mut out);
     let _ = writeln!(out, "findings {}", campaign.findings.len());
@@ -317,6 +318,26 @@ fn report(model: &Model, campaign: &Campaign, execution: &str) -> String {
         "note TRUSTED means no current evidence of a problem under the tested assumptions and\n     evidence model; it does not mean proven correct.\n",
     );
     out
+}
+
+/// How many evaluations the interpreter cut off at its step budget. Printed only when it happens:
+/// those evaluations did not finish, their outputs are not results, and each one is a finding of its
+/// own, so the count belongs next to the totals.
+fn aborted_line(campaign: &Campaign, out: &mut String) {
+    let aborted = campaign
+        .records
+        .items
+        .iter()
+        .filter(|o| o.flags.step_budget)
+        .count();
+    if aborted > 0 {
+        let _ = writeln!(
+            out,
+            "aborted  {aborted}/{} evaluations hit the step budget ({} steps) and were not completed",
+            campaign.records.len(),
+            campaign.config.max_steps_per_evaluation
+        );
+    }
 }
 
 /// The verdict line. "Nothing found" from a channel that never looked is not a clean bill, and the

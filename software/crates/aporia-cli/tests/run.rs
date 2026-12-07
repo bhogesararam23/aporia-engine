@@ -293,3 +293,30 @@ fn the_channel_rates_are_validated_like_the_other_numbers() {
     assert_eq!(out.status.code(), Some(2));
     assert!(text(&out.stderr).contains("--numerical-every needs a number"));
 }
+
+#[test]
+fn a_model_that_never_finishes_is_not_reported_as_trusted() {
+    // 4e9 iterations cannot finish inside the 20M-step guard, so every evaluation is cut off. Nothing
+    // is NaN and no rule is violated, which is exactly how this used to read as 100% TRUSTED.
+    let dir = std::env::temp_dir().join(format!("aporia-cli-never-ends-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("scratch directory");
+    let model = dir.join("never.ap");
+    std::fs::write(
+        &model,
+        "model never \"\" {\n  input x in [0, 1]\n  state e = 1.0\n  loop 4000000000 {\n    advance e = e * x\n  }\n  let f = e\n  require f > -1\n}\n",
+    )
+    .expect("write the model");
+    let out = aporia()
+        .arg("run")
+        .arg(&model)
+        .args(["--budget", "6"])
+        .output()
+        .expect("aporia runs");
+    let body = text(&out.stdout);
+    assert_eq!(out.status.code(), Some(1), "stdout was:\n{body}");
+    assert!(body.contains("aborted  "), "{body}");
+    assert!(body.contains("hit the step budget"), "{body}");
+    assert!(body.contains("SUSPICIOUS regions reported"), "{body}");
+    assert!(!body.contains("trusted 1.0000"), "{body}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
