@@ -63,6 +63,15 @@ pub struct Config {
     /// than the runtime, so the rate is a declared cost. Off by default for library callers; the
     /// benchmark sets a rate, because a channel that never fires is not a channel.
     pub differential_every: u64,
+    /// Score a reference-path disagreement above the precision gap by its size alone, instead of by
+    /// how unusual it is among the run's other disagreements.
+    ///
+    /// A relative strength cannot see a model that is wrong *everywhere by the same amount*: the
+    /// median of its readings is the error itself, and the excess over it is zero. `aporia run` turns
+    /// this on; it is off here because the published ladder's differential readings were calibrated
+    /// the other way and would not reproduce. Recorded in the archive's config only when set, so a
+    /// run that did not use it is byte-for-byte what it was.
+    pub absolute_differential: bool,
     /// Re-run a base point with each declared symmetric parameter pair swapped, every nth base
     /// point. Costs one evaluation per declared pair per firing, and is charged.
     ///
@@ -132,6 +141,7 @@ impl Default for Config {
             calibrate_every: 250,
             numerical_every: 0,
             differential_every: 0,
+            absolute_differential: false,
             symmetric_every: 1,
             refine_every: 64,
             max_steps_per_evaluation: 20_000_000,
@@ -175,7 +185,7 @@ impl Config {
     #[must_use]
     pub fn json(&self) -> aporia_store::Json {
         use aporia_store::Json;
-        Json::object(vec![
+        let mut fields = vec![
             ("budget", Json::count(self.budget)),
             ("strategy", Json::text(self.strategy.name())),
             ("seed", Json::count(self.seed)),
@@ -250,7 +260,13 @@ impl Config {
                     ("certify_density", Json::number(self.policy.certify_density)),
                 ]),
             ),
-        ])
+        ];
+        if self.absolute_differential {
+            // Only when set: a run that did not use it is described by exactly the bytes it always
+            // had, and a reader sees the field precisely when it changed the result.
+            fields.push(("absolute_differential", Json::Bool(true)));
+        }
+        Json::object(fields)
     }
 }
 
@@ -591,12 +607,12 @@ pub fn run_with(model: &Model, config: Config, engine: &mut dyn Executor) -> Cam
                 evaluations += 1;
                 steps += reference.steps;
                 applied[Channel::Differential.index()] += 1;
-                fresh.extend(aporia_properties::against_reference(
-                    model,
-                    &[id],
-                    &o.y,
-                    &reference,
-                ));
+                let readings = aporia_properties::against_reference(model, &[id], &o.y, &reference);
+                fresh.extend(if config.absolute_differential {
+                    aporia_properties::fix_large_disagreements(readings)
+                } else {
+                    readings
+                });
             }
         }
         let subset = subset_records(&records, &group);

@@ -179,6 +179,10 @@ fn two_models_of_different_size_are_not_paired_region_by_region() {
         .arg(corpus_model("ode/euler_decay_2d/model.ap"))
         .arg("--budget")
         .arg("40")
+        // The committed archive on the other side was written with both sampling channels off, so
+        // this run turns them off too: with them on, the budget also pays for f32 and reference
+        // evaluations and the two record counts stop agreeing, which is not what this test is about.
+        .args(["--numerical-every", "0", "--differential-every", "0"])
         .arg("--archive")
         .arg(&big)
         .output()

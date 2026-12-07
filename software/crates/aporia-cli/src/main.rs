@@ -2,6 +2,7 @@
 //!
 //! ```text
 //! aporia run <model.ap> [--budget N]            analyse one model with the scalar interpreter
+//!   [--numerical-every N] [--differential-every N]  sampling rates of the two costly channels
 //! aporia run <model.ap> --program "<prog args>" analyse a model whose outputs come from a program
 //! aporia replay <archive-dir>                   check an archive, then reproduce its run
 //! aporia report <archive-dir>                   print a stored run without executing anything
@@ -40,10 +41,18 @@ const DEFAULT_BUDGET: u64 = 640;
 /// default that waits forever is a CLI that appears to be working.
 const DEFAULT_TIMEOUT_MS: u64 = 5_000;
 
+/// How often (every nth base point) `aporia run` re-runs a point at a second precision and through
+/// the independent reference path. Both channels are off in the library default because they cost
+/// evaluations; a command that is the front door cannot leave them off, or a model whose only
+/// problem is cancellation reads as 100% TRUSTED and exits 0. Eleven matches the benchmark's rate.
+const DEFAULT_CHANNEL_EVERY: u64 = 11;
+
 fn usage() -> &'static str {
     "usage: aporia <command> [flags]\n\
      \x20 run <model.ap> [--budget N] [--program \"<program> [args]\"] [--timeout MS]\n\
-     \x20     [--archive DIR]\n\
+     \x20     [--archive DIR] [--numerical-every N] [--differential-every N]\n\
+     \x20     the two rates (default 11, 0 turns the channel off) say how often a point is re-run in\n\
+     \x20     f32 and through the reference path; the summary lists what each channel did.\n\
      \x20     compile the model and run one campaign on it. A model that declares `output`\n\
      \x20     values is executed by the named program, one JSON request and response per line.\n\
      \x20 replay <archive-dir>        check an archive's integrity and reproduce its run\n\
@@ -174,6 +183,8 @@ struct Args {
     /// default the way it should be: invisible, not assumed by the analysis.
     program: Option<String>,
     timeout_ms: u64,
+    numerical_every: u64,
+    differential_every: u64,
 }
 
 /// Read the argument list. Parsing lives apart from running so that "you asked for `--timeout 0`" and
@@ -184,6 +195,8 @@ fn parse_args(flags: &[String]) -> Result<Args, Exit> {
     let mut program: Option<String> = None;
     let mut archive: Option<PathBuf> = None;
     let mut timeout_ms = DEFAULT_TIMEOUT_MS;
+    let mut numerical_every = DEFAULT_CHANNEL_EVERY;
+    let mut differential_every = DEFAULT_CHANNEL_EVERY;
     let mut path: Option<PathBuf> = None;
     let mut i = 0;
     while i < flags.len() {
@@ -193,6 +206,7 @@ fn parse_args(flags: &[String]) -> Result<Args, Exit> {
             "--program" => Some("a command line"),
             "--timeout" => Some("a number of milliseconds"),
             "--archive" => Some("a directory"),
+            "--numerical-every" | "--differential-every" => Some("a number of evaluations"),
             _ => None,
         };
         if let Some(wants) = value_of {
@@ -227,6 +241,17 @@ fn parse_args(flags: &[String]) -> Result<Args, Exit> {
                     timeout_ms = n;
                 }
                 "--archive" => archive = Some(PathBuf::from(value)),
+                "--numerical-every" | "--differential-every" => {
+                    let Ok(n) = value.parse::<u64>() else {
+                        eprintln!("aporia: {arg} needs a number of evaluations, got {value}");
+                        return Err(Exit::Usage);
+                    };
+                    if arg == "--numerical-every" {
+                        numerical_every = n;
+                    } else {
+                        differential_every = n;
+                    }
+                }
                 _ => program = Some(value.clone()),
             }
             i += 2;
@@ -255,6 +280,8 @@ fn parse_args(flags: &[String]) -> Result<Args, Exit> {
         program,
         archive,
         timeout_ms,
+        numerical_every,
+        differential_every,
     })
 }
 
@@ -335,6 +362,9 @@ fn run_command(flags: &[String]) -> Exit {
     };
     let config = Config {
         budget: args.budget,
+        numerical_every: args.numerical_every,
+        absolute_differential: true,
+        differential_every: args.differential_every,
         ..Config::default()
     };
     let stdout = std::io::stdout();

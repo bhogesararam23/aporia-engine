@@ -229,3 +229,67 @@ fn a_deeply_nested_expression_is_a_compile_error_not_a_crash() {
         text(&out.stderr)
     );
 }
+
+#[test]
+fn a_model_that_loses_every_digit_is_not_reported_as_trusted() {
+    // `(1e16 + x) - 1e16` is exactly 0 for every x: a 100% relative error everywhere. Before the
+    // command bought a second path (the reference evaluator), nothing compared one, and a fitted
+    // scale would have called a uniformly wrong model typical; the whole domain came back TRUSTED
+    // with exit 0.
+    let out = aporia()
+        .arg("run")
+        .arg(fixture("canc.ap"))
+        .arg("--budget")
+        .arg("200")
+        .output()
+        .expect("aporia runs");
+    let body = text(&out.stdout);
+    assert_eq!(out.status.code(), Some(1), "stdout was:\n{body}");
+    assert!(body.contains("SUSPICIOUS regions reported"), "{body}");
+    assert!(
+        !body.contains("trusted 1.0000"),
+        "the whole domain was trusted:\n{body}"
+    );
+    assert!(
+        body.contains("channel  differential"),
+        "the summary does not say what the channels did:\n{body}"
+    );
+}
+
+#[test]
+fn a_channel_that_did_not_run_is_named_in_the_verdict() {
+    // Turning the two sampling channels off is allowed; passing it off as a clean result is not.
+    let out = aporia()
+        .arg("run")
+        .arg(fixture("canc.ap"))
+        .args([
+            "--budget",
+            "200",
+            "--numerical-every",
+            "0",
+            "--differential-every",
+            "0",
+        ])
+        .output()
+        .expect("aporia runs");
+    let body = text(&out.stdout);
+    assert_eq!(out.status.code(), Some(0), "stdout was:\n{body}");
+    assert!(body.contains("numerical  "), "{body}");
+    assert!(body.contains("(did not run)"), "{body}");
+    assert!(
+        body.contains("but numerical, differential did not run"),
+        "the verdict hides that two channels never looked:\n{body}"
+    );
+}
+
+#[test]
+fn the_channel_rates_are_validated_like_the_other_numbers() {
+    let out = aporia()
+        .arg("run")
+        .arg(fixture("clean.ap"))
+        .args(["--numerical-every", "often"])
+        .output()
+        .expect("aporia runs");
+    assert_eq!(out.status.code(), Some(2));
+    assert!(text(&out.stderr).contains("--numerical-every needs a number"));
+}

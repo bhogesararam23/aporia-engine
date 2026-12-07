@@ -116,6 +116,12 @@ every labelled region, a minimised case re-executed at its own witnesses, and ho
   four orders of magnitude above the artifact it exists to swallow, so a real violation below roughly
   1e-11 relative scores zero and a single-channel violation never flags — `Policy::suspicious_channels
   = 2` requires corroboration. Both are recorded with their counter-evidence rather than assumed away.
+- **Calibration reads "uniform" as "typical", except for the reference path.** A channel's strength is
+  the excess over the median of its own readings, so when every reading is equally anomalous nothing
+  stands out and the strength is 0. The Differential channel is exempt above a relative disagreement
+  of 1e-6 (`DIFFERENTIAL_FLOOR`, the f32 precision gap), where its strength comes from the size alone;
+  that is what makes `(1e16 + x) - 1e16` SUSPICIOUS. The Numerical channel and the others are still
+  relative, so a model that is *uniformly* sensitive in every cell is still not called suspicious by them.
 - **Ground truth is rules-and-divergence only.** `corpus::violates` decides a declared region from the
   model's own rules, so a fault that exists only in a measurement channel has no ground truth and
   cannot be scored. That has withdrawn two candidate mutants; the gap is open.

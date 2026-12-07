@@ -735,6 +735,42 @@ pub fn numerical(model: &Model, ids: &[u64], f64_out: &[f64], f32_out: &[f64]) -
     disagreement(model, ids, f64_out, f32_out, Channel::Numerical)
 }
 
+/// A relative disagreement between the runtime and the double-double reference above which the
+/// disagreement is evidence by itself (see [`fix_large_disagreements`]). This is the f32 precision
+/// gap (`Channel::Numerical`'s floor): below it the two paths differ by the kind of rounding the model
+/// is entitled to, above it one of them lost digits a reader would have wanted.
+pub const DIFFERENTIAL_FLOOR: f64 = 1e-6;
+
+/// Give reference-path disagreements above [`DIFFERENTIAL_FLOOR`] a strength that comes from their
+/// size alone, so calibration cannot erase them.
+///
+/// Calibration answers "how unusual is this reading among the others", and when every comparison
+/// disagrees by the same amount nothing is unusual: a model that loses every digit of its answer
+/// (`(1e16 + x) - 1e16`) fits a median of 1.0 and scores a relative error of 100% as strength 0.
+/// Two independent implementations disagreeing by more than the precision gap is a fact about the
+/// model, not a point on a distribution.
+///
+/// This is opt-in (`Config::absolute_differential`) and not the default of [`against_reference`],
+/// because the published ladder's differential readings were calibrated relative to one another and
+/// a different strength would not reproduce them.
+#[must_use]
+pub fn fix_large_disagreements(items: Vec<Evidence>) -> Vec<Evidence> {
+    items
+        .into_iter()
+        .map(|e| {
+            if e.channel == Channel::Differential
+                && !e.is_fixed()
+                && e.magnitude >= DIFFERENTIAL_FLOOR
+            {
+                let strength = 1.0 - (-(e.magnitude / DIFFERENTIAL_FLOOR - 1.0)).exp();
+                e.absolute(strength)
+            } else {
+                e
+            }
+        })
+        .collect()
+}
+
 /// Differential channel: the runtime against an independent implementation of the same model.
 ///
 /// The distinction from `numerical` is the one §7 of the specification draws. f64-versus-f32 asks
@@ -1619,6 +1655,27 @@ mod tests {
         let base = record(&m, 0, &[5.0]);
         let moved = record(&m, 1, &[5.01]);
         assert!(sensitivity_at(&base, &[(0, &moved)], &empty).is_empty());
+    }
+
+    #[test]
+    fn a_large_disagreement_with_the_reference_can_be_given_a_strength_calibration_cannot_erase() {
+        use aporia_numerics::reference::evaluate;
+        // Every comparison of this model disagrees by the same 100%, which a median-based scale
+        // reads as "typical" and turns into strength 0. Past the precision gap the strength is a
+        // property of the size, so it survives `Calibrator::apply`.
+        let m = model("model c \"\" {\n input x in [0, 1]\n let s = (1.0e16 + x) - 1.0e16\n}\n");
+        let reference = evaluate(&m, &[0.5], 1000);
+        let plain = against_reference(&m, &[0], &[0.0], &reference);
+        assert!(!plain.is_empty() && plain.iter().all(|e| !e.is_fixed()));
+        let mut ev = fix_large_disagreements(plain);
+        aporia_evidence::Calibrator::fit(ev.iter()).apply(&mut ev);
+        assert!(
+            ev.iter().all(|e| e.is_fixed() && e.strength > 0.99),
+            "{ev:?}"
+        );
+        // A gap at the rounding level is left to calibration.
+        let tiny = against_reference(&m, &[0], &[0.5], &evaluate(&m, &[0.5], 1000));
+        assert!(fix_large_disagreements(tiny).iter().all(|e| !e.is_fixed()));
     }
 
     #[test]

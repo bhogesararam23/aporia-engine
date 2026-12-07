@@ -215,6 +215,8 @@ impl Plan {
             numerical_every: self.numerical_every,
             symmetric_every: self.symmetric_every,
             differential_every: self.differential_every,
+            // Relative calibration, as every published measurement was made.
+            absolute_differential: false,
             refine_every: self.refine_every,
             max_steps_per_evaluation: 2_000_000,
             // The ablation arm, applied to the campaign's configuration and nowhere else: it silences
