@@ -191,3 +191,41 @@ fn the_report_never_points_at_an_archive_it_did_not_write() {
         "the report offers to replay an archive this run did not create:\n{body}"
     );
 }
+
+#[test]
+fn a_deeply_nested_expression_is_a_compile_error_not_a_crash() {
+    // About 5 000 parentheses used to overflow the parser's stack and abort the process (exit 134,
+    // no message). The same file must now be refused like any other model that does not compile.
+    let dir = std::env::temp_dir().join(format!("aporia-cli-nesting-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("a scratch directory");
+    let model = dir.join("deep.ap");
+    let depth = 5_000;
+    std::fs::write(
+        &model,
+        format!(
+            "model deep \"x\" {{\n input x in [0, 1]\n let y = {}x{}\n require y > -1\n}}\n",
+            "(".repeat(depth),
+            ")".repeat(depth)
+        ),
+    )
+    .expect("write the model");
+    let out = aporia()
+        .arg("run")
+        .arg(&model)
+        .arg("--budget")
+        .arg("10")
+        .output()
+        .expect("aporia runs");
+    let _ = std::fs::remove_dir_all(&dir);
+    assert_eq!(out.status.code(), Some(3), "{}", text(&out.stderr));
+    assert!(
+        text(&out.stderr).contains("nests deeper than 128 levels"),
+        "{}",
+        text(&out.stderr)
+    );
+    assert!(
+        !text(&out.stderr).contains("overflowed"),
+        "{}",
+        text(&out.stderr)
+    );
+}

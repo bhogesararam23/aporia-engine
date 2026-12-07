@@ -26,6 +26,17 @@ struct Bail;
 
 type Parsed<T> = Result<T, Bail>;
 
+/// How deeply an expression, or a `loop` inside a `loop`, may nest.
+///
+/// The parser, the unit check, the lowering and the printers all recurse over the tree, and a model
+/// file is untrusted input: without a bound, a few kilobytes of `(` or `1+(1+(` abort the process
+/// with a stack overflow instead of reporting a diagnostic. The same bound counts the length of a
+/// left-associative chain (`1+1+1+...`), because that builds a tree exactly as deep as it is long.
+/// 128 is far past anything a model written by hand reaches, and it leaves a wide margin inside a
+/// 2 MiB thread stack even in an unoptimised build, where a level of nested calls costs the most
+/// (measured: the debug build overflows that stack at about 186 levels of nested calls).
+pub const MAX_NESTING: usize = 128;
+
 /// Parse a token stream into a model, appending findings to `out`.
 pub fn parse(tokens: &[Token], out: &mut Diagnostics) -> Option<AstModel> {
     if tokens.is_empty() {
@@ -36,6 +47,7 @@ pub fn parse(tokens: &[Token], out: &mut Diagnostics) -> Option<AstModel> {
         toks: tokens,
         i: 0,
         errors: Vec::new(),
+        depth: 0,
     };
     let model = p.model();
     out.items.append(&mut p.errors);
@@ -49,6 +61,8 @@ struct Parser<'a> {
     toks: &'a [Token],
     i: usize,
     errors: Vec<Diagnostic>,
+    /// Current nesting, bounded by [`MAX_NESTING`].
+    depth: usize,
 }
 
 impl Parser<'_> {
@@ -134,6 +148,24 @@ impl Parser<'_> {
             span,
         ));
         Bail
+    }
+
+    /// One more level of nesting, or a diagnostic when that would pass [`MAX_NESTING`].
+    ///
+    /// Callers save `self.depth` first and put it back when they finish, so siblings do not add up;
+    /// a failure unwinds to a caller that does so, and `parse` starts every statement from the level
+    /// of its block.
+    fn descend(&mut self) -> Parsed<()> {
+        self.depth += 1;
+        if self.depth > MAX_NESTING {
+            let span = self.peek_span();
+            self.errors.push(
+                Diagnostic::error(format!("this nests deeper than {MAX_NESTING} levels"), span)
+                    .with_help("name an intermediate result with `let` instead of nesting it"),
+            );
+            return Err(Bail);
+        }
+        Ok(())
     }
 
     /// After a failed statement, drop tokens until the next plausible statement start.
@@ -429,7 +461,13 @@ impl Parser<'_> {
                     .push(Diagnostic::error("this loop body is never closed", span));
                 return Err(Bail);
             }
-            match self.member(true) {
+            let saved = self.depth;
+            let member = match self.descend() {
+                Ok(()) => self.member(true),
+                Err(bail) => Err(bail),
+            };
+            self.depth = saved;
+            match member {
                 Ok(m) => body.push(m),
                 Err(_) => self.recover(),
             }
@@ -672,13 +710,19 @@ impl Parser<'_> {
     // ------------------------------------------------------------- expressions
 
     fn expr(&mut self) -> Parsed<Expr> {
-        self.or_expr()
+        let saved = self.depth;
+        self.descend()?;
+        let parsed = self.or_expr();
+        self.depth = saved;
+        parsed
     }
 
     fn or_expr(&mut self) -> Parsed<Expr> {
+        let saved = self.depth;
         let mut lhs = self.and_expr()?;
         while self.at_keyword(Keyword::Or) {
             let op_span = self.bump().span;
+            self.descend()?;
             let rhs = self.and_expr()?;
             let span = lhs.span().merge(rhs.span()).merge(op_span);
             lhs = Expr::Binary {
@@ -688,13 +732,16 @@ impl Parser<'_> {
                 span,
             };
         }
+        self.depth = saved;
         Ok(lhs)
     }
 
     fn and_expr(&mut self) -> Parsed<Expr> {
+        let saved = self.depth;
         let mut lhs = self.cmp_expr()?;
         while self.at_keyword(Keyword::And) {
             let op_span = self.bump().span;
+            self.descend()?;
             let rhs = self.cmp_expr()?;
             let span = lhs.span().merge(rhs.span()).merge(op_span);
             lhs = Expr::Binary {
@@ -704,6 +751,7 @@ impl Parser<'_> {
                 span,
             };
         }
+        self.depth = saved;
         Ok(lhs)
     }
 
@@ -734,6 +782,7 @@ impl Parser<'_> {
     }
 
     fn add_expr(&mut self) -> Parsed<Expr> {
+        let saved = self.depth;
         let mut lhs = self.mul_expr()?;
         loop {
             let op = if self.at_punct(Punct::Plus) {
@@ -745,6 +794,7 @@ impl Parser<'_> {
             };
             let Some(op) = op else { break };
             let op_span = self.bump().span;
+            self.descend()?;
             let rhs = self.mul_expr()?;
             let span = lhs.span().merge(rhs.span()).merge(op_span);
             lhs = Expr::Binary {
@@ -754,10 +804,12 @@ impl Parser<'_> {
                 span,
             };
         }
+        self.depth = saved;
         Ok(lhs)
     }
 
     fn mul_expr(&mut self) -> Parsed<Expr> {
+        let saved = self.depth;
         let mut lhs = self.unary_expr()?;
         loop {
             let op = if self.at_punct(Punct::Star) {
@@ -771,6 +823,7 @@ impl Parser<'_> {
             };
             let Some(op) = op else { break };
             let op_span = self.bump().span;
+            self.descend()?;
             let rhs = self.unary_expr()?;
             let span = lhs.span().merge(rhs.span()).merge(op_span);
             lhs = Expr::Binary {
@@ -780,13 +833,22 @@ impl Parser<'_> {
                 span,
             };
         }
+        self.depth = saved;
         Ok(lhs)
     }
 
     fn unary_expr(&mut self) -> Parsed<Expr> {
+        let saved = self.depth;
+        let parsed = self.unary_expr_inner();
+        self.depth = saved;
+        parsed
+    }
+
+    fn unary_expr_inner(&mut self) -> Parsed<Expr> {
         if self.at_punct(Punct::Minus) {
             let span = self.bump().span;
-            let inner = self.unary_expr()?;
+            self.descend()?;
+            let inner = self.unary_expr_inner()?;
             let full = span.merge(inner.span());
             return Ok(Expr::Unary {
                 op: UnOp::Neg,
@@ -796,7 +858,8 @@ impl Parser<'_> {
         }
         if self.at_keyword(Keyword::Not) {
             let span = self.bump().span;
-            let inner = self.unary_expr()?;
+            self.descend()?;
+            let inner = self.unary_expr_inner()?;
             let full = span.merge(inner.span());
             return Ok(Expr::Unary {
                 op: UnOp::Not,
@@ -813,7 +876,10 @@ impl Parser<'_> {
         let base = self.atom()?;
         if self.eat_punct(Punct::Caret) {
             let op_span = self.peek_span();
+            let saved = self.depth;
+            self.descend()?;
             let exponent = self.unary_expr()?;
+            self.depth = saved;
             let span = base.span().merge(exponent.span()).merge(op_span);
             return Ok(Expr::Binary {
                 op: BinOp::Pow,
