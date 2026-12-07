@@ -219,6 +219,9 @@ fn run_session(engine: &mut Engine, out: &mut dyn Write, err: &mut dyn Write, ba
             }
             Ok(aporia_agent::engine::Step::Finished(outcome)) => {
                 let _ = writeln!(out, "\ninvestigation {}", outcome.as_str());
+                if let (Outcome::Failed, Some(reason)) = (outcome, engine.failure()) {
+                    let _ = writeln!(err, "aporia agent: {reason}");
+                }
                 return exit_for(outcome, engine);
             }
             Err(error) => {
@@ -242,6 +245,9 @@ fn run_batch(engine: &mut Engine, out: &mut dyn Write, err: &mut dyn Write) -> E
             }
             Ok(Wait::Done(outcome)) => {
                 let _ = writeln!(out, "\ninvestigation {}", outcome.as_str());
+                if let (Outcome::Failed, Some(reason)) = (outcome, engine.failure()) {
+                    let _ = writeln!(err, "aporia agent: {reason}");
+                }
                 return exit_for(outcome, engine);
             }
             Err(error) => {

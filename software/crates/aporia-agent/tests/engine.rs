@@ -780,3 +780,31 @@ fn a_decision_made_by_the_host_is_recorded_with_its_kind() {
     assert!(journal.contains("\"decision\":\"approve\""));
     let _ = Decision::Approve;
 }
+
+#[test]
+fn a_provider_failure_keeps_its_own_reason_in_the_record() {
+    let source = project();
+    let workdir = Temp::new("work");
+    // No responses at all: the scripted provider fails on the first request, the way an endpoint
+    // that refuses or returns an error would.
+    let mut engine = engine_for(&source, &workdir, Vec::new(), Vec::new());
+    assert_eq!(run_to_end(&mut engine), Outcome::Failed);
+    let reason = engine.failure().expect("a failed session says why");
+    assert!(
+        reason.starts_with("the provider did not answer: ") && reason.len() > 30,
+        "the provider's own error must be kept, got `{reason}`"
+    );
+    let journal = fs::read_to_string(
+        fs::read_dir(workdir.path())
+            .expect("workdir")
+            .filter_map(Result::ok)
+            .map(|entry| entry.path().join("journal.jsonl"))
+            .find(|path| path.exists())
+            .expect("a journal"),
+    )
+    .expect("journal text");
+    assert!(
+        journal.contains("the provider did not answer: "),
+        "the journal's session.finished carries the reason"
+    );
+}

@@ -421,6 +421,12 @@ impl Engine {
         self.phase
     }
 
+    /// Why the session failed, once it has: the provider's own error, a refusal, a record fault.
+    #[must_use]
+    pub fn failure(&self) -> Option<&str> {
+        self.failure.as_deref()
+    }
+
     /// The state of the investigation, for a renderer.
     #[must_use]
     pub fn investigation(&self) -> &Investigation {
@@ -567,10 +573,14 @@ impl Engine {
             return Ok(Step::Turn);
         }
         let Some(response) = self.ask()? else {
-            return Ok(Step::Finished(self.finish(
-                SessionStatus::Failed,
-                Some("the provider did not answer".to_string()),
-            )));
+            // `ask` recorded why; keep that reason instead of replacing it with a generic one.
+            let reason = self
+                .failure
+                .clone()
+                .unwrap_or_else(|| "the provider did not answer".to_string());
+            return Ok(Step::Finished(
+                self.finish(SessionStatus::Failed, Some(reason)),
+            ));
         };
         let calls = response.tool_calls.clone();
         self.messages.push(Message::assistant(
@@ -999,7 +1009,7 @@ impl Engine {
                 Ok(Some(response))
             }
             Err(error) => {
-                self.failure = Some(error.to_string());
+                self.failure = Some(format!("the provider did not answer: {error}"));
                 Ok(None)
             }
         }
