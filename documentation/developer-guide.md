@@ -84,9 +84,10 @@ The dependency graph is acyclic and every edge is a decision, not a convenience:
 - `aporia-dsl` → `aporia-ir`; nothing else knows the DSL's syntax, so A-IR is the only interchange.
 - `aporia-runtime` → `aporia-ir`. The `Executor` trait lives here, which is what lets a foreign
   program be an execution path rather than a special case.
-- `aporia-properties` / `aporia-evidence` → runtime + ir. Channels produce evidence; only
-  `aporia-evidence` decides what evidence means.
-- `aporia-boundary` → ir + evidence. The atlas knows cells and labels, not how evidence was made.
+- `aporia-properties` → runtime + ir, and `aporia-evidence` → nothing. Channels produce evidence; only
+  `aporia-evidence` decides what evidence means, and it is plain data and arithmetic with no model in it.
+- `aporia-boundary` → ir. The atlas knows cells and labels and takes a risk as a number; it never sees
+  how evidence was made, which is why it has no edge to `aporia-evidence`.
 - `aporia-search` → all of the above **and** `aporia-store`, because a campaign owes the caller the
   mapping from a finding to its stored record (`Campaign::stored_findings`) — one definition of a
   stored finding, not two callers assembling one by hand. `aporia-store` never depends back on

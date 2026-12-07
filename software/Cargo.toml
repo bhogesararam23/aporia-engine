@@ -58,6 +58,9 @@ float_cmp = "allow"
 # Tests are the main victim: a fall-through arm that prints what it caught is the useful form,
 # and `assert!(x.is_empty())` says what is wrong better than the suggested spelling.
 wildcard_enum_match_arm = "allow"
+# Newer clippy (1.100 has it, 1.97 does not) flags `assert!(x.is_empty())`. Older clippy prints an
+# unknown-lint warning for this entry; the lint gate needs a clippy that knows it.
+assert_is_empty = "allow"
 assertions_on_result_states = "allow"
 # Lane-indexed loops in the batched interpreter are the algorithm: the index is the SIMD lane or
 # the GPU thread, so rewriting them as iterator zip chains hides what is actually being expressed.
