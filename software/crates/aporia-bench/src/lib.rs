@@ -26,6 +26,7 @@ pub mod metrics;
 pub mod predicate;
 pub mod reach;
 pub mod risk;
+pub mod stdout;
 pub mod truth;
 
 use std::path::PathBuf;

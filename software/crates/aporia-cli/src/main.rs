@@ -26,6 +26,7 @@
 //! agent command adds `10` plan refused, `11` provider failure, `12` budget exhausted (record
 //! incomplete) and `13` the record could not be written.
 
+use aporia_bench::{out, outln};
 use aporia_cli::run::Exit;
 use aporia_cli::{agent, bench, compare, investigate, replay, report, run};
 use aporia_search::Config;
@@ -124,14 +125,14 @@ fn main() {
             bench::command(&args[1..], &mut out)
         }
         Some("help" | "--help" | "-h") => {
-            print!("{}", usage());
+            out!("{}", usage());
             Exit::Clean
         }
         // The build a number came from is part of what makes it reproducible, and an archive's
         // environment block records the toolchain that wrote it. A reader holding a log line that
         // says only `aporia` needs the version beside it, so this costs one macro and no dependency.
         Some("version" | "--version" | "-V") => {
-            println!("aporia {}", env!("CARGO_PKG_VERSION"));
+            outln!("aporia {}", env!("CARGO_PKG_VERSION"));
             Exit::Clean
         }
         Some(other) => {
@@ -155,7 +156,7 @@ fn help_requested(flags: &[String]) -> bool {
 
 /// Print the usage text for a command that was asked for it, and succeed.
 fn show_help() -> Exit {
-    print!("{}", usage());
+    out!("{}", usage());
     Exit::Clean
 }
 

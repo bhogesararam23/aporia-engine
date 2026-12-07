@@ -21,6 +21,7 @@
 
 use crate::corpus;
 use crate::harness;
+use crate::{out, outln};
 use aporia_search::Strategy;
 use aporia_store::Environment;
 use std::path::PathBuf;
@@ -42,7 +43,7 @@ pub fn dispatch(program: &str, command: &str, flags: &[String]) -> Result<i32, S
         "explain" => run_explain(flags),
         "e2" => run_e2(flags),
         "help" | "--help" | "-h" => {
-            print!("{}", usage(program));
+            out!("{}", usage(program));
             Ok(0)
         }
         other => Err(format!(
@@ -205,16 +206,20 @@ fn load_corpus() -> Result<Vec<corpus::Entry>, String> {
 
 pub fn run_list(_flags: &[String]) -> Result<i32, String> {
     let entries = load_corpus()?;
-    println!(
+    outln!(
         "{:<34} {:<24} {:<10} {:>7} {:>7}",
-        "entry", "fault", "method", "regions", "truth %"
+        "entry",
+        "fault",
+        "method",
+        "regions",
+        "truth %"
     );
     for e in &entries {
         let percent = match e.model.as_ref() {
             Some(m) => e.truth.total_fraction(m) * 100.0,
             None => 0.0,
         };
-        println!(
+        outln!(
             "{:<34} {:<24} {:<10} {:>7} {:>6.3}%",
             e.id(),
             e.truth.fault,
@@ -223,13 +228,13 @@ pub fn run_list(_flags: &[String]) -> Result<i32, String> {
             percent
         );
         if e.model.is_none() {
-            println!(
+            outln!(
                 "    does not compile: {}",
                 e.diagnostics.first().cloned().unwrap_or_default()
             );
         }
     }
-    println!("\n{} entries", entries.len());
+    outln!("\n{} entries", entries.len());
     Ok(0)
 }
 
@@ -250,15 +255,15 @@ pub fn run_verify(flags: &[String]) -> Result<i32, String> {
         } else {
             format!("{} declared region(s)", e.truth.regions.len())
         };
-        println!("{:<34} {status}", e.id());
+        outln!("{:<34} {status}", e.id());
     }
     if problems.is_empty() {
-        println!("\nall declarations hold on a {grid}-point-per-axis grid");
+        outln!("\nall declarations hold on a {grid}-point-per-axis grid");
         return Ok(0);
     }
-    println!("\n{} declaration problem(s):", problems.len());
+    outln!("\n{} declaration problem(s):", problems.len());
     for p in &problems {
-        println!("  {p}");
+        outln!("  {p}");
     }
     Ok(1)
 }
@@ -273,14 +278,14 @@ fn run_audit(flags: &[String]) -> Result<i32, String> {
     let problems = crate::audit::audit(&entries, grid);
     for e in &entries {
         if e.truth.static_expected {
-            println!("{:<34} refused before execution, as declared", e.id());
+            outln!("{:<34} refused before execution, as declared", e.id());
             continue;
         }
         if let Some(model) = e.model.as_ref() {
             // A control claims nothing, and the arithmetic returns `-0.0` for it, which prints as a
             // negative share of a domain and reads like a bug in the measure.
             let share = e.truth.total_fraction(model).abs();
-            println!(
+            outln!(
                 "{:<34} {:<12} {:>9.4}% of its domain, {} region(s), {}",
                 e.id(),
                 e.truth.method,
@@ -291,15 +296,15 @@ fn run_audit(flags: &[String]) -> Result<i32, String> {
         }
     }
     if problems.is_empty() {
-        println!(
+        outln!(
             "\n{} entries pass the corpus audit on a {grid}-point-per-axis grid",
             entries.len()
         );
         return Ok(0);
     }
-    println!("\n{} audit problem(s):", problems.len());
+    outln!("\n{} audit problem(s):", problems.len());
     for p in &problems {
-        println!("  {p}");
+        outln!("  {p}");
     }
     Ok(1)
 }
@@ -317,7 +322,7 @@ fn run_reach(flags: &[String]) -> Result<i32, String> {
     let entries = load_corpus()?;
     let plan = harness::Plan::default();
     let policy = plan.trust.policy();
-    println!(
+    outln!(
         "reachability under the atlas's own axis order, depth cap {}, localisation bar {}\n",
         policy.max_depth,
         crate::metrics::LOCALISATION_BAR
@@ -326,13 +331,13 @@ fn run_reach(flags: &[String]) -> Result<i32, String> {
     // and a table that measured the same entry twice could disagree with itself.
     let records = crate::reach::reaches(&entries, &policy);
     for reach in &records {
-        println!("{}", reach.row());
+        outln!("{}", reach.row());
     }
-    println!();
+    outln!();
     for class in crate::reach::Class::ALL {
         let count = records.iter().filter(|r| r.class == class).count();
         if count > 0 {
-            println!("{count:>3} entries classified {}", class.name());
+            outln!("{count:>3} entries classified {}", class.name());
         }
     }
     Ok(0)
@@ -556,17 +561,18 @@ fn report_run(
     selected: &[corpus::Entry],
 ) {
     for s in sweeps {
-        println!("{}", s.row());
+        outln!("{}", s.row());
     }
-    println!();
+    outln!();
     match (frozen, plan.ablate.is_empty()) {
-        (Some(frozen), _) => println!(
+        (Some(frozen), _) => outln!(
             "protocol {} arm {} — this file is one arm of a frozen comparison, not a strategy \
              verdict. Compare it against the protocol's full arm with `{program} e2 \
              <full-results.json> <this file>`.",
-            frozen.id, frozen.arm
+            frozen.id,
+            frozen.arm
         ),
-        (None, true) => print!(
+        (None, true) => out!(
             "{}",
             harness::verdict(sweeps, &|id: &str| {
                 selected
@@ -587,7 +593,7 @@ fn report_run(
                 .map(aporia_evidence::Channel::name)
                 .collect::<Vec<_>>()
                 .join(",");
-            println!(
+            outln!(
                 "ablation arm: silenced {silenced}. This file is one arm of an ablation comparison, \
                  not a strategy comparison — compare it against the full arm's results with \
                  `{program} e2 <full-results.json> <this file>`"
@@ -644,7 +650,7 @@ struct FrozenRun {
 /// Say what a frozen run decided to measure, before it measures it — including whether it is the
 /// pilot the freeze scoped rather than the experiment.
 fn announce_frozen(run: &FrozenRun) {
-    println!(
+    outln!(
         "protocol {} arm {} — {} entries, {} arm(s) frozen, budgets {:?}, seeds {:?}",
         run.frozen.id,
         run.frozen.arm,
@@ -654,12 +660,12 @@ fn announce_frozen(run: &FrozenRun) {
         run.plan.seeds
     );
     if run.frozen.pilot {
-        println!("  PILOT RUN: the reduced scope this protocol froze, not the experiment");
+        outln!("  PILOT RUN: the reduced scope this protocol froze, not the experiment");
     }
-    println!("{}", announce_axes(&run.plan));
+    outln!("{}", announce_axes(&run.plan));
     // The protocol's rows, and what the instrument noticed about them on the way in.
     for note in &run.notes {
-        println!("  note: {note}");
+        outln!("  note: {note}");
     }
 }
 
@@ -1051,7 +1057,7 @@ fn write_results(
         ));
     }
     std::fs::write(&path, results.to_pretty()).map_err(|e| format!("{}: {e}", path.display()))?;
-    println!(
+    outln!(
         "\nresults written to {}  identity {identity}",
         path.display()
     );
@@ -1131,7 +1137,7 @@ pub fn run_verdict(flags: &[String]) -> Result<i32, String> {
     // and entries recorded inside it, not from the filename it happens to have.
     if let Some(identity) = harness::results_identity(&value) {
         let recorded = value.get("identity").is_some();
-        println!(
+        outln!(
             "identity  {identity}  {}",
             if recorded {
                 "(as written)"
@@ -1150,7 +1156,7 @@ pub fn run_verdict(flags: &[String]) -> Result<i32, String> {
             .and_then(aporia_store::Json::as_str)
             .unwrap_or("?");
         let budget = |k: &str| s.get(k).and_then(aporia_store::Json::as_u64);
-        println!(
+        outln!(
             "{entry:<34} {strategy:<11} detect {:>6}  localise {:>6}  clean {:>6}",
             text_of(budget("detected_at_budget")),
             text_of(budget("localised_at_budget")),
@@ -1182,7 +1188,7 @@ pub fn run_scan(flags: &[String]) -> Result<i32, String> {
     let Some(model) = entry.model.as_ref() else {
         return Err(format!("{} does not compile", entry.id()));
     };
-    println!(
+    outln!(
         "{}: fault {}, {} declared region(s)",
         entry.id(),
         entry.truth.fault,
@@ -1205,7 +1211,7 @@ pub fn run_scan(flags: &[String]) -> Result<i32, String> {
                 v
             }
         };
-        println!("  {:<8} crossings {shown:?}", p.name);
+        outln!("  {:<8} crossings {shown:?}", p.name);
         for (i, declared) in entry.truth.boundaries.iter().enumerate() {
             if declared.axis != p.name {
                 continue;
@@ -1214,9 +1220,10 @@ pub fn run_scan(flags: &[String]) -> Result<i32, String> {
                 .iter()
                 .map(|c| (c - declared.at).abs())
                 .fold(f64::INFINITY, f64::min);
-            println!(
+            outln!(
                 "      boundary {i} declared at {} with tolerance {}: nearest measured crossing is {nearest:.6} away",
-                declared.at, declared.tolerance
+                declared.at,
+                declared.tolerance
             );
         }
     }
@@ -1258,7 +1265,7 @@ pub fn run_explain(flags: &[String]) -> Result<i32, String> {
     };
     match harness::explain(entry, &plan, strategy[0], seed) {
         Some(text) => {
-            print!("{text}");
+            out!("{text}");
             Ok(0)
         }
         None => Err(format!("{} cannot be run", entry.id())),
@@ -1300,9 +1307,9 @@ pub fn run_e2(flags: &[String]) -> Result<i32, String> {
         comparisons.push(crate::e2::compare(full, arm)?);
     }
     if machine {
-        println!("{}", crate::e2::to_json(&comparisons).to_pretty());
+        outln!("{}", crate::e2::to_json(&comparisons).to_pretty());
     } else {
-        print!("{}", crate::e2::report(full, &comparisons));
+        out!("{}", crate::e2::report(full, &comparisons));
     }
     Ok(0)
 }
