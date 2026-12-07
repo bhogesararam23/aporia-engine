@@ -154,31 +154,195 @@ pub fn exchange(
     };
 
     let header_text = String::from_utf8_lossy(&received[..header_end - 4]).to_string();
-    let (status, length) = parse_headers(&header_text)?;
-    let mut body_bytes = received[header_end..].to_vec();
-    let length = usize::try_from(length).map_err(|_| {
-        ProviderError::Limit("the declared response length does not fit this machine".to_string())
-    })?;
-    if body_bytes.len() > length {
-        body_bytes.truncate(length);
-    }
-    while body_bytes.len() < length {
-        let read = stream
-            .read(&mut chunk)
-            .map_err(map_io("reading the response body"))?;
-        if read == 0 {
-            return Err(ProviderError::Malformed(format!(
-                "the endpoint closed with {} of {length} body bytes",
-                body_bytes.len()
-            )));
-        }
-        body_bytes.extend_from_slice(&chunk[..read]);
-    }
+    let (status, framing) = parse_headers(&header_text)?;
+    let success = (200..300).contains(&status);
+    // A success body is bounded by MAX_BODY_BYTES and an overrun is an error. An error body is only
+    // ever shown as an excerpt, so it is read leniently up to that excerpt: the status code is the
+    // information, and a malformed or oversized error page must not replace it.
+    let cap = if success {
+        MAX_BODY_BYTES as usize
+    } else {
+        ERROR_BODY_BYTES
+    };
+    let body_bytes = read_body(
+        stream,
+        received[header_end..].to_vec(),
+        framing,
+        cap,
+        !success,
+    )?;
     let text = String::from_utf8_lossy(&body_bytes).to_string();
-    if !(200..300).contains(&status) {
+    if !success {
         return Err(ProviderError::Status(status, excerpt(text)));
     }
     Ok((status, text))
+}
+
+/// How the end of a response body is signalled.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Framing {
+    Length(u64),
+    Chunked,
+    /// Neither: the body runs until the server closes the connection (`Connection: close`).
+    UntilClose,
+}
+
+/// Read more bytes into `raw`; zero means the peer closed.
+fn fill(
+    stream: &mut impl Read,
+    raw: &mut Vec<u8>,
+    what: &'static str,
+) -> Result<usize, ProviderError> {
+    let mut chunk = [0u8; 4096];
+    let read = stream.read(&mut chunk).map_err(map_io(what))?;
+    raw.extend_from_slice(&chunk[..read]);
+    Ok(read)
+}
+
+fn closed_early(lenient: bool, body: Vec<u8>, detail: String) -> Result<Vec<u8>, ProviderError> {
+    if lenient {
+        Ok(body)
+    } else {
+        Err(ProviderError::Malformed(detail))
+    }
+}
+
+/// Read the body that follows the headers. `buffered` holds whatever arrived with them.
+///
+/// With `lenient` (an error response) the body is cut at `cap` bytes and a short or malformed body
+/// yields what was read; otherwise `cap` is a hard limit and anything unexpected is an error.
+fn read_body(
+    stream: &mut impl Read,
+    buffered: Vec<u8>,
+    framing: Framing,
+    cap: usize,
+    lenient: bool,
+) -> Result<Vec<u8>, ProviderError> {
+    match framing {
+        Framing::Length(declared) => {
+            let declared = usize::try_from(declared).map_err(|_| {
+                ProviderError::Limit(
+                    "the declared response length does not fit this machine".to_string(),
+                )
+            })?;
+            if !lenient && declared > cap {
+                return Err(ProviderError::Limit(format!(
+                    "the response body exceeds {cap} bytes"
+                )));
+            }
+            let target = declared.min(cap);
+            let mut body = buffered;
+            while body.len() < target {
+                if fill(stream, &mut body, "reading the response body")? == 0 {
+                    let detail = format!(
+                        "the endpoint closed with {} of {declared} body bytes",
+                        body.len()
+                    );
+                    return closed_early(lenient, body, detail);
+                }
+            }
+            body.truncate(target);
+            Ok(body)
+        }
+        Framing::UntilClose => {
+            let mut body = buffered;
+            while body.len() <= cap {
+                if fill(stream, &mut body, "reading the response body")? == 0 {
+                    break;
+                }
+            }
+            if body.len() > cap {
+                if !lenient {
+                    return Err(ProviderError::Limit(format!(
+                        "the response body exceeds {cap} bytes"
+                    )));
+                }
+                body.truncate(cap);
+            }
+            Ok(body)
+        }
+        Framing::Chunked => read_chunked(stream, buffered, cap, lenient),
+    }
+}
+
+/// Decode a `Transfer-Encoding: chunked` body (RFC 9112 section 7.1). Trailers are ignored.
+fn read_chunked(
+    stream: &mut impl Read,
+    mut raw: Vec<u8>,
+    cap: usize,
+    lenient: bool,
+) -> Result<Vec<u8>, ProviderError> {
+    const MAX_SIZE_LINE: usize = 1024;
+    let mut out: Vec<u8> = Vec::new();
+    let mut pos = 0usize;
+    loop {
+        let line_end = loop {
+            if let Some(at) = find(&raw[pos..], b"\r\n") {
+                break pos + at;
+            }
+            if raw.len() - pos > MAX_SIZE_LINE {
+                return closed_early(lenient, out, "a chunk size line is too long".to_string());
+            }
+            if fill(stream, &mut raw, "reading the response body")? == 0 {
+                return closed_early(
+                    lenient,
+                    out,
+                    "the endpoint closed in the middle of a chunked body".to_string(),
+                );
+            }
+        };
+        let line = String::from_utf8_lossy(&raw[pos..line_end]).to_string();
+        let size_text = line.split(';').next().unwrap_or("").trim();
+        let Ok(size) = usize::from_str_radix(size_text, 16) else {
+            return closed_early(lenient, out, format!("`{size_text}` is not a chunk size"));
+        };
+        pos = line_end + 2;
+        if size == 0 {
+            return Ok(out);
+        }
+        if !lenient && out.len().saturating_add(size) > cap {
+            return Err(ProviderError::Limit(format!(
+                "the response body exceeds {cap} bytes"
+            )));
+        }
+        let want = if lenient {
+            size.min(cap - out.len())
+        } else {
+            size
+        };
+        while raw.len() < pos + want {
+            if fill(stream, &mut raw, "reading the response body")? == 0 {
+                let available = (raw.len() - pos).min(want);
+                out.extend_from_slice(&raw[pos..pos + available]);
+                return closed_early(
+                    lenient,
+                    out,
+                    "the endpoint closed in the middle of a chunk".to_string(),
+                );
+            }
+        }
+        out.extend_from_slice(&raw[pos..pos + want]);
+        if lenient && out.len() >= cap {
+            return Ok(out);
+        }
+        pos += size;
+        while raw.len() < pos + 2 {
+            if fill(stream, &mut raw, "reading the response body")? == 0 {
+                return closed_early(
+                    lenient,
+                    out,
+                    "the endpoint closed in the middle of a chunk".to_string(),
+                );
+            }
+        }
+        if &raw[pos..pos + 2] != b"\r\n" {
+            return closed_early(lenient, out, "a chunk is not followed by CRLF".to_string());
+        }
+        pos += 2;
+        // Keep the buffer from growing with the whole body.
+        raw.drain(..pos);
+        pos = 0;
+    }
 }
 
 /// The first [`ERROR_BODY_BYTES`] of an error body, cut on a character boundary.
@@ -209,7 +373,7 @@ pub fn map_io(what: &'static str) -> impl FnOnce(std::io::Error) -> ProviderErro
     }
 }
 
-fn parse_headers(header_text: &str) -> Result<(u16, u64), ProviderError> {
+fn parse_headers(header_text: &str) -> Result<(u16, Framing), ProviderError> {
     let mut lines = header_text.split("\r\n");
     let status_line = lines
         .next()
@@ -225,7 +389,7 @@ fn parse_headers(header_text: &str) -> Result<(u16, u64), ProviderError> {
         .next()
         .and_then(|text| text.parse::<u16>().ok())
         .ok_or_else(|| ProviderError::Malformed("the status code is not a number".to_string()))?;
-    let mut length = None;
+    let mut length: Option<u64> = None;
     let mut chunked = false;
     for line in lines {
         if line.is_empty() {
@@ -238,28 +402,30 @@ fn parse_headers(header_text: &str) -> Result<(u16, u64), ProviderError> {
         let value = value.trim();
         match name.as_str() {
             "content-length" => {
-                length = Some(value.parse::<u64>().map_err(|_| {
+                let parsed = value.parse::<u64>().map_err(|_| {
                     ProviderError::Malformed("content-length is not a number".to_string())
-                })?);
+                })?;
+                // Two different lengths is the request-smuggling shape; refuse rather than pick one.
+                if length.is_some_and(|earlier| earlier != parsed) {
+                    return Err(ProviderError::Malformed(
+                        "the response carries conflicting content-length headers".to_string(),
+                    ));
+                }
+                length = Some(parsed);
             }
             "transfer-encoding" if value.to_ascii_lowercase().contains("chunked") => chunked = true,
             _ => {}
         }
     }
-    if chunked {
-        return Err(ProviderError::Malformed(
-            "chunked responses are not supported; disable streaming".to_string(),
-        ));
-    }
-    let length = length.ok_or_else(|| {
-        ProviderError::Malformed("the response carries no content-length".to_string())
-    })?;
-    if length > MAX_BODY_BYTES {
-        return Err(ProviderError::Limit(format!(
-            "the response body exceeds {MAX_BODY_BYTES} bytes"
-        )));
-    }
-    Ok((status, length))
+    // Chunked framing wins over a length, as the standard says.
+    let framing = if chunked {
+        Framing::Chunked
+    } else if let Some(length) = length {
+        Framing::Length(length)
+    } else {
+        Framing::UntilClose
+    };
+    Ok((status, framing))
 }
 
 fn find(haystack: &[u8], needle: &[u8]) -> Option<usize> {
@@ -424,19 +590,23 @@ mod tests {
     /// A stream that answers with a canned response and swallows the request.
     struct Canned {
         response: Cursor<Vec<u8>>,
+        /// Hand the bytes over this many at a time, to exercise reads that split a frame.
+        step: usize,
     }
 
     impl Canned {
         fn new(response: Vec<u8>) -> Self {
             Self {
                 response: Cursor::new(response),
+                step: usize::MAX,
             }
         }
     }
 
     impl Read for Canned {
         fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
-            self.response.read(buf)
+            let end = buf.len().min(self.step);
+            self.response.read(&mut buf[..end])
         }
     }
 
@@ -498,5 +668,99 @@ mod tests {
         let error =
             exchange_with(respond("HTTP/1.1 401 Unauthorized", b"bad key")).expect_err("error");
         assert!(matches!(error, ProviderError::Status(401, ref b) if b == "bad key"));
+    }
+
+    fn chunked(status_line: &str, chunks: &[&str]) -> Vec<u8> {
+        let mut out =
+            format!("{status_line}\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n")
+                .into_bytes();
+        for chunk in chunks {
+            out.extend_from_slice(format!("{:x}\r\n{chunk}\r\n", chunk.len()).as_bytes());
+        }
+        out.extend_from_slice(b"0\r\n\r\n");
+        out
+    }
+
+    #[test]
+    fn a_chunked_success_body_is_reassembled() {
+        let response = chunked("HTTP/1.1 200 OK", &["{\"a\":", "1}"]);
+        let (status, text) = exchange_with(response).expect("chunked body");
+        assert_eq!(status, 200);
+        assert_eq!(text, "{\"a\":1}");
+    }
+
+    #[test]
+    fn a_chunked_body_survives_being_delivered_one_byte_at_a_time() {
+        let response = chunked("HTTP/1.1 200 OK", &["hello ", "world"]);
+        let mut stream = Canned::new(response);
+        stream.step = 1;
+        let (_, text) = exchange(&mut stream, "h", 80, "/p", "{}", &[]).expect("dribbled body");
+        assert_eq!(text, "hello world");
+    }
+
+    #[test]
+    fn chunk_extensions_and_trailers_are_tolerated() {
+        let mut response =
+            b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n5;ext=1\r\nhello\r\n0\r\nX-Trailer: 1\r\n\r\n"
+                .to_vec();
+        let (_, text) = exchange_with(std::mem::take(&mut response)).expect("body");
+        assert_eq!(text, "hello");
+    }
+
+    #[test]
+    fn a_chunked_429_is_a_status_error_so_it_can_be_retried() {
+        let error = exchange_with(chunked("HTTP/1.1 429 Too Many Requests", &["slow down"]))
+            .expect_err("429");
+        assert!(matches!(error, ProviderError::Status(429, ref b) if b == "slow down"));
+    }
+
+    #[test]
+    fn a_malformed_chunked_error_body_still_reports_the_status() {
+        let response =
+            b"HTTP/1.1 503 Service Unavailable\r\nTransfer-Encoding: chunked\r\n\r\nzz\r\n"
+                .to_vec();
+        let error = exchange_with(response).expect_err("503");
+        assert!(matches!(error, ProviderError::Status(503, _)), "{error:?}");
+    }
+
+    #[test]
+    fn a_malformed_chunked_success_body_is_an_error() {
+        let response = b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\nzz\r\n".to_vec();
+        let error = exchange_with(response).expect_err("bad size");
+        assert!(matches!(error, ProviderError::Malformed(_)), "{error:?}");
+    }
+
+    #[test]
+    fn a_truncated_chunked_success_body_is_an_error() {
+        let response = b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n5\r\nhel".to_vec();
+        let error = exchange_with(response).expect_err("short");
+        assert!(matches!(error, ProviderError::Malformed(_)), "{error:?}");
+    }
+
+    #[test]
+    fn a_body_with_no_length_runs_until_the_connection_closes() {
+        let response = b"HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n{\"ok\":true}".to_vec();
+        let (_, text) = exchange_with(response).expect("read to close");
+        assert_eq!(text, "{\"ok\":true}");
+    }
+
+    #[test]
+    fn conflicting_content_lengths_are_refused() {
+        let response =
+            b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nContent-Length: 3\r\n\r\nabc".to_vec();
+        let error = exchange_with(response).expect_err("conflict");
+        assert!(matches!(error, ProviderError::Malformed(_)), "{error:?}");
+    }
+
+    #[test]
+    fn an_oversized_success_body_is_a_limit_error_but_an_oversized_error_body_keeps_its_status() {
+        let declared = MAX_BODY_BYTES + 1;
+        let ok = format!("HTTP/1.1 200 OK\r\nContent-Length: {declared}\r\n\r\n").into_bytes();
+        assert!(matches!(exchange_with(ok), Err(ProviderError::Limit(_))));
+        let mut bad =
+            format!("HTTP/1.1 500 Oops\r\nContent-Length: {declared}\r\n\r\n").into_bytes();
+        bad.extend(std::iter::repeat_n(b'x', ERROR_BODY_BYTES * 2));
+        let error = exchange_with(bad).expect_err("500");
+        assert!(matches!(error, ProviderError::Status(500, ref b) if b.len() == ERROR_BODY_BYTES));
     }
 }

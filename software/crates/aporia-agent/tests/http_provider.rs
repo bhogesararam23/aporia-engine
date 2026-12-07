@@ -174,30 +174,47 @@ fn content_parts_are_refused_rather_than_guessed() {
     let _ = handle.join();
 }
 
+const ANSWER: &str = r#"{"choices":[{"message":{"content":"done","tool_calls":[]}}]}"#;
+
 #[test]
-fn a_response_without_content_length_is_refused() {
-    let raw = b"HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n{}".to_vec();
+fn a_response_without_content_length_is_read_until_the_connection_closes() {
+    let mut raw = b"HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n".to_vec();
+    raw.extend_from_slice(ANSWER.as_bytes());
     let (base, handle) = serve(raw);
     let mut provider = HttpProvider::new(&base, "m", 5_000).expect("provider");
-    let error = provider.complete(&request()).expect_err("must fail");
-    let ProviderError::Malformed(reason) = error else {
-        panic!("wrong error: {error:?}");
-    };
-    assert!(reason.contains("content-length"), "{reason}");
+    let answer = provider
+        .complete(&request())
+        .expect("a length-less body is valid HTTP/1.1");
+    assert_eq!(answer.content.as_deref(), Some("done"));
     let _ = handle.join();
 }
 
 #[test]
-fn chunked_transfer_is_refused_by_name() {
-    let raw =
-        b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n".to_vec();
+fn a_chunked_response_is_decoded() {
+    let (first, second) = ANSWER.split_at(20);
+    let raw = format!(
+        "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n{:x}\r\n{first}\r\n{:x}\r\n{second}\r\n0\r\n\r\n",
+        first.len(),
+        second.len()
+    )
+    .into_bytes();
+    let (base, handle) = serve(raw);
+    let mut provider = HttpProvider::new(&base, "m", 5_000).expect("provider");
+    let answer = provider.complete(&request()).expect("chunked body");
+    assert_eq!(answer.content.as_deref(), Some("done"));
+    let _ = handle.join();
+}
+
+#[test]
+fn a_chunked_error_response_keeps_its_status() {
+    let raw = b"HTTP/1.1 429 Too Many Requests\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n5\r\nslow \r\n0\r\n\r\n".to_vec();
     let (base, handle) = serve(raw);
     let mut provider = HttpProvider::new(&base, "m", 5_000).expect("provider");
     let error = provider.complete(&request()).expect_err("must fail");
-    let ProviderError::Malformed(reason) = error else {
-        panic!("wrong error: {error:?}");
-    };
-    assert!(reason.contains("chunked"), "{reason}");
+    assert!(
+        matches!(error, ProviderError::Status(429, ref body) if body == "slow "),
+        "{error:?}"
+    );
     let _ = handle.join();
 }
 
