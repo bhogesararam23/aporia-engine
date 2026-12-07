@@ -23,28 +23,55 @@ use crate::run::Exit;
 
 /// Open both archives and check both, in one pass, before anything is compared.
 ///
-/// The third value is the integrity problem list, empty when both archives match their own manifests.
+/// `Read::Broken` carries the integrity problems when either archive does not match its own manifest.
 /// Reporting a difference between a trustworthy archive and an edited one would present the edit as a
 /// result, so both renderers stop here — each in its own format, because a caller reading
 /// `"verdict": "IDENTICAL"` out of a half-written document would be worse off than one that got an
 /// integrity failure.
-fn read_both(a: &Path, b: &Path) -> Result<(Loaded, Loaded, Vec<String>), String> {
-    let (left, right) = match (Loaded::open(a), Loaded::open(b)) {
-        (Ok(left), Ok(right)) => (left, right),
-        (Err(e), _) => {
-            return Err(format!("cannot read the archive at `{}`: {e}", a.display()));
-        }
-        (_, Err(e)) => {
-            return Err(format!("cannot read the archive at `{}`: {e}", b.display()));
-        }
-    };
+fn read_both(a: &Path, b: &Path) -> Result<Read, String> {
     let mut broken = Vec::new();
-    for (side, loaded) in [(a, &left), (b, &right)] {
+    let mut opened = Vec::new();
+    for side in [a, b] {
+        match Loaded::open(side) {
+            Ok(loaded) => opened.push(loaded),
+            Err(error) => {
+                // An archive that cannot be parsed may be one that no longer matches its manifest.
+                match aporia_store::verify_directory(side) {
+                    Ok(problems) if !problems.is_empty() => {
+                        for problem in problems {
+                            broken.push(format!("{}: {problem}", side.display()));
+                        }
+                    }
+                    _ => {
+                        return Err(format!(
+                            "cannot read the archive at `{}`: {error}",
+                            side.display()
+                        ));
+                    }
+                }
+            }
+        }
+    }
+    for (side, loaded) in [a, b].into_iter().zip(&opened) {
         for problem in loaded.integrity_problems() {
             broken.push(format!("{}: {problem}", side.display()));
         }
     }
-    Ok((left, right, broken))
+    if !broken.is_empty() {
+        return Ok(Read::Broken(broken));
+    }
+    let mut opened = opened.into_iter();
+    match (opened.next(), opened.next()) {
+        (Some(left), Some(right)) => Ok(Read::Ready(Box::new(left), Box::new(right))),
+        _ => Err("cannot read the archives".to_string()),
+    }
+}
+
+/// What reading two archives came to.
+enum Read {
+    Ready(Box<Loaded>, Box<Loaded>),
+    /// At least one archive does not match its own manifest; the list says how.
+    Broken(Vec<String>),
 }
 
 /// The status a comparison means, decided once so the two renderings cannot disagree about the same
@@ -59,19 +86,21 @@ fn exit_for(comparison: &aporia_store::Comparison) -> Exit {
 
 /// `aporia compare <archive-a> <archive-b>`.
 pub fn command(a: &Path, b: &Path, out: &mut dyn Write) -> Result<Exit, String> {
-    let (left, right, broken) = read_both(a, b)?;
-    if !broken.is_empty() {
-        let _ = writeln!(out, "integrity  {} problem(s)", broken.len());
-        for problem in &broken {
-            let _ = writeln!(out, "  {problem}");
-        }
-        let _ = writeln!(
-            out,
-            "verdict  NOT COMPARED: an archive that does not match its own manifest has nothing \
+    let (left, right) = match read_both(a, b)? {
+        Read::Ready(left, right) => (left, right),
+        Read::Broken(broken) => {
+            let _ = writeln!(out, "integrity  {} problem(s)", broken.len());
+            for problem in &broken {
+                let _ = writeln!(out, "  {problem}");
+            }
+            let _ = writeln!(
+                out,
+                "verdict  NOT COMPARED: an archive that does not match its own manifest has nothing \
              reliable to diff"
-        );
-        return Ok(Exit::Integrity);
-    }
+            );
+            return Ok(Exit::Integrity);
+        }
+    };
     let comparison = aporia_store::Comparison::new(&left, &right);
     let exit = exit_for(&comparison);
     let _ = write!(out, "{}", comparison.describe(a, b));
@@ -85,23 +114,25 @@ pub fn command(a: &Path, b: &Path, out: &mut dyn Write) -> Result<Exit, String> 
 /// section, whether it could be compared at all, and the counts — one `Comparison` rendered two ways,
 /// not two comparisons that might disagree.
 pub fn command_json(a: &Path, b: &Path, out: &mut dyn Write) -> Result<Exit, String> {
-    let (left, right, broken) = read_both(a, b)?;
-    if !broken.is_empty() {
-        let document = Json::object(vec![
-            ("schema", Json::text("aporia.compare/1")),
-            ("a", Json::text(a.display().to_string())),
-            ("b", Json::text(b.display().to_string())),
-            // Not a `Verdict`, because no comparison took place. The token is the same one the text
-            // prints, so "these two were not diffed" has one name in both renderings.
-            ("verdict", Json::text("NOT COMPARED")),
-            (
-                "integrity",
-                Json::Arr(broken.iter().map(|p| Json::text(p.clone())).collect()),
-            ),
-        ]);
-        let _ = writeln!(out, "{}", document.to_pretty());
-        return Ok(Exit::Integrity);
-    }
+    let (left, right) = match read_both(a, b)? {
+        Read::Ready(left, right) => (left, right),
+        Read::Broken(broken) => {
+            let document = Json::object(vec![
+                ("schema", Json::text("aporia.compare/1")),
+                ("a", Json::text(a.display().to_string())),
+                ("b", Json::text(b.display().to_string())),
+                // Not a `Verdict`, because no comparison took place. The token is the same one the text
+                // prints, so "these two were not diffed" has one name in both renderings.
+                ("verdict", Json::text("NOT COMPARED")),
+                (
+                    "integrity",
+                    Json::Arr(broken.iter().map(|p| Json::text(p.clone())).collect()),
+                ),
+            ]);
+            let _ = writeln!(out, "{}", document.to_pretty());
+            return Ok(Exit::Integrity);
+        }
+    };
     let comparison = aporia_store::Comparison::new(&left, &right);
     let exit = exit_for(&comparison);
     let _ = writeln!(out, "{}", comparison.to_json(a, b).to_pretty());

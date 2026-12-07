@@ -155,6 +155,71 @@ fn a_changed_byte_is_an_integrity_failure_not_a_reproduction_failure() {
     assert!(body.contains("observations.bin"), "{body}");
 }
 
+/// Replay and compare both have to say "integrity" -- status 5 -- for every way the files on disk can
+/// stop matching the manifest, not only for a changed byte: a truncated file, a deleted file, and a
+/// file the manifest never listed. The first two used to surface as a parse error (status 3, "your
+/// input is wrong"), which tells a reader to look at the wrong thing.
+fn assert_integrity_failure(dir: &Path, what: &str) {
+    let out = aporia()
+        .arg("replay")
+        .arg(dir)
+        .output()
+        .expect("aporia runs");
+    let body = text(&out.stdout);
+    assert_eq!(
+        out.status.code(),
+        Some(5),
+        "{what}: stdout was:\n{body}\nstderr was:\n{}",
+        text(&out.stderr)
+    );
+    assert!(body.contains("INTEGRITY FAILURE"), "{what}: {body}");
+    assert!(!body.contains("REPRODUCED"), "{what}: {body}");
+}
+
+#[test]
+fn a_truncated_records_file_is_an_integrity_failure_not_an_input_error() {
+    let dir = archived("truncated", &fixture("clean.ap"), &[]);
+    let records = dir.join("observations.bin");
+    let bytes = std::fs::read(&records).expect("the archive's records");
+    std::fs::write(&records, &bytes[..bytes.len() / 2]).expect("truncate");
+    assert_integrity_failure(&dir, "truncated observations.bin");
+}
+
+#[test]
+fn a_deleted_archive_file_is_an_integrity_failure_not_an_input_error() {
+    let dir = archived("deleted", &fixture("clean.ap"), &[]);
+    std::fs::remove_file(dir.join("atlas.csv")).expect("remove");
+    assert_integrity_failure(&dir, "deleted atlas.csv");
+}
+
+#[test]
+fn a_file_the_manifest_never_listed_is_an_integrity_failure() {
+    let dir = archived("unlisted", &fixture("clean.ap"), &[]);
+    let findings = dir.join("findings");
+    std::fs::create_dir_all(&findings).expect("dir");
+    std::fs::write(findings.join("000007.apx"), b"injected").expect("write");
+    assert_integrity_failure(&dir, "injected findings/000007.apx");
+}
+
+#[test]
+fn comparing_with_a_damaged_archive_is_an_integrity_failure() {
+    let good = archived("compare-good", &fixture("clean.ap"), &[]);
+    let bad = archived("compare-bad", &fixture("clean.ap"), &[]);
+    let records = bad.join("observations.bin");
+    let bytes = std::fs::read(&records).expect("the archive's records");
+    std::fs::write(&records, &bytes[..bytes.len() / 2]).expect("truncate");
+    let out = aporia()
+        .arg("compare")
+        .arg(&good)
+        .arg(&bad)
+        .output()
+        .expect("aporia runs");
+    let shown = format!("{}{}", text(&out.stdout), text(&out.stderr));
+    assert_eq!(out.status.code(), Some(5), "{shown}");
+    assert!(shown.contains("NOT COMPARED"), "{shown}");
+    assert!(shown.contains("observations.bin"), "{shown}");
+}
+
 #[test]
 fn an_intact_archive_that_no_longer_agrees_is_status_six() {
     // The constructed case, and it has to be constructed: to separate the two failures you need an

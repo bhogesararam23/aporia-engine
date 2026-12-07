@@ -36,4 +36,6 @@ pub use compare::{
 pub use json::{Json, JsonError};
 pub use manifest::{Counts, Environment, Manifest, SOURCE_NOT_DETECTED, TOOLCHAIN_NOT_DETECTED};
 pub use replay::{Mismatch, Replay, replay, replay_dir, replay_loaded};
-pub use store::{Loaded, Receipt, Run, Store, StoreError, StoredFinding, bands_csv, label_text};
+pub use store::{
+    Loaded, Receipt, Run, Store, StoreError, StoredFinding, bands_csv, label_text, verify_directory,
+};

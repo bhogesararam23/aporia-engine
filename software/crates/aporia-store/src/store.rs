@@ -517,6 +517,85 @@ impl Store {
     }
 }
 
+/// Everything under `root` that the manifest does not account for, as integrity problems.
+///
+/// The manifest is the list of what was written. A file that is present and not listed was added
+/// afterwards, and because the reader parses findings by scanning the directory, an unlisted
+/// `findings/*.apx` would be shown as part of the run without ever being digested.
+fn unlisted_problems(root: &Path, manifest: &Manifest) -> Vec<String> {
+    fn walk(root: &Path, directory: &Path, found: &mut Vec<String>) {
+        let Ok(entries) = fs::read_dir(directory) else {
+            return;
+        };
+        for entry in entries.filter_map(Result::ok) {
+            let path = entry.path();
+            let is_directory = fs::symlink_metadata(&path).is_ok_and(|meta| meta.is_dir());
+            if is_directory {
+                walk(root, &path, found);
+            } else if let Ok(relative) = path.strip_prefix(root) {
+                let text: Vec<String> = relative
+                    .components()
+                    .map(|part| part.as_os_str().to_string_lossy().to_string())
+                    .collect();
+                found.push(text.join("/"));
+            }
+        }
+    }
+    let mut found = Vec::new();
+    walk(root, root, &mut found);
+    found.sort();
+    found
+        .into_iter()
+        .filter(|path| path != "manifest.json")
+        .filter(|path| !manifest.files.iter().any(|(listed, _)| listed == path))
+        .map(|path| format!("{path} is in the archive directory but not in the manifest"))
+        .collect()
+}
+
+/// Check an archive directory against its manifest without parsing any of its contents.
+///
+/// [`Loaded::open`] parses every artefact, so an archive damaged in a way that stops a parser (a
+/// truncated observation file, a deleted table) is an error there rather than a finding. This reads
+/// only the manifest and the raw bytes, and answers the question the manifest exists for: which
+/// files are not the ones that were written. An empty list means the directory matches its manifest;
+/// an `Err` means there is no readable manifest to check against.
+pub fn verify_directory(root: &Path) -> Result<Vec<String>, StoreError> {
+    let manifest_path = root.join("manifest.json");
+    if !manifest_path.exists() {
+        return Err(StoreError::Missing(manifest_path));
+    }
+    let manifest = Manifest::from_json(&Json::parse(&fs::read_to_string(&manifest_path)?)?)?;
+    let mut problems = Vec::new();
+    for (path, expected) in &manifest.files {
+        let escapes = Path::new(path).is_absolute()
+            || Path::new(path)
+                .components()
+                .any(|part| matches!(part, std::path::Component::ParentDir));
+        if escapes {
+            problems.push(format!(
+                "{path} is listed in the manifest outside the archive"
+            ));
+            continue;
+        }
+        match fs::read(root.join(path)) {
+            Ok(bytes) => {
+                let found = sha256_hex(&bytes);
+                if &found != expected {
+                    problems.push(format!(
+                        "{path} digests to {found} but the manifest recorded {expected}"
+                    ));
+                }
+            }
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {
+                problems.push(format!("{path} is listed in the manifest but absent"));
+            }
+            Err(error) => problems.push(format!("{path} cannot be read: {error}")),
+        }
+    }
+    problems.extend(unlisted_problems(root, &manifest));
+    Ok(problems)
+}
+
 /// A directory that has been read back.
 #[derive(Debug)]
 pub struct Loaded {
@@ -629,6 +708,7 @@ impl Loaded {
                 self.manifest.air_sha256
             ));
         }
+        out.extend(unlisted_problems(&self.root, &self.manifest));
         out
     }
 
