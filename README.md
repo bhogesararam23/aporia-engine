@@ -160,7 +160,8 @@ software/crates/
   aporia-agent      the application layer: inspect, plan validation and evidence grounding, the
                     provider boundary (scripted and local HTTP), the orchestrator, the hash-chained
                     investigation journal and the host-generated report
-  aporia-cli        the command line: `aporia run <model.ap>` (optionally `--program`, `--archive`),
+  aporia-cli        the command line: `aporia run <model.ap>` (optionally `--program`, `--archive`,
+                    `--numerical-every`, `--differential-every`),
                     `aporia replay`, `aporia report`, `aporia compare`, `aporia bench`, and
                     `aporia investigate`
 software/benchmarks/  the corpus of models with declared ground truth (`aporia-bench list`
@@ -232,6 +233,16 @@ get the number encoding right by itself, because it shares no serialiser with th
 exits, prints a banner, answers the wrong number of values, refuses a point or hangs is reported as what
 it is (exit status `4`, and the map labelled incomplete) rather than filled in with plausible numbers.
 `--timeout MS` bounds one answer, default 5000.
+
+Two of the five channels cost evaluations, so they are sampled: every nth base point is re-run in
+f32 (`--numerical-every N`, default 11) and through the independent double-double reference path
+(`--differential-every N`, default 11); `0` turns a channel off. The summary has one `channel` line
+per channel — how many executions it ran on and how many readings it produced — and when a channel
+never ran, the verdict says so (`nothing suspicious … but numerical did not run`) instead of letting
+silence read as a clean result. A model that loses every digit of its answer, such as
+`(1e16 + x) - 1e16`, is `SUSPICIOUS` with these on and shows a `did not run` caveat with them off.
+A program-backed model is compared in f32 or against the reference only when the program can answer
+that way, and the `channel` lines show when it cannot.
 
 `--archive DIR` writes the run out as an archive — model text, A-IR, every execution, the atlas
 table, the boundary bands, the search decisions, the fitted calibration and a manifest that digests

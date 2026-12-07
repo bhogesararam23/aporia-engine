@@ -1,0 +1,9 @@
+model canc "catastrophic cancellation: (1e16 + x) - 1e16 is 0 for every x instead of x" {
+  input x in [0.0, 1.0]
+  state s = 0.0
+  loop 3 {
+    advance s = (1.0e16 + x) - 1.0e16
+    watch s
+  }
+  let y = s
+}

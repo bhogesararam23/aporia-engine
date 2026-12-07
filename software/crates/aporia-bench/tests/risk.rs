@@ -31,6 +31,7 @@ fn ladder(budget: u64) -> Config {
         numerical_every: 11,
         symmetric_every: 1,
         differential_every: 0,
+        absolute_differential: false,
         refine_every: 40,
         policy: Policy::default(),
         max_steps_per_evaluation: 2_000_000,

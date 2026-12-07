@@ -258,6 +258,7 @@ fn report(model: &Model, campaign: &Campaign, execution: &str) -> String {
         );
     }
     let _ = writeln!(out, "calibration {}", campaign.calibrator.describe());
+    channel_lines(campaign, &mut out);
     let _ = writeln!(out, "findings {}", campaign.findings.len());
     for (i, f) in campaign.findings.iter().take(3).enumerate() {
         let label = campaign
@@ -310,20 +311,60 @@ fn report(model: &Model, campaign: &Campaign, execution: &str) -> String {
             campaign.findings.len() - 3
         );
     }
-    let _ = writeln!(
-        out,
-        "verdict {}",
-        if campaign.findings.is_empty() {
-            "nothing suspicious under the evidence model that ran"
-        } else {
-            "SUSPICIOUS regions reported"
-        }
-    );
+    let _ = writeln!(out, "verdict {}", verdict_text(campaign));
     // The sentence this project refuses to leave out: the atlas reports evidence, not proof.
     out.push_str(
         "note TRUSTED means no current evidence of a problem under the tested assumptions and\n     evidence model; it does not mean proven correct.\n",
     );
     out
+}
+
+/// The verdict line. "Nothing found" from a channel that never looked is not a clean bill, and the
+/// verdict is the line people copy, so it names the channels that did not run.
+fn verdict_text(campaign: &Campaign) -> String {
+    if !campaign.findings.is_empty() {
+        return "SUSPICIOUS regions reported".to_string();
+    }
+    let silent: Vec<&str> = aporia_evidence::Channel::ALL
+        .into_iter()
+        .filter(|c| campaign.applied[c.index()] == 0)
+        .map(aporia_evidence::Channel::name)
+        .collect();
+    if silent.is_empty() {
+        return "nothing suspicious under the evidence model that ran".to_string();
+    }
+    format!(
+        "nothing suspicious under the evidence model that ran — but {} did not run, so what only \
+         {} would show was not looked for",
+        silent.join(", "),
+        if silent.len() == 1 { "it" } else { "they" }
+    )
+}
+
+/// One line per channel: what it ran on and what it produced. `applied` is counted where the work
+/// happened, so a zero is a fact about this campaign (rate off, or an execution path that cannot
+/// answer), not a setting echoed back.
+fn channel_lines(campaign: &Campaign, out: &mut String) {
+    for channel in aporia_evidence::Channel::ALL {
+        let i = channel.index();
+        let readings = campaign
+            .evidence
+            .iter()
+            .filter(|e| e.channel == channel)
+            .count();
+        let _ = writeln!(
+            out,
+            "channel  {:<12} applied {:>5}  readings {:>5}{}",
+            channel.name(),
+            campaign.applied[i],
+            readings,
+            if campaign.applied[i] == 0 {
+                "  (did not run)"
+            } else {
+                ""
+            }
+        );
+    }
 }
 
 /// A cell's bounds with the model's own parameter names, so a reader can put the coordinates back

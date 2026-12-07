@@ -55,6 +55,7 @@ dependencies = [
  "aporia-agent",
  "aporia-bench",
  "aporia-dsl",
+ "aporia-evidence",
  "aporia-ir",
  "aporia-runtime",
  "aporia-search",

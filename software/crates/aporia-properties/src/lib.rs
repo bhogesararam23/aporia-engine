@@ -13,7 +13,8 @@ mod analyse;
 mod pair;
 
 pub use analyse::{
-    SlopeReference, against_reference, constraints, declares_level, differential, divergence,
-    inferred_patterns, level, numerical, relations, sensitivity, sensitivity_at, slope_reference,
+    DIFFERENTIAL_FLOOR, SlopeReference, against_reference, constraints, declares_level,
+    differential, divergence, fix_large_disagreements, inferred_patterns, level, numerical,
+    relations, sensitivity, sensitivity_at, slope_reference,
 };
 pub use pair::{Pair, ProbeKind, Probes, SwapProbe};

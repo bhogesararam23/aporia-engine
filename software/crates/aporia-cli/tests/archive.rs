@@ -74,10 +74,22 @@ fn an_archived_run_replays_from_the_command_line() {
     assert_eq!(out.status.code(), Some(0), "stdout was:\n{body}");
     assert!(body.contains("integrity"), "{body}");
     assert!(body.contains("all match"), "{body}");
-    assert!(
-        body.contains("replayed 40/40 executions identically"),
+    // Not a pinned count: the budget also pays for the second-precision and reference evaluations,
+    // which are not replayed executions, so the number is the budget minus whatever those cost.
+    // What matters is that every execution that was replayed came back identical.
+    let line = body
+        .lines()
+        .find(|l| l.starts_with("reproduction"))
+        .unwrap_or_default();
+    let counts = line
+        .split_whitespace()
+        .find_map(|w| w.split_once('/'))
+        .expect("the reproduction line carries a count");
+    assert_eq!(
+        counts.0, counts.1,
         "the reproduction line is wrong:\n{body}"
     );
+    assert!(line.ends_with("identically"), "{body}");
     assert!(body.contains("verdict  REPRODUCED"), "{body}");
 }
 

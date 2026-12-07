@@ -23,6 +23,7 @@ aporia-adapter = { path = "../aporia-adapter" }
 aporia-agent = { path = "../aporia-agent" }
 aporia-bench = { path = "../aporia-bench" }
 aporia-dsl = { path = "../aporia-dsl" }
+aporia-evidence = { path = "../aporia-evidence" }
 aporia-ir = { path = "../aporia-ir" }
 aporia-runtime = { path = "../aporia-runtime" }
 aporia-search = { path = "../aporia-search" }
