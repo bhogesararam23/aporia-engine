@@ -13,6 +13,12 @@ description = "The isolated investigation workspace: a complete source copy, pat
 # retaining a prefix, so it needs the streaming form rather than a second implementation.
 aporia-store = { path = "../aporia-store" }
 
+# A timeout or a cancellation has to end the child's whole process group, not just the child, and the
+# workspace forbids `unsafe`: `rustix` is the safe wrapper for `kill(-pgid, SIGKILL)`. It is already in
+# the build (through `tempfile`, via `native-tls`), so this adds an edge, not a new crate.
+[target.'cfg(unix)'.dependencies]
+rustix = { version = "1", default-features = false, features = ["std", "process"] }
+
 # The child used by `tests/exec.rs` to observe a real process, a real timeout and a real output cap.
 [[bin]]
 name = "sandbox-fixture"

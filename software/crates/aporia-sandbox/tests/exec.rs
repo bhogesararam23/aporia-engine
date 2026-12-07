@@ -312,3 +312,114 @@ fn a_normal_exit_has_a_code_and_no_signal() {
     assert_eq!(outcome.signal, None);
     assert_eq!(outcome.ended_by(), "exited 3");
 }
+
+/// Whether a process that was started by a test is still alive. A process that has been killed but
+/// not yet reaped (a zombie, which a container without an init leaves in place) does not count.
+#[cfg(target_os = "linux")]
+fn is_alive(pid: u32) -> bool {
+    match std::fs::read_to_string(format!("/proc/{pid}/stat")) {
+        Ok(stat) => stat
+            .rsplit_once(") ")
+            .is_some_and(|(_, rest)| !rest.starts_with('Z') && !rest.starts_with('X')),
+        Err(_) => false,
+    }
+}
+
+/// Wait up to two seconds for a process to be gone (the kill is delivered before `exec` returns,
+/// but the kernel finishes tearing the process down a moment later).
+#[cfg(target_os = "linux")]
+fn gone_soon(pid: u32) -> bool {
+    for _ in 0..200 {
+        if !is_alive(pid) {
+            return true;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    false
+}
+
+#[cfg(target_os = "linux")]
+fn recorded_pid(root: &Path) -> u32 {
+    std::fs::read_to_string(root.join("grandchild.pid"))
+        .expect("the script recorded its background process")
+        .trim()
+        .parse()
+        .expect("a pid")
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn a_timeout_ends_the_whole_process_tree_and_does_not_wait_for_the_pipes() {
+    let (_temp, sandbox) = sandbox();
+    let spec = ExecSpec::new(vec![
+        "/bin/sh".to_string(),
+        "-c".to_string(),
+        // A worker holds the output pipes open and outlives its parent unless it is killed too.
+        "sleep 600 & echo $! > grandchild.pid; wait".to_string(),
+    ])
+    .with_timeout(300);
+    let started = std::time::Instant::now();
+    let outcome = sandbox.exec(&spec);
+    let took = started.elapsed();
+    assert_eq!(outcome.status, ExecStatus::Timeout, "{outcome:?}");
+    assert!(
+        gone_soon(recorded_pid(sandbox.root())),
+        "the grandchild survived the timeout"
+    );
+    // The two-second grace for open pipes used to be added to every timeout with descendants.
+    assert!(took < std::time::Duration::from_millis(1_500), "{took:?}");
+    assert!(outcome.output_complete, "{outcome:?}");
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn a_cancellation_ends_the_whole_process_tree() {
+    let (_temp, sandbox) = sandbox();
+    let cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let flag = std::sync::Arc::clone(&cancel);
+    let setter = std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(400));
+        flag.store(true, Ordering::SeqCst);
+    });
+    let spec = ExecSpec::new(vec![
+        "/bin/sh".to_string(),
+        "-c".to_string(),
+        "sleep 600 & echo $! > grandchild.pid; wait".to_string(),
+    ]);
+    let outcome = aporia_sandbox::exec_in_with_cancel(sandbox.root(), &spec, Some(&cancel));
+    setter.join().expect("setter");
+    assert_eq!(outcome.status, ExecStatus::Cancelled, "{outcome:?}");
+    assert!(
+        gone_soon(recorded_pid(sandbox.root())),
+        "the grandchild survived the cancellation"
+    );
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn a_command_that_exits_does_not_leave_background_work_running_in_the_workspace() {
+    let (_temp, sandbox) = sandbox();
+    let spec = ExecSpec::new(vec![
+        "/bin/sh".to_string(),
+        "-c".to_string(),
+        // Exits at once, leaving a worker that holds stdout and would keep writing into the copy.
+        "(sleep 600; echo late > late.txt) & echo $! > grandchild.pid; echo done".to_string(),
+    ]);
+    let started = std::time::Instant::now();
+    let outcome = sandbox.exec(&spec);
+    assert_eq!(outcome.status, ExecStatus::Completed, "{outcome:?}");
+    assert_eq!(outcome.exit_code, Some(0));
+    assert_eq!(outcome.stdout.text.trim(), "done");
+    assert!(
+        outcome.output_complete,
+        "the streams did not reach EOF: {outcome:?}"
+    );
+    assert!(
+        started.elapsed() < std::time::Duration::from_millis(1_500),
+        "waited for a descendant's pipes"
+    );
+    assert!(
+        gone_soon(recorded_pid(sandbox.root())),
+        "the background process outlived the command"
+    );
+}

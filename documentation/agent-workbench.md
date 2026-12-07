@@ -182,8 +182,9 @@ refused. Commands run without a shell, from a chosen directory inside the copy, 
 bounded output and an environment that starts empty: the child receives only the names the host
 allows, and credential-shaped names are refused even when they are listed.
 
-What this is **not**: an operating-system jail. There is no process-tree kill — the timeout and
-the cancellation kill the direct child, and a grandchild can outlive it. There is no network
+What this is **not**: an operating-system jail. The timeout and the cancellation end the
+child's whole process group (on Windows, its tree, best effort), so ordinary workers die with it; a
+process that starts its own session or group is outside that and can outlive it. There is no network
 isolation, because there are no network tools. [limitations.md](limitations.md) says the same
 things in full.
 

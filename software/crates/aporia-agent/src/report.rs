@@ -297,8 +297,9 @@ fn limits_section(out: &mut String) {
          - The sandbox is a complete copy with path containment, not an operating-system jail. A \
            command can still read or write elsewhere under the user's account and can use the \
            network.\n\
-         - A timeout kills the direct child only; a grandchild may survive, and the outcome says \
-           whether both output pipes reached EOF.\n\
+         - A timeout or cancellation ends the command's process group; a process that left it \
+           (its own session or group) may survive, and the outcome says whether both output pipes \
+           reached EOF.\n\
          - The provider boundary in this build speaks plain HTTP to a local endpoint. No HTTPS or \
            vendor endpoint was exercised.\n\
          - No patch or improvement was applied. The plan's tasks were observations; follow-up work \

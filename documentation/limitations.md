@@ -263,8 +263,14 @@ them; its own limits are in the next section, and the first slice keeps working 
   and write paths outside the workspace, and can use the network. Path containment governs the tools the
   host itself performs; it cannot govern what a child process does. Running adversarial code is outside
   this slice's claim.
-- **A timeout kills the direct child only.** A grandchild can survive it and can hold the output pipes
-  open; draining stops after a two-second grace and the outcome records whether both streams reached EOF.
+- **A timeout or cancellation ends the process group, not every descendant.** On Unix the child leads a
+  process group of its own and the whole group is killed when the command times out, is cancelled, or
+  exits (so a background worker it left behind does not keep writing into the workspace). A process that
+  starts a new session or group (`setsid`, a daemonising server) is outside the group and survives. On
+  Windows the tree is ended with `taskkill /T /F`, best effort, with no job object. Because the child is
+  in its own group, a Ctrl-C at the terminal reaches `aporia` but not the command; the command ends at its
+  own timeout. Draining still stops after a two-second grace and the outcome records whether both
+  streams reached EOF.
 - **The environment scrub is a name policy.** Names containing KEY, TOKEN, SECRET, PASSWORD, CREDENTIAL
   or AUTH_SOCK, and known vendor prefixes, are not inherited. A secret under another name is.
 - **The copy is complete or refused.** Links and junctions are refused rather than followed; more than
@@ -313,7 +319,7 @@ What the workbench does not claim, in the same spirit. Its contract is
 [`agent-workbench.md`](agent-workbench.md).
 
 - **The sandbox is still copy isolation, not an operating-system jail.** The same limits as the first
-  slice apply: a command runs as the user, the timeout kills the direct child only, and the environment
+  slice apply: a command runs as the user, the timeout ends the child's process group (not a process that left it), and the environment
   scrub is a name policy. The workbench adds an explicit allowlist for `run_command` (PATH, HOME, LANG,
   LC_ALL, TMPDIR, TEMP, TMP, SYSTEMROOT, COMSPEC) and refuses credential-shaped names even when the model
   asks for them explicitly — but a secret under an unrecognised name in the parent environment is still
