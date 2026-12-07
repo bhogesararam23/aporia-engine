@@ -211,19 +211,22 @@ impl Diagnostic {
         for label in &self.labels {
             let (line, col) = src.line_col(label.span.start);
             let number = line + 1;
-            let text = src.line_text(line).replace('\t', "  ");
+            let full = src.line_text(line).replace('\t', "  ");
             let width = number.to_string().len();
             let gutter = " ".repeat(width + 1);
             let _ = std::fmt::write(
                 &mut out,
                 format_args!("{} --> {}:{}:{}\n", gutter, src.path, number, col + 1),
             );
-            if text.is_empty() {
+            if full.is_empty() {
                 continue;
             }
+            // A line can be arbitrarily long (a minified model, a generated one, a hostile one), and
+            // every diagnostic on it quotes it. Quote a window around the column instead, so the
+            // size of an error does not grow with the size of the line it points into.
+            let (text, col) = window(&full, col);
             let _ = std::fmt::write(&mut out, format_args!("{number} | {text}\n{gutter}| "));
             let lead: String = text.chars().take(col).collect();
-            let lead = lead.replace('\t', "  ");
             let caret_len = (label.span.end as usize)
                 .saturating_sub(label.span.start as usize)
                 .max(1);
@@ -243,6 +246,37 @@ impl Diagnostic {
         }
         out
     }
+}
+
+/// The widest excerpt of a source line a diagnostic quotes, in characters.
+const EXCERPT_WIDTH: usize = 120;
+/// How many characters of context to keep before the column when the line has to be cut.
+const EXCERPT_LEAD: usize = 40;
+/// The most diagnostics [`Diagnostics::render_all`] prints; the rest are counted, not quoted.
+pub const MAX_RENDERED: usize = 50;
+
+/// The part of `line` to quote for a finding at character `col`, and the column inside it.
+///
+/// A short line is returned whole. A long one is cut to [`EXCERPT_WIDTH`] characters around the
+/// column, with `...` marking each side that was cut.
+fn window(line: &str, col: usize) -> (String, usize) {
+    let count = line.chars().count();
+    if count <= EXCERPT_WIDTH {
+        return (line.to_string(), col);
+    }
+    let start = col.saturating_sub(EXCERPT_LEAD).min(count - EXCERPT_WIDTH);
+    let end = start + EXCERPT_WIDTH;
+    let mut text = String::new();
+    let mut shown_col = col - start;
+    if start > 0 {
+        text.push_str("...");
+        shown_col += 3;
+    }
+    text.extend(line.chars().skip(start).take(EXCERPT_WIDTH));
+    if end < count {
+        text.push_str("...");
+    }
+    (text, shown_col)
 }
 
 /// Every finding collected while a model is being compiled.
@@ -299,11 +333,24 @@ impl Diagnostics {
     /// Render everything against the source it came from.
     #[must_use]
     pub fn render_all(&self, src: &Source) -> String {
-        self.items
+        let mut rendered = self
+            .items
             .iter()
+            .take(MAX_RENDERED)
             .map(|d| d.render(src))
             .collect::<Vec<_>>()
-            .join("\n")
+            .join("\n");
+        let hidden = self.items.len().saturating_sub(MAX_RENDERED);
+        if hidden > 0 {
+            let _ = std::fmt::write(
+                &mut rendered,
+                format_args!(
+                    "\n... and {hidden} more finding{} not shown\n",
+                    if hidden == 1 { "" } else { "s" }
+                ),
+            );
+        }
+        rendered
     }
 
     /// A one-line summary, the way a compiler finishes.
@@ -392,5 +439,61 @@ mod tests {
         let rendered = d.render(&src);
         // Column is counted in characters, so the caret sits under `x`.
         assert!(rendered.contains(":1:2"), "{rendered}");
+    }
+
+    #[test]
+    fn a_short_line_is_quoted_whole() {
+        let src = Source::new("t.ap", "let y = 1 +\n");
+        let d = Diagnostic::error("bad", Span::new(8, 9));
+        let shown = d.render(&src);
+        assert!(shown.contains("1 | let y = 1 +"), "{shown}");
+    }
+
+    #[test]
+    fn a_long_line_is_quoted_as_a_window_around_the_finding() {
+        let line = format!("{}!{}", "a".repeat(5_000), "b".repeat(5_000));
+        let src = Source::new("t.ap", &line);
+        let d = Diagnostic::error("bad", Span::new(5_000, 5_001));
+        let shown = d.render(&src);
+        assert!(shown.len() < 600, "{} bytes: {shown}", shown.len());
+        assert!(shown.contains("..."), "{shown}");
+        // The caret sits under the character the finding points at.
+        let quoted: Vec<&str> = shown.lines().filter(|l| l.contains('|')).collect();
+        let bang = quoted[0]
+            .find('!')
+            .expect("the finding is inside the window");
+        assert_eq!(quoted[1].find('^'), Some(bang), "{shown}");
+    }
+
+    #[test]
+    fn the_start_and_end_of_a_long_line_are_windowed_without_going_out_of_bounds() {
+        let line = "x".repeat(1_000);
+        let src = Source::new("t.ap", &line);
+        for offset in [0u32, 1, 39, 40, 500, 879, 880, 999] {
+            let d = Diagnostic::error("bad", Span::new(offset, offset + 1));
+            let shown = d.render(&src);
+            assert!(shown.len() < 600, "offset {offset}: {} bytes", shown.len());
+            assert!(shown.contains('^'), "offset {offset}: {shown}");
+        }
+    }
+
+    #[test]
+    fn a_flood_of_findings_is_counted_not_quoted() {
+        let src = Source::new("t.ap", "x");
+        let mut all = Diagnostics::new();
+        for _ in 0..(MAX_RENDERED + 25) {
+            all.error("bad", Span::new(0, 1));
+        }
+        let shown = all.render_all(&src);
+        assert_eq!(shown.matches("error: bad").count(), MAX_RENDERED);
+        assert!(
+            shown.contains("... and 25 more findings not shown"),
+            "{shown}"
+        );
+        assert_eq!(
+            all.error_count(),
+            MAX_RENDERED + 25,
+            "all are still recorded"
+        );
     }
 }
