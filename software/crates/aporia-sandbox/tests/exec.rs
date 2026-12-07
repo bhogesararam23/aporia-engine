@@ -201,6 +201,20 @@ fn credential_shaped_names_are_refused_the_environment() {
         "GIT_CONFIG_KEY_0",
         "GIT_CONFIG_VALUE_0",
         "GIT_CONFIG_PARAMETERS",
+        // Credentials that do not say so, or run their words together.
+        "DATABASE_URL",
+        "PRIMARY_DATABASE_URL",
+        "REDIS_URL",
+        "SENTRY_DSN",
+        "PGPASSFILE",
+        "KUBECONFIG",
+        "NETRC",
+        "APIKEY",
+        "STRIPEAPIKEY",
+        "GITLABTOKEN",
+        "DB_PASSWD",
+        "private_key",
+        "npm_config_//registry.npmjs.org/:_authToken",
     ] {
         assert!(
             is_sensitive_env(name),
@@ -214,6 +228,15 @@ fn credential_shaped_names_are_refused_the_environment() {
         "CARGO_HOME",
         "TEMP",
         "VISIBLE",
+        "PWD",
+        "LANG",
+        // `KEY` and `TOKEN` as part of another word are not credentials.
+        "MONKEY_PATCH",
+        "KEYBOARD_LAYOUT",
+        "TURKEY",
+        "TOKENIZERS_PARALLELISM",
+        "SECRETARY",
+        "PYTHONHASHSEED",
     ] {
         assert!(!is_sensitive_env(name), "{name} was wrongly scrubbed");
     }

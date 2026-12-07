@@ -271,8 +271,12 @@ them; its own limits are in the next section, and the first slice keeps working 
   in its own group, a Ctrl-C at the terminal reaches `aporia` but not the command; the command ends at its
   own timeout. Draining still stops after a two-second grace and the outcome records whether both
   streams reached EOF.
-- **The environment scrub is a name policy.** Names containing KEY, TOKEN, SECRET, PASSWORD, CREDENTIAL
-  or AUTH_SOCK, and known vendor prefixes, are not inherited. A secret under another name is.
+- **The environment scrub is a name policy.** Names that contain the words KEY, TOKEN, SECRET, PASSWORD,
+  CREDENTIAL or DSN (read as words, so `MONKEY_PATCH` is kept and `APIKEY` is not), well-known credential
+  carriers (`DATABASE_URL`, `KUBECONFIG`, `PGPASSFILE`, `SSH_AUTH_SOCK`, ...), the `GIT_CONFIG_*` family and
+  vendor prefixes are not inherited, and commands the agent starts receive only a short allowlist
+  (`PATH`, `HOME`, `LANG`, ...). A secret under another name is inherited if the name is on the list, and
+  `HOME` is, so an approved interpreter can read the user's home directory.
 - **The copy is complete or refused.** Links and junctions are refused rather than followed; more than
   20,000 files, 512 MiB total or 64 MiB in one file stops the copy. Caches, build output and version
   control (`.git`, `target`, `node_modules`, virtual environments and tool caches) are omitted by name.

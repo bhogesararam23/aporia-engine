@@ -124,12 +124,16 @@ pub fn execute(
                 "--archive".to_string(),
                 archive.clone(),
             ])
-            .with_timeout(INSTRUMENT_TIMEOUT_MS);
+            .with_timeout(INSTRUMENT_TIMEOUT_MS)
+            .with_env_allowlist(aporia_sandbox::minimal_environment());
             (spec, Some(archive.clone()))
         }
-        Operation::Exec { argv, timeout_ms } => {
-            (ExecSpec::new(argv.clone()).with_timeout(*timeout_ms), None)
-        }
+        Operation::Exec { argv, timeout_ms } => (
+            ExecSpec::new(argv.clone())
+                .with_timeout(*timeout_ms)
+                .with_env_allowlist(aporia_sandbox::minimal_environment()),
+            None,
+        ),
     };
     let outcome = sandbox.exec(&spec);
     let mut note = String::new();

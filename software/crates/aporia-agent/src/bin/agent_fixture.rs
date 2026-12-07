@@ -29,10 +29,23 @@ fn main() {
             )
             .expect("model");
             println!("the fixture wrote an archive");
+            // Also report what environment it was given, so a test can see what an instrument run
+            // inherits without a second fixture command.
+            for (name, _) in std::env::vars() {
+                println!("env {name}");
+            }
         }
         Some("echo") => {
             let mut stdout = std::io::stdout().lock();
             let _ = writeln!(stdout, "{}", args[1..].join(" "));
+        }
+        Some("env") => {
+            // The names (not the values) of the variables this process was given, one per line.
+            let mut names: Vec<String> = std::env::vars().map(|(name, _)| name).collect();
+            names.sort();
+            for name in names {
+                println!("{name}");
+            }
         }
         Some("cwd") => {
             println!("{}", std::env::current_dir().expect("cwd").display());
@@ -47,7 +60,7 @@ fn main() {
             println!("slept");
         }
         _ => {
-            eprintln!("agent-fixture: choose instrument, echo, cwd, fail or sleep");
+            eprintln!("agent-fixture: choose instrument, echo, env, cwd, fail or sleep");
             std::process::exit(2);
         }
     }

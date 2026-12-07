@@ -102,7 +102,8 @@ impl Tool for InstrumentRun {
             "--archive".to_string(),
             archive.clone(),
         ])
-        .with_timeout(INSTRUMENT_TIMEOUT_MS);
+        .with_timeout(INSTRUMENT_TIMEOUT_MS)
+        .with_env_allowlist(aporia_sandbox::minimal_environment());
         let outcome =
             exec_in_with_cancel(context.sandbox().root(), &spec, Some(context.cancel_flag()));
         let data = Json::object(vec![

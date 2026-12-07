@@ -149,20 +149,88 @@ impl CaptureState {
     }
 }
 
+/// The variables a project program may inherit when the host gives it an allowlist: enough to find
+/// programs, name a temporary directory and format text, and nothing else. Every execution path in
+/// the agent uses this list, so "what does a command see?" has one answer.
+///
+/// `HOME` is on it on purpose and that is a decision, not an oversight: toolchains (`rustup`/`cargo`,
+/// `npm`, `pip`, `git`) look for their configuration and caches there, and a command that cannot find
+/// them fails for reasons that have nothing to do with the project. The cost is that an approved
+/// interpreter can read the user's home directory; see "The sandbox, honestly" in
+/// `documentation/agent-workbench.md`. A caller that wants an empty home sets `HOME` itself with
+/// [`ExecSpec::with_env`], which overrides the inherited value.
+#[must_use]
+pub fn minimal_environment() -> Vec<String> {
+    [
+        "PATH",
+        "HOME",
+        "LANG",
+        "LC_ALL",
+        "TMPDIR",
+        "TEMP",
+        "TMP",
+        "SYSTEMROOT",
+        "COMSPEC",
+    ]
+    .iter()
+    .map(|name| (*name).to_string())
+    .collect()
+}
+
 /// A name that is treated as a credential and is not inherited by a sandboxed command.
 ///
 /// This is a name policy, not a security boundary: a secret under another name is still inherited.
+/// The name is read as words (`MONKEY_PATCH` and `KEYBOARD_LAYOUT` are not credentials, and
+/// `OPENAI_API_KEY`, `GITHUB_TOKEN`, `DB_PASSWORD`, `SENTRY_DSN` and `npm_config_//host/:_authToken`
+/// are), plus a list of well-known names that carry a credential without saying so
+/// (`DATABASE_URL`, `KUBECONFIG`, `PGPASSFILE`, ...) and the vendor prefixes below.
 #[must_use]
 pub fn is_sensitive_env(name: &str) -> bool {
-    const NEEDLES: [&str; 6] = [
+    // Whole words that make a name sensitive.
+    const WORDS: [&str; 11] = [
         "KEY",
+        "KEYS",
+        "TOKEN",
+        "TOKENS",
+        "SECRET",
+        "SECRETS",
+        "PASSWORD",
+        "PASSWD",
+        "CREDENTIAL",
+        "CREDENTIALS",
+        "DSN",
+    ];
+    // Words people run together (`APIKEY`, `GITHUBTOKEN`), so the word has to *end* the token.
+    const SUFFIXES: [&str; 11] = [
         "TOKEN",
         "SECRET",
         "PASSWORD",
+        "PASSWD",
+        "PASSPHRASE",
         "CREDENTIAL",
-        "AUTH_SOCK",
+        "CREDENTIALS",
+        "APIKEY",
+        "ACCESSKEY",
+        "PRIVATEKEY",
+        "SECRETKEY",
     ];
-    // `GIT_CONFIG_*` is one family: `GIT_CONFIG_KEY_n` already matches the `KEY` needle, and git treats a
+    // Names that carry a credential (a connection string with a password, a path to one) without
+    // the name saying so.
+    const KNOWN: [&str; 12] = [
+        "DATABASE_URL",
+        "REDIS_URL",
+        "MONGODB_URI",
+        "MONGO_URL",
+        "AMQP_URL",
+        "PGPASSFILE",
+        "PGSERVICEFILE",
+        "KUBECONFIG",
+        "NETRC",
+        "DOCKER_CONFIG",
+        "SSH_ASKPASS",
+        "SSH_AUTH_SOCK",
+    ];
+    // `GIT_CONFIG_*` is one family: `GIT_CONFIG_KEY_n` is a credential-shaped name, and git treats a
     // `GIT_CONFIG_COUNT` whose keys are missing as a fatal error, so the family is dropped as a unit
     // (its values may carry credential helpers and token-bearing URL rewrites in any case).
     const PREFIXES: [&str; 9] = [
@@ -177,8 +245,17 @@ pub fn is_sensitive_env(name: &str) -> bool {
         "HF_",
     ];
     let upper = name.to_ascii_uppercase();
-    NEEDLES.iter().any(|needle| upper.contains(needle))
-        || PREFIXES.iter().any(|prefix| upper.starts_with(prefix))
+    if PREFIXES.iter().any(|prefix| upper.starts_with(prefix))
+        || KNOWN.iter().any(|known| upper.ends_with(known))
+    {
+        return true;
+    }
+    upper
+        .split(|c: char| !c.is_ascii_alphanumeric())
+        .filter(|token| !token.is_empty())
+        .any(|token| {
+            WORDS.contains(&token) || SUFFIXES.iter().any(|suffix| token.ends_with(suffix))
+        })
 }
 
 fn retained_environment<I>(vars: I) -> Vec<(String, String)>

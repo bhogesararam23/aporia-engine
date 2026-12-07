@@ -20,6 +20,6 @@ pub mod path;
 pub use copy::{CopyLimits, CopyReport, FileRecord, IGNORED_DIRS, Sandbox, SandboxError};
 pub use exec::{
     Captured, ExecOutcome, ExecSpec, ExecStatus, exec_in, exec_in_with_cancel, is_sensitive_env,
-    signal_name,
+    minimal_environment, signal_name,
 };
 pub use path::PathError;
