@@ -926,6 +926,12 @@ impl Engine {
                 self.failure.as_ref().map_or(Json::Null, Json::text),
             ),
             ("workspace", Json::text("workspace")),
+            // The derived files are written before the manifest, so their digests can be recorded
+            // here: `report` then shows the text the investigation wrote, or says it cannot tell.
+            (
+                "derived",
+                crate::record::derived_digests(self.record.root()),
+            ),
         ])
     }
 

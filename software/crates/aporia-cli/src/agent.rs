@@ -1171,6 +1171,21 @@ fn report_command(flags: &[String], out: &mut dyn Write, err: &mut dyn Write) ->
                 "journal {} events, head {}",
                 summary.events, summary.head
             );
+            // Say which parts of what follows were checked. The journal chain and the manifest are
+            // always verified; `report.md` is derived text and is verified only when the manifest
+            // recorded its digest.
+            let report_verified = summary.verified_files.contains(&"report.md");
+            let _ = writeln!(
+                out,
+                "verified journal chain, manifest head and event count{}",
+                if report_verified { ", report.md" } else { "" }
+            );
+            if !report_verified {
+                let _ = writeln!(
+                    out,
+                    "NOT verified: report.md (this record's manifest does not cover it); the text below is whatever is on disk"
+                );
+            }
             match std::fs::read_to_string(root.join("report.md")) {
                 Ok(text) => {
                     let _ = writeln!(out, "\n{text}");
