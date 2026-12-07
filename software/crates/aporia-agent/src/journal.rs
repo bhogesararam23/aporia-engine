@@ -49,6 +49,13 @@ pub enum RecordError {
         expected: String,
         found: String,
     },
+    /// A derived file the manifest has a digest for no longer hashes to it: the text a reader is
+    /// about to be shown is not the text the investigation wrote.
+    Derived {
+        file: &'static str,
+        expected: String,
+        found: String,
+    },
     NotFinalised(PathBuf),
     Manifest {
         path: PathBuf,
@@ -96,6 +103,14 @@ impl std::fmt::Display for RecordError {
             Self::SandboxDigest { expected, found } => write!(
                 f,
                 "the manifest's sandbox digest is {expected}, but sandbox.json hashes to {found}"
+            ),
+            Self::Derived {
+                file,
+                expected,
+                found,
+            } => write!(
+                f,
+                "the manifest records {expected} for {file}, but {file} hashes to {found}; it was changed after the investigation wrote it"
             ),
             Self::NotFinalised(path) => write!(
                 f,

@@ -429,3 +429,85 @@ fn a_parent_directory_that_cannot_be_created_is_reported_by_name() {
     assert!(err.contains("cannot create"), "{err}");
     assert!(err.contains("blocker"), "{err}");
 }
+
+/// `aporia agent report <record>`: exit status, stdout and stderr.
+fn report(root: &Path) -> (Exit, String, String) {
+    let mut out: Vec<u8> = Vec::new();
+    let mut err: Vec<u8> = Vec::new();
+    let exit = agent::command(
+        &["report".to_string(), root.display().to_string()],
+        &mut out,
+        &mut err,
+    );
+    (
+        exit,
+        String::from_utf8_lossy(&out).to_string(),
+        String::from_utf8_lossy(&err).to_string(),
+    )
+}
+
+#[test]
+fn the_report_says_what_was_verified_and_names_the_derived_file_it_checked() {
+    let (_source, _workdir, root) = recorded("report-ok");
+    let (exit, out, err) = report(&root);
+    assert_eq!(exit, Exit::Clean, "{err}");
+    assert!(
+        out.contains("verified journal chain, manifest head and event count, report.md"),
+        "{out}"
+    );
+    assert!(!out.contains("NOT verified"), "{out}");
+}
+
+#[test]
+fn a_report_edited_after_the_investigation_is_an_integrity_failure_not_printed_as_verified() {
+    let (_source, _workdir, root) = recorded("report-edit");
+    let path = root.join("report.md");
+    let mut text = fs::read_to_string(&path).expect("report");
+    text.push_str("\nFAKE FINDING: everything is fine\n");
+    fs::write(&path, text).expect("edit");
+    let (exit, out, err) = report(&root);
+    assert_eq!(exit, Exit::Integrity, "{out}{err}");
+    assert!(err.contains("report.md"), "{err}");
+    assert!(err.contains("changed after"), "{err}");
+    assert!(
+        !out.contains("FAKE FINDING"),
+        "the tampered text was printed: {out}"
+    );
+}
+
+#[test]
+fn the_summary_file_is_covered_by_the_manifest_too() {
+    let (_source, _workdir, root) = recorded("summary-edit");
+    let path = root.join("investigation.json");
+    let text = fs::read_to_string(&path).expect("summary");
+    fs::write(&path, text.replace("\"completed\"", "\"cancelled\"")).expect("edit");
+    let (exit, _out, err) = report(&root);
+    assert_eq!(exit, Exit::Integrity, "{err}");
+    assert!(err.contains("investigation.json"), "{err}");
+}
+
+#[test]
+fn a_record_whose_manifest_does_not_cover_the_report_says_the_report_is_not_verified() {
+    // Records written before the manifest carried derived-file digests are still readable; the
+    // output must not present their report as verified.
+    let (_source, _workdir, root) = recorded("report-old");
+    let manifest_path = root.join("manifest.json");
+    let manifest =
+        aporia_store::Json::parse(&fs::read_to_string(&manifest_path).expect("manifest"))
+            .expect("json");
+    let aporia_store::Json::Obj(fields) = manifest else {
+        panic!("the manifest is an object");
+    };
+    let without: Vec<_> = fields
+        .into_iter()
+        .filter(|(name, _)| name != "derived")
+        .collect();
+    fs::write(&manifest_path, aporia_store::Json::Obj(without).to_pretty()).expect("rewrite");
+    let (exit, out, err) = report(&root);
+    assert_eq!(exit, Exit::Clean, "{err}");
+    assert!(out.contains("NOT verified: report.md"), "{out}");
+    assert!(
+        !out.contains("event count, report.md"),
+        "an unverified report was listed as verified: {out}"
+    );
+}

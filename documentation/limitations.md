@@ -305,8 +305,12 @@ them; its own limits are in the next section, and the first slice keeps working 
 - **The journal is tamper-evident, not tamper-proof.** Editing a line breaks the next line's `prev`;
   editing the last line breaks the manifest's head. Anyone who rewrites the whole chain and the manifest
   can produce a record that verifies. The claim is "these are the bytes that were written", not
-  authorship. `report.md` and `investigation.json` are derived from the journal and are not themselves
-  hashed; `report` verifies the journal and the sandbox digest.
+  authorship. `report.md` and `investigation.json` are derived from the journal; the manifest of a
+  workbench record carries their digests and `agent report` checks `report.md` against it (a mismatch is
+  an integrity failure, exit 5), and says so on a line of its own. A record written before the manifest
+  carried them is printed with `NOT verified: report.md`. The workspace is not tied to the journal's
+  recorded file digests: a command the investigation ran may legitimately change a file after it was
+  written, so a difference there is not by itself evidence of tampering and is not checked.
 - **Evidence existence is not truth.** The host checks that a finding's evidence ids were recorded, and
   records the finding's kind (`observation`, `interpretation`, `hypothesis`), severity and stated
   uncertainty. It cannot check that the interpretation is right. A finding's severity is the model's

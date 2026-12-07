@@ -228,6 +228,31 @@ pub struct RecordSummary {
     pub provider: String,
     pub events: u64,
     pub head: String,
+    /// The derived files whose digests the manifest records and that matched. A derived file that is
+    /// not listed here (a record written before the manifest carried them) is *not* verified, and a
+    /// reader must be told so rather than shown it under a "verified" heading.
+    pub verified_files: Vec<&'static str>,
+}
+
+/// The derived files a finished investigation's manifest carries digests for, with the manifest key.
+pub const DERIVED_FILES: [(&str, &str); 2] = [
+    ("report.md", "report_sha256"),
+    ("investigation.json", "summary_sha256"),
+];
+
+/// The `derived` manifest object for the files in `root`: each present file's digest under its key.
+#[must_use]
+pub fn derived_digests(root: &Path) -> Json {
+    Json::Obj(
+        DERIVED_FILES
+            .iter()
+            .filter_map(|(file, key)| {
+                fs::read(root.join(file))
+                    .ok()
+                    .map(|bytes| ((*key).to_string(), Json::text(sha256_hex(&bytes))))
+            })
+            .collect(),
+    )
 }
 
 /// Read a record directory's checkpoint without opening its journal. A directory with no
@@ -256,8 +281,9 @@ pub fn read_checkpoint(root: &Path) -> Result<Option<SessionState>, RecordError>
         .map_err(|reason| RecordError::Checkpoint { path, reason })
 }
 
-/// Verify a finished investigation: the journal chain, the manifest's head and event count, and
-/// (when recorded) the digest of `sandbox.json`.
+/// Verify a finished investigation: the journal chain, the manifest's head and event count, the
+/// digest of `sandbox.json` and of each derived file (`report.md`, `investigation.json`) when the
+/// manifest records one.
 pub fn verify_record(root: &Path) -> Result<RecordSummary, RecordError> {
     let manifest_path = root.join("manifest.json");
     if !manifest_path.is_file() {
@@ -324,6 +350,30 @@ pub fn verify_record(root: &Path) -> Result<RecordSummary, RecordError> {
         }
     }
 
+    let mut verified_files = Vec::new();
+    if let Some(derived) = json::field(fields, "derived").and_then(json::fields) {
+        for (file, key) in DERIVED_FILES {
+            let Some(expected) = json::field(derived, key).and_then(Json::as_str) else {
+                continue;
+            };
+            let path = root.join(file);
+            let bytes = fs::read(&path).map_err(|source| RecordError::Io {
+                path,
+                action: "read a derived file",
+                source,
+            })?;
+            let found = sha256_hex(&bytes);
+            if found != expected {
+                return Err(RecordError::Derived {
+                    file,
+                    expected: expected.to_string(),
+                    found,
+                });
+            }
+            verified_files.push(file);
+        }
+    }
+
     Ok(RecordSummary {
         outcome: json::field(fields, "outcome")
             .and_then(Json::as_str)
@@ -335,6 +385,7 @@ pub fn verify_record(root: &Path) -> Result<RecordSummary, RecordError> {
             .to_string(),
         events: verified.events,
         head: verified.head,
+        verified_files,
     })
 }
 
