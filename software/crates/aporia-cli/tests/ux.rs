@@ -176,3 +176,54 @@ fn usage_lists_e2_in_bench_commands() {
         "the usage text does not list e2 among bench commands: {body}"
     );
 }
+
+fn argv(words: &[&str]) -> Vec<String> {
+    words.iter().map(ToString::to_string).collect()
+}
+
+#[test]
+fn only_the_flags_ask_for_help_anywhere_and_the_bare_word_only_on_its_own() {
+    use aporia_cli::run::help_requested;
+    assert!(help_requested(&argv(&["--help"])));
+    assert!(help_requested(&argv(&["model.ap", "-h"])));
+    assert!(help_requested(&argv(&["--budget", "10", "--help"])));
+    assert!(help_requested(&argv(&["help"])));
+    // A value that happens to be called `help` is a value.
+    assert!(!help_requested(&argv(&["help", "--budget", "10"])));
+    assert!(!help_requested(&argv(&["proj", "--objective", "help"])));
+    assert!(!help_requested(&argv(&["./help"])));
+    assert!(!help_requested(&argv(&[])));
+}
+
+#[test]
+fn a_model_called_help_is_run_not_mistaken_for_a_request_for_usage() {
+    // Before: `aporia run help --budget 10` printed the usage text and exited 0 without looking for
+    // the file. Now `help` is the path, and it does not exist, which is an input error.
+    let out = aporia()
+        .args(["run", "help", "--budget", "10"])
+        .output()
+        .expect("aporia runs");
+    assert_eq!(out.status.code(), Some(3), "{}", text(&out.stderr));
+    assert!(!text(&out.stdout).contains("usage: aporia"));
+}
+
+#[test]
+fn an_objective_called_help_does_not_print_usage_and_succeed() {
+    let out = aporia()
+        .args([
+            "investigate",
+            "no-such-project",
+            "--objective",
+            "help",
+            "--provider",
+            "scripted:none.json",
+        ])
+        .output()
+        .expect("aporia runs");
+    assert!(
+        !text(&out.stdout).contains("usage: aporia"),
+        "{}",
+        text(&out.stdout)
+    );
+    assert_ne!(out.status.code(), Some(0), "{}", text(&out.stderr));
+}

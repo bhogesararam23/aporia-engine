@@ -144,9 +144,7 @@ fn main() {
 /// missing file, with a status that meant "input not usable". Help is an argument the tool already
 /// has, so it is checked before any argument is turned into a path.
 fn help_requested(flags: &[String]) -> bool {
-    flags
-        .iter()
-        .any(|a| a == "--help" || a == "-h" || a == "help")
+    aporia_cli::run::help_requested(flags)
 }
 
 /// Print the usage text for a command that was asked for it, and succeed.

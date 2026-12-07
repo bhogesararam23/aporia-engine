@@ -17,6 +17,18 @@ use std::fmt::Write as _;
 use std::io::Write;
 use std::path::Path;
 
+/// True when the arguments ask what a command does rather than asking it to do something.
+///
+/// `--help` and `-h` count anywhere. The bare word `help` counts only as the *only* argument
+/// (`aporia agent help`): anywhere else it is a value -- a project, a model file or an objective
+/// that happens to be called `help` -- and reading it as a request for usage would print the text
+/// and exit 0 without running what was asked, which in a CI job is a silent success.
+#[must_use]
+pub fn help_requested(flags: &[String]) -> bool {
+    flags.iter().any(|arg| arg == "--help" || arg == "-h")
+        || matches!(flags, [only] if only == "help")
+}
+
 /// What the process exits with, and what the number is claiming.
 ///
 /// `Clean` and `Suspicious` are both *successful* runs: the analysis happened and the report is on
