@@ -176,13 +176,27 @@ pub fn exchange(
     }
     let text = String::from_utf8_lossy(&body_bytes).to_string();
     if !(200..300).contains(&status) {
-        let mut shown = text;
-        shown.truncate(ERROR_BODY_BYTES);
-        return Err(ProviderError::Status(status, shown));
+        return Err(ProviderError::Status(status, excerpt(text)));
     }
     Ok((status, text))
 }
 
+/// The first [`ERROR_BODY_BYTES`] of an error body, cut on a character boundary.
+///
+/// `String::truncate` panics when the length falls inside a multibyte character, and the body here
+/// has been through `from_utf8_lossy`, so any non-ASCII page can put one exactly at the cut.
+fn excerpt(mut text: String) -> String {
+    if text.len() > ERROR_BODY_BYTES {
+        let mut end = ERROR_BODY_BYTES;
+        while !text.is_char_boundary(end) {
+            end -= 1;
+        }
+        text.truncate(end);
+    }
+    text
+}
+
+/// Map an I/O failure onto the provider error that describes it.
 pub fn map_io(what: &'static str) -> impl FnOnce(std::io::Error) -> ProviderError {
     move |error| {
         if error.kind() == std::io::ErrorKind::TimedOut
@@ -400,4 +414,89 @@ fn decode_call(value: &Json) -> Result<ToolCall, String> {
         name,
         arguments,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Cursor;
+
+    /// A stream that answers with a canned response and swallows the request.
+    struct Canned {
+        response: Cursor<Vec<u8>>,
+    }
+
+    impl Canned {
+        fn new(response: Vec<u8>) -> Self {
+            Self {
+                response: Cursor::new(response),
+            }
+        }
+    }
+
+    impl Read for Canned {
+        fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+            self.response.read(buf)
+        }
+    }
+
+    impl Write for Canned {
+        fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+            Ok(buf.len())
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    fn respond(status_line: &str, body: &[u8]) -> Vec<u8> {
+        let mut out = format!(
+            "{status_line}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+            body.len()
+        )
+        .into_bytes();
+        out.extend_from_slice(body);
+        out
+    }
+
+    fn exchange_with(response: Vec<u8>) -> Result<(u16, String), ProviderError> {
+        exchange(&mut Canned::new(response), "h", 80, "/p", "{}", &[])
+    }
+
+    #[test]
+    fn an_error_body_cut_inside_a_multibyte_character_does_not_panic() {
+        // 4095 ASCII bytes, then a two-byte character straddling the 4096-byte cut.
+        let mut body = "a".repeat(ERROR_BODY_BYTES - 1).into_bytes();
+        body.extend_from_slice("\u{e9}tail".as_bytes());
+        let error = exchange_with(respond("HTTP/1.1 500 Internal Server Error", &body))
+            .expect_err("a 500 is an error");
+        let ProviderError::Status(code, shown) = error else {
+            panic!("expected a status error, got {error:?}");
+        };
+        assert_eq!(code, 500);
+        assert_eq!(
+            shown.len(),
+            ERROR_BODY_BYTES - 1,
+            "cut before the split character"
+        );
+        assert!(shown.chars().all(|c| c == 'a'));
+    }
+
+    #[test]
+    fn an_error_body_of_invalid_utf8_is_shown_lossily_without_panicking() {
+        let body = vec![0xFFu8; ERROR_BODY_BYTES * 2];
+        let error = exchange_with(respond("HTTP/1.1 502 Bad Gateway", &body)).expect_err("error");
+        let ProviderError::Status(502, shown) = error else {
+            panic!("expected a 502 status error, got {error:?}");
+        };
+        assert!(shown.len() <= ERROR_BODY_BYTES);
+        assert!(shown.starts_with('\u{fffd}'));
+    }
+
+    #[test]
+    fn a_short_error_body_is_kept_whole() {
+        let error =
+            exchange_with(respond("HTTP/1.1 401 Unauthorized", b"bad key")).expect_err("error");
+        assert!(matches!(error, ProviderError::Status(401, ref b) if b == "bad key"));
+    }
 }
