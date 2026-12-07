@@ -32,25 +32,6 @@ pub fn register(registry: &mut super::Registry) -> Result<(), String> {
     registry.register(Box::new(RunCommand::new()))
 }
 
-/// The variables a project program may inherit. Anything else is absent unless the host adds it
-/// explicitly, and credential-shaped names are refused even then.
-fn minimal_environment() -> Vec<String> {
-    [
-        "PATH",
-        "HOME",
-        "LANG",
-        "LC_ALL",
-        "TMPDIR",
-        "TEMP",
-        "TMP",
-        "SYSTEMROOT",
-        "COMSPEC",
-    ]
-    .iter()
-    .map(|name| (*name).to_string())
-    .collect()
-}
-
 struct RunCommand {
     meta: ToolMeta,
 }
@@ -134,7 +115,7 @@ impl Tool for RunCommand {
         let mut spec = ExecSpec::new(argv.clone())
             .with_timeout(timeout_ms.min(MAX_TIMEOUT_MS))
             .with_output_limit(output_limit.min(MAX_OUTPUT_LIMIT))
-            .with_env_allowlist(minimal_environment());
+            .with_env_allowlist(aporia_sandbox::minimal_environment());
         for (name, value) in extra_environment(fields)? {
             spec = spec.with_env(&name, &value);
         }

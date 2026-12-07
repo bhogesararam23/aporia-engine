@@ -182,6 +182,17 @@ refused. Commands run without a shell, from a chosen directory inside the copy, 
 bounded output and an environment that starts empty: the child receives only the names the host
 allows, and credential-shaped names are refused even when they are listed.
 
+Every command the agent starts gets the same short list (`aporia_sandbox::minimal_environment()`: `PATH`,
+`HOME`, `LANG`, `LC_ALL`, `TMPDIR`, `TEMP`, `TMP`, `SYSTEMROOT`, `COMSPEC`), including the first-slice
+`investigate` commands and the instrument runs. `HOME` is on it on purpose: `cargo`/`rustup`, `npm`,
+`pip` and `git` keep their configuration and caches there and fail without it. The consequence is worth
+saying plainly: **an approved interpreter is arbitrary code execution as the user.** `--allow-exec
+python` means "this program may run with your home directory and your `PATH` readable", not "run
+Python on my project"; it can read `~/.ssh` or `~/.aws` if it is told to. The credential-name policy
+(whole words such as `KEY`, `TOKEN`, `SECRET`, `PASSWORD`, `DSN`; well-known names such as
+`DATABASE_URL`, `KUBECONFIG`, `PGPASSFILE`; the `GIT_CONFIG_*` family; vendor prefixes) keeps
+credentials in *environment variables* out, but it is a name policy and cannot see a secret in a file.
+
 What this is **not**: an operating-system jail. The timeout and the cancellation end the
 child's whole process group (on Windows, its tree, best effort), so ordinary workers die with it; a
 process that starts its own session or group is outside that and can outlive it. There is no network

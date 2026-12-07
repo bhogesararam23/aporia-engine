@@ -210,3 +210,53 @@ fn exec_in_runs_the_child_in_the_named_directory() {
         sandbox.root().canonicalize().expect("sandbox root")
     );
 }
+
+/// Names the child can see, from the fixture's `env` command, with the ones every child gets.
+fn visible_names(result: &aporia_agent::execute::TaskResult) -> Vec<String> {
+    assert_eq!(result.status, "completed", "{result:?}");
+    result
+        .stdout
+        .text
+        .lines()
+        .map(str::to_string)
+        .filter(|name| name != "APORIA_SANDBOX")
+        .collect()
+}
+
+#[test]
+fn a_first_slice_command_sees_only_the_minimal_environment() {
+    // The test process itself carries variables well outside the allowlist (Cargo sets several), so a
+    // child that inherited everything the name policy lets through would show them.
+    let (_temp, sandbox) = sandbox();
+    let task = exec(vec![fixture(), "env".to_string()], 5_000);
+    let result = execute("R1", &task, &sandbox, Path::new(&fixture()), "workspace");
+    let allowed = aporia_sandbox::minimal_environment();
+    for name in visible_names(&result) {
+        assert!(
+            allowed.contains(&name),
+            "{name} reached the child but is not on the minimal allowlist"
+        );
+    }
+}
+
+#[test]
+fn a_first_slice_instrument_run_sees_only_the_minimal_environment() {
+    let (_temp, sandbox) = sandbox();
+    let task = instrument("archives/T1");
+    let result = execute("R1", &task, &sandbox, Path::new(&fixture()), "workspace");
+    assert_eq!(result.status, "completed", "{result:?}");
+    let allowed = aporia_sandbox::minimal_environment();
+    let seen: Vec<&str> = result
+        .stdout
+        .text
+        .lines()
+        .filter_map(|line| line.strip_prefix("env "))
+        .filter(|name| *name != "APORIA_SANDBOX")
+        .collect();
+    for name in seen {
+        assert!(
+            allowed.iter().any(|allowed| allowed == name),
+            "{name} reached the instrument child but is not on the minimal allowlist"
+        );
+    }
+}
