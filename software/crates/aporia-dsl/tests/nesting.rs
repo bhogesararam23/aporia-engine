@@ -6,6 +6,7 @@
 
 use aporia_dsl::lower::compile;
 use aporia_dsl::parser::MAX_NESTING;
+use std::fmt::Write as _;
 
 fn on_small_stack<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> T {
     std::thread::Builder::new()
@@ -126,7 +127,7 @@ fn siblings_do_not_add_up() {
     // Many shallow expressions in one model: the depth of the first must not carry into the next.
     let mut body = String::from("model many \"x\" {\n input x in [0, 1]\n");
     for index in 0..2_000 {
-        body.push_str(&format!(" let v{index} = ((((x)))) + ((((x)))) + - - x\n"));
+        let _ = writeln!(body, " let v{index} = ((((x)))) + ((((x)))) + - - x");
     }
     body.push_str(" require v0 > -1\n}\n");
     assert_eq!(outcome(body), Ok(()));
