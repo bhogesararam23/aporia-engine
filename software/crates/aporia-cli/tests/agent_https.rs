@@ -2,10 +2,10 @@
 //! names, the session runs over TLS against a local test server, and the key never reaches the
 //! record or the command's own output.
 
-use native_tls::{Identity, TlsAcceptor};
+use native_tls::TlsAcceptor;
 use std::io::{Read, Write};
 use std::net::TcpListener;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -33,24 +33,8 @@ impl Drop for Temp {
     }
 }
 
-fn identity() -> Identity {
-    #[cfg(windows)]
-    {
-        Identity::from_pkcs12(
-            include_bytes!("../../aporia-agent/tests/fixtures/tls/identity.pfx"),
-            "test",
-        )
-        .expect("test identity")
-    }
-    #[cfg(not(windows))]
-    {
-        Identity::from_pkcs8(
-            include_bytes!("../../aporia-agent/tests/fixtures/tls/cert.pem"),
-            include_bytes!("../../aporia-agent/tests/fixtures/tls/key-pkcs8.pem"),
-        )
-        .expect("test identity")
-    }
-}
+#[path = "../../aporia-agent/tests/common/tls.rs"]
+mod tls;
 
 /// One TLS server answering one chat-completions request with a `finish` call.
 fn spawn_finish_server() -> (u16, std::thread::JoinHandle<Option<String>>) {
@@ -59,7 +43,7 @@ fn spawn_finish_server() -> (u16, std::thread::JoinHandle<Option<String>>) {
     // slow, and with the server bound to 127.0.0.1 the Windows CI runner timed out in these tests.
     let listener = TcpListener::bind(("localhost", 0)).expect("bind");
     let port = listener.local_addr().expect("addr").port();
-    let acceptor = TlsAcceptor::new(identity()).expect("acceptor");
+    let acceptor = TlsAcceptor::new(tls::identity()).expect("acceptor");
     let handle = std::thread::spawn(move || {
         let Ok((stream, _)) = listener.accept() else {
             return None;
@@ -140,10 +124,6 @@ fn scan(dir: &std::path::Path) {
 }
 
 #[test]
-#[cfg_attr(
-    target_os = "macos",
-    ignore = "macOS rejects the fixture certificate's 10-year validity: see fixtures/tls/README.txt"
-)]
 fn the_binary_runs_a_session_over_tls_with_an_environment_credential() {
     let (port, server) = spawn_finish_server();
     let root = Temp::new("run");
@@ -161,10 +141,7 @@ fn the_binary_runs_a_session_over_tls_with_an_environment_credential() {
         .args(["--model", "test-model"])
         .args(["--api-key-env", "APORIA_CLI_HTTPS_TEST_KEY"])
         .arg("--ca-file")
-        .arg(
-            Path::new(env!("CARGO_MANIFEST_DIR"))
-                .join("../aporia-agent/tests/fixtures/tls/cert.pem"),
-        )
+        .arg(&tls::fixture().cert_path)
         .arg("--workdir")
         .arg(&workdir)
         .arg("--batch")
