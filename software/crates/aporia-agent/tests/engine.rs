@@ -87,6 +87,7 @@ fn engine_for(
         total_timeout_ms: 120_000,
         workdir: workdir.0.clone(),
         instrument: std::env::current_exe().expect("exe"),
+        private_home: false,
     };
     Engine::start(
         config,
@@ -218,6 +219,7 @@ fn a_refusal_ends_the_investigation_without_running_anything() {
         total_timeout_ms: 60_000,
         workdir: workdir.0.clone(),
         instrument: std::env::current_exe().expect("exe"),
+        private_home: false,
     };
     let mut engine =
         Engine::start(config, Box::new(aporia_agent::engine::DenyAll), registry()).expect("engine");
@@ -276,6 +278,16 @@ fn pausing_engine_for(
     responses: Vec<ModelResponse>,
     allow_exec: Vec<String>,
 ) -> Engine {
+    pausing_engine_with(source, workdir, responses, allow_exec, false)
+}
+
+fn pausing_engine_with(
+    source: &Temp,
+    workdir: &Temp,
+    responses: Vec<ModelResponse>,
+    allow_exec: Vec<String>,
+    private_home: bool,
+) -> Engine {
     let provider = ScriptedProvider::from_responses(responses);
     let config = EngineConfig {
         source: source.0.clone(),
@@ -288,6 +300,7 @@ fn pausing_engine_for(
         total_timeout_ms: 120_000,
         workdir: workdir.0.clone(),
         instrument: std::env::current_exe().expect("exe"),
+        private_home,
     };
     Engine::start(config, Box::new(Pause), registry()).expect("engine")
 }
@@ -734,6 +747,7 @@ fn a_nearly_spent_budget_tells_the_model_to_converge_once() {
         total_timeout_ms: 120_000,
         workdir: workdir.0.clone(),
         instrument: std::env::current_exe().expect("exe"),
+        private_home: false,
     };
     let mut engine = Engine::start(
         config,
@@ -807,4 +821,49 @@ fn a_provider_failure_keeps_its_own_reason_in_the_record() {
         journal.contains("the provider did not answer: "),
         "the journal's session.finished carries the reason"
     );
+}
+
+fn plan_approval_detail(private_home: bool) -> (String, String) {
+    let source = project();
+    let workdir = Temp::new("work-home");
+    let responses = vec![ModelResponse::calls(vec![python_plan_call()])];
+    let mut engine = pausing_engine_with(
+        &source,
+        &workdir,
+        responses,
+        vec!["python".to_string()],
+        private_home,
+    );
+    let detail = match engine.resume().expect("resume") {
+        Wait::Approval(request) => request.detail.to_pretty(),
+        other @ Wait::Done(_) => panic!("expected the plan approval, got {other:?}"),
+    };
+    let records: Vec<PathBuf> = fs::read_dir(workdir.path())
+        .expect("records")
+        .filter_map(Result::ok)
+        .map(|entry| entry.path())
+        .collect();
+    let journal = fs::read_to_string(records[0].join("journal.jsonl")).expect("journal");
+    (detail, journal)
+}
+
+#[test]
+fn the_plan_approval_shows_what_a_child_program_will_inherit() {
+    let (detail, journal) = plan_approval_detail(false);
+    assert!(detail.contains("\"child_environment\""), "{detail}");
+    for name in aporia_sandbox::minimal_environment() {
+        assert!(
+            detail.contains(&format!("\"{name}\"")),
+            "{name} in {detail}"
+        );
+    }
+    assert!(detail.contains("\"home\": \"yours\""), "{detail}");
+    assert!(journal.contains("\"private_home\":false"), "{journal}");
+}
+
+#[test]
+fn a_private_home_is_shown_at_approval_and_recorded_for_a_resume() {
+    let (detail, journal) = plan_approval_detail(true);
+    assert!(detail.contains("\"home\": \"private\""), "{detail}");
+    assert!(journal.contains("\"private_home\":true"), "{journal}");
 }

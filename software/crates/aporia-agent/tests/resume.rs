@@ -88,6 +88,7 @@ fn config(
         total_timeout_ms: 120_000,
         workdir: workdir.path().to_path_buf(),
         instrument: std::env::current_exe().expect("exe"),
+        private_home: false,
     }
 }
 
@@ -596,4 +597,29 @@ fn the_users_words_survive_a_resume() {
             .contains("please also check the boundary case")),
         "the user's words were lost across the resume"
     );
+}
+
+#[test]
+fn a_private_home_survives_a_resume() {
+    let source = project("src-home");
+    let workdir = Temp::new("work-home");
+    let mut engine_config = config(
+        &source,
+        &workdir,
+        vec![ModelResponse::calls(vec![call(
+            "call-read",
+            "read_file",
+            r#"{"path":"notes.md"}"#,
+        )])],
+        false,
+    );
+    engine_config.private_home = true;
+    let mut engine =
+        Engine::start(engine_config, Box::new(AutoApprove), registry()).expect("engine");
+    assert!(engine.private_home());
+    engine.step().expect("step");
+    let root = record_dir(&workdir);
+    drop(engine);
+    let resumed = resume_with(&root, vec![ModelResponse::calls(vec![finish_call()])]);
+    assert!(resumed.private_home(), "the choice was lost on resume");
 }

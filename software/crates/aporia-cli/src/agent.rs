@@ -27,14 +27,16 @@ const DEFAULT_TOTAL_TIMEOUT_MS: u64 = 600_000;
 fn usage() -> &'static str {
     "usage: aporia agent <project-dir> --objective TEXT --provider PROVIDER\n\
      \x20   [--model NAME] [--api-key-env VAR] [--ca-file FILE] [--workdir DIR]\n\
-     \x20   [--allow-exec PROGRAM]... [--allow-write]\n\
+     \x20   [--allow-exec PROGRAM]... [--allow-write] [--private-home]\n\
      \x20   [--max-turns N] [--max-tool-calls N] [--timeout MS] [--provider-timeout MS]\n\
      \x20   [--batch]\n\
      \x20 open an interactive investigation. The agent inspects the project, proposes a plan, and\n\
      \x20 waits for your approval before anything runs. PROVIDER is `scripted:<transcript.json>`\n\
      \x20 or `http://host:port/v1` / `https://host/v1` (with --model; HTTPS also takes\n\
      \x20 --api-key-env VAR, the environment variable holding the bearer key, and --ca-file FILE,\n\
-     \x20 an extra PEM root certificate to trust).\n\
+     \x20 an extra PEM root certificate to trust). --private-home runs approved programs with an\n\
+     \x20 empty HOME inside the investigation instead of yours (some toolchains then cannot find\n\
+     \x20 their configuration); a resume keeps the choice.\n\
      \x20 aporia agent list [--workdir DIR]\n\
      \x20   list the investigations this work directory holds\n\
      \x20 aporia agent resume <investigation-dir> --provider PROVIDER [--model NAME] [--batch]\n\
@@ -82,6 +84,7 @@ impl Controller for ApproveAll {
 struct Args {
     start: Start,
     allow_write: bool,
+    private_home: bool,
     batch: bool,
 }
 
@@ -137,6 +140,7 @@ pub fn command(flags: &[String], out: &mut dyn Write, err: &mut dyn Write) -> Ex
         provider,
         allow_exec: start.allow_exec,
         allow_write: args.allow_write,
+        private_home: args.private_home,
         max_turns: start.max_turns,
         max_tool_calls: start.max_tool_calls,
         total_timeout_ms: start.timeout_ms,
@@ -251,6 +255,9 @@ fn render_approval(out: &mut dyn Write, title: &str, detail: &Json) {
         }
         return;
     }
+    // What a program the plan runs will inherit, shown next to the programs it asks for.
+    let child_environment =
+        aporia_agent::json::field(fields, "child_environment").and_then(aporia_agent::json::fields);
     // A plan decision must show the plan: a person cannot approve what they cannot see.
     let Some(plan) = aporia_agent::json::field(fields, "plan").and_then(aporia_agent::json::fields)
     else {
@@ -312,6 +319,19 @@ fn render_approval(out: &mut dyn Write, title: &str, detail: &Json) {
             "scope: run [{}], edit workspace: {write}",
             programs.join(", ")
         );
+        if let (Some(environment), false) = (child_environment, programs.is_empty()) {
+            let names =
+                aporia_agent::json::string_array(environment, "inherits").unwrap_or_default();
+            let home = match aporia_agent::json::field(environment, "home").and_then(Json::as_str) {
+                Some("private") => "an empty directory of its own",
+                _ => "your own",
+            };
+            let _ = writeln!(
+                out,
+                "a program inherits only: {} (HOME is {home})",
+                names.join(", ")
+            );
+        }
     }
     if let Some(criteria) =
         aporia_agent::json::field(plan, "success_criteria").and_then(Json::as_str)
@@ -1061,11 +1081,13 @@ fn parse(flags: &[String]) -> Result<Args, String> {
         timeout_ms: DEFAULT_TOTAL_TIMEOUT_MS,
     });
     let mut allow_write = false;
+    let mut private_home = false;
     let mut batch = false;
     let mut cursor = Cursor::new(flags);
     while let Some(word) = cursor.next_word() {
         match word {
             "--allow-write" => allow_write = true,
+            "--private-home" => private_home = true,
             "--batch" => batch = true,
             _ if start.accept(word, &mut cursor)? => {}
             _ if word.starts_with("--") => return Err(flags::unknown(word)),
@@ -1075,6 +1097,7 @@ fn parse(flags: &[String]) -> Result<Args, String> {
     Ok(Args {
         start: start.finish()?,
         allow_write,
+        private_home,
         batch,
     })
 }
@@ -1083,4 +1106,73 @@ fn parse(flags: &[String]) -> Result<Args, String> {
 #[must_use]
 pub fn interactive() -> bool {
     std::io::stdin().is_terminal()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn words(text: &str) -> Vec<String> {
+        text.split_whitespace().map(str::to_string).collect()
+    }
+
+    #[test]
+    fn private_home_is_off_unless_asked_for() {
+        let base = "proj --objective find --provider scripted:t.json";
+        assert!(!parse(&words(base)).unwrap().private_home);
+        assert!(
+            parse(&words(&format!("{base} --private-home")))
+                .unwrap()
+                .private_home
+        );
+    }
+
+    fn approval_text(home: &str, programs: &[&str]) -> String {
+        let programs: Vec<Json> = programs.iter().map(|name| Json::text(*name)).collect();
+        let detail = Json::object(vec![
+            (
+                "plan",
+                Json::object(vec![(
+                    "scope",
+                    Json::object(vec![
+                        ("allow_exec", Json::Arr(programs)),
+                        ("allow_write", Json::Bool(false)),
+                    ]),
+                )]),
+            ),
+            (
+                "child_environment",
+                Json::object(vec![
+                    (
+                        "inherits",
+                        Json::Arr(vec![Json::text("PATH"), Json::text("HOME")]),
+                    ),
+                    ("home", Json::text(home)),
+                ]),
+            ),
+        ]);
+        let mut out: Vec<u8> = Vec::new();
+        render_approval(&mut out, "approve plan version 1", &detail);
+        String::from_utf8(out).unwrap()
+    }
+
+    #[test]
+    fn the_approval_names_what_a_program_inherits_and_whose_home_it_is() {
+        let yours = approval_text("yours", &["python"]);
+        assert!(
+            yours.contains("a program inherits only: PATH, HOME (HOME is your own)"),
+            "{yours}"
+        );
+        let private = approval_text("private", &["python"]);
+        assert!(
+            private.contains("HOME is an empty directory of its own"),
+            "{private}"
+        );
+    }
+
+    #[test]
+    fn a_plan_that_runs_nothing_does_not_describe_an_environment() {
+        let text = approval_text("yours", &[]);
+        assert!(!text.contains("inherits only"), "{text}");
+    }
 }

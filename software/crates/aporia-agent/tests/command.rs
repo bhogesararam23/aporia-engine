@@ -336,3 +336,64 @@ fn a_signal_kill_is_recorded_as_a_signal_and_never_as_exit_code_zero() {
     );
     assert_eq!(aporia_agent::json::u64_value(fields, "signal"), Ok(9));
 }
+
+/// Run the fixture's `home` command, with `private` as the context's private HOME if given.
+fn home_seen(private: Option<&Path>, model_env: &[(&str, &str)]) -> String {
+    let (source, workspace, sandbox, instrument) = fixture();
+    let bin = program_dir(&workspace);
+    let mut registry = Registry::new();
+    register(&mut registry).expect("register");
+    let cancel = AtomicBool::new(false);
+    let allowed = scope("agent-fixture");
+    let mut context = ToolContext::new(
+        &sandbox,
+        source.path(),
+        &instrument,
+        Some(&allowed),
+        &cancel,
+    );
+    if let Some(home) = private {
+        context = context.with_private_home(home.to_path_buf());
+    }
+    let call = ToolCall {
+        id: "call-1".to_string(),
+        name: "run_command".to_string(),
+        arguments: command_json("agent-fixture", &bin, &["home"], model_env, ""),
+    };
+    dispatch(&registry, &mut context, &call)
+        .expect("the command runs")
+        .text
+}
+
+#[cfg(unix)]
+#[test]
+fn a_private_home_is_what_the_program_sees_and_it_starts_empty() {
+    let home = Temp::new("home");
+    let text = home_seen(Some(home.path()), &[]);
+    let shown = format!("home {} entries 0", home.path().display());
+    assert!(text.contains(&shown), "{text}");
+}
+
+#[cfg(unix)]
+#[test]
+fn the_model_cannot_name_a_different_home_over_a_private_one() {
+    let home = Temp::new("home");
+    let text = home_seen(Some(home.path()), &[("HOME", "/root")]);
+    assert!(
+        text.contains(&format!("home {} ", home.path().display())),
+        "{text}"
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn without_a_private_home_the_program_inherits_the_users_home() {
+    let Some(real) = std::env::var_os("HOME") else {
+        return;
+    };
+    let text = home_seen(None, &[]);
+    assert!(
+        text.contains(&format!("home {} ", real.to_string_lossy())),
+        "{text}"
+    );
+}

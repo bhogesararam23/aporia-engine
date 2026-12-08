@@ -104,6 +104,7 @@ fn config(source: &Temp, workdir: &Temp, responses: Vec<ModelResponse>) -> Engin
         total_timeout_ms: 120_000,
         workdir: workdir.path().to_path_buf(),
         instrument: std::env::current_exe().expect("exe"),
+        private_home: false,
     }
 }
 
