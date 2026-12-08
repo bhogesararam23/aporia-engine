@@ -74,8 +74,8 @@ deadline, and at most 1 MiB retained from each stream (with a SHA-256 over every
 
 This is copy isolation, not an operating-system jail. The full set of non-guarantees is in
 [limitations.md#the-agent-workflow-first-slice](limitations.md#the-agent-workflow-first-slice); the short
-version is that a command still runs as the user and can reach the network, and a timeout kills the direct
-child only.
+version is that a command still runs as the user and can reach the network, and a timeout ends the command's
+process group (its tree on Windows, best effort), which a process that starts its own session survives.
 
 ## The record
 
@@ -101,7 +101,8 @@ prose. A finding is printed with its kind (`observation`, `interpretation`, `hyp
 incomplete budget is printed as an incomplete record, not as a conclusion. The journal records every
 model response, tool result and task outcome; request payloads are not duplicated, and are reconstructible
 from those events plus the objective and inspection. `report.md` and `investigation.json` are derived from
-the journal; `report` verifies the journal and the recorded sandbox digest, not the derived files.
+the journal; `report` verifies the journal and the recorded sandbox digest, not the derived files. (`aporia agent report`
+does check them: a workbench manifest carries their digests.)
 
 ## The instrument as a tool
 

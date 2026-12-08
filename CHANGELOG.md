@@ -45,6 +45,18 @@ those are read later, possibly by another build.
 - A signal kill is recorded as a signal, not `exited -1` (#24).
 - `aporia agent report` prints the investigation directory, not a Debug vector (#18).
 
+### Internal
+
+- The unit tests of `atlas.rs`, `campaign.rs`, `analyse.rs`, `truth.rs` and `lower.rs` live in sibling
+  `tests.rs` files; the modules themselves are not split (part of #36, still open).
+- `aporia investigate` and `aporia agent` open their provider through one `ProviderSpec` and share the export
+  containment rule; their argument parsers and the deprecation question are untouched (part of #37, still
+  open).
+- CI runs the test suite on macOS and Windows. The eight HTTPS tests that need a handshake with the committed
+  test certificate are ignored on macOS, which refuses its ten-year validity; Windows environment-name
+  tests compare case-insensitively there, and the untrusted-certificate test accepts a timeout as well as an
+  unreachable error.
+
 ### Dependencies
 
 - `aporia-sandbox` depends on `rustix` on Unix (`default-features = false`) to end a command's process group
@@ -56,6 +68,8 @@ those are read later, possibly by another build.
 - The README, usage text and documentation describe HTTPS as shipped (#32) and no longer hard-code
   test or crate counts (#13, #33).
 - Added `SECURITY.md`, `CONTRIBUTING.md`, issue and pull request templates, and this file (#34).
+- The results directory has an index: every committed results document appears in
+  `software/benchmarks/results/README.md`, and a test keeps the table and the directory in step (#35).
 - Corrected pages the fixes had left stale (#77): CI exists, `investigate` takes HTTPS through the shared
   provider, Unix ends a process group, the Differential fixed strength is `aporia run` only, replay's NaN
   rule, the TLS tests ignored on macOS, the `rustix` dependency, and `export --force`.
