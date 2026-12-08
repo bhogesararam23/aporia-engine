@@ -1,0 +1,376 @@
+//! Flag parsing shared by `aporia investigate`, `aporia agent` and `aporia agent resume`.
+//!
+//! The three commands used to carry three copies of the same loop, and the copies had drifted: one
+//! range-checked `--max-turns` and the others did not. What a flag means is decided here, once. Each
+//! command owns only the flags that are its own (`--approve`, `--allow-write`, `--batch`) and its
+//! defaults.
+
+use aporia_agent::ProviderSpec;
+use aporia_agent::provider::ModelProvider;
+use std::path::PathBuf;
+
+pub const DEFAULT_WORKDIR: &str = ".aporia/investigations";
+/// How long one request to the model may take in total (name lookup, connection, handshake, request
+/// and response). `--provider-timeout` changes it; `--timeout` is the investigation's own budget.
+pub const DEFAULT_PROVIDER_TIMEOUT_MS: u64 = 120_000;
+pub const MAX_PROVIDER_TIMEOUT_MS: u64 = 3_600_000;
+
+/// A walk over the command line: the flag, then (for flags that take one) its value.
+#[derive(Debug)]
+pub struct Cursor<'a> {
+    flags: &'a [String],
+    index: usize,
+}
+
+impl<'a> Cursor<'a> {
+    #[must_use]
+    pub fn new(flags: &'a [String]) -> Self {
+        Self { flags, index: 0 }
+    }
+
+    /// The next word, or `None` at the end.
+    pub fn next_word(&mut self) -> Option<&'a str> {
+        let word = self.flags.get(self.index)?;
+        self.index += 1;
+        Some(word.as_str())
+    }
+
+    /// The value of `name`, which is the next word.
+    ///
+    /// # Errors
+    /// `name needs a value` when the command line ends.
+    pub fn value(&mut self, name: &str) -> Result<String, String> {
+        let value = self
+            .flags
+            .get(self.index)
+            .cloned()
+            .ok_or_else(|| format!("{name} needs a value"))?;
+        self.index += 1;
+        Ok(value)
+    }
+
+    /// The value of `name` read as a number.
+    ///
+    /// # Errors
+    /// A missing or non-numeric value.
+    pub fn number<T: std::str::FromStr>(&mut self, name: &str) -> Result<T, String> {
+        self.value(name)?
+            .parse()
+            .map_err(|_| format!("{name} needs a number"))
+    }
+}
+
+/// `unknown flag` for a word that starts with `--` and nobody claimed.
+#[must_use]
+pub fn unknown(word: &str) -> String {
+    format!("unknown flag `{word}`")
+}
+
+/// The model-provider flags: `--provider`, `--model`, `--api-key-env`, `--ca-file`,
+/// `--provider-timeout`.
+#[derive(Debug, Default)]
+pub struct ProviderFlags {
+    spec: Option<ProviderSpec>,
+    model: Option<String>,
+    api_key_env: Option<String>,
+    ca_file: Option<PathBuf>,
+    timeout_ms: Option<u64>,
+}
+
+impl ProviderFlags {
+    /// Consume `word` if it is one of this group's flags.
+    ///
+    /// # Errors
+    /// A flag of the group with a missing or invalid value.
+    pub fn accept(&mut self, word: &str, cursor: &mut Cursor<'_>) -> Result<bool, String> {
+        match word {
+            "--provider" => self.spec = Some(ProviderSpec::parse(&cursor.value("--provider")?)?),
+            "--model" => self.model = Some(cursor.value("--model")?),
+            "--api-key-env" => self.api_key_env = Some(cursor.value("--api-key-env")?),
+            "--ca-file" => self.ca_file = Some(PathBuf::from(cursor.value("--ca-file")?)),
+            "--provider-timeout" => {
+                let milliseconds: u64 = cursor.number("--provider-timeout")?;
+                if milliseconds == 0 || milliseconds > MAX_PROVIDER_TIMEOUT_MS {
+                    return Err(format!(
+                        "--provider-timeout must be between 1 and {MAX_PROVIDER_TIMEOUT_MS} milliseconds"
+                    ));
+                }
+                self.timeout_ms = Some(milliseconds);
+            }
+            _ => return Ok(false),
+        }
+        Ok(true)
+    }
+
+    /// The cross-flag checks: a provider is required, and the flags must fit it.
+    ///
+    /// # Errors
+    /// One readable sentence.
+    pub fn finish(self) -> Result<ProviderChoice, String> {
+        let spec = self
+            .spec
+            .ok_or_else(|| "--provider is required".to_string())?;
+        spec.check_flags(
+            self.model.as_deref(),
+            self.api_key_env.as_deref(),
+            self.ca_file.as_deref(),
+        )?;
+        Ok(ProviderChoice {
+            spec,
+            model: self.model,
+            api_key_env: self.api_key_env,
+            ca_file: self.ca_file,
+            timeout_ms: self.timeout_ms.unwrap_or(DEFAULT_PROVIDER_TIMEOUT_MS),
+        })
+    }
+}
+
+/// A checked provider choice, ready to open.
+#[derive(Debug)]
+pub struct ProviderChoice {
+    spec: ProviderSpec,
+    model: Option<String>,
+    api_key_env: Option<String>,
+    ca_file: Option<PathBuf>,
+    timeout_ms: u64,
+}
+
+impl ProviderChoice {
+    /// Open the provider.
+    ///
+    /// # Errors
+    /// The provider's own refusal, as one sentence.
+    pub fn open(&self) -> Result<Box<dyn ModelProvider>, String> {
+        self.spec.open(
+            self.model.as_deref(),
+            self.api_key_env.as_deref(),
+            self.ca_file.as_deref(),
+            self.timeout_ms,
+        )
+    }
+}
+
+/// The per-command defaults of the shared investigation flags.
+#[derive(Clone, Copy, Debug)]
+pub struct Defaults {
+    pub max_turns: usize,
+    pub max_tool_calls: usize,
+    pub timeout_ms: u64,
+}
+
+/// The flags every investigation-starting command takes: the project, the objective, the provider,
+/// the working directory, the programs that may run and the three budgets.
+#[derive(Debug)]
+pub struct StartFlags {
+    project: Option<PathBuf>,
+    objective: Option<String>,
+    provider: ProviderFlags,
+    workdir: PathBuf,
+    allow_exec: Vec<String>,
+    max_turns: usize,
+    max_tool_calls: usize,
+    timeout_ms: u64,
+}
+
+/// What [`StartFlags::finish`] hands back: every field checked.
+#[derive(Debug)]
+pub struct Start {
+    pub project: PathBuf,
+    pub objective: String,
+    pub provider: ProviderChoice,
+    pub workdir: PathBuf,
+    pub allow_exec: Vec<String>,
+    pub max_turns: usize,
+    pub max_tool_calls: usize,
+    pub timeout_ms: u64,
+}
+
+impl StartFlags {
+    #[must_use]
+    pub fn new(defaults: Defaults) -> Self {
+        Self {
+            project: None,
+            objective: None,
+            provider: ProviderFlags::default(),
+            workdir: PathBuf::from(DEFAULT_WORKDIR),
+            allow_exec: Vec::new(),
+            max_turns: defaults.max_turns,
+            max_tool_calls: defaults.max_tool_calls,
+            timeout_ms: defaults.timeout_ms,
+        }
+    }
+
+    /// Consume `word` if it is one of the shared flags.
+    ///
+    /// # Errors
+    /// A shared flag with a missing or invalid value.
+    pub fn accept(&mut self, word: &str, cursor: &mut Cursor<'_>) -> Result<bool, String> {
+        if self.provider.accept(word, cursor)? {
+            return Ok(true);
+        }
+        match word {
+            "--objective" => self.objective = Some(cursor.value("--objective")?),
+            "--workdir" => self.workdir = PathBuf::from(cursor.value("--workdir")?),
+            "--allow-exec" => self.allow_exec.push(cursor.value("--allow-exec")?),
+            "--max-turns" => self.max_turns = cursor.number("--max-turns")?,
+            "--max-tool-calls" => self.max_tool_calls = cursor.number("--max-tool-calls")?,
+            "--timeout" => self.timeout_ms = cursor.number("--timeout")?,
+            _ => return Ok(false),
+        }
+        Ok(true)
+    }
+
+    /// The project directory, the one positional word.
+    ///
+    /// # Errors
+    /// A second path.
+    pub fn positional(&mut self, word: &str) -> Result<(), String> {
+        if self.project.is_some() {
+            return Err(format!("unexpected second project path `{word}`"));
+        }
+        self.project = Some(PathBuf::from(word));
+        Ok(())
+    }
+
+    /// The cross-flag checks, in the order a bad command line is reported.
+    ///
+    /// # Errors
+    /// One readable sentence.
+    pub fn finish(self) -> Result<Start, String> {
+        let project = self
+            .project
+            .ok_or_else(|| "a project directory is required".to_string())?;
+        let objective = self
+            .objective
+            .ok_or_else(|| "--objective is required".to_string())?;
+        if objective.trim().is_empty() || objective.len() > 4096 {
+            return Err("--objective must be 1 to 4096 characters".to_string());
+        }
+        let provider = self.provider.finish()?;
+        if self.max_turns == 0 || self.max_turns > 1_000 {
+            return Err("--max-turns must be between 1 and 1000".to_string());
+        }
+        if self.max_tool_calls == 0 || self.max_tool_calls > 10_000 {
+            return Err("--max-tool-calls must be between 1 and 10000".to_string());
+        }
+        if self.timeout_ms == 0 || self.timeout_ms > 86_400_000 {
+            return Err("--timeout must be between 1 and 86400000 milliseconds".to_string());
+        }
+        if !self.allow_exec.iter().all(|program| bare_program(program)) {
+            return Err("--allow-exec takes a bare program name".to_string());
+        }
+        Ok(Start {
+            project,
+            objective,
+            provider,
+            workdir: self.workdir,
+            allow_exec: self.allow_exec,
+            max_turns: self.max_turns,
+            max_tool_calls: self.max_tool_calls,
+            timeout_ms: self.timeout_ms,
+        })
+    }
+}
+
+/// A program name with no path separator and no space: `python`, not `./python` or `python -c`.
+fn bare_program(program: &str) -> bool {
+    !(program.is_empty()
+        || program.contains('/')
+        || program.contains('\\')
+        || program.contains(' '))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn words(text: &str) -> Vec<String> {
+        text.split_whitespace().map(str::to_string).collect()
+    }
+
+    fn start(text: &str) -> Result<Start, String> {
+        let flags = words(text);
+        let mut start = StartFlags::new(Defaults {
+            max_turns: 4,
+            max_tool_calls: 8,
+            timeout_ms: 1_000,
+        });
+        let mut cursor = Cursor::new(&flags);
+        while let Some(word) = cursor.next_word() {
+            if !start.accept(word, &mut cursor)? {
+                if word.starts_with("--") {
+                    return Err(unknown(word));
+                }
+                start.positional(word)?;
+            }
+        }
+        start.finish()
+    }
+
+    #[test]
+    fn a_complete_command_line_parses_with_the_callers_defaults() {
+        let parsed = start("proj --objective find --provider scripted:t.json").unwrap();
+        assert_eq!(
+            (parsed.max_turns, parsed.max_tool_calls, parsed.timeout_ms),
+            (4, 8, 1_000)
+        );
+        assert_eq!(parsed.workdir, PathBuf::from(DEFAULT_WORKDIR));
+    }
+
+    #[test]
+    fn the_budgets_are_range_checked_for_every_command() {
+        let base = "proj --objective find --provider scripted:t.json";
+        for (flag, message) in [
+            ("--max-turns 0", "--max-turns must be between 1 and 1000"),
+            ("--max-turns 1001", "--max-turns must be between 1 and 1000"),
+            (
+                "--max-tool-calls 0",
+                "--max-tool-calls must be between 1 and 10000",
+            ),
+            (
+                "--timeout 0",
+                "--timeout must be between 1 and 86400000 milliseconds",
+            ),
+        ] {
+            assert_eq!(start(&format!("{base} {flag}")).unwrap_err(), message);
+        }
+    }
+
+    #[test]
+    fn refusals_are_one_sentence() {
+        let base = "--objective find --provider scripted:t.json";
+        assert_eq!(start(base).unwrap_err(), "a project directory is required");
+        assert_eq!(
+            start("proj --provider scripted:t.json").unwrap_err(),
+            "--objective is required"
+        );
+        assert_eq!(
+            start("proj --objective x").unwrap_err(),
+            "--provider is required"
+        );
+        assert_eq!(
+            start(&format!("a b {base}")).unwrap_err(),
+            "unexpected second project path `b`"
+        );
+        assert_eq!(
+            start(&format!("a {base} --nope")).unwrap_err(),
+            "unknown flag `--nope`"
+        );
+        assert_eq!(
+            start(&format!("a {base} --max-turns")).unwrap_err(),
+            "--max-turns needs a value"
+        );
+        assert_eq!(
+            start(&format!("a {base} --max-turns x")).unwrap_err(),
+            "--max-turns needs a number"
+        );
+        assert_eq!(
+            start(&format!("a {base} --allow-exec ./python")).unwrap_err(),
+            "--allow-exec takes a bare program name"
+        );
+        assert_eq!(
+            start(&format!("a {base} --provider-timeout 0")).unwrap_err(),
+            "--provider-timeout must be between 1 and 3600000 milliseconds"
+        );
+    }
+}
