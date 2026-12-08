@@ -28,10 +28,25 @@ docs/                     INTERNAL. Planning, decision records, the agent canvas
                           .gitignore keeps /docs/ out of the repository entirely
 ```
 
-Unit tests of the large modules live beside them, not inside them: `atlas.rs`, `campaign.rs`,
-`analyse.rs`, `truth.rs` and `lower.rs` each have a `<module>/tests.rs` (declared with
-`#[cfg(test)] mod tests;`), which is still the module's own child and so still reaches its private
-items. A new module's tests start inline and move out when they pass the module's own length.
+The four largest modules are directories split by responsibility, each with a `mod.rs` that holds
+only the module documentation and re-exports every public name at its old path:
+`aporia-boundary/src/atlas/` (cell, label, policy, refine, report), `aporia-search/src/campaign/`
+(config, outcome, driver, acquire, evidence, findings), `aporia-bench/src/harness/` (plan, protocol,
+sweep, archive, results, explain, verdict) and `aporia-dsl/src/lower/` (the binder's `impl` blocks by
+what they bind, plus `util`). These splits were checked by hashing every file the benchmark ladder, the ablation run, four
+`aporia run` archives and their replays write (3,752 files), before and after, and requiring the same
+hashes; the only thing normalised was the commit string an archive manifest records. That, not
+reading the diff, is what "behaviour unchanged" rests on.
+
+Unit tests of the large modules live beside them, not inside them: `atlas`, `campaign`, `analyse.rs`,
+`truth.rs` and `lower` each have a `tests.rs` (declared with `#[cfg(test)] mod tests;`), which is still
+the module's own child and so still reaches its private items. A new module's tests start inline and
+move out when they pass the module's own length.
+
+Integration tests of `aporia-agent`, `aporia-cli` and `aporia-sandbox` share one `tests/common/mod.rs`
+per crate (today: `Temp`, a self-removing temporary directory) instead of a copy in every file; a test
+file adds `mod common;`. The helpers in `aporia-agent/src/tools/*` unit tests are still local to their
+modules.
 
 `docs/` being untracked is not a tidiness rule. It holds the working notes that later became
 `documentation/` pages and measurement prose, and publishing half of a reasoning chain is worse than

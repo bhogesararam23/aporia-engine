@@ -5,35 +5,11 @@
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
-use std::sync::atomic::{AtomicU64, Ordering};
+
+mod common;
+use common::Temp;
 
 const OBJECTIVE: &str = "Determine where this model's declared r >= 0 rule stops holding, using the existing instrument, and leave a replayable record.";
-
-static NEXT: AtomicU64 = AtomicU64::new(0);
-
-struct Temp(PathBuf);
-
-impl Temp {
-    fn new(tag: &str) -> Self {
-        let path = std::env::temp_dir().join(format!(
-            "aporia-cli-investigate-{}-{}-{tag}",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
-        std::fs::create_dir_all(&path).expect("temp");
-        Self(path)
-    }
-
-    fn path(&self) -> &Path {
-        &self.0
-    }
-}
-
-impl Drop for Temp {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
-    }
-}
 
 fn aporia() -> Command {
     let mut command = Command::new(env!("CARGO_BIN_EXE_aporia"));

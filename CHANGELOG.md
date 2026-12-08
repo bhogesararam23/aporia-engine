@@ -53,11 +53,15 @@ those are read later, possibly by another build.
 
 ### Internal
 
-- The unit tests of `atlas.rs`, `campaign.rs`, `analyse.rs`, `truth.rs` and `lower.rs` live in sibling
-  `tests.rs` files; the modules themselves are not split (part of #36, still open).
-- `aporia investigate` and `aporia agent` open their provider through one `ProviderSpec` and share the export
-  containment rule; their argument parsers and the deprecation question are untouched (part of #37, still
-  open).
+- The unit tests of `atlas`, `campaign`, `analyse.rs`, `truth.rs` and `lower` live in sibling
+  `tests.rs` files, and `atlas.rs`, `campaign.rs`, `harness.rs` and `lower.rs` are now module directories
+  split by responsibility with their public paths unchanged; the benchmark and ablation outputs
+  (3,752 files) hash identically before and after (#36). The `Temp` directory helper that 22 integration-test
+  files each defined is one `tests/common/mod.rs` per crate. The `too_many_lines` allowances are
+  unchanged.
+- `aporia investigate` and `aporia agent` open their provider through one `ProviderSpec`, share the export
+  containment rule and (since #37) one flag parser. The question of deprecating `investigate` was
+  answered "keep both", and `agent-workflow.md` says why (#37).
 - CI runs the test suite on macOS and Windows. macOS refuses the committed TLS test certificate's ten-year
   validity, so there the HTTPS tests generate a 30-day localhost certificate with the system `openssl`
   command (`crates/aporia-agent/tests/common/tls.rs`) and run; Windows environment-name tests compare
