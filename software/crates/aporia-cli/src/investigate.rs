@@ -5,19 +5,14 @@
 //! logic, and the instrument path is this executable because `instrument_run` is meant to be the
 //! same binary a person would run.
 
+use crate::flags::{self, Cursor, Defaults, Start, StartFlags};
 use crate::run::Exit;
-use aporia_agent::{
-    AgentError, Approve, Outcome, ProviderSpec, RunConfig, Severity, run, verify_record,
-};
+use aporia_agent::{AgentError, Approve, Outcome, RunConfig, Severity, run, verify_record};
 use std::io::{IsTerminal, Write};
-use std::path::PathBuf;
 
 const DEFAULT_MAX_TURNS: usize = 16;
 const DEFAULT_MAX_TOOL_CALLS: usize = 32;
 const DEFAULT_TOTAL_TIMEOUT_MS: u64 = 300_000;
-const DEFAULT_PROVIDER_TIMEOUT_MS: u64 = 120_000;
-const MAX_PROVIDER_TIMEOUT_MS: u64 = 3_600_000;
-const DEFAULT_WORKDIR: &str = ".aporia/investigations";
 
 fn usage() -> &'static str {
     "usage: aporia investigate <project-dir> --objective TEXT --provider PROVIDER\n\
@@ -39,19 +34,8 @@ fn usage() -> &'static str {
 }
 
 struct Args {
-    project: PathBuf,
-    objective: String,
-    provider: ProviderSpec,
-    model: Option<String>,
-    api_key_env: Option<String>,
-    ca_file: Option<PathBuf>,
-    workdir: PathBuf,
+    start: Start,
     approve: bool,
-    allow_exec: Vec<String>,
-    max_turns: usize,
-    max_tool_calls: usize,
-    timeout_ms: u64,
-    provider_timeout_ms: u64,
 }
 
 /// The command. `out` is for progress and reports, `err` for refusals.
@@ -72,12 +56,8 @@ pub fn command(flags: &[String], out: &mut dyn Write, err: &mut dyn Write) -> Ex
         }
     };
 
-    let provider = match args.provider.open(
-        args.model.as_deref(),
-        args.api_key_env.as_deref(),
-        args.ca_file.as_deref(),
-        args.provider_timeout_ms,
-    ) {
+    let start = args.start;
+    let provider = match start.provider.open() {
         Ok(provider) => provider,
         Err(error) => {
             let _ = writeln!(err, "aporia investigate: {error}");
@@ -103,15 +83,15 @@ pub fn command(flags: &[String], out: &mut dyn Write, err: &mut dyn Write) -> Ex
         }
     };
     let config = RunConfig {
-        source: args.project.clone(),
-        objective: args.objective.clone(),
+        source: start.project,
+        objective: start.objective,
         provider,
         approve,
-        allow_exec: args.allow_exec.clone(),
-        max_turns: args.max_turns,
-        max_tool_calls: args.max_tool_calls,
-        total_timeout_ms: args.timeout_ms,
-        workdir: args.workdir.clone(),
+        allow_exec: start.allow_exec,
+        max_turns: start.max_turns,
+        max_tool_calls: start.max_tool_calls,
+        total_timeout_ms: start.timeout_ms,
+        workdir: start.workdir,
         instrument,
     };
     match run(config, out) {
@@ -205,117 +185,26 @@ fn shown(path: &std::path::Path) -> String {
         .map_or(text.clone(), str::to_string)
 }
 
-// One flag per match arm, then the cross-flag checks: splitting it would scatter the order in which
-// a bad command line is reported.
-#[allow(clippy::too_many_lines)]
 fn parse(flags: &[String]) -> Result<Args, String> {
-    let mut project = None;
-    let mut objective = None;
-    let mut provider = None;
-    let mut model = None;
-    let mut api_key_env: Option<String> = None;
-    let mut ca_file: Option<PathBuf> = None;
-    let mut workdir = PathBuf::from(DEFAULT_WORKDIR);
+    let mut start = StartFlags::new(Defaults {
+        max_turns: DEFAULT_MAX_TURNS,
+        max_tool_calls: DEFAULT_MAX_TOOL_CALLS,
+        timeout_ms: DEFAULT_TOTAL_TIMEOUT_MS,
+    });
     let mut approve = false;
-    let mut allow_exec = Vec::new();
-    let mut max_turns = DEFAULT_MAX_TURNS;
-    let mut max_tool_calls = DEFAULT_MAX_TOOL_CALLS;
-    let mut timeout_ms = DEFAULT_TOTAL_TIMEOUT_MS;
-    let mut provider_timeout_ms = DEFAULT_PROVIDER_TIMEOUT_MS;
-    let mut index = 0;
-    while index < flags.len() {
-        let flag = flags[index].as_str();
-        let value = |index: &mut usize, name: &str| -> Result<String, String> {
-            *index += 1;
-            flags
-                .get(*index)
-                .cloned()
-                .ok_or_else(|| format!("{name} needs a value"))
-        };
-        match flag {
-            "--objective" => objective = Some(value(&mut index, "--objective")?),
-            "--provider" => {
-                provider = Some(ProviderSpec::parse(&value(&mut index, "--provider")?)?);
+    let mut cursor = Cursor::new(flags);
+    while let Some(word) = cursor.next_word() {
+        if word == "--approve" {
+            approve = true;
+        } else if !start.accept(word, &mut cursor)? {
+            if word.starts_with("--") {
+                return Err(flags::unknown(word));
             }
-            "--model" => model = Some(value(&mut index, "--model")?),
-            "--api-key-env" => api_key_env = Some(value(&mut index, "--api-key-env")?),
-            "--ca-file" => ca_file = Some(PathBuf::from(value(&mut index, "--ca-file")?)),
-            "--workdir" => workdir = PathBuf::from(value(&mut index, "--workdir")?),
-            "--approve" => approve = true,
-            "--allow-exec" => allow_exec.push(value(&mut index, "--allow-exec")?),
-            "--max-turns" => max_turns = number(&value(&mut index, "--max-turns")?, "--max-turns")?,
-            "--max-tool-calls" => {
-                max_tool_calls =
-                    number(&value(&mut index, "--max-tool-calls")?, "--max-tool-calls")?;
-            }
-            "--timeout" => timeout_ms = number(&value(&mut index, "--timeout")?, "--timeout")?,
-            "--provider-timeout" => {
-                provider_timeout_ms = number(
-                    &value(&mut index, "--provider-timeout")?,
-                    "--provider-timeout",
-                )?;
-            }
-            other if other.starts_with("--") => {
-                return Err(format!("unknown flag `{other}`"));
-            }
-            other => {
-                if project.is_some() {
-                    return Err(format!("unexpected second project path `{other}`"));
-                }
-                project = Some(PathBuf::from(other));
-            }
+            start.positional(word)?;
         }
-        index += 1;
-    }
-    let project = project.ok_or_else(|| "a project directory is required".to_string())?;
-    let objective = objective.ok_or_else(|| "--objective is required".to_string())?;
-    if objective.trim().is_empty() || objective.len() > 4096 {
-        return Err("--objective must be 1 to 4096 characters".to_string());
-    }
-    let provider = provider.ok_or_else(|| "--provider is required".to_string())?;
-    provider.check_flags(model.as_deref(), api_key_env.as_deref(), ca_file.as_deref())?;
-    if max_turns == 0 || max_turns > 1_000 {
-        return Err("--max-turns must be between 1 and 1000".to_string());
-    }
-    if max_tool_calls == 0 || max_tool_calls > 10_000 {
-        return Err("--max-tool-calls must be between 1 and 10000".to_string());
-    }
-    if timeout_ms == 0 || timeout_ms > 86_400_000 {
-        return Err("--timeout must be between 1 and 86400000 milliseconds".to_string());
-    }
-    if provider_timeout_ms == 0 || provider_timeout_ms > MAX_PROVIDER_TIMEOUT_MS {
-        return Err(format!(
-            "--provider-timeout must be between 1 and {MAX_PROVIDER_TIMEOUT_MS} milliseconds"
-        ));
-    }
-    if allow_exec.iter().any(|program| {
-        program.is_empty()
-            || program.contains('/')
-            || program.contains('\\')
-            || program.contains(' ')
-    }) {
-        return Err("--allow-exec takes a bare program name".to_string());
     }
     Ok(Args {
-        project,
-        objective,
-        provider,
-        model,
-        api_key_env,
-        ca_file,
-        workdir,
+        start: start.finish()?,
         approve,
-        allow_exec,
-        max_turns,
-        max_tool_calls,
-        timeout_ms,
-        provider_timeout_ms,
     })
-}
-
-fn number<T>(text: &str, flag: &str) -> Result<T, String>
-where
-    T: std::str::FromStr,
-{
-    text.parse().map_err(|_| format!("{flag} needs a number"))
 }

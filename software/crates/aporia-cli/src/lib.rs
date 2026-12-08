@@ -24,6 +24,7 @@ pub mod agent;
 pub mod archive;
 pub mod bench;
 pub mod compare;
+pub mod flags;
 pub mod investigate;
 pub mod replay;
 pub mod report;

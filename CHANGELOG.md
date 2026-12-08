@@ -16,6 +16,10 @@ those are read later, possibly by another build.
 - An evaluation cut off at the interpreter's step budget is reported as a finding and counted in the
   summary instead of being read as a result; `aporia run` exits `1` for it (#40).
 - `aporia agent` and `aporia investigate`:
+  - both commands and `agent resume` now share one flag parser (`aporia-cli/src/flags.rs`) (#37); as a
+    result `agent` range-checks `--max-turns` (1–1000), `--max-tool-calls` (1–10000) and `--timeout`
+    (1 ms–24 h) exactly as `investigate` always did, and refuses a value outside them with a usage error
+    instead of starting;
   - a provider request is bounded by one deadline across DNS, connect, TLS handshake, request and
     retries, and `--provider-timeout MS` sets it (#22);
   - `agent export` refuses a destination that is a link or an existing file unless `--force` is given
