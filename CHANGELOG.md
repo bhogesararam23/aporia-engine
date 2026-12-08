@@ -45,11 +45,20 @@ those are read later, possibly by another build.
 - A signal kill is recorded as a signal, not `exited -1` (#24).
 - `aporia agent report` prints the investigation directory, not a Debug vector (#18).
 
+### Dependencies
+
+- `aporia-sandbox` depends on `rustix` on Unix (`default-features = false`) to end a command's process group
+  without `unsafe` (#25). On Linux that is a new crate in the build; on macOS it was already there through
+  `native-tls`. The documentation said `native-tls` was the one dependency until #77 corrected it.
+
 ### Documentation
 
 - The README, usage text and documentation describe HTTPS as shipped (#32) and no longer hard-code
   test or crate counts (#13, #33).
 - Added `SECURITY.md`, `CONTRIBUTING.md`, issue and pull request templates, and this file (#34).
+- Corrected pages the fixes had left stale (#77): CI exists, `investigate` takes HTTPS through the shared
+  provider, Unix ends a process group, the Differential fixed strength is `aporia run` only, replay's NaN
+  rule, the TLS tests ignored on macOS, the `rustix` dependency, and `export --force`.
 
 ## Record schemas
 

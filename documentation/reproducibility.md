@@ -81,7 +81,11 @@ Two questions, deliberately two statuses:
 - **Reproduction** — re-executing the archived A-IR at the archived points, with the archived
   execution configuration, gives the same outputs, traces, flags and instruction-step counts. Every
   digest matching and a disagreement here is status `6`: the archive is intact and the arithmetic
-  moved.
+  moved. Values are compared bit for bit, with one exception: any NaN equals any other NaN, because
+  IEEE 754 does not specify a NaN's sign or payload and an invalid operation yields a different one on x86
+  and on Arm (`sqrt` of a negative is `0xfff8…` on one and `0x7ff8…` on the other). `0.0` and `-0.0`
+  still differ, a value that stopped or started being NaN is still a failure, and the `nan` and
+  `invalid_domain` flags are compared exactly.
 
 Collapsing the two into "something is wrong with the archive" is the mistake this split exists to
 prevent. And a run executed by an external program is checked for integrity and reported as **not

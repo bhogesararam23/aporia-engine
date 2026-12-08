@@ -14,8 +14,8 @@ description = "The isolated investigation workspace: a complete source copy, pat
 aporia-store = { path = "../aporia-store" }
 
 # A timeout or a cancellation has to end the child's whole process group, not just the child, and the
-# workspace forbids `unsafe`: `rustix` is the safe wrapper for `kill(-pgid, SIGKILL)`. It is already in
-# the build (through `tempfile`, via `native-tls`), so this adds an edge, not a new crate.
+# workspace forbids `unsafe`: `rustix` is the safe wrapper for `kill(-pgid, SIGKILL)`. On macOS it was
+# already in the build (through `tempfile`, via `native-tls`); on Linux this is what brings it in.
 [target.'cfg(unix)'.dependencies]
 rustix = { version = "1", default-features = false, features = ["std", "process"] }
 

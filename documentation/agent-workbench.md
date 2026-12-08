@@ -160,7 +160,9 @@ whole investigation.
 project as a unified diff, shows the files and the patch's digest, and writes only after the person
 answers yes (`--yes` for scripts). The export is journalled (`changeset.exported`, `by: cli`), and a
 finished record's manifest is refreshed so its integrity check still passes. The destination may
-not be inside the source project or the workspace. Binary changes are named as not representable,
+not be inside the source project or the workspace, an existing file is refused unless `--force` is
+given, and a link is always refused: export never writes through one, because it could point back into
+the source. Binary changes are named as not representable,
 never silently dropped. The same lifecycle is available to the model through `export_changeset`,
 which prepares the patch in the record and waits for a recorded `ChangesetExport` approval.
 

@@ -44,8 +44,8 @@ The full contract — exit codes, permissions, record layout, what is not guaran
 ## The agent workbench
 
 ```sh
-aporia agent <project> --objective "…" --provider scripted:<transcript>|http://host:port/v1 \
-    [--model NAME] [--allow-exec PROGRAM]… [--allow-write] [--batch]
+aporia agent <project> --objective "…" --provider scripted:<transcript>|http(s)://host/v1 \
+    [--model NAME] [--api-key-env VAR] [--ca-file FILE] [--allow-exec PROGRAM]… [--allow-write] [--batch]
 aporia agent list
 aporia agent report <investigation-dir>
 ```
@@ -175,18 +175,24 @@ software/scripts/     dev-env, test runner, lint gate, and the gate that build-v
 documentation/        product charter, agent workflow, architecture, adapter protocol,
                       reproducibility, portability, prior work, contributor guide, limitations —
                       the developer-facing docs, tracked and public
+.github/              the CI workflow and the issue and pull request templates
 ```
+
+To contribute, see [CONTRIBUTING.md](CONTRIBUTING.md); to report a security problem, [SECURITY.md](SECURITY.md);
+for what changed and what a record's reader does with an older one, [CHANGELOG.md](CHANGELOG.md).
 
 ## Build and run
 
 Rust 1.88 or newer (edition 2024; the minimum is the `rust-version` in `software/Cargo.toml`, and the tree
-is built and tested with 1.99.0 on Windows and 1.97.0 on Linux x86_64) and the C toolchain
+is built and measured with 1.99.0 on Windows; CI builds and tests with current stable on Linux, macOS and
+Windows and checks the minimum) and the C toolchain
 your target needs — MSVC plus the Windows SDK on `*-pc-windows-msvc`, `cc` on Linux, the Xcode command
 line tools on macOS. On Linux the HTTPS provider also needs the OpenSSL development files and
 `pkg-config` (`libssl-dev pkg-config` on Debian and Ubuntu); macOS and Windows use the platform TLS
 library and need nothing extra. Python 3 and git are optional and each used by one thing: the
 language-boundary fixture and three checkout tests. Apart from the TLS binding (`native-tls`, used only
-by `aporia agent` for HTTPS endpoints) and the handful of crates `cargo` fetches for it, there is no
+for HTTPS endpoints, by `aporia agent` and `aporia investigate`), `rustix` on Unix (ending a command's
+process group without `unsafe`) and the handful of crates `cargo` fetches for them, there is no
 dependency, and no service to configure. From `software/`:
 
 ```sh

@@ -253,8 +253,11 @@ its refusals, the orchestrator state machine, the investigation journal and the 
 The provider trait is the only seam a language model touches. Two implementations exist: a scripted
 transcript (a test double and the offline demonstration, labelled as such in the record) and an
 OpenAI-compatible HTTP endpoint with a hand-written client (no dependency). The workbench adds an
-HTTPS provider on the same wire code, using the platform TLS library through `native-tls`; that is the
-repository's one runtime dependency, and it is used only for HTTPS.
+HTTPS provider on the same wire code, using the platform TLS library through `native-tls`, which is used
+only for HTTPS. `aporia agent` and `aporia investigate` open their provider through one `ProviderSpec`.
+`aporia-sandbox` names one more dependency, on Unix only: `rustix`, the safe wrapper for ending a process
+group (the workspace forbids `unsafe`). It is a new crate in a Linux build; on macOS it was already there
+through `native-tls`'s own dependencies.
 
 `aporia-cli` adds `investigate` and `investigate report` and keeps its existing role: words, permissions
 and exit statuses. The plan is printed and refused unless `--approve` is given or stdin is a terminal.
@@ -282,7 +285,8 @@ report` verifies the chain and the recorded sandbox digest and prints the report
 anything; a changed byte exits `5`.
 
 Not in this slice: a graphical workbench, an automatic patch-and-verify stage, model-driven expansion of
-an approved plan, an operating-system jail, TLS/vendor providers, and command replay. The exact limits
+an approved plan, an operating-system jail, vendor-specific provider adapters, and command replay. (HTTPS to an
+OpenAI-compatible endpoint arrived with the workbench and both commands use it.) The exact limits
 are kept in [limitations.md](limitations.md#the-agent-workflow-first-slice) and
 [agent-workflow.md](agent-workflow.md).
 

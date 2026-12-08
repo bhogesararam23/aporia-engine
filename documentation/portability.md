@@ -35,9 +35,11 @@ none. It is a first-run convenience, not a project dependency.
 | tier | platform | status |
 |---|---|---|
 | 1 — measured | Windows 11, x86_64, MSVC, Rust 1.99.0 | Everything in this repository was built, tested, measured and archived here. Every published number, every replay, every gate run. |
-| 2 — tests pass, measurements not reproduced | Linux x86_64 (Rust 1.97), and the build on 1.88, the declared minimum | `cargo test --release --workspace` passes on Linux x86_64 and `cargo check --workspace --all-targets` passes on 1.88, both run during a 2026-12 audit. The ladder was **not** re-run there, so no published number has been reproduced off Windows. The Rust code keeps platform-specific branches to a few places: the sandbox (ending a child's process group on Unix and its tree on Windows, path checks) and tests that need links or a particular shell. Elsewhere it spawns one kind of child process through `std::process::Command` with no shell, writes no path separator by hand into any digested artefact, and does its own float formatting. |
+| 2 — tests pass, measurements not reproduced | Linux x86_64 (current stable in CI; Rust 1.97 in the audit that preceded it), and the build on 1.88, the declared minimum | `cargo test --release --workspace` passes on Linux x86_64 and `cargo check --workspace --all-targets` passes on 1.88, both by hand in a 2026-12 audit and now on every push in CI. The ladder was **not** re-run there, so no published number has been reproduced off Windows. The Rust code keeps platform-specific branches to a few places: the sandbox (ending a child's process group on Unix and its tree on Windows, path checks) and tests that need links or a particular shell. Elsewhere it spawns one kind of child process through `std::process::Command` with no shell, writes no path separator by hand into any digested artefact, and does its own float formatting. |
 | 2b — CI-checked | macOS (the GitHub `macos-latest` runner, Apple silicon) | `.github/workflows/ci.yml` builds and tests on Linux, macOS and Windows on every push. The first macOS run found two things: a committed archive did not replay because `sqrt` of a negative is NaN with the sign bit **set** on x86 and **clear** on Arm, so replay now treats any NaN as equal to any other (a NaN's sign and payload are not specified by IEEE 754; the `nan` and `invalid_domain` flags and every non-NaN value are still compared bit for bit); and macOS refuses the test TLS certificate's ten-year validity, so the eight tests that need a handshake with it are ignored there with that reason (see `crates/aporia-agent/tests/fixtures/tls/README.txt`). Nothing on this row has been *measured* there: no ladder was run. |
 | 3 — not claimed | 32-bit targets, other architectures, non-MSVC Windows toolchains, anything without a C toolchain | Unexamined. `pointer_width` is recorded in every archive, so a future run there is at least distinguishable from a run here. |
+
+CI also runs the suite on GitHub's `windows-latest`. That is a second Windows machine, not a re-measurement of tier 1: no ladder runs there. It found two test-only differences and nothing in the instrument: Windows environment-variable names are case-insensitive (a child sees `ComSpec` and `Path`), so the sandbox tests that compare names ignore case on Windows; and an untrusted-certificate refusal was seen to surface as a timeout instead of an unreachable error within that test's 2 s limit (why schannel stalls rather than fails was not established), so that test accepts either.
 
 Promoting tier 2 to tier 1 is a small, well-defined job, and it is the first thing a new machine
 should do:
@@ -73,12 +75,20 @@ in `software/benchmarks/results/README.md` rather than being explained away.
   written on Windows is *not guaranteed* to reproduce byte-identically on Linux, and a reproduction
   failure (status `6`) on a different platform from the one that wrote the archive would be that
   difference, not a moved algorithm. Nobody has measured how large it is, because nobody has run the
-  ladder twice on two platforms yet. Replay's semantics are therefore stated as: **bit-exact on the
+  ladder twice on two platforms yet. The one data point is small and narrow: the committed archive
+  `aporia-cli/tests/fixtures/archive-sqrt_domain` was written on Windows x86_64 and its replay passes in CI on
+  Linux x86_64 and on macOS on Apple silicon. Its model is `sqrt`, which IEEE 754 does specify, so it does not
+  test the caveat above. It did find a different cross-architecture difference: the NaN that an invalid
+  operation produces has its sign bit set on x86 and clear on Arm, so replay treats any NaN as equal to any
+  other ([reproducibility.md](reproducibility.md#replay)). Replay's semantics are therefore stated as: **bit-exact on the
   platform that produced the archive**; cross-platform equality is an open question, and the answer will
   be a measurement, not a relaxation of the check.
-- **Process teardown.** A timeout stops the process APORIA started. It does not stop a process that
-  process spawned — no job object on Windows, no process-group signal on Unix. A solver that forks
-  workers leaves them running. Documented rather than silently relied on.
+- **Process teardown.** A command the agent starts leads a process group of its own on Unix, and a
+  timeout, a cancellation or a normal exit kills the whole group; on Windows the tree is ended with
+  `taskkill /T /F`, best effort, with no job object. A process that starts its own session or group
+  (`setsid`, a daemonising server) is outside it and survives. The `--program` adapter is different: its
+  `stop()` closes stdin, waits up to 250 ms and then kills the one child, so a solver that forks workers
+  leaves them running. Documented rather than silently relied on.
 - **Programs get to finish.** `stop()` closes stdin and waits up to 250 ms for the child to exit at
   end-of-input before killing it, so a program that checkpoints or flushes a log on EOF can do it.
 
@@ -96,9 +106,13 @@ Two machine policies have shaped this repository's tooling and neither is a proj
   nothing to set and succeeds, so the verification scripts run everywhere; it fails loudly only where
   the toolset is genuinely missing.
 
-## What is *not* here
+## What CI does not do
 
-No CI configuration exists. This is a deliberate absence rather than an oversight: there is nothing to
-run on a hosted runner that `cargo test --release` does not run locally, and a workflow file nobody has
-executed is documentation pretending to be a gate. The gates are `scripts/verify-commits.sh` (every
-commit's own tree builds), `scripts/clippy.sh`, `cargo fmt --check`, and the suite itself.
+`.github/workflows/ci.yml` runs on every push to `main` and every pull request: fmt and clippy
+(`-D warnings`), the release suite on Linux, macOS and Windows, the debug suite on Linux, the 1.88
+compile check, and on pull requests `scripts/verify-commits.sh` over the branch. It runs no ladder, so a
+green run says the code builds and its tests pass on those machines and says nothing about whether a
+published number reproduces there. The eight TLS provider tests that need a handshake with the committed
+test certificate are ignored on macOS (the platform refuses its ten-year validity), so the HTTPS
+provider's contract is checked on Linux and Windows only. The workflow calls `cargo` directly; the
+wrapper scripts exist for one Windows machine's policy and CI does not depend on them.
