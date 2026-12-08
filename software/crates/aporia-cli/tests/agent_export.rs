@@ -476,6 +476,33 @@ fn a_report_edited_after_the_investigation_is_an_integrity_failure_not_printed_a
 }
 
 #[test]
+fn the_report_cross_checks_recorded_edits_against_the_workspace() {
+    let (_source, _workdir, root) = recorded("report-workspace");
+    let (exit, out, err) = report(&root);
+    assert_eq!(exit, Exit::Clean, "{err}");
+    assert!(
+        out.contains("workspace: all 1 recorded edit(s) match the files on disk"),
+        "{out}"
+    );
+}
+
+#[test]
+fn a_workspace_file_that_no_longer_matches_its_recorded_edit_is_named_not_called_verified() {
+    let (_source, _workdir, root) = recorded("report-workspace-edit");
+    fs::write(root.join("workspace/rule.txt"), b"something else\n").expect("edit");
+    let (exit, out, err) = report(&root);
+    // The journal and the derived files still verify, so the report is still printed; the
+    // workspace line says what is wrong and that the record cannot say why.
+    assert_eq!(exit, Exit::Clean, "{err}");
+    assert!(
+        out.contains("workspace: 1 of 1 recorded edit(s) do NOT match the files on disk"),
+        "{out}"
+    );
+    assert!(out.contains("rule.txt (differs)"), "{out}");
+    assert!(!out.contains("all 1 recorded edit(s) match"), "{out}");
+}
+
+#[test]
 fn the_summary_file_is_covered_by_the_manifest_too() {
     let (_source, _workdir, root) = recorded("summary-edit");
     let path = root.join("investigation.json");

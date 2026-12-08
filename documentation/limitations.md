@@ -325,9 +325,11 @@ them; its own limits are in the next section, and the first slice keeps working 
   authorship. `report.md` and `investigation.json` are derived from the journal; the manifest of a
   workbench record carries their digests and `agent report` checks `report.md` against it (a mismatch is
   an integrity failure, exit 5), and says so on a line of its own. A record written before the manifest
-  carried them is printed with `NOT verified: report.md`. The workspace is not tied to the journal's
-  recorded file digests: a command the investigation ran may legitimately change a file after it was
-  written, so a difference there is not by itself evidence of tampering and is not checked.
+  carried them is printed with `NOT verified: report.md`. The workspace is only cross-checked against the
+  journal: `agent report` compares each path an edit tool changed with the last digest the journal
+  recorded for it and prints how many match, naming any that do not. It cannot make that a verification
+  (only the edit tools record digests, so a command the investigation ran may legitimately change a file
+  afterwards, and a file no edit tool touched is not covered), so a difference is printed, not failed.
 - **Evidence existence is not truth.** The host checks that a finding's evidence ids were recorded, and
   records the finding's kind (`observation`, `interpretation`, `hypothesis`), severity and stated
   uncertainty. It cannot check that the interpretation is right. A finding's severity is the model's
