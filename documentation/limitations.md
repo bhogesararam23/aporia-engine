@@ -118,10 +118,14 @@ every labelled region, a minimised case re-executed at its own witnesses, and ho
   = 2` requires corroboration. Both are recorded with their counter-evidence rather than assumed away.
 - **Calibration reads "uniform" as "typical", except for the reference path.** A channel's strength is
   the excess over the median of its own readings, so when every reading is equally anomalous nothing
-  stands out and the strength is 0. The Differential channel is exempt above a relative disagreement
-  of 1e-6 (`DIFFERENTIAL_FLOOR`, the f32 precision gap), where its strength comes from the size alone;
-  that is what makes `(1e16 + x) - 1e16` SUSPICIOUS. The Numerical channel and the others are still
-  relative, so a model that is *uniformly* sensitive in every cell is still not called suspicious by them.
+  stands out and the strength is 0. `aporia run` opts the Differential channel out of that
+  (`Config::absolute_differential`): above a relative disagreement of 1e-6 (`DIFFERENTIAL_FLOOR`, the f32
+  precision gap) its strength comes from the size alone, which is what makes `(1e16 + x) - 1e16`
+  SUSPICIOUS there. The library default and the benchmark keep the relative calibration, because every
+  published number was measured with it and would not reproduce otherwise; so on the benchmark's
+  semantics a model that loses every digit *everywhere* is still read as typical. The Numerical channel and
+  the others are relative on every path, so a model that is *uniformly* sensitive in every cell is still
+  not called suspicious by them.
 - **Ground truth is rules-and-divergence only.** `corpus::violates` decides a declared region from the
   model's own rules, so a fault that exists only in a measurement channel has no ground truth and
   cannot be scored. That has withdrawn two candidate mutants; the gap is open.
@@ -228,9 +232,12 @@ Not done, and not faked:
   itself and replaced the research question with two narrower ones. What it did *not* do is produce a
   comparison against any named tool: no experiment against an adaptive-learning baseline has been run,
   and the pass is a positioning of the question, not an answer to it.
-- CI: no workflow exists. Deliberate — a hosted configuration nobody has executed is documentation
-  pretending to be a gate. The gates are the four commands in the developer guide, plus
-  `scripts/verify-commits.sh`.
+- CI covers builds and tests, not measurements. `.github/workflows/ci.yml` runs the developer guide's gates
+  on Linux, macOS and Windows and the 1.88 compile check, and no ladder; see
+  [portability.md](portability.md#what-ci-does-not-do). The TLS provider tests that need the committed test
+  certificate are ignored on macOS, so HTTPS is contract-tested on Linux and Windows only. (This page used to
+  say no workflow existed; the first runs found a lint-set difference and unused dependencies on current clippy, a replay
+  failure on Arm and Windows environment-name case, none of which a run on the author's machine could show.)
 
 Known defects still open, each recorded with how it was found:
 
@@ -297,11 +304,11 @@ them; its own limits are in the next section, and the first slice keeps working 
   machine. The HTTP provider is tested against a local mock server, and the committed demonstration uses
   a human-authored scripted transcript. The record labels a scripted provider as one; no live-model
   quality claim is made.
-- **`aporia investigate` has no TLS and no vendor adapter.** Its HTTP provider speaks plain HTTP to a
-  local endpoint, and HTTPS is refused at construction rather than half-supported. There is no
-  authentication header and no support for content-part responses; an endpoint that needs either needs
-  `aporia agent`, which has an HTTPS provider with bearer authentication (see the workbench section
-  below).
+- **`aporia investigate` and `aporia agent` share one provider, and there is no vendor adapter.** `--provider`,
+  `--model`, `--api-key-env` and `--ca-file` are parsed, checked and opened by one `ProviderSpec`, so the two
+  commands cannot disagree about them: plain HTTP to a local endpoint, or HTTPS with a bearer key read from a
+  named environment variable (see the workbench section below). Content-part responses are refused rather
+  than guessed, and nothing is specific to a vendor's API.
 - **`aporia investigate` has no patch-and-verify stage.** Its tasks are observations: the instrument run
   and `exec`. It does not edit the project, compare a modified version, or run regression tests for a
   change. `aporia agent` does edit the workspace copy, compare results and export a patch (see the

@@ -51,8 +51,12 @@ cargo fmt --all --check
 cargo clippy --workspace --all-targets
 ```
 
-Those four are the real gates and they are portable; the scripts in `software/scripts/` are wrappers
-that add things `cargo` cannot do alone:
+Those four are the real gates and they are portable. CI (`.github/workflows/ci.yml`) runs them on every push to
+`main` and every pull request: fmt and clippy (`-D warnings`) on current stable, the release suite on Linux,
+macOS and Windows, the debug suite on Linux, `cargo check` on the declared minimum (keep it and
+`rust-version` in step), and on pull requests `scripts/verify-commits.sh` over the branch. It calls `cargo`
+directly, and it runs no ladder, so green means "builds and passes", not "a published number reproduces".
+The scripts in `software/scripts/` are wrappers that add things `cargo` cannot do alone:
 
 | script | what it adds |
 |---|---|
@@ -75,7 +79,10 @@ machine-specific scaffolding around a machine-specific policy, and the portable 
 commands above.
 
 Lints live in `software/Cargo.toml` under `[workspace.lints]`: `unsafe_code = "forbid"`, clippy
-`all` + `pedantic` at warn, with four `cast_*` rules allowed because this is index-heavy numeric codeand those rules fire on the shape of the domain rather than on mistakes.
+`all` + `pedantic` at warn, with a short list of rules allowed, each with its reason beside it in that file:
+this is index-heavy numeric code and rules such as `cast_*` fire on the shape of the domain rather than on
+mistakes. CI uses current stable clippy, so a lint a newer clippy adds fails there before it surprises a
+machine on an older toolchain; `assert_is_empty` is allowed for that reason.
 
 ## The crate edges, and why they are that way
 
@@ -250,7 +257,8 @@ says *why*. `scripts/verify-commits.sh HEAD~n..HEAD` is the check that each tree
 meaningless microcommits, and not a bundle: an interface change plus its call sites is one unit, a
 documentation page plus the measurement it reports is not.
 
-Before a push: relevant tests, `cargo check --workspace --all-targets`, `cargo fmt --check`, clippy
+A user-visible change also gets a line in `CHANGELOG.md`, and a change to a written record's format a line
+under "Record schemas". Before a push: relevant tests, `cargo check --workspace --all-targets`, `cargo fmt --check`, clippy
 when the machine allows it, verify the committed tree, and `git ls-files | grep -c "^docs/"` must
 print `0`. If a gate could not run, record the gap in the commit message or the results README
 rather than implying it passed.
