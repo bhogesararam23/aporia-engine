@@ -1,0 +1,119 @@
+//! The binder's plumbing (errors, emission, lookup) and its two passes over a model.
+
+use super::{Binder, Bound};
+use crate::ast::{AstModel, Member};
+use crate::builtins;
+use crate::span::{Diagnostic, Span};
+use crate::units::Unit;
+use aporia_ir::{Instr, InstrKind, Lit, NumType, Operand, Ty};
+
+impl Binder {
+    pub(super) fn error(&mut self, message: impl Into<String>, span: Span) {
+        self.diag.push(Diagnostic::error(message, span));
+    }
+
+    pub(super) fn warning(&mut self, message: impl Into<String>, span: Span) {
+        self.diag.push(Diagnostic::warning(message, span));
+    }
+
+    pub(super) fn emit(&mut self, ty: Ty, kind: InstrKind) -> Operand {
+        let id = self.m.instrs.len() as u32;
+        self.m.instrs.push(Instr { ty, kind });
+        self.m.blocks[self.block as usize].instrs.push(id);
+        Operand::Node(id)
+    }
+
+    pub(super) fn lookup(&self, name: &str) -> Option<Bound> {
+        if let Some(b) = self.scope.get(name) {
+            return Some(*b);
+        }
+        // Named constants are always available and cannot be shadowed by a parameter, because a
+        // model that redefines `pi` is not a model anyone can reason about.
+        builtins::named_constant(name).map(|v| Bound {
+            value: Operand::Lit(Lit::F64(v)),
+            num: NumType::F64,
+            unit: Unit::dimensionless(),
+        })
+    }
+
+    // ------------------------------------------------------------------- passes
+
+    /// Parameters and state come first: a loop body mentions state declared above it, and a domain
+    /// bound may mention a parameter declared before it.
+    pub(super) fn declarations(&mut self, ast: &AstModel) {
+        for member in &ast.members {
+            match member {
+                Member::Input(d) => self.input(d),
+                Member::State(d) => self.state(d),
+                Member::Output(d) => self.output(d),
+                _ => {}
+            }
+        }
+        // A model either computes its outputs or declares them external. Both at once is refused,
+        // and the reason is a lie waiting to happen: the analysis path executes a model as a whole,
+        // so a foreign program answering for `deflection` in a model that also writes `let stress =
+        // deflection / area` would leave that equation unread. Either the equations belong to the
+        // program -- in which case APORIA should not be shown a decorative copy of them -- or they
+        // belong to the model, in which case the outputs are not external. Relaxing this needs an
+        // execution path that can answer per value, and nothing has that yet.
+        if ast.members.iter().any(|m| matches!(m, Member::Output(_))) {
+            for member in &ast.members {
+                match member {
+                    Member::Let(d) => self.error(
+                        format!(
+                            "`{}` computes a value, but this model declares external outputs; \
+                             a program supplies every output or the model does",
+                            d.name
+                        ),
+                        d.span,
+                    ),
+                    Member::State(_) | Member::Loop(_) | Member::Advance(_) => self.error(
+                        "state and loops belong to the model's own arithmetic, which an external \
+                         output cannot have",
+                        member.span(),
+                    ),
+                    Member::Watch(w) => self.error(
+                        "`watch` records a value the model computes inside its loop, and an \
+                         external model has no loop to record",
+                        w.span,
+                    ),
+                    _ => {}
+                }
+            }
+        }
+    }
+
+    pub(super) fn body(&mut self, ast: &AstModel) {
+        self.in_loop = false;
+        for member in &ast.members {
+            match member {
+                Member::Input(_) | Member::State(_) | Member::Output(_) => {}
+                other => self.statement(other),
+            }
+        }
+        // A model with nothing observed is a model APORIA cannot analyse.
+        if self.m.outputs.is_empty() {
+            self.error(
+                "this model observes nothing: add a `let` or a `state`",
+                ast.name_span,
+            );
+        }
+    }
+
+    pub(super) fn statement(&mut self, member: &Member) {
+        match member {
+            Member::Let(d) => self.let_decl(d),
+            Member::Advance(s) => self.advance(s),
+            Member::Loop(l) => self.loop_stmt(l),
+            Member::Watch(w) => self.watch(w),
+            Member::Require(r) => self.require(r),
+            Member::Check(c) => self.check(c),
+            Member::Input(_) | Member::State(_) | Member::Output(_) => {
+                self.error(
+                    "a declaration appeared where a statement was expected",
+                    member.span(),
+                );
+            }
+        }
+    }
+}
