@@ -234,8 +234,8 @@ Not done, and not faked:
   and the pass is a positioning of the question, not an answer to it.
 - CI covers builds and tests, not measurements. `.github/workflows/ci.yml` runs the developer guide's gates
   on Linux, macOS and Windows and the 1.88 compile check, and no ladder; see
-  [portability.md](portability.md#what-ci-does-not-do). The TLS provider tests that need the committed test
-  certificate are ignored on macOS, so HTTPS is contract-tested on Linux and Windows only. (This page used to
+  [portability.md](portability.md#what-ci-does-not-do). The HTTPS provider's contract tests run on all three,
+  against a local TLS server with a test-only certificate. (This page used to
   say no workflow existed; the first runs found a lint-set difference and unused dependencies on current clippy, a replay
   failure on Arm and Windows environment-name case, none of which a run on the author's machine could show.)
 

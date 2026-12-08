@@ -52,10 +52,10 @@ those are read later, possibly by another build.
 - `aporia investigate` and `aporia agent` open their provider through one `ProviderSpec` and share the export
   containment rule; their argument parsers and the deprecation question are untouched (part of #37, still
   open).
-- CI runs the test suite on macOS and Windows. The eight HTTPS tests that need a handshake with the committed
-  test certificate are ignored on macOS, which refuses its ten-year validity; Windows environment-name
-  tests compare case-insensitively there, and the untrusted-certificate test accepts a timeout as well as an
-  unreachable error.
+- CI runs the test suite on macOS and Windows. macOS refuses the committed TLS test certificate's ten-year
+  validity, so there the HTTPS tests generate a 30-day localhost certificate with the system `openssl`
+  command (`crates/aporia-agent/tests/common/tls.rs`) and run; Windows environment-name tests compare
+  case-insensitively, and the untrusted-certificate test accepts a timeout as well as an unreachable error.
 
 ### Dependencies
 
@@ -73,7 +73,7 @@ those are read later, possibly by another build.
   `software/benchmarks/results/README.md`, and a test keeps the table and the directory in step (#35).
 - Corrected pages the fixes had left stale (#77): CI exists, `investigate` takes HTTPS through the shared
   provider, Unix ends a process group, the Differential fixed strength is `aporia run` only, replay's NaN
-  rule, the TLS tests ignored on macOS, the `rustix` dependency, and `export --force`.
+  rule, the `rustix` dependency, and `export --force`.
 
 ## Record schemas
 
