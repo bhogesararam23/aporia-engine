@@ -9,14 +9,15 @@ use aporia_agent::engine::{AutoApprove, Engine, EngineConfig, Wait};
 use aporia_agent::provider::https::HttpsProvider;
 use aporia_agent::provider::{Message, ModelProvider, ModelRequest, ProviderError};
 use aporia_agent::tools::{Registry, control, files};
-use native_tls::{Identity, TlsAcceptor};
+use native_tls::TlsAcceptor;
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpListener};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 
 const KEY: &str = "test-key-9f8e7d6c5b4a3210";
-const CERT: &[u8] = include_bytes!("fixtures/tls/cert.pem");
+#[path = "common/tls.rs"]
+mod tls;
 
 struct Received {
     authorization: Option<String>,
@@ -47,22 +48,6 @@ impl Drop for MockTls {
     }
 }
 
-fn identity() -> Identity {
-    #[cfg(windows)]
-    {
-        Identity::from_pkcs12(include_bytes!("fixtures/tls/identity.pfx"), "test")
-            .expect("test identity (pkcs12)")
-    }
-    #[cfg(not(windows))]
-    {
-        Identity::from_pkcs8(
-            include_bytes!("fixtures/tls/cert.pem"),
-            include_bytes!("fixtures/tls/key-pkcs8.pem"),
-        )
-        .expect("test identity (pkcs8)")
-    }
-}
-
 /// A TLS server that answers each request with the next scripted response.
 fn spawn(responses: Vec<(u16, String)>) -> MockTls {
     // The URL says `localhost`, so listen where `localhost` resolves to rather than on 127.0.0.1 by
@@ -70,7 +55,7 @@ fn spawn(responses: Vec<(u16, String)>) -> MockTls {
     // slow, and with the server bound to 127.0.0.1 the Windows CI runner timed out in these tests.
     let listener = TcpListener::bind(("localhost", 0)).expect("bind");
     let addr = listener.local_addr().expect("addr");
-    let acceptor = TlsAcceptor::new(identity()).expect("acceptor");
+    let acceptor = TlsAcceptor::new(tls::identity()).expect("acceptor");
     let received = Arc::new(Mutex::new(Vec::new()));
     let sink = Arc::clone(&received);
     let handle = std::thread::spawn(move || {
@@ -155,7 +140,7 @@ fn client(server: &MockTls) -> HttpsProvider {
         5_000,
     )
     .expect("client")
-    .with_root_certificate_pem(CERT)
+    .with_root_certificate_pem(&tls::fixture().cert_pem)
     .expect("root")
     .with_api_key(KEY.to_string())
     .expect("key")
@@ -194,10 +179,6 @@ fn scan(dir: &std::path::Path) {
 }
 
 #[test]
-#[cfg_attr(
-    target_os = "macos",
-    ignore = "macOS rejects the fixture certificate's 10-year validity: see fixtures/tls/README.txt"
-)]
 fn a_tls_round_trip_carries_the_bearer_credential_and_parses_the_answer() {
     let server = spawn(vec![(200, completion("the answer"))]);
     let mut provider = client(&server);
@@ -214,10 +195,6 @@ fn a_tls_round_trip_carries_the_bearer_credential_and_parses_the_answer() {
 }
 
 #[test]
-#[cfg_attr(
-    target_os = "macos",
-    ignore = "macOS rejects the fixture certificate's 10-year validity: see fixtures/tls/README.txt"
-)]
 fn tool_calls_survive_the_tls_wire() {
     let body = r#"{"choices":[{"message":{"role":"assistant","content":null,"tool_calls":[{"id":"call_1","type":"function","function":{"name":"read_file","arguments":"{\"path\":\"a.txt\"}"}}]}}]}"#;
     let server = spawn(vec![(200, body.to_string())]);
@@ -230,10 +207,6 @@ fn tool_calls_survive_the_tls_wire() {
 }
 
 #[test]
-#[cfg_attr(
-    target_os = "macos",
-    ignore = "macOS rejects the fixture certificate's 10-year validity: see fixtures/tls/README.txt"
-)]
 fn an_error_body_that_echoes_the_key_is_redacted() {
     let echo = format!("{{\"error\":\"invalid key {KEY}\"}}");
     let server = spawn(vec![(401, echo)]);
@@ -260,10 +233,6 @@ fn an_error_body_that_echoes_the_key_is_redacted() {
 }
 
 #[test]
-#[cfg_attr(
-    target_os = "macos",
-    ignore = "macOS rejects the fixture certificate's 10-year validity: see fixtures/tls/README.txt"
-)]
 fn a_503_is_retried_and_then_succeeds() {
     let server = spawn(vec![
         (503, "{\"error\":\"busy\"}".to_string()),
@@ -276,10 +245,6 @@ fn a_503_is_retried_and_then_succeeds() {
 }
 
 #[test]
-#[cfg_attr(
-    target_os = "macos",
-    ignore = "macOS rejects the fixture certificate's 10-year validity: see fixtures/tls/README.txt"
-)]
 fn retries_are_bounded_and_the_last_error_is_returned() {
     let server = spawn(vec![
         (503, "{\"error\":\"busy\"}".to_string()),
@@ -293,10 +258,6 @@ fn retries_are_bounded_and_the_last_error_is_returned() {
 }
 
 #[test]
-#[cfg_attr(
-    target_os = "macos",
-    ignore = "macOS rejects the fixture certificate's 10-year validity: see fixtures/tls/README.txt"
-)]
 fn a_malformed_answer_is_not_retried() {
     let server = spawn(vec![(200, "this is not json".to_string())]);
     let mut provider = client(&server);
@@ -339,10 +300,6 @@ fn a_named_but_unset_key_variable_is_a_refusal() {
 }
 
 #[test]
-#[cfg_attr(
-    target_os = "macos",
-    ignore = "macOS rejects the fixture certificate's 10-year validity: see fixtures/tls/README.txt"
-)]
 fn the_key_never_reaches_the_investigation_record() {
     // Two turns over real TLS: a read_file call, then finish. The record must not contain the key.
     let read_turn = r#"{"choices":[{"message":{"role":"assistant","content":null,"tool_calls":[{"id":"call-read","type":"function","function":{"name":"read_file","arguments":"{\"path\":\"notes.md\"}"}}]}}]}"#;
@@ -411,7 +368,7 @@ fn a_tls_handshake_that_never_completes_is_bounded_by_the_deadline() {
     });
     let mut provider = HttpsProvider::new(&format!("https://127.0.0.1:{port}/v1"), "m", 700)
         .expect("provider")
-        .with_root_certificate_pem(CERT)
+        .with_root_certificate_pem(&tls::fixture().cert_pem)
         .expect("root");
     let started = std::time::Instant::now();
     let error = provider.complete(&request()).expect_err("must fail");
