@@ -43,6 +43,10 @@ workspace lints, and clippy runs with the pedantic set; fix the warning or add a
 - **Small, coherent commits** whose messages say why (see the "Commit style" section of the developer
   guide).
 
+## Conduct
+
+Participation is under the short [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md).
+
 ## Security issues
 
 Do not file those in public: see [`SECURITY.md`](SECURITY.md).

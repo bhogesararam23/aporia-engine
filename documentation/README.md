@@ -20,7 +20,8 @@ it carries an explicit implementation-status table so the two are never confused
 | [limitations.md](limitations.md) | what APORIA does not do, does not know, and has not measured — including the questions that come up most often about it |
 
 At the repository root, [`../CONTRIBUTING.md`](../CONTRIBUTING.md) is the short contributor page,
-[`../SECURITY.md`](../SECURITY.md) says what to report privately and what the sandbox does not claim, and
+[`../SECURITY.md`](../SECURITY.md) says what to report privately and what the sandbox does not claim,
+[`../CODE_OF_CONDUCT.md`](../CODE_OF_CONDUCT.md) is the short conduct policy, and
 [`../CHANGELOG.md`](../CHANGELOG.md) lists user-visible changes and the schema each written record carries.
 
 Outside this directory, two documents carry the evidence:

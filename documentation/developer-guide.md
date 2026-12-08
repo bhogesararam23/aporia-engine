@@ -1,7 +1,7 @@
 # Contributor and developer guide
 
 Everything a person needs in order to change APORIA, in the order they will need it. No onboarding
-theatre, no code-of-conduct boilerplate: this project has one author and one rule — **a claim only
+theatre: this project has one author, a deliberately short [code of conduct](../CODE_OF_CONDUCT.md), and one rule — **a claim only
 belongs in this repository if something in it made the claim true.**
 
 ## What the repository is for
