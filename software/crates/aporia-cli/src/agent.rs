@@ -1005,6 +1005,52 @@ fn list_command(flags: &[String], out: &mut dyn Write) -> Exit {
     Exit::Clean
 }
 
+/// Say how the workspace compares with the edits the journal recorded. A cross-check, not a
+/// verification: only the edit tools record digests, so a command may legitimately have changed a
+/// file since, and the line says so instead of calling it tampering.
+fn write_workspace_check(root: &Path, out: &mut dyn Write) {
+    use aporia_agent::EditState;
+    let checks = match aporia_agent::check_recorded_edits(root) {
+        Ok(checks) => checks,
+        Err(error) => {
+            let _ = writeln!(out, "workspace not checked: {error}");
+            return;
+        }
+    };
+    if checks.is_empty() {
+        let _ = writeln!(
+            out,
+            "workspace: no edits were recorded, nothing to cross-check"
+        );
+        return;
+    }
+    let differing: Vec<&aporia_agent::EditCheck> = checks
+        .iter()
+        .filter(|check| check.state != EditState::Matches)
+        .collect();
+    if differing.is_empty() {
+        let _ = writeln!(
+            out,
+            "workspace: all {} recorded edit(s) match the files on disk",
+            checks.len()
+        );
+        return;
+    }
+    let _ = writeln!(
+        out,
+        "workspace: {} of {} recorded edit(s) do NOT match the files on disk (a command the agent ran may have changed them since, or the workspace was altered afterwards; the record cannot tell which):",
+        differing.len(),
+        checks.len()
+    );
+    for check in differing {
+        let what = match check.state {
+            EditState::Missing => "missing",
+            _ => "differs",
+        };
+        let _ = writeln!(out, "  {} ({what})", check.path);
+    }
+}
+
 fn report_command(flags: &[String], out: &mut dyn Write, err: &mut dyn Write) -> Exit {
     let positional: Vec<&String> = flags.iter().filter(|arg| !arg.starts_with("--")).collect();
     if positional.len() != 1 {
@@ -1036,6 +1082,7 @@ fn report_command(flags: &[String], out: &mut dyn Write, err: &mut dyn Write) ->
                     "NOT verified: report.md (this record's manifest does not cover it); the text below is whatever is on disk"
                 );
             }
+            write_workspace_check(root, out);
             match std::fs::read_to_string(root.join("report.md")) {
                 Ok(text) => {
                     let _ = writeln!(out, "\n{text}");

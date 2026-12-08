@@ -25,7 +25,9 @@ those are read later, possibly by another build.
   - `agent export` refuses a destination that is a link or an existing file unless `--force` is given
     (#30);
   - `agent report` prints what it verified, and the derived `report.md` and `investigation.json` are
-    verified against the manifest (#31);
+    verified against the manifest, and it cross-checks the files the edit tools changed against the
+    digests the journal recorded, naming any that differ (informational: a command may have changed
+    them since) (#31);
   - a timeout, a cancel and a normal exit end the command's whole process group (#25);
   - children receive one minimal environment (`aporia_sandbox::minimal_environment()`) on every
     execution path, and credential-shaped names are read as words, including the `GIT_CONFIG_*` family
