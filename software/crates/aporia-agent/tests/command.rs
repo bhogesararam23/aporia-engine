@@ -50,7 +50,14 @@ fn program_dir(temp: &Temp) -> PathBuf {
     } else {
         "agent-fixture"
     };
-    fs::copy(env!("CARGO_BIN_EXE_agent-fixture"), dir.join(name)).expect("copy the fixture");
+    let fixture = env!("CARGO_BIN_EXE_agent-fixture");
+    // A copy would be written by this thread while another test's `fork` can inherit the open write
+    // descriptor, and `exec` of a file something still has open for writing fails with ETXTBSY
+    // ("Text file busy"). A link has no writer, so on Unix the program is reached through one.
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(fixture, dir.join(name)).expect("link the fixture");
+    #[cfg(not(unix))]
+    fs::copy(fixture, dir.join(name)).expect("copy the fixture");
     dir
 }
 
