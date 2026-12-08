@@ -50,6 +50,8 @@ struct Started {
     source: String,
     allow_exec: Vec<String>,
     allow_write: bool,
+    /// Absent in a record written before the option existed, which means the user's own `HOME`.
+    private_home: bool,
     max_turns: u64,
     max_tool_calls: u64,
     timeout_ms: u64,
@@ -80,6 +82,9 @@ fn parse_started(payload: &Json) -> Result<Started, EngineError> {
             .ok()
             .and_then(Json::as_bool)
             .ok_or_else(|| input("allow_write is not a boolean".to_string()))?,
+        private_home: json::field(fields, "private_home")
+            .and_then(Json::as_bool)
+            .unwrap_or(false),
         max_turns: read("max_turns")?,
         max_tool_calls: read("max_tool_calls")?,
         timeout_ms: read("timeout_ms")?,
@@ -551,6 +556,7 @@ pub fn resume_session(
         provider: config.provider,
         allow_exec: started.allow_exec.clone(),
         allow_write: started.allow_write,
+        private_home: started.private_home,
         max_turns: usize::try_from(started.max_turns).unwrap_or(usize::MAX),
         max_tool_calls: usize::try_from(started.max_tool_calls).unwrap_or(usize::MAX),
         total_timeout_ms: started.timeout_ms,

@@ -315,10 +315,29 @@ fn check_cycles(tasks: &[PlannedTask]) -> Result<(), ToolFailure> {
 /// The detail a plan approval carries: the version it decides, and the plan itself. The version
 /// is what the engine approves -- with two proposals waiting, the decision must name the one it
 /// is about, never "the first undecided".
-fn approval_detail(version: u64, proposal: &Proposal) -> Json {
+/// What the person is shown with a plan: the plan, and what a program it runs will inherit.
+fn approval_detail(version: u64, proposal: &Proposal, private_home: bool) -> Json {
     Json::object(vec![
         ("version", Json::count(version)),
         ("plan", proposal.to_json()),
+        (
+            "child_environment",
+            Json::object(vec![
+                (
+                    "inherits",
+                    Json::Arr(
+                        aporia_sandbox::minimal_environment()
+                            .iter()
+                            .map(Json::text)
+                            .collect(),
+                    ),
+                ),
+                (
+                    "home",
+                    Json::text(if private_home { "private" } else { "yours" }),
+                ),
+            ]),
+        ),
     ])
 }
 
@@ -390,6 +409,7 @@ impl Tool for ProposePlan {
             )
         })?;
         let limits = session.limits();
+        let private_home = session.private_home();
         let known = session.investigation().evidence_ids();
         let proposal = parse_proposal(arguments, &known, &limits)?;
         let version = session.investigation().revisions.len() as u64 + 1;
@@ -412,7 +432,7 @@ impl Tool for ProposePlan {
         let request = ApprovalRequest {
             kind: ApprovalKind::Plan,
             title: format!("approve plan version {version}"),
-            detail: approval_detail(version, &proposal),
+            detail: approval_detail(version, &proposal, private_home),
         };
         session.request_approval(request);
         Ok(ToolOutput::text(format!(
@@ -454,6 +474,7 @@ impl Tool for RevisePlan {
             )
         })?;
         let limits = session.limits();
+        let private_home = session.private_home();
         let (known, approved_scope) = {
             let investigation = session.investigation();
             (investigation.evidence_ids(), investigation.scope.clone())
@@ -496,7 +517,7 @@ impl Tool for RevisePlan {
         session.request_approval(ApprovalRequest {
             kind,
             title,
-            detail: approval_detail(version, &proposal),
+            detail: approval_detail(version, &proposal, private_home),
         });
         Ok(ToolOutput::text(format!(
             "plan version {version} was recorded; it is waiting for approval"

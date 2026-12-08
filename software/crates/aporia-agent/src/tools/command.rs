@@ -119,6 +119,10 @@ impl Tool for RunCommand {
         for (name, value) in extra_environment(fields)? {
             spec = spec.with_env(&name, &value);
         }
+        // Last, so that a model-supplied `HOME` cannot undo a private one.
+        if let Some(home) = context.private_home() {
+            spec = spec.with_env("HOME", &home.to_string_lossy());
+        }
 
         let outcome = exec_in_with_cancel(&working_directory, &spec, Some(context.cancel_flag()));
         let mut data = Json::object(vec![

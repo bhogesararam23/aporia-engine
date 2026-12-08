@@ -93,7 +93,7 @@ impl Tool for InstrumentRun {
         }
 
         let instrument = context.instrument().to_string_lossy().to_string();
-        let spec = ExecSpec::new(vec![
+        let mut spec = ExecSpec::new(vec![
             instrument,
             "run".to_string(),
             model.clone(),
@@ -104,6 +104,9 @@ impl Tool for InstrumentRun {
         ])
         .with_timeout(INSTRUMENT_TIMEOUT_MS)
         .with_env_allowlist(aporia_sandbox::minimal_environment());
+        if let Some(home) = context.private_home() {
+            spec = spec.with_env("HOME", &home.to_string_lossy());
+        }
         let outcome =
             exec_in_with_cancel(context.sandbox().root(), &spec, Some(context.cancel_flag()));
         let data = Json::object(vec![

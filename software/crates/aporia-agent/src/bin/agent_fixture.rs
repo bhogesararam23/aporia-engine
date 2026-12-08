@@ -47,6 +47,12 @@ fn main() {
                 println!("{name}");
             }
         }
+        Some("home") => {
+            // The value of HOME this process was given, and whether the directory is empty.
+            let home = std::env::var("HOME").unwrap_or_default();
+            let entries = std::fs::read_dir(&home).map_or(0, Iterator::count);
+            println!("home {home} entries {entries}");
+        }
         Some("cwd") => {
             println!("{}", std::env::current_dir().expect("cwd").display());
         }
@@ -60,7 +66,7 @@ fn main() {
             println!("slept");
         }
         _ => {
-            eprintln!("agent-fixture: choose instrument, echo, env, cwd, fail or sleep");
+            eprintln!("agent-fixture: choose instrument, echo, env, home, cwd, fail or sleep");
             std::process::exit(2);
         }
     }

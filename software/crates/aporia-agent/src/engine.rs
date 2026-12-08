@@ -180,6 +180,9 @@ pub struct EngineConfig {
     pub total_timeout_ms: u64,
     pub workdir: PathBuf,
     pub instrument: PathBuf,
+    /// Run programs with an empty `HOME` inside the investigation record instead of the user's.
+    /// Recorded in `session.started`, so a resume keeps it.
+    pub private_home: bool,
 }
 
 impl std::fmt::Debug for EngineConfig {
@@ -195,6 +198,7 @@ impl std::fmt::Debug for EngineConfig {
             .field("total_timeout_ms", &self.total_timeout_ms)
             .field("workdir", &self.workdir)
             .field("instrument", &self.instrument)
+            .field("private_home", &self.private_home)
             .finish()
     }
 }
@@ -351,6 +355,7 @@ impl Engine {
                         Json::Arr(config.allow_exec.iter().map(Json::text).collect()),
                     ),
                     ("allow_write", Json::Bool(config.allow_write)),
+                    ("private_home", Json::Bool(config.private_home)),
                     ("max_turns", Json::count(config.max_turns as u64)),
                     ("max_tool_calls", Json::count(config.max_tool_calls as u64)),
                     ("timeout_ms", Json::count(config.total_timeout_ms)),
@@ -485,6 +490,13 @@ impl Engine {
         self.journal("session.paused", Json::object(Vec::new()))?;
         self.status = SessionStatus::Paused;
         self.checkpoint()
+    }
+
+    /// Whether programs run with a private, empty `HOME`; a resumed session reports what the
+    /// record said.
+    #[must_use]
+    pub fn private_home(&self) -> bool {
+        self.config.private_home
     }
 
     /// The directory this investigation's record lives in.
@@ -1340,7 +1352,9 @@ impl Engine {
                 ..
             } = self;
             let record_root = record.root().to_path_buf();
+            let private_home = config.private_home.then(|| record_root.join("home"));
             let mut session = EngineSession {
+                private_home: config.private_home,
                 investigation,
                 journal: record.journal_mut(),
                 record_root,
@@ -1356,6 +1370,11 @@ impl Engine {
                 cancel,
             )
             .with_session(&mut session);
+            if let Some(home) = private_home {
+                // Created when first needed, so a resumed record that has none still gets one.
+                let _ = std::fs::create_dir_all(&home);
+                context = context.with_private_home(home);
+            }
             crate::tools::dispatch(registry, &mut context, call)
         };
         (outcome, delivered, pending)
@@ -1391,6 +1410,7 @@ impl Engine {
 
 /// The session the control tools act on.
 struct EngineSession<'a> {
+    private_home: bool,
     investigation: &'a mut Investigation,
     journal: &'a mut Journal,
     record_root: PathBuf,
@@ -1417,6 +1437,10 @@ impl Session for EngineSession<'_> {
 
     fn limits(&self) -> ScopeLimits {
         self.limits.clone()
+    }
+
+    fn private_home(&self) -> bool {
+        self.private_home
     }
 
     fn deliver(&mut self, delivery: crate::orchestrator::Delivery) -> bool {

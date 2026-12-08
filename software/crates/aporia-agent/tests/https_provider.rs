@@ -329,6 +329,7 @@ fn the_key_never_reaches_the_investigation_record() {
         total_timeout_ms: 60_000,
         workdir: workdir.clone(),
         instrument: std::env::current_exe().expect("exe"),
+        private_home: false,
     };
     let mut engine = Engine::start(config, Box::new(AutoApprove), registry).expect("engine");
     let outcome = match engine.resume().expect("resume") {

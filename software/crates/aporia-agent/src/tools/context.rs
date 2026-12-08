@@ -9,7 +9,7 @@
 use super::result::{ErrorClass, ToolFailure};
 use crate::scope::{Risk, Scope};
 use aporia_sandbox::Sandbox;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 
 /// What a control tool may do to the investigation it belongs to.
@@ -30,6 +30,11 @@ pub trait Session {
     /// The ceiling the session was configured with.
     fn limits(&self) -> crate::scope::ScopeLimits;
 
+    /// Whether programs the session runs get an empty `HOME` of their own instead of the user's.
+    fn private_home(&self) -> bool {
+        false
+    }
+
     /// Record the closing delivery. Returns whether the investigation may finish.
     fn deliver(&mut self, delivery: crate::orchestrator::Delivery) -> bool;
 
@@ -48,6 +53,7 @@ pub struct ToolContext<'a> {
     scope: Option<&'a Scope>,
     cancel: &'a AtomicBool,
     session: Option<&'a mut dyn Session>,
+    private_home: Option<PathBuf>,
 }
 
 impl std::fmt::Debug for ToolContext<'_> {
@@ -76,7 +82,21 @@ impl<'a> ToolContext<'a> {
             scope,
             cancel,
             session: None,
+            private_home: None,
         }
+    }
+
+    /// Give the programs this context runs an empty `HOME` at `directory` instead of the user's.
+    #[must_use]
+    pub fn with_private_home(mut self, directory: PathBuf) -> Self {
+        self.private_home = Some(directory);
+        self
+    }
+
+    /// The directory a program sees as `HOME` when the session asked for a private one.
+    #[must_use]
+    pub fn private_home(&self) -> Option<&Path> {
+        self.private_home.as_deref()
     }
 
     /// The same context with the session attached, for the tools that act on it.
