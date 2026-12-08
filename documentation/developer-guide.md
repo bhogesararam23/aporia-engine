@@ -126,7 +126,7 @@ The dependency graph is acyclic and every edge is a decision, not a convenience:
    the round-trip tests in `aporia-ir/src/text.rs` depend on; a new literal type needs one of those.
 2. **Parser** (`aporia-dsl/src/parser.rs`) and **checker** (`aporia-dsl/src/check.rs`,
    `units.rs`): dimension and SI-scale checking happens here, before lowering.
-3. **Lowering** (`aporia-dsl/src/lower.rs`): the construct becomes A-IR instructions.
+3. **Lowering** (`aporia-dsl/src/lower/`, one file per construct group): the construct becomes A-IR instructions.
 4. **A-IR** (`aporia-ir/src/ir.rs`): if it is a new shape, it needs a canonical text form
    (`text.rs`) and a `verify.rs` rule. The canonical form is what archives store and replay re-parses,
    so a construct without a text form cannot be archived.
@@ -217,7 +217,7 @@ to anyone changing them:
   some other way.
 - **Adding a strategy: one enum, one driver, nothing else.** `Strategy` (name, `parse`, `ALL`, `names`)
   in `aporia-search/src/plan.rs`, the family set it may use in the same file, and its placement rule in
-  `campaign.rs::choose_point`. The budget, the charging, the atlas and the retrospective pass are shared
+  `campaign/acquire.rs::choose_point`. The budget, the charging, the atlas and the retrospective pass are shared
   by construction — a strategy chooses where to go and does not decide what the evidence means — so an
   arm that needs its own labelling or its own accounting is not a strategy and belongs somewhere else.
   `Family::LevelSet` was appended to the end of the family list rather than inserted, because decisions
