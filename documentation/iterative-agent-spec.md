@@ -178,3 +178,21 @@ audit of the implementation found defects the status table had not caught. Both 
   continues the investigation; the approval prompt shows the plan; `/changes` shows the real
   changes; experiment outcomes must cite recorded evidence; the report carries the delivery,
   approvals, artefacts, journal identity and reproduction instructions.
+
+## 8. Since this page was written (December 2026)
+
+An audit of the repository found defects that the status table above did not show, and the fixes changed
+some of what this page describes. The user-visible changes are in [`../CHANGELOG.md`](../CHANGELOG.md); the
+ones that bear on this contract:
+
+- A timeout, a cancellation and a normal exit end the command's whole process group on Unix (its tree on
+  Windows, best effort); the gap-audit row above that says "timeout on the direct child" describes the first
+  slice, not the current sandbox. Every command gets one minimal environment on every execution path.
+- `aporia investigate` and `aporia agent` open their provider through one `ProviderSpec`, so HTTPS, the bearer
+  key variable and the CA file are the same flags in both, and one request has one deadline
+  (`--provider-timeout`).
+- `agent export` refuses a link, and an existing file unless `--force`; `agent report` verifies `report.md`
+  and `investigation.json` against the manifest and says what it verified.
+- A provider's own error is kept in the journal and the exit message when a session fails.
+
+Still true of the status table: no live model endpoint has been exercised.
