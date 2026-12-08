@@ -45,7 +45,7 @@ The full contract — exit codes, permissions, record layout, what is not guaran
 
 ```sh
 aporia agent <project> --objective "…" --provider scripted:<transcript>|http(s)://host/v1 \
-    [--model NAME] [--api-key-env VAR] [--ca-file FILE] [--allow-exec PROGRAM]… [--allow-write] [--batch]
+    [--model NAME] [--api-key-env VAR] [--ca-file FILE] [--allow-exec PROGRAM]… [--allow-write] [--private-home] [--batch]
 aporia agent list
 aporia agent report <investigation-dir>
 ```
