@@ -67,7 +67,8 @@ those are read later, possibly by another build.
 
 - The README, usage text and documentation describe HTTPS as shipped (#32) and no longer hard-code
   test or crate counts (#13, #33).
-- Added `SECURITY.md`, `CONTRIBUTING.md`, issue and pull request templates, and this file (#34).
+- Added `SECURITY.md`, `CONTRIBUTING.md`, issue and pull request templates, and this file (#34), and later a
+  short `CODE_OF_CONDUCT.md` (#34).
 - The results directory has an index: every committed results document appears in
   `software/benchmarks/results/README.md`, and a test keeps the table and the directory in step (#35).
 - Corrected pages the fixes had left stale (#77): CI exists, `investigate` takes HTTPS through the shared
