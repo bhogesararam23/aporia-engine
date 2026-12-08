@@ -3,7 +3,7 @@
 #![allow(clippy::wildcard_enum_match_arm)]
 
 use super::*;
-use aporia_ir::verify;
+use aporia_ir::{Builtin, CmpOp, ConstraintKind, Domain, InstrKind, Lit, RelationKind, verify};
 
 /// Compile a source and fail the test if any phase reported an error.
 fn ok(text: &str) -> Model {
