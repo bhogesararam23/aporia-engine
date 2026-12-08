@@ -289,7 +289,8 @@ them; its own limits are in the next section, and the first slice keeps working 
   carriers (`DATABASE_URL`, `KUBECONFIG`, `PGPASSFILE`, `SSH_AUTH_SOCK`, ...), the `GIT_CONFIG_*` family and
   vendor prefixes are not inherited, and commands the agent starts receive only a short allowlist
   (`PATH`, `HOME`, `LANG`, ...). A secret under another name is inherited if the name is on the list, and
-  `HOME` is, so an approved interpreter can read the user's home directory.
+  `HOME` is, so an approved interpreter can read the user's home directory. `aporia agent
+  --private-home` gives programs an empty `HOME` instead (opt-in; `investigate` has no such option).
 - **The copy is complete or refused.** Links and junctions are refused rather than followed; more than
   20,000 files, 512 MiB total or 64 MiB in one file stops the copy. Caches, build output and version
   control (`.git`, `target`, `node_modules`, virtual environments and tool caches) are omitted by name.

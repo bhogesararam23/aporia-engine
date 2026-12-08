@@ -13,7 +13,7 @@ with it in a terminal:
 ```sh
 aporia agent <project-dir> --objective TEXT --provider PROVIDER \
     [--model NAME] [--api-key-env VAR] [--ca-file FILE] [--workdir DIR] \
-    [--allow-exec PROGRAM]... [--allow-write] \
+    [--allow-exec PROGRAM]... [--allow-write] [--private-home] \
     [--max-turns N] [--max-tool-calls N] [--timeout MS] [--provider-timeout MS] [--batch]
 
 aporia agent list [--workdir DIR]
@@ -198,6 +198,18 @@ Python on my project"; it can read `~/.ssh` or `~/.aws` if it is told to. The cr
 (whole words such as `KEY`, `TOKEN`, `SECRET`, `PASSWORD`, `DSN`; well-known names such as
 `DATABASE_URL`, `KUBECONFIG`, `PGPASSFILE`; the `GIT_CONFIG_*` family; vendor prefixes) keeps
 credentials in *environment variables* out, but it is a name policy and cannot see a secret in a file.
+
+`aporia agent --private-home` is the opt-in answer to that: every program the agent starts gets an empty
+`HOME` (the directory `home/` inside the investigation record) instead of yours. A program the model
+names cannot undo it, because the host sets `HOME` after the model's own `env` argument. It is opt-in
+because the same empty home hides the configuration and caches that toolchains look for, so some
+commands will fail for reasons that have nothing to do with the project; it is still not a jail, since
+a program can read any file the user can by absolute path. The choice is written into `session.started`
+(`"private_home"`; a record without the field means your own `HOME`), so `agent resume` keeps it
+without being told again. Both the plan approval and the scope-expansion approval list the variable
+names a program will inherit and say whether `HOME` is "yours" or "private". `investigate` has no such
+option. On Windows programs find their configuration through `USERPROFILE`/`APPDATA`, which the
+allowlist never passes, so the option changes nothing there that was not already true.
 
 What this is **not**: an operating-system jail. The timeout and the cancellation end the
 child's whole process group (on Windows, its tree, best effort), so ordinary workers die with it; a

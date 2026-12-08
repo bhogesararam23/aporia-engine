@@ -32,6 +32,9 @@ those are read later, possibly by another build.
   - children receive one minimal environment (`aporia_sandbox::minimal_environment()`) on every
     execution path, and credential-shaped names are read as words, including the `GIT_CONFIG_*` family
     (#10, #27);
+  - `aporia agent --private-home` runs every program the agent starts with an empty `HOME` inside the
+    investigation record instead of the user's; it is opt-in, a resume keeps it, and the plan approval
+    now lists the variable names a program inherits and whose `HOME` it gets (#27);
   - the sandbox copy skips a link named like an ignored directory instead of aborting (#23);
   - the provider's own error is kept when a session fails, chunked responses are decoded, errors are
     classified by status first, and a provider error body is cut on a character boundary instead of
@@ -103,6 +106,8 @@ Changes within a schema, with the reader's treatment of records that predate the
   archives and the benchmark's are unchanged (#39). `compare` shows it as present on one side only.
 - **Archive verification** — every file in the archive must be listed in the manifest with a matching
   digest, and a file that is present but unlisted is an integrity problem (#28, #29).
+- **Agent `session.started` event** — gained `private_home` (a boolean, #27). A record without it is
+  read as `false`, the user's own `HOME`, which is what it ran with.
 - **Agent record manifest** — gained a `derived` object holding the digests of `report.md` and
   `investigation.json` (#31). A record written before that has no `derived` object, and the reader
   verifies only what the manifest names: the journal chain and the `sandbox.json` digest, as before.
