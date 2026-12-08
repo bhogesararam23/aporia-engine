@@ -1,8 +1,16 @@
+use super::findings::merge_findings;
 use super::*;
+use crate::plan::{Family, Strategy};
+use aporia_boundary::Label;
 use aporia_dsl::lower::compile;
 use aporia_evidence::Channel;
+use aporia_evidence::Evidence;
+use aporia_ir::Model;
 use aporia_runtime::interp::Outcome;
+use aporia_runtime::value::ExecConfig;
+use aporia_runtime::{Executor, Interp};
 use aporia_store::Json;
+use aporia_store::label_text;
 
 fn model(text: &str) -> Model {
     let c = compile("t.ap", text);
