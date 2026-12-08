@@ -389,6 +389,109 @@ pub fn verify_record(root: &Path) -> Result<RecordSummary, RecordError> {
     })
 }
 
+/// Where a file the journal recorded an edit to stands in the workspace now.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EditState {
+    /// The file has the digest the last recorded edit left it with (or is absent after a recorded
+    /// deletion).
+    Matches,
+    /// The file differs from the last recorded edit. A command the agent ran may have rewritten it
+    /// since (commands are recorded, their effects on files are not), or the workspace was changed
+    /// afterwards; the record cannot tell which.
+    Differs,
+    /// The file the last recorded edit left in place is gone.
+    Missing,
+}
+
+/// One path an edit tool changed, and what the workspace holds for it now.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct EditCheck {
+    pub path: String,
+    pub state: EditState,
+}
+
+/// Compare the workspace with the last edit the journal recorded for each path.
+///
+/// This is a cross-check, not a proof: only the edit tools record digests, so a path can differ
+/// legitimately after a command wrote to it, and a file no edit tool touched is not covered at all.
+/// What it does catch is the plain case: a recorded edit whose file is not what the journal says
+/// it left.
+///
+/// # Errors
+/// The journal cannot be read or has a malformed event.
+pub fn check_recorded_edits(root: &Path) -> Result<Vec<EditCheck>, RecordError> {
+    let journal_path = root.join("journal.jsonl");
+    let text = fs::read_to_string(&journal_path).map_err(|source| RecordError::Io {
+        path: journal_path.clone(),
+        action: "read the journal",
+        source,
+    })?;
+    // The last recorded digest per path, in the order the paths first appear.
+    let mut order: Vec<String> = Vec::new();
+    let mut last: std::collections::HashMap<String, Option<String>> =
+        std::collections::HashMap::new();
+    for (index, line) in text.lines().enumerate() {
+        let event = Json::parse(line).map_err(|error| RecordError::Json {
+            path: journal_path.clone(),
+            line: index,
+            reason: error.to_string(),
+        })?;
+        let Some(fields) = json::fields(&event) else {
+            continue;
+        };
+        if json::field(fields, "kind").and_then(Json::as_str) != Some("change.applied") {
+            continue;
+        }
+        let change = json::field(fields, "payload")
+            .ok_or_else(|| "change.applied has no payload".to_string())
+            .and_then(crate::investigation::FileChange::from_json)
+            .map_err(|reason| RecordError::Json {
+                path: journal_path.clone(),
+                line: index,
+                reason,
+            })?;
+        if !last.contains_key(&change.path) {
+            order.push(change.path.clone());
+        }
+        last.insert(change.path, change.after);
+    }
+    let workspace = root.join("workspace");
+    Ok(order
+        .into_iter()
+        .map(|path| {
+            let expected = last.remove(&path).flatten();
+            let state = edit_state(&workspace, &path, expected.as_deref());
+            EditCheck { path, state }
+        })
+        .collect())
+}
+
+fn edit_state(workspace: &Path, path: &str, expected: Option<&str>) -> EditState {
+    let relative = Path::new(path);
+    // A recorded path is relative to the workspace. Anything else cannot be what an edit tool wrote.
+    if !relative
+        .components()
+        .all(|part| matches!(part, std::path::Component::Normal(_)))
+    {
+        return EditState::Differs;
+    }
+    let full = workspace.join(relative);
+    let Ok(metadata) = fs::symlink_metadata(&full) else {
+        return if expected.is_none() {
+            EditState::Matches
+        } else {
+            EditState::Missing
+        };
+    };
+    if !metadata.is_file() {
+        return EditState::Differs;
+    }
+    match (expected, fs::read(&full)) {
+        (Some(digest), Ok(bytes)) if sha256_hex(&bytes) == digest => EditState::Matches,
+        _ => EditState::Differs,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -482,5 +585,83 @@ mod tests {
         fs::write(record.root().join("session.json"), value.to_pretty()).expect("write");
         let error = record.read_checkpoint().expect_err("future schema");
         assert!(error.to_string().contains("schema"), "{error}");
+    }
+
+    fn record_edit(record: &mut RecordDir, path: &str, kind: &str, after: Option<&str>) {
+        let change = crate::investigation::FileChange {
+            path: path.to_string(),
+            kind: crate::investigation::ChangeKind::parse(kind).expect("kind"),
+            before: None,
+            after: after.map(str::to_string),
+        };
+        record
+            .journal_mut()
+            .append("change.applied", change.to_json())
+            .expect("append");
+    }
+
+    #[test]
+    fn recorded_edits_are_compared_with_the_workspace() {
+        let workdir = Workdir::new();
+        let mut record = RecordDir::create(&workdir.0).expect("record");
+        let workspace = record.workspace().to_path_buf();
+        fs::create_dir_all(workspace.join("src")).expect("dirs");
+        fs::write(workspace.join("src/kept.py"), b"kept\n").expect("kept");
+        fs::write(workspace.join("src/changed.py"), b"edited later\n").expect("changed");
+        fs::write(workspace.join("src/replaced.py"), b"final\n").expect("replaced");
+        record_edit(
+            &mut record,
+            "src/kept.py",
+            "created",
+            Some(&sha256_hex(b"kept\n")),
+        );
+        record_edit(
+            &mut record,
+            "src/changed.py",
+            "created",
+            Some(&sha256_hex(b"as written\n")),
+        );
+        record_edit(
+            &mut record,
+            "src/gone.py",
+            "created",
+            Some(&sha256_hex(b"x")),
+        );
+        record_edit(&mut record, "src/deleted.py", "deleted", None);
+        // Two edits to one path: the last one is the one the file must match.
+        record_edit(
+            &mut record,
+            "src/replaced.py",
+            "created",
+            Some(&sha256_hex(b"first\n")),
+        );
+        record_edit(
+            &mut record,
+            "src/replaced.py",
+            "modified",
+            Some(&sha256_hex(b"final\n")),
+        );
+        record_edit(
+            &mut record,
+            "../escape.py",
+            "created",
+            Some(&sha256_hex(b"x")),
+        );
+
+        let checks = check_recorded_edits(record.root()).expect("check");
+        let state = |name: &str| {
+            checks
+                .iter()
+                .find(|check| check.path == name)
+                .unwrap_or_else(|| panic!("{name} missing from {checks:?}"))
+                .state
+        };
+        assert_eq!(state("src/kept.py"), EditState::Matches);
+        assert_eq!(state("src/changed.py"), EditState::Differs);
+        assert_eq!(state("src/gone.py"), EditState::Missing);
+        assert_eq!(state("src/deleted.py"), EditState::Matches);
+        assert_eq!(state("src/replaced.py"), EditState::Matches);
+        assert_eq!(state("../escape.py"), EditState::Differs);
+        assert_eq!(checks.len(), 6, "one entry per path: {checks:?}");
     }
 }
