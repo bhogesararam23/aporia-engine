@@ -2,34 +2,10 @@
 //! no half-written workspace left behind.
 
 use aporia_sandbox::{CopyLimits, IGNORED_DIRS, Sandbox, SandboxError};
-use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::path::Path;
 
-static NEXT: AtomicU64 = AtomicU64::new(0);
-
-struct Temp(PathBuf);
-
-impl Temp {
-    fn new(tag: &str) -> Self {
-        let path = std::env::temp_dir().join(format!(
-            "aporia-sandbox-{}-{}-{tag}",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
-        std::fs::create_dir_all(&path).expect("temp dir");
-        Self(path)
-    }
-
-    fn path(&self) -> &Path {
-        &self.0
-    }
-}
-
-impl Drop for Temp {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
-    }
-}
+mod common;
+use common::Temp;
 
 fn write(path: &Path, bytes: &[u8]) {
     if let Some(parent) = path.parent() {

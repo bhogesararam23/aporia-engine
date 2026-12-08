@@ -12,34 +12,10 @@ use aporia_agent::scope::Decision;
 use aporia_agent::tools::control;
 use aporia_agent::tools::{Registry, command, files, instrument, results};
 use std::fs;
-use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::path::PathBuf;
 
-static NEXT: AtomicU64 = AtomicU64::new(0);
-
-struct Temp(PathBuf);
-
-impl Temp {
-    fn new(tag: &str) -> Self {
-        let path = std::env::temp_dir().join(format!(
-            "aporia-engine-{tag}-{}-{}",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
-        fs::create_dir_all(&path).expect("temp");
-        Self(path)
-    }
-
-    fn path(&self) -> &Path {
-        &self.0
-    }
-}
-
-impl Drop for Temp {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
-    }
-}
+mod common;
+use common::Temp;
 
 fn call(id: &str, name: &str, arguments: &str) -> ToolCall {
     ToolCall {
