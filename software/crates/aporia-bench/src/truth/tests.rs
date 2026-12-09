@@ -26,6 +26,15 @@ fn truth2(regions: &str) -> Truth {
 }
 
 #[test]
+fn a_truth_file_without_a_method_is_refused_not_read_as_analytic() {
+    // "analytic" is the strongest claim a ground truth makes. An entry that forgot the field must
+    // not be handed it.
+    let text = r#"{"schema":"aporia.truth/1","fault":"x","regions":[],"boundaries":[]}"#;
+    let error = Truth::from_json(&Json::parse(text).unwrap()).expect_err("no method");
+    assert!(error.contains("no `method`"), "{error}");
+}
+
+#[test]
 fn a_declared_box_contains_exactly_its_own_points() {
     let m = model(SRC);
     let t = truth(r#"[{"reason":"r","axes":{"x":[6,10]}}]"#);

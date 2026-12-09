@@ -241,30 +241,21 @@ Not done, and not faked:
 
 Known defects still open, each recorded with how it was found:
 
-1. The batch evaluator zero-seeds its environment, so a node that was never computed reads as a
-   plausible `0.0` where the scalar path yields NaN, and its lane padding writes a literal NaN that no
-   input produced. It is dormant rather than wrong-in-production: `run_batch` has no caller, and the
-   Differential channel compares the scalar runtime against the independent double-double evaluator,
-   not against the batch path, so no published number depends on it. Closing it means either wiring it
-   into a channel that would actually want a second path sharing the interpreter's arithmetic — it
-   would not — or removing it.
-2. Smaller silent defaults that are still there, each with no input that reaches it today: a
-   zero-defaulted calibration scale in a manifest reader, `method` defaulting to `"analytic"` when a
-   `truth.json` omits it, and a `u16::MAX` sentinel in one inferred-pattern subject that leaks
-   `p65535` into a report key (harmless to calibration, which cannot collide with 65,535 parameters,
-   and unreadable to a human). The finding-block defaults were the dangerous ones — they attached
-   evidence to execution 0 of cell 0 — and are closed: a `.apx` missing a field it always writes is now
-   refused with the file and the field named.
-3. `bench verify` still disagrees with two committed entries on grids other than the documented ones.
+1. One silent default is kept on purpose. A numerical disagreement between precisions belongs to an
+   output as a whole, so its subject carries `param = u16::MAX` (now the named constant
+   `aporia_evidence::ALL_PARAMS`), which reads `p65535` in a report key. It is harmless to calibration,
+   which cannot collide with 65,535 parameters, and unreadable to a human, but the key is stored in
+   every archive that holds such a finding, so changing the text would change those archives.
+2. `bench verify` still disagrees with two committed entries on grids other than the documented ones.
    The gate passes at the grids the guides name (33, 40, 41, 64 are tested) and at every size from 5
    to 120 except these: `granular/semantic_step` declares its failing box as `duty` in [0.58, 1] with
    the rule `response >= 0.71`, so at exactly 0.58 the rule holds and the closed edge is wrong (grids
    51 and 101), and `ode/euler_decay_2d`'s boxes are an inner approximation of a curved region that
-   points just outside them still violate (79 points per axis and up). Changing either entry changes a
+   points just outside them still violate (on some grids of 79 points per axis and up). Changing either entry changes a
    corpus identity that published results cite, so they are left as measured and not edited to quiet
    the check.
 
-Closed since, each with its own commit and its own test: the minimiser now asks the execution path that
+Closed since, each with its own commit and its own test: the batch evaluator (`run_batch`), which had no caller, zero-seeded the nodes it never computed and padded lanes with a literal NaN, is deleted (#88); a `truth.json` without `method` is refused instead of being read as `"analytic"`, and a manifest calibration scale that is not a number is refused by channel name instead of reading as `0.0` (#88); the minimiser now asks the execution path that
 produced the finding rather than the interpreter, and a program's finding is verified by that program
 end to end; a risk scorer inherits the channels its path can measure and *refuses* rather than answers
 less when it cannot; the observation header is parsed once and checked against the records it

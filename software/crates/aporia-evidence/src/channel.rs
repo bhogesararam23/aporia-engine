@@ -139,6 +139,9 @@ impl fmt::Display for Channel {
     }
 }
 
+/// The `param` of a [`Subject::Pattern`] that is about an output as a whole.
+pub const ALL_PARAMS: u16 = u16::MAX;
+
 /// What a piece of evidence is about.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Subject {
@@ -147,6 +150,12 @@ pub enum Subject {
     /// A `check` relation, by A-IR relation id.
     Relation(u16),
     /// A named behaviour APORIA discovered on its own, with the output and parameter involved.
+    ///
+    /// `param` is [`ALL_PARAMS`] when the behaviour belongs to the output as a whole and not to one
+    /// parameter (a numerical disagreement between precisions is a property of the output). It is
+    /// part of the key a finding is stored and calibrated under, so it reads `p65535` in a report;
+    /// changing that text would change every archive that holds one, which is why it is named and
+    /// documented here rather than replaced.
     Pattern {
         output: u16,
         param: u16,

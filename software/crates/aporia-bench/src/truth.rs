@@ -587,10 +587,17 @@ impl Truth {
         }
         let boundaries = read_boundaries(value);
         Ok(Self {
+            // How the ground truth was obtained is not something to guess: a file that omits it used
+            // to be read as "analytic", the strongest claim, which is exactly what a hand-written
+            // entry that forgot the field must not get.
             method: value
                 .get("method")
                 .and_then(Json::as_str)
-                .unwrap_or("analytic")
+                .ok_or_else(|| {
+                    "truth.json has no `method` (how the regions were established, for example \
+                     \"analytic\"); it is required and has no default"
+                        .to_string()
+                })?
                 .to_string(),
             fault: value
                 .get("fault")

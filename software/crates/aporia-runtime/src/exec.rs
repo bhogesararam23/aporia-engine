@@ -255,22 +255,4 @@ mod tests {
         assert_ne!(out.outputs[0], 0.0);
         assert!(out.flags.nan, "{:?}", out.flags);
     }
-
-    #[test]
-    fn the_batched_path_refuses_the_same_way_the_scalar_one_does() {
-        // Both paths failing identically is not decoration. The Differential channel between scalar
-        // and batch is only meaningful if a difference there means arithmetic; if one path returned
-        // zero where the other returned NaN, the channel would be reporting a difference in failure
-        // behaviour as a scientific disagreement.
-        let m = external_model();
-        let batch = crate::batch::run_batch(&m, &[1.0, 3.0, 7.0], 3, ExecConfig::default());
-        for (lane, flags) in batch.flags.iter().enumerate() {
-            assert!(
-                batch.outputs[0][lane].is_nan(),
-                "lane {lane} produced {}",
-                batch.outputs[0][lane]
-            );
-            assert!(flags.nan, "lane {lane} raised no flag: {flags:?}");
-        }
-    }
 }

@@ -132,9 +132,9 @@ The dependency graph is acyclic and every edge is a decision, not a convenience:
 4. **A-IR** (`aporia-ir/src/ir.rs`): if it is a new shape, it needs a canonical text form
    (`text.rs`) and a `verify.rs` rule. The canonical form is what archives store and replay re-parses,
    so a construct without a text form cannot be archived.
-5. **Runtime**: scalar (`interp.rs`), batch (`batch.rs`), reference (`aporia-numerics/reference.rs`)
-   — three implementations of the same instruction, and the Differential channel's whole purpose is
-   that they can disagree.
+5. **Runtime**: scalar (`interp.rs`) and reference (`aporia-numerics/reference.rs`) — two
+   implementations of the same instruction, and the Differential channel's whole purpose is that they
+   can disagree.
 6. `aporia-ir/src/verify.rs` is the gate every backend trusts. Refusals belong there when a
    declaration cannot be sampled or executed at all — see `check_domains`, which refuses an unbounded
    interval because volumes, coverage and bisecting are undefined over an infinite extent.
