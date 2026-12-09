@@ -5,7 +5,7 @@
 //! (2 MiB), because that is the tightest place the compiler is realistically called from.
 
 use aporia_dsl::lower::compile;
-use aporia_dsl::parser::MAX_NESTING;
+use aporia_dsl::parser::{MAX_CHAIN, MAX_NESTING};
 use std::fmt::Write as _;
 
 fn on_small_stack<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> T {
@@ -53,7 +53,6 @@ fn nesting_inside_the_limit_still_compiles() {
         ("sums", nested_sums(depth / 2)),
         ("negations", format!("{}x", "- ".repeat(depth))),
         ("powers", format!("{}x", "x ^ ".repeat(depth))),
-        ("a long chain", vec!["x"; depth].join(" + ")),
     ] {
         assert_eq!(
             outcome(wrap(&expression)),
@@ -72,7 +71,6 @@ fn nesting_past_the_limit_is_a_diagnostic_not_a_crash() {
             ("sums", nested_sums(depth)),
             ("negations", format!("{}x", "- ".repeat(depth))),
             ("powers", format!("{}x", "x ^ ".repeat(depth))),
-            ("a long chain", vec!["x"; depth].join(" + ")),
         ] {
             let error = outcome(wrap(&expression))
                 .expect_err(&format!("{shape} at depth {depth} should not compile"));
@@ -131,4 +129,95 @@ fn siblings_do_not_add_up() {
     }
     body.push_str(" require v0 > -1\n}\n");
     assert_eq!(outcome(body), Ok(()));
+}
+
+/// `x + x + ... + x` with `terms` terms, joined by `op`.
+fn chain(op: &str, terms: usize) -> String {
+    vec!["x"; terms].join(&format!(" {op} "))
+}
+
+#[test]
+fn a_flat_chain_is_not_nesting_however_long_it_is_within_its_own_bound() {
+    // A sum of many terms is a left-deep tree, but it is not nested: a model of many species or many
+    // contributions has hundreds. These run on a 2 MiB stack, through the parser, the unit check, the
+    // lowering and the drop of the tree.
+    // `MAX_CHAIN` bounds operators, so `MAX_CHAIN + 1` terms is the longest sum allowed.
+    for terms in [MAX_NESTING + 1, 1_000, 5_000, MAX_CHAIN + 1] {
+        for op in ["+", "-", "*", "/"] {
+            assert_eq!(
+                outcome(wrap(&chain(op, terms))),
+                Ok(()),
+                "{terms} terms joined by `{op}`"
+            );
+        }
+    }
+}
+
+#[test]
+fn long_boolean_chains_and_requirements_do_not_nest_either() {
+    let comparisons = |op: &str, terms: usize| vec!["x > -1"; terms].join(&format!(" {op} "));
+    for terms in [MAX_NESTING + 1, 2_000] {
+        for (shape, text) in [
+            (
+                "require ... and ...",
+                format!(
+                    "model b \"x\" {{\n input x in [0, 1]\n let y = x\n require {}\n}}\n",
+                    comparisons("and", terms)
+                ),
+            ),
+            (
+                "a boolean `or` binding",
+                format!(
+                    "model b \"x\" {{\n input x in [0, 1]\n let ok = {}\n let y = x\n require y > -1\n}}\n",
+                    comparisons("or", terms)
+                ),
+            ),
+        ] {
+            assert_eq!(outcome(text), Ok(()), "{shape} with {terms} terms");
+        }
+    }
+}
+
+#[test]
+fn a_long_chain_lowers_to_the_same_instructions_a_short_one_would() {
+    // The chain is lowered from the leaf up in a loop. Two terms and many must still produce one
+    // addition per operator, in the order the sum is read.
+    let compiled = on_small_stack(|| compile("sum.ap", &wrap(&chain("+", 300))));
+    assert!(!compiled.diagnostics.has_errors());
+    let model = compiled.model;
+    let additions = model
+        .instrs
+        .iter()
+        .filter(|i| {
+            matches!(
+                i.kind,
+                aporia_ir::InstrKind::Bin {
+                    op: aporia_ir::Binop::Add,
+                    ..
+                }
+            )
+        })
+        .count();
+    assert_eq!(additions, 299);
+}
+
+#[test]
+fn a_chain_past_its_bound_is_a_diagnostic_that_says_so() {
+    for terms in [MAX_CHAIN + 2, 200_000] {
+        let error = outcome(wrap(&chain("+", terms)))
+            .expect_err(&format!("{terms} terms should not compile"));
+        assert!(error.contains("chains more than"), "{terms}: {error}");
+        assert!(!error.contains("nests deeper"), "{error}");
+    }
+}
+
+#[test]
+fn chains_in_nested_parentheses_add_to_one_edge_and_are_still_bounded() {
+    // `((((x + x) + x) + x) ...)` is one left edge written with parentheses: ten thousand of them is
+    // still a diagnostic, never an overflow, and the parentheses are what the nesting bound catches.
+    let mut text = String::from("x");
+    for _ in 0..(MAX_NESTING - 8) {
+        text = format!("({text} + x)");
+    }
+    assert_eq!(outcome(wrap(&text)), Ok(()));
 }

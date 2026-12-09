@@ -114,8 +114,20 @@ pub(super) fn name_of(e: &Expr) -> String {
             LitValue::Number { value, .. } => format!("{value}"),
             LitValue::Bool(b) => format!("{b}"),
         },
-        Expr::Binary { op, lhs, rhs, .. } => {
-            format!("{}{}{}", name_of(lhs), op_name(*op), name_of(rhs))
+        Expr::Binary { .. } => {
+            // The left edge is walked as a loop: a long chain is as deep as it is long.
+            let mut spine: Vec<(BinOp, &Expr)> = Vec::new();
+            let mut at = e;
+            while let Expr::Binary { op, lhs, rhs, .. } = at {
+                spine.push((*op, rhs));
+                at = lhs;
+            }
+            let mut name = name_of(at);
+            for (op, rhs) in spine.into_iter().rev() {
+                name.push_str(op_name(op));
+                name.push_str(&name_of(rhs));
+            }
+            name
         }
         Expr::Unary { op, expr, .. } => {
             format!(

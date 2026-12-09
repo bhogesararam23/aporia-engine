@@ -28,14 +28,23 @@ type Parsed<T> = Result<T, Bail>;
 
 /// How deeply an expression, or a `loop` inside a `loop`, may nest.
 ///
-/// The parser, the unit check, the lowering and the printers all recurse over the tree, and a model
-/// file is untrusted input: without a bound, a few kilobytes of `(` or `1+(1+(` abort the process
-/// with a stack overflow instead of reporting a diagnostic. The same bound counts the length of a
-/// left-associative chain (`1+1+1+...`), because that builds a tree exactly as deep as it is long.
-/// 128 is far past anything a model written by hand reaches, and it leaves a wide margin inside a
-/// 2 MiB thread stack even in an unoptimised build, where a level of nested calls costs the most
-/// (measured: the debug build overflows that stack at about 186 levels of nested calls).
+/// The parser recurses over what a parenthesis, a call, a unary operator, a power or a `loop`
+/// contains, and a model file is untrusted input: without a bound, a few kilobytes of `(` or
+/// `1+(1+(` abort the process with a stack overflow instead of reporting a diagnostic. 128 is far
+/// past anything a model written by hand reaches, and it leaves a wide margin inside a 2 MiB thread
+/// stack even in an unoptimised build, where a level of nested calls costs the most (measured: the
+/// debug build overflows that stack at about 186 levels of nested calls).
+///
+/// A chain of one operator, `1+1+1+...`, is *not* nesting. It builds a tree as deep as it is long, but
+/// every pass that walks it (the lowering, the constant folder, the unit resolver, the printers and
+/// the destructor) follows the left edge in a loop, so its length costs memory and not stack; it has
+/// its own bound, [`MAX_CHAIN`].
 pub const MAX_NESTING: usize = 128;
+
+/// How many operators may be chained along the left edge of one expression: `a + b + c + ...`, and
+/// every operator of any precedence that stacks on the left. A model of many species or many
+/// contributions reaches the hundreds; ten thousand is far past that and still a few megabytes.
+pub const MAX_CHAIN: usize = 10_000;
 
 /// Parse a token stream into a model, appending findings to `out`.
 pub fn parse(tokens: &[Token], out: &mut Diagnostics) -> Option<AstModel> {
@@ -55,6 +64,17 @@ pub fn parse(tokens: &[Token], out: &mut Diagnostics) -> Option<AstModel> {
         Ok(m) if !out.has_errors() => Some(m),
         _ => None,
     }
+}
+
+/// How many binary operators sit on the left edge of `e`, which is the length of the chain it ends.
+fn left_edge(e: &Expr) -> usize {
+    let mut count = 0;
+    let mut at = e;
+    while let Expr::Binary { lhs, .. } = at {
+        count += 1;
+        at = lhs;
+    }
+    count
 }
 
 struct Parser<'a> {
@@ -162,6 +182,23 @@ impl Parser<'_> {
             self.errors.push(
                 Diagnostic::error(format!("this nests deeper than {MAX_NESTING} levels"), span)
                     .with_help("name an intermediate result with `let` instead of nesting it"),
+            );
+            return Err(Bail);
+        }
+        Ok(())
+    }
+
+    /// One more operator on the left edge, or a diagnostic when that would pass [`MAX_CHAIN`].
+    fn chain_step(&mut self, steps: &mut usize) -> Parsed<()> {
+        *steps += 1;
+        if *steps > MAX_CHAIN {
+            let span = self.peek_span();
+            self.errors.push(
+                Diagnostic::error(
+                    format!("this expression chains more than {MAX_CHAIN} operators"),
+                    span,
+                )
+                .with_help("name partial results with `let` instead of one very long chain"),
             );
             return Err(Bail);
         }
@@ -718,11 +755,11 @@ impl Parser<'_> {
     }
 
     fn or_expr(&mut self) -> Parsed<Expr> {
-        let saved = self.depth;
         let mut lhs = self.and_expr()?;
+        let mut steps = left_edge(&lhs);
         while self.at_keyword(Keyword::Or) {
             let op_span = self.bump().span;
-            self.descend()?;
+            self.chain_step(&mut steps)?;
             let rhs = self.and_expr()?;
             let span = lhs.span().merge(rhs.span()).merge(op_span);
             lhs = Expr::Binary {
@@ -732,16 +769,15 @@ impl Parser<'_> {
                 span,
             };
         }
-        self.depth = saved;
         Ok(lhs)
     }
 
     fn and_expr(&mut self) -> Parsed<Expr> {
-        let saved = self.depth;
         let mut lhs = self.cmp_expr()?;
+        let mut steps = left_edge(&lhs);
         while self.at_keyword(Keyword::And) {
             let op_span = self.bump().span;
-            self.descend()?;
+            self.chain_step(&mut steps)?;
             let rhs = self.cmp_expr()?;
             let span = lhs.span().merge(rhs.span()).merge(op_span);
             lhs = Expr::Binary {
@@ -751,7 +787,6 @@ impl Parser<'_> {
                 span,
             };
         }
-        self.depth = saved;
         Ok(lhs)
     }
 
@@ -782,8 +817,8 @@ impl Parser<'_> {
     }
 
     fn add_expr(&mut self) -> Parsed<Expr> {
-        let saved = self.depth;
         let mut lhs = self.mul_expr()?;
+        let mut steps = left_edge(&lhs);
         loop {
             let op = if self.at_punct(Punct::Plus) {
                 Some(BinOp::Add)
@@ -794,7 +829,7 @@ impl Parser<'_> {
             };
             let Some(op) = op else { break };
             let op_span = self.bump().span;
-            self.descend()?;
+            self.chain_step(&mut steps)?;
             let rhs = self.mul_expr()?;
             let span = lhs.span().merge(rhs.span()).merge(op_span);
             lhs = Expr::Binary {
@@ -804,13 +839,12 @@ impl Parser<'_> {
                 span,
             };
         }
-        self.depth = saved;
         Ok(lhs)
     }
 
     fn mul_expr(&mut self) -> Parsed<Expr> {
-        let saved = self.depth;
         let mut lhs = self.unary_expr()?;
+        let mut steps = left_edge(&lhs);
         loop {
             let op = if self.at_punct(Punct::Star) {
                 Some(BinOp::Mul)
@@ -823,7 +857,7 @@ impl Parser<'_> {
             };
             let Some(op) = op else { break };
             let op_span = self.bump().span;
-            self.descend()?;
+            self.chain_step(&mut steps)?;
             let rhs = self.unary_expr()?;
             let span = lhs.span().merge(rhs.span()).merge(op_span);
             lhs = Expr::Binary {
@@ -833,7 +867,6 @@ impl Parser<'_> {
                 span,
             };
         }
-        self.depth = saved;
         Ok(lhs)
     }
 
@@ -1096,12 +1129,12 @@ mod tests {
             Member::Let(d) => d.value,
             other => panic!("{other:?}"),
         };
-        let Expr::Binary { op, lhs, rhs, .. } = e else {
+        let Expr::Binary { op, lhs, rhs, .. } = &e else {
             panic!()
         };
-        assert_eq!(op, BinOp::Add);
-        assert!(matches!(*lhs, Expr::Lit { .. }));
-        assert!(matches!(*rhs, Expr::Binary { op: BinOp::Mul, .. }));
+        assert_eq!(*op, BinOp::Add);
+        assert!(matches!(**lhs, Expr::Lit { .. }));
+        assert!(matches!(**rhs, Expr::Binary { op: BinOp::Mul, .. }));
     }
 
     #[test]
@@ -1110,11 +1143,11 @@ mod tests {
             Member::Let(d) => d.value,
             other => panic!("{other:?}"),
         };
-        let Expr::Binary { rhs, .. } = e else {
+        let Expr::Binary { rhs, .. } = &e else {
             panic!()
         };
         assert!(
-            matches!(*rhs, Expr::Binary { op: BinOp::Pow, .. }),
+            matches!(**rhs, Expr::Binary { op: BinOp::Pow, .. }),
             "2^(3^2)"
         );
     }
@@ -1130,11 +1163,11 @@ mod tests {
             op: UnOp::Neg,
             expr,
             ..
-        } = e
+        } = &e
         else {
             panic!("{e:?}")
         };
-        assert!(matches!(*expr, Expr::Binary { op: BinOp::Pow, .. }));
+        assert!(matches!(**expr, Expr::Binary { op: BinOp::Pow, .. }));
     }
 
     #[test]
@@ -1147,11 +1180,11 @@ mod tests {
             op: BinOp::Pow,
             rhs,
             ..
-        } = e
+        } = &e
         else {
             panic!("{e:?}")
         };
-        assert!(matches!(*rhs, Expr::Unary { op: UnOp::Neg, .. }));
+        assert!(matches!(**rhs, Expr::Unary { op: UnOp::Neg, .. }));
     }
 
     #[test]

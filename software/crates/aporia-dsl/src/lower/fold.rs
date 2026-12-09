@@ -45,22 +45,34 @@ pub(super) fn fold(b: &mut Binder, e: &Expr, what: &str) -> Option<f64> {
                 }
             }
         }
-        Expr::Binary { op, lhs, rhs, .. } => {
-            if matches!(op, BinOp::And | BinOp::Or) {
-                b.error(format!("{what} cannot be a boolean expression"), e.span());
-                return None;
+        Expr::Binary { .. } => {
+            // Down the left edge first, so a chain of several hundred terms is a loop and not that
+            // many nested calls. The checks and the evaluation happen in the order recursion would
+            // have run them: an `and`/`or` anywhere on the edge is refused before any operand is read.
+            let mut spine: Vec<(BinOp, &Expr)> = Vec::new();
+            let mut at = e;
+            while let Expr::Binary { op, lhs, rhs, .. } = at {
+                if matches!(op, BinOp::And | BinOp::Or) {
+                    b.error(format!("{what} cannot be a boolean expression"), at.span());
+                    return None;
+                }
+                spine.push((*op, rhs));
+                at = lhs;
             }
-            let a = fold(b, lhs, what)?;
-            let c = fold(b, rhs, what)?;
-            Some(match op {
-                BinOp::Add => a + c,
-                BinOp::Sub => a - c,
-                BinOp::Mul => a * c,
-                BinOp::Div => a / c,
-                BinOp::Rem => a.rem_euclid(c),
-                BinOp::Pow => a.powf(c),
-                BinOp::And | BinOp::Or => unreachable!("handled above"),
-            })
+            let mut a = fold(b, at, what)?;
+            for (op, rhs) in spine.into_iter().rev() {
+                let c = fold(b, rhs, what)?;
+                a = match op {
+                    BinOp::Add => a + c,
+                    BinOp::Sub => a - c,
+                    BinOp::Mul => a * c,
+                    BinOp::Div => a / c,
+                    BinOp::Rem => a.rem_euclid(c),
+                    BinOp::Pow => a.powf(c),
+                    BinOp::And | BinOp::Or => unreachable!("handled above"),
+                };
+            }
+            Some(a)
         }
         Expr::Call { func, args, .. } => {
             let mut vals = Vec::with_capacity(args.len());
