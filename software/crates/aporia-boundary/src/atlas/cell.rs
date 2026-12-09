@@ -13,7 +13,7 @@ pub struct Point {
     /// Which channels produced evidence about this evaluation.
     pub channels: u8,
     /// Whether one of those channels stated a fact rather than a measurement: a rule that fired, an
-    /// output that left the real numbers. See [`Policy::suspicious_channels`].
+    /// output that left the real numbers. See `Policy::suspicious_channels`.
     pub fact: bool,
     /// Which channels were *applied* to this evaluation, whether or not they had anything to say.
     ///
@@ -47,7 +47,7 @@ pub struct Cell {
     pub channels: u8,
     /// How many evaluations inside this cell carried an absolute fact. Zero does not mean the cell is
     /// clean; it means whatever is wrong here is wrong by measurement rather than by the model's own
-    /// declaration. See [`Policy::suspicious_channels`].
+    /// declaration. See `Policy::suspicious_channels`.
     pub facts: u32,
     /// Which channels have been applied inside this cell. See [`Point::measured`]: this is the mask
     /// an earned TRUSTED is judged against, and `channels` is not.

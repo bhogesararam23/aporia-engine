@@ -1,0 +1,18 @@
+# Keeps the lockfile and the workflow actions from ageing unnoticed. A one-off check of the registry
+# crates in `software/Cargo.lock` against osv.dev found no advisories; this is what keeps that true.
+version: 2
+updates:
+  - package-ecosystem: cargo
+    directory: /software
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "deps"
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "ci"

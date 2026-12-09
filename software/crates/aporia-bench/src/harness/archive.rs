@@ -17,7 +17,7 @@ use aporia_search::Strategy;
 /// `--ablate physical,behavioral` and `--ablate behavioral,physical` are one arm with one directory.
 ///
 /// `Trust::Current` takes no suffix, which is the same compatibility decision as
-/// [`plan_json`]'s omitted field and stated here rather than there because the two must not be able to
+/// `plan_json`'s omitted field and stated here rather than there because the two must not be able to
 /// disagree: an archive written before variants existed already records its rule inside its own
 /// manifest, and renaming its directory would make a committed archive unreachable by path.
 #[must_use]

@@ -5,10 +5,10 @@
 //!
 //! - [`agree`] — ulp, relative and absolute distance, and cancellation measured in digits
 //! - [`dd`] — double-double arithmetic, roughly 106 bits of mantissa in two f64s
-//! - [`reference`] — evaluating a whole model in double-double, as an independent comparator
+//! - [`reference`](mod@reference) — evaluating a whole model in double-double, as an independent comparator
 //! - [`rng`] — the deterministic generator every sampler in the project draws from
 //!
-//! [`reference`] deliberately does not share code with the runtime's arithmetic. Two paths that use
+//! [`reference`](mod@reference) deliberately does not share code with the runtime's arithmetic. Two paths that use
 //! the same operations cannot tell you anything; the value of a comparator is that it reached its
 //! answer a different way.
 pub mod agree;

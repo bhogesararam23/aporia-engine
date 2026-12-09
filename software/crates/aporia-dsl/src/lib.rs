@@ -9,7 +9,7 @@
 //! - [`span`] — byte ranges, the source, and rendered diagnostics
 //! - [`token`] / [`lexer`] — the character stream and its vocabulary
 //!
-//! Later stages add [`ast`], [`parser`], [`units`], [`check`] and [`lower`], which together turn a
+//! Later stages add [`ast`], [`parser`], [`units`], `check` and [`lower`], which together turn a
 //! `.ap` file into a verified A-IR `Model`.
 
 pub mod ast;

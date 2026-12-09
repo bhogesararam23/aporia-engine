@@ -11,7 +11,7 @@
 //!   entries against direct evaluation of each model's own rules and refuses to sweep when a declared
 //!   region does not hold, because a detection rate scored against a wrong claim is worse than no
 //!   number.
-//! - **A rejected argument is an error, not a default.** [`Args`] leaves unrecognised flags in place so
+//! - **A rejected argument is an error, not a default.** `Args` leaves unrecognised flags in place so
 //!   the caller can refuse the whole command: a benchmark run that silently ignored `--budgets` would
 //!   report numbers for an experiment nobody asked for.
 //!

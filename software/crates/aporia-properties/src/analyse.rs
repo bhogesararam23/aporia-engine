@@ -168,7 +168,7 @@ pub fn constraints(model: &Model, o: &Observation) -> Vec<Evidence> {
 /// reports the distance to the tightest of them, positive inside and negative outside, which is all an
 /// excursion-set-shaped search needs: which side is this point on, and how near was it to the line.
 ///
-/// The unit is the one [`residual`] already uses for a violated bound — the gap divided by the larger
+/// The unit is the one `residual` already uses for a violated bound — the gap divided by the larger
 /// of the two magnitudes, floored at 1 — so a level of `-0.5` means the same width outside the rule as
 /// a physical magnitude of `0.5` says about how far outside it the model went. The sign is the sign
 /// [`CmpOp::holds`] would report, and a test below keeps them from drifting.
@@ -565,7 +565,7 @@ pub struct SlopeReference {
 
 impl SlopeReference {
     /// The ordinary slope for one output along one axis, or 0.0 when nothing was ever probed there.
-    /// Zero means "no ordinary amount to be unusual against", which [`slope_items`] reports as
+    /// Zero means "no ordinary amount to be unusual against", which `slope_items` reports as
     /// nothing rather than as an infinite multiple.
     #[must_use]
     pub fn slope(&self, axis: u16, output: usize) -> f64 {
@@ -807,7 +807,7 @@ pub fn fix_large_disagreements(items: Vec<Evidence>) -> Vec<Evidence> {
 /// This function had no caller anywhere in the project until the campaign wired it, which is how a
 /// five-channel instrument shipped with four channels for a whole measurement campaign.
 ///
-/// It takes the whole [`Reference`] rather than its values, because the reference carries two flags
+/// It takes the whole `Reference` rather than its values, because the reference carries two flags
 /// that decide whether a comparison happened at all, and a caller holding only numbers cannot see
 /// them. Both were computed and unread until now: the campaign passed `reference.values()` and dropped
 /// the rest, so a reference that had **not finished** was compared as though it had, and one that left

@@ -60,7 +60,7 @@ pub struct Declared {
 
 impl Declared {
     /// Is this point inside the region? A predicate region answers false wherever its expression is
-    /// undefined, which is [`Declared::undefined`]'s business, not a silent one.
+    /// undefined, which is `Declared::undefined`'s business, not a silent one.
     #[must_use]
     pub fn contains(&self, model: &Model, x: &[f64]) -> bool {
         if !self.envelope_holds(model, x) {
@@ -122,7 +122,7 @@ impl Declared {
     /// The region's bound on the model's `axis`, when the declaration names that parameter.
     ///
     /// A name the model does not declare is reported as no bound rather than as a whole axis, which is
-    /// the same reading [`Declared::clipped`] gives: an unconstrained region is *nowhere*, not
+    /// the same reading `Declared::clipped` gives: an unconstrained region is *nowhere*, not
     /// everywhere, because a truth file whose names all failed to resolve would otherwise claim the
     /// entire domain. `corpus::verify` refuses such a file before a measurement runs; this is what the
     /// arithmetic says if it is ever bypassed.
@@ -735,7 +735,7 @@ impl Truth {
     /// Exact while every region is a box: the cell is cut at each region bound that falls inside it, and
     /// every resulting elementary box is wholly covered or wholly not, so the share is a sum of widths
     /// rather than an estimate. As soon as one region carries a `where` there is no bound to cut at, and
-    /// the share is sampled on the same fixed midpoint lattice [`Declared::accepted_share`] uses, which
+    /// the share is sampled on the same fixed midpoint lattice `Declared::accepted_share` uses, which
     /// makes it an approximation with a declared resolution rather than a fact of geometry.
     ///
     /// `None` is a refusal, not a zero: it says this build will not state a share for this cell because

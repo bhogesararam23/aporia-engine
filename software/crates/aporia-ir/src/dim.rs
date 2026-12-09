@@ -11,7 +11,7 @@
 use std::fmt;
 use std::fmt::Write as _;
 
-/// Index of each SI base dimension inside [`Dimension::exp`].
+/// Index of each SI base dimension inside `Dimension::exp`.
 pub const LENGTH: usize = 0;
 pub const MASS: usize = 1;
 pub const TIME: usize = 2;

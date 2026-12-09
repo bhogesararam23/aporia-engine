@@ -86,14 +86,14 @@ impl Atlas {
 
     /// How many of the readings the finished partition holds in its leaves are not real numbers.
     ///
-    /// This is the quantity [`Trust::NonFiniteBlocksTrust`] acts on, and it is counted rather than
+    /// This is the quantity `Trust::NonFiniteBlocksTrust` acts on, and it is counted rather than
     /// assumed because whether any campaign produces such a reading is a measurement and not a fact of
     /// this code: the risk a point carries comes from `aporia_evidence::fuse`, which clamps its score
     /// into `[0, 1]`, so a search built on fused scores may have none at all. E1.3b's frozen secondary
     /// metric asks for the count per row for exactly that reason — a variant that never fires has to be
     /// reported as a variant that never fired, not as a rule that made the instrument safer.
     ///
-    /// Leaves only, because a leaf is what [`Policy::classify`] sees, and because a split leaves its
+    /// Leaves only, because a leaf is what `Policy::classify` sees, and because a split leaves its
     /// parent's statistics in place — the parent simply drops out of the leaf list — so walking the
     /// cells as well would count one measurement once per generation that held it.
     #[must_use]
@@ -209,10 +209,10 @@ pub struct Coverage {
     pub suspicious: f64,
     pub unknown: f64,
     /// Volume the atlas calls quiet and refuses to certify because it is coarser than
-    /// [`Policy::certify_share`]. Kept out of both `trusted` and `unknown` on purpose: adding it to
+    /// `Policy::certify_share`. Kept out of both `trusted` and `unknown` on purpose: adding it to
     /// `unknown` would let a policy turn a claim into an uncertainty statistic by renaming it, and
     /// adding it to `trusted` would be the fault this state exists to stop. Under
-    /// [`Resolution::Current`] it is always zero, which is what makes the committed measurements'
+    /// `Resolution::Current` it is always zero, which is what makes the committed measurements'
     /// coverage line up with the numbers published from them.
     pub provisional: f64,
     pub cells: usize,

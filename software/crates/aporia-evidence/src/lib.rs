@@ -6,7 +6,7 @@
 //!   which executions it came from
 //! - [`calibrate`] — turning a channel's own units into comparable strengths, using the median of
 //!   the experiment's own magnitudes so one channel cannot dominate by arithmetic accident
-//! - [`fuse`] — combining channels into a risk score while discounting evidence that describes the
+//! - [`fuse`](fn@fuse) — combining channels into a risk score while discounting evidence that describes the
 //!   same event twice, and Pareto ranking when a single number would hide a disagreement
 //!
 //! A risk score here is a ranking quantity with a documented meaning. It is not a probability, and
