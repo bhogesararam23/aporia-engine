@@ -90,7 +90,7 @@ impl Config {
         self.silenced & (1u8 << channel.index()) != 0
     }
 
-    /// Every channel this configuration is allowed to consult, in [`Channel::ALL`] order.
+    /// Every channel this configuration is allowed to consult, in `Channel::ALL` order.
     #[must_use]
     pub fn consulted(&self) -> Vec<aporia_evidence::Channel> {
         aporia_evidence::Channel::ALL

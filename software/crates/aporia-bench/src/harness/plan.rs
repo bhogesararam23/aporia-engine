@@ -71,7 +71,7 @@ pub struct Plan {
     /// corpus whose leaves were trusted on different evidence are two experiments, and a variant that
     /// only existed in the arguments a person typed would leave their results documents identical in
     /// every field that names a measurement. [`Trust::Current`] is the policy that produced every
-    /// committed number here, and [`plan_json`] writes no field for it, which is the only way both
+    /// committed number here, and `plan_json` writes no field for it, which is the only way both
     /// halves of the requirement can hold at once: the default reproducing its own identity, and a
     /// variant naming itself.
     pub trust: Trust,
@@ -222,7 +222,7 @@ impl Plan {
         mask
     }
 
-    /// Read a plan back from the JSON [`plan_json`] writes.
+    /// Read a plan back from the JSON `plan_json` writes.
     ///
     /// Round-tripping matters because the frozen protocol files in `benchmarks/protocols/` are the
     /// definition an experiment runs from, and a reader that accepts a partial object would let a

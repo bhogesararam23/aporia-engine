@@ -110,7 +110,8 @@ Two machine policies have shaped this repository's tooling and neither is a proj
 
 `.github/workflows/ci.yml` runs on every push to `main` and every pull request: fmt and clippy
 (`-D warnings`), the release suite on Linux, macOS and Windows, the debug suite on Linux, the 1.88
-compile check, and on pull requests `scripts/verify-commits.sh` over the branch. It runs no ladder, so a
+compile check, the documentation build with warnings denied, the corpus gate (`bench verify` on several grids and
+`bench audit`), and on pull requests `scripts/verify-commits.sh` over the branch. It runs no ladder, so a
 green run says the code builds and its tests pass on those machines and says nothing about whether a
 published number reproduces there. The TLS provider tests run on all three platforms, against the committed
 certificate on Linux and Windows and a generated one on macOS, which needs `openssl` on the PATH there. The workflow calls `cargo` directly; the

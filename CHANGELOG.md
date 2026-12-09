@@ -78,6 +78,11 @@ those are read later, possibly by another build.
 - `write_file` uses a unique exclusive temporary name (#26).
 - `aporia replay` treats any NaN as equal to any other NaN: the sign and payload of an invalid operation's NaN differ between x86 and Arm, and an archive written on one used to fail to replay on the other. Everything else is still compared bit for bit, and the `nan`/`invalid_domain` flags exactly.
 - CI (`.github/workflows/ci.yml`) runs fmt, clippy, release tests on Linux, macOS and Windows, debug tests and the 1.88 minimum-version check (#11).
+- CI also builds the documentation with `-D warnings` (about forty broken intra-doc links were fixed, most of
+  them left by the module splits) and runs the corpus gate: `bench verify` on grids 33, 40, 41 and 64 and
+  `bench audit`. `.github/dependabot.yml` proposes cargo and workflow-action updates weekly (#85). Branch
+  protection on `main` and private vulnerability reporting are repository settings and are not made by this
+  change.
 - The workspace tests compile on Linux (#9), the `source_git` test no longer fails when `GIT_CONFIG_COUNT`
   is set (#10) and the lint gate is clean on current stable clippy (#12).
 - A signal kill is recorded as a signal, not `exited -1` (#24).

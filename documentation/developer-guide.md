@@ -69,8 +69,10 @@ cargo clippy --workspace --all-targets
 Those four are the real gates and they are portable. CI (`.github/workflows/ci.yml`) runs them on every push to
 `main` and every pull request: fmt and clippy (`-D warnings`) on current stable, the release suite on Linux,
 macOS and Windows, the debug suite on Linux, `cargo check` on the declared minimum (keep it and
-`rust-version` in step), and on pull requests `scripts/verify-commits.sh` over the branch. It calls `cargo`
-directly, and it runs no ladder, so green means "builds and passes", not "a published number reproduces".
+`rust-version` in step), `cargo doc --workspace --no-deps` with `-D warnings` (a broken documentation link fails),
+the corpus gate (`aporia bench verify` on grids 33, 40, 41 and 64, and `bench audit`), and on pull requests
+`scripts/verify-commits.sh` over the branch. Dependabot proposes cargo and workflow-action updates weekly
+(`.github/dependabot.yml`). It calls `cargo` directly, and it runs no ladder, so green means "builds and passes", not "a published number reproduces".
 The scripts in `software/scripts/` are wrappers that add things `cargo` cannot do alone:
 
 | script | what it adds |

@@ -83,6 +83,38 @@ jobs:
           workspaces: software
       - run: cargo check --workspace --all-targets
 
+  docs:
+    name: documentation links
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: software
+      # A link to an item that does not exist, or that is private, is a broken promise in the docs.
+      - run: cargo doc --workspace --no-deps
+        env:
+          RUSTDOCFLAGS: -D warnings
+
+  corpus:
+    name: corpus gate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: software
+      - run: cargo build --release -p aporia-cli
+      # The instrument's ground truth, checked as the guides say (`--grid 40`) and on the other grids
+      # that used to disagree with it (#80): the verdict must not depend on where a grid point lands.
+      - run: |
+          for grid in 33 40 41 64; do
+            ./target/release/aporia bench verify --grid "$grid"
+          done
+      - run: ./target/release/aporia bench audit
+
   commits:
     name: every commit builds
     if: github.event_name == 'pull_request'

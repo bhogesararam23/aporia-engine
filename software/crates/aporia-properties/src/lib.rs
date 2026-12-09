@@ -1,7 +1,7 @@
 //! # aporia-properties
 //!
-//! The analyses that read observations and produce evidence. See [`analyse`] for the channels and
-//! [`pair`] for the paired-execution input they need.
+//! The analyses that read observations and produce evidence. See `analyse` for the channels and
+//! `pair` for the paired-execution input they need.
 //!
 //! Property families are of two kinds and the distinction is deliberate. **Declared** relations are
 //! what the analyst asserted in the model: monotonicity, a scaling exponent, a symmetry, a

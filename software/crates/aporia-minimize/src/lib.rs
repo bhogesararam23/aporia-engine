@@ -5,7 +5,7 @@
 //! - [`case`] — what a minimised failure *is*: a description with three states per parameter
 //!   (pinned, interval, dropped), plus the sample points that make each state's claim
 //! - [`oracle`] — the predicate being preserved, kept outside the algorithm on purpose
-//! - [`minimize`] — ddmin over parameters, interval bisection per surviving axis, significant-digit
+//! - [`minimize`](fn@minimize) — ddmin over parameters, interval bisection per surviving axis, significant-digit
 //!   reduction, run in that order and re-verified at every accepted step
 //!
 //! The spec's version of this (§11) is an eleven-parameter failure reduced to three parameters and

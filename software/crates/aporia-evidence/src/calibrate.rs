@@ -13,7 +13,7 @@
 //! once. Sensitivity readings for a stiff output and a slack one land in the same population, and the
 //! median of that mixture is typical of neither: the stiff claim saturates at maximum strength in
 //! every cell it appears in and the slack one can never reach its own typical value however far it
-//! moves. So a claim that has gathered [`MIN_STRATUM`] or more of its own measurements is compared
+//! moves. So a claim that has gathered `MIN_STRATUM` or more of its own measurements is compared
 //! against *its own* typical value, and a claim with fewer falls back to the channel's. That is the
 //! difference between "this signal is large for this model, here, for this quantity" and "this
 //! signal is large compared with other quantities that happen to be measured in the same run".

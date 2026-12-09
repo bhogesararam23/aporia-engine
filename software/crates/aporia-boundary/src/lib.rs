@@ -1,6 +1,6 @@
 //! # aporia-boundary
 //!
-//! The Trust Atlas. An adaptive partition of the parameter space ([`atlas`]), the thresholds that
+//! The Trust Atlas. An adaptive partition of the parameter space (`atlas`), the thresholds that
 //! turn cell statistics into a label, and the boundary bands read out of the finished partition.
 //!
 //! The representation is a recursive bisection rather than a mesh or an implicit surface: it labels

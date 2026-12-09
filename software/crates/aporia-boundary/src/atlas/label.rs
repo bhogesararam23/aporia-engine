@@ -13,7 +13,7 @@ pub enum Label {
     /// Sampled and quiet, and coarser than the resolution this instrument certifies at.
     ///
     /// The state exists because [`Label::Trusted`] was being handed out at whatever scale the search
-    /// happened to reach: [`Atlas::refine`] cuts a leaf that is suspicious, that carries risk, or that
+    /// happened to reach: `Atlas::refine` cuts a leaf that is suspicious, that carries risk, or that
     /// has a disagreeing neighbour, and never merely because it is coarse — so a leaf that no
     /// evaluation had troubled was certified as though it had been examined. `PROVISIONAL` says
     /// something narrower than `TRUSTED` and something more than `UNKNOWN`: nothing was found at this
@@ -106,7 +106,7 @@ pub enum Trust {
     /// This is wider than it sounds. `classify` already refuses NaN, because every comparison against
     /// NaN is false and a poisoned cell used to fall out of the bottom of that function labelled
     /// `Trusted`. What it does *not* do is look at the readings: an aggregate can hide one.
-    /// [`Cell::recompute`] folds `risk_max` starting at `0.0`, so a leaf whose only unusual reading is
+    /// `Cell::recompute` folds `risk_max` starting at `0.0`, so a leaf whose only unusual reading is
     /// `-inf` keeps a finite maximum and a mean below the flag bar, and under [`Trust::Current`] a
     /// leaf like that is a trusted one.
     NonFiniteBlocksTrust,
@@ -204,7 +204,7 @@ impl Trust {
 /// Two things can be demanded, independently, which is why this is a four-variant grid rather than a
 /// list of rules:
 ///
-/// * *demanding resolution* changes the partition — [`Atlas::refine`] bisects a quiet cell that is
+/// * *demanding resolution* changes the partition — `Atlas::refine` bisects a quiet cell that is
 ///   coarser than [`Policy::certify_share`] even though nothing about its evidence says to;
 /// * *withholding certification* changes only what the partition claims — a quiet coarse cell becomes
 ///   [`Label::Provisional`] and is counted as neither certified nor unmeasurable.

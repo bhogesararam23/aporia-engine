@@ -211,7 +211,7 @@ impl ChannelCensus {
     }
 }
 
-/// What each of the five channels did on one campaign, in [`Channel::ALL`] order.
+/// What each of the five channels did on one campaign, in `Channel::ALL` order.
 ///
 /// Derived from the campaign's own records — its evidence, its findings, its per-channel counters
 /// and the mask it actually ran with — never from the plan that requested the run: the census
@@ -384,7 +384,7 @@ pub struct Outcome {
     pub suspicious_over_true: Option<f64>,
     /// Fraction of the domain labelled PROVISIONAL that lies inside the declared union.
     pub provisional_over_true: Option<f64>,
-    /// How many leaves [`Truth::union_overlap`] refused to measure, which is what makes the four
+    /// How many leaves `Truth::union_overlap` refused to measure, which is what makes the four
     /// columns above `None` rather than a partial sum. A refusal is a fact about this partition and this
     /// declaration, not a zero: a cell whose overlap cannot be stated has not been found clean.
     pub region_overlap_refusals: u64,
@@ -734,7 +734,7 @@ impl Outcome {
 /// Two oracles, in that order, and the second only when the first cannot answer. `FailureOracle` asks
 /// whether a declared rule fails, which is the strongest thing a counterexample can be verified
 /// against and costs nothing extra; when a finding came from the measurement channels instead, a rule
-/// never fails anywhere and the reduction has no criterion to preserve. Then [`RiskScorer`] asks the
+/// never fails anywhere and the reduction has no criterion to preserve. Then `RiskScorer` asks the
 /// question the report itself asked — is this point still at or above the bar that made the cell
 /// SUSPICIOUS — against the campaign's own frozen calibrator, correlation and ordinary slopes.
 ///

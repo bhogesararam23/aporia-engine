@@ -9,7 +9,7 @@
 //!
 //! An oracle must be a function of the point alone. If it consults a calibrator fitted on a
 //! population, minimising changes the population and the answer stops meaning what it meant before —
-//! which is why [`crate::minimize`] takes the physical-channel form by default and why the risk-based
+//! which is why [`crate::minimize`](fn@crate::minimize) takes the physical-channel form by default and why the risk-based
 //! form is handed in by the caller, with its calibrator already fixed.
 //!
 //! The *execution path* is a separate argument for exactly that reason. An oracle stays `&self`, so

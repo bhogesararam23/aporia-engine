@@ -17,9 +17,9 @@ impl Atlas {
     /// Split every leaf that looks like it straddles a transition: it has seen enough to have an
     /// opinion, it is not already at the depth limit, and either it is suspicious, or its mean risk
     /// says something is inside it, or it sits next to a cell with a different label — or, under a
-    /// [`Resolution`] that demands it, it is quiet and coarser than [`Policy::certify_share`].
+    /// `Resolution` that demands it, it is quiet and coarser than [`Policy::certify_share`].
     ///
-    /// That fourth reason is the whole of [`Resolution::Demand`], and it is the only way this partition
+    /// That fourth reason is the whole of `Resolution::Demand`, and it is the only way this partition
     /// ever looks at a quiet cell at all: nothing above fires on a leaf that has been sampled, is
     /// unflagged and has a neighbour with the same claim, so under the committed rule a coarse quiet
     /// leaf is certified at its own scale forever and no label can tell a reader that the scale was
@@ -145,7 +145,7 @@ impl Atlas {
     }
 
     /// Every box this model's partition rule is *permitted* to build, from the root down to
-    /// [`Policy::max_depth`], produced by [`Atlas::split`] and by nothing else.
+    /// [`Policy::max_depth`], produced by `Atlas::split` and by nothing else.
     ///
     /// This is the geometry behind a reachability question, and it is stated here rather than in the
     /// crate that asks the question because the answer is only as good as its agreement with the

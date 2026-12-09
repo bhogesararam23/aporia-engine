@@ -2,12 +2,12 @@
 //!
 //! Three reductions run in a fixed order, and the order is the substance:
 //!
-//! 1. [`ddmin`] removes parameters. It runs first because it changes the shape of everything after
+//! 1. `ddmin` removes parameters. It runs first because it changes the shape of everything after
 //!    it — a parameter that turns out to be irrelevant should not be narrowed or rounded, and every
 //!    narrowing decision is cheaper with fewer axes standing.
-//! 2. [`narrow`] replaces a pinned value with the widest interval around it that still fails.
+//! 2. `narrow` replaces a pinned value with the widest interval around it that still fails.
 //!    Second, because it needs the surviving parameters pinned to something.
-//! 3. [`reduce_digits`] shortens the printed numbers last, because both earlier steps are stated in
+//! 3. `reduce_digits` shortens the printed numbers last, because both earlier steps are stated in
 //!    terms of exact values and rounding them first would move the boundaries being searched for.
 //!
 //! A single-axis drop check runs between 2 and 3: narrowing can widen a claim enough that a
