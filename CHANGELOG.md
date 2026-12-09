@@ -9,6 +9,10 @@ those are read later, possibly by another build.
 
 ### Changed behaviour you can see
 
+- The HTTPS provider honours `https_proxy` / `HTTPS_PROXY` and `no_proxy` / `NO_PROXY`: it opens an HTTP `CONNECT`
+  tunnel and does the TLS handshake inside it, with the same single deadline. Loopback is never proxied, proxy
+  credentials are sent only in `Proxy-Authorization` and appear in no error, label or record, and a refused
+  tunnel is reported as the proxy's answer and not retried (#84).
 - `aporia run` samples the numerical and differential channels by default (every 11th point) and has
   `--numerical-every N` / `--differential-every N`; the summary lists what each channel did and the
   verdict names the channels that did not run (#39). A model that is wrong by the same amount

@@ -35,6 +35,12 @@ offline demonstrations), `http://host:port/v1` (a local OpenAI-compatible endpoi
 `--api-key-env VAR` — the name of the environment variable holding the bearer key; the key itself
 never appears on the command line, in the record, or in an error message — and `--ca-file FILE` to
 add a root certificate (an enterprise CA, or a test server). Verification is never disabled.
+HTTPS goes through an HTTP proxy when `https_proxy` / `HTTPS_PROXY` names one (`http://[user:pass@]host:port`):
+the client opens a `CONNECT` tunnel and does the TLS handshake inside it, so the provider's certificate is still
+verified end to end. `no_proxy` / `NO_PROXY` (comma-separated hosts, `.suffix` and `*`) is honoured and loopback
+is never proxied. Proxy credentials travel only in `Proxy-Authorization`; the record names the proxy as
+`host:port` and never carries them. A refused tunnel (for example `407`) is reported as the proxy's answer, not
+the provider's, and is not retried; the single overall deadline covers the tunnel too.
 `--batch` runs without asking: every approval inside the ceilings is granted automatically.
 Without it, the session asks, and the approval prompt shows the plan's gaps, tasks and scope.
 

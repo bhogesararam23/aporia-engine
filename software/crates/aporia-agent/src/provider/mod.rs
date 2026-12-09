@@ -7,6 +7,7 @@
 
 pub mod http;
 pub mod https;
+pub mod proxy;
 pub mod scripted;
 pub mod spec;
 pub mod wire;
