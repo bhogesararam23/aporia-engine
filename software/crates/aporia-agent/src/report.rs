@@ -251,15 +251,103 @@ fn findings_section(out: &mut String, report: &RunReport) {
 }
 
 fn delivery_section(out: &mut String, report: &RunReport) {
-    out.push_str("\n## Delivery\n\n");
+    out.push_str("\n## Delivery (the model's own closing summary)\n\n");
     match &report.delivery {
         None => out.push_str("The model did not deliver a summary.\n"),
         Some(delivery) => {
-            let _ = writeln!(out, "{}\n", delivery.summary);
-            list(out, "Next steps", &delivery.next_steps);
-            list(out, "Unresolved", &delivery.unresolved);
+            let recorded: Vec<&str> = report
+                .results
+                .iter()
+                .flat_map(|r| r.artifacts.iter().map(|a| a.path.as_str()))
+                .collect();
+            let _ = writeln!(
+                out,
+                "{}\n\nThe host recorded {} executed task(s), {} finding(s) and {} artefact(s); \
+                 nothing below is checked against them.\n",
+                DELIVERY_NOTICE,
+                report.results.len(),
+                report.findings.len(),
+                recorded.len()
+            );
+            delivery_text(out, delivery, &recorded);
         }
     }
+}
+
+/// What every report says before it prints the model's closing words.
+const DELIVERY_NOTICE: &str = "The text below was written by the model when it finished. The host \
+     did not verify it; the sections above are what the host recorded, and where they differ the \
+     sections above are right.";
+
+/// The summary, next steps and unresolved items as the model wrote them, followed by a note on any
+/// path it names that the host has no record of. Whether a named path exists is not asked here: a
+/// report is regenerated from the journal and compared with its stored digest, so it can depend on
+/// nothing but the record.
+fn delivery_text(out: &mut String, delivery: &Delivery, recorded: &[&str]) {
+    let _ = writeln!(out, "> {}\n", delivery.summary.replace('\n', "\n> "));
+    list(out, "Next steps", &delivery.next_steps);
+    list(out, "Unresolved", &delivery.unresolved);
+    let mut named: Vec<String> = Vec::new();
+    for text in std::iter::once(&delivery.summary)
+        .chain(&delivery.next_steps)
+        .chain(&delivery.unresolved)
+    {
+        for path in unrecorded_paths(text, recorded) {
+            if !named.contains(&path) {
+                named.push(path);
+            }
+        }
+    }
+    if !named.is_empty() {
+        let _ = writeln!(
+            out,
+            "\nPaths named above that the host did not record as an artefact or a change: {}. \
+             They may be project files the model read; check before relying on one.",
+            named
+                .iter()
+                .map(|p| format!("`{p}`"))
+                .collect::<Vec<_>>()
+                .join(", ")
+        );
+    }
+}
+
+/// Path-shaped words in `text` (a `/` between name characters) that match no recorded path, either
+/// exactly or as a prefix, a suffix or under the same directory. A match is deliberately generous:
+/// the point is to catch an artefact the host never saw, not to second-guess how a path was written.
+fn unrecorded_paths(text: &str, recorded: &[&str]) -> Vec<String> {
+    let mut out = Vec::new();
+    for word in text.split_whitespace() {
+        let word = word.trim_matches(|c: char| {
+            !(c.is_ascii_alphanumeric() || c == '_' || c == '.' || c == '-' || c == '/')
+        });
+        let word = word.trim_end_matches(['.', ',']);
+        if word.len() < 4
+            || !word.contains('/')
+            || word.contains("//")
+            || word.starts_with('/')
+            || !word.chars().any(|c| c.is_ascii_alphabetic())
+            // `and/or` and `km/h` are not paths: a path has two separators or a file extension.
+            || (word.matches('/').count() < 2
+                && !word.rsplit('/').next().is_some_and(|last| last.contains('.')))
+            || !word
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '-' | '/'))
+        {
+            continue;
+        }
+        let known = recorded.iter().any(|r| {
+            let trimmed = word.trim_start_matches("./");
+            r == &trimmed
+                || r.starts_with(trimmed)
+                || trimmed.starts_with(r)
+                || r.ends_with(trimmed)
+        });
+        if !known && !out.iter().any(|o: &String| o == word) {
+            out.push(word.to_string());
+        }
+    }
+    out
 }
 
 fn suggestions_section(out: &mut String, suggestions: &[Suggestion]) {
@@ -463,6 +551,8 @@ pub fn render_v2_report(summary: &V2Summary<'_>) -> String {
         let _ = writeln!(out, "\n**The investigation is incomplete: {failure}**");
     }
 
+    v2_counts(&mut out, summary);
+
     out.push_str("\n## Findings\n\n");
     if summary.findings.is_empty() {
         out.push_str("No findings were recorded.\n");
@@ -524,18 +614,51 @@ pub fn render_v2_report(summary: &V2Summary<'_>) -> String {
         }
     }
 
-    out.push_str("\n## Delivery\n\n");
+    out.push_str("\n## Delivery (the model's own closing summary)\n\n");
     match summary.delivery {
         None => out.push_str("The model did not deliver a closing summary.\n"),
         Some(delivery) => {
-            let _ = writeln!(out, "{}\n", delivery.summary);
-            list(&mut out, "Next steps", &delivery.next_steps);
-            list(&mut out, "Unresolved", &delivery.unresolved);
+            let mut recorded: Vec<&str> =
+                summary.artifacts.iter().map(|a| a.path.as_str()).collect();
+            recorded.extend(summary.changes.iter().map(|c| c.path.as_str()));
+            let _ = writeln!(out, "{DELIVERY_NOTICE}\n");
+            delivery_text(&mut out, delivery, &recorded);
         }
     }
 
     v2_record(&mut out, summary);
     out
+}
+
+/// What the host itself counted, before any section that carries someone's words. A reader who stops
+/// here has the facts a summary is checked against.
+fn v2_counts(out: &mut String, summary: &V2Summary<'_>) {
+    use crate::investigation::ExperimentStatus;
+    let finished = summary
+        .experiments
+        .iter()
+        .filter(|e| {
+            matches!(
+                e.status,
+                ExperimentStatus::Completed
+                    | ExperimentStatus::Failed
+                    | ExperimentStatus::Inconclusive
+            )
+        })
+        .count();
+    out.push_str("\n## What the host recorded\n\n");
+    let _ = writeln!(
+        out,
+        "- tool calls: {}\n- findings accepted: {}\n- backlog items: {} ({} with an outcome)\n- \
+         approvals asked: {}\n- artefacts registered: {}\n- workspace files changed: {}",
+        summary.calls,
+        summary.findings.len(),
+        summary.experiments.len(),
+        finished,
+        summary.approvals.len(),
+        summary.artifacts.len(),
+        summary.changes.len()
+    );
 }
 
 /// The backlog section: every item with its method and success criterion, not just its title.
@@ -577,7 +700,8 @@ fn v2_record(out: &mut String, summary: &V2Summary<'_>) {
     );
     out.push_str(
         "The journal, the plan and the artefacts are in that directory. The report is generated \
-         from them; the model's own words are not the source of any fact above.\n\
+         from them; the model's own words appear only in the section headed Delivery, and are not \
+         the source of any fact in the others.\n\
          \n\
          To inspect this record without executing anything:\n\
          - `aporia agent report <this-directory>` prints this report after verifying the journal.\n\
@@ -585,4 +709,46 @@ fn v2_record(out: &mut String, summary: &V2Summary<'_>) {
          - The workspace copy is `workspace/` inside the directory; `sandbox.json` lists every \
            copied file with its digest.\n",
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::unrecorded_paths;
+
+    #[test]
+    fn a_path_the_host_never_recorded_is_named() {
+        let found = unrecorded_paths(
+            "Replay it with `aporia replay workspace/archives/T1`, then read src/model.py.",
+            &["workspace/archives/T2"],
+        );
+        assert_eq!(found, vec!["workspace/archives/T1", "src/model.py"]);
+    }
+
+    #[test]
+    fn a_recorded_path_is_not_flagged_however_it_is_written() {
+        let recorded = ["workspace/archives/T1", "workspace/fix.patch"];
+        for text in [
+            "see workspace/archives/T1.",
+            "see ./workspace/archives/T1",
+            "see workspace/archives/T1/summary.json",
+            "see archives/T1",
+            "(workspace/fix.patch)",
+        ] {
+            assert!(unrecorded_paths(text, &recorded).is_empty(), "{text}");
+        }
+    }
+
+    #[test]
+    fn words_that_only_contain_a_slash_are_not_paths() {
+        for text in [
+            "and/or",
+            "5 km/h",
+            "1/2",
+            "http://example.org/a",
+            "a //b/c.rs",
+            "/etc/passwd is absolute",
+        ] {
+            assert!(unrecorded_paths(text, &[]).is_empty(), "{text}");
+        }
+    }
 }

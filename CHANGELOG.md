@@ -28,6 +28,12 @@ those are read later, possibly by another build.
   gate `bench verify --grid 40` passes, and a test now checks grids 33, 40, 41 and 64 (#80). Two
   entries still disagree with direct evaluation on other grids (`granular/semantic_step` at 51 and 101,
   `ode/euler_decay_2d` on some grids from 79 points up); they are recorded in `limitations.md`.
+- `aporia agent report` and `investigate report` no longer print the model's closing summary as if the
+  host had recorded it. The report opens with a `What the host recorded` count (tool calls, findings,
+  backlog items, approvals, artefacts, changed files); the `Delivery` section is headed as the model's
+  own closing summary, says the host did not verify it, quotes it, and names any path in it that is
+  not a recorded artefact or change. A summary that claimed an instrument run and an archive after a
+  session in which nothing ran used to read as a result (#81).
 - `aporia agent` and `aporia investigate`:
   - both commands and `agent resume` now share one flag parser (`aporia-cli/src/flags.rs`) (#37); as a
     result `agent` range-checks `--max-turns` (1–1000), `--max-tool-calls` (1–10000) and `--timeout`
