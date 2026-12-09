@@ -1088,18 +1088,34 @@ fn report_command(flags: &[String], out: &mut dyn Write, err: &mut dyn Write) ->
                 summary.events, summary.head
             );
             // Say which parts of what follows were checked. The journal chain and the manifest are
-            // always verified; `report.md` is derived text and is verified only when the manifest
-            // recorded its digest.
-            let report_verified = summary.verified_files.contains(&"report.md");
+            // always verified; each file the manifest carries a digest for is verified too, and a
+            // file it does not cover (a record written before it did) is named as not verified
+            // rather than listed under a "verified" heading.
+            let verified: Vec<&str> = aporia_agent::record::DERIVED_FILES
+                .iter()
+                .map(|(file, _)| *file)
+                .filter(|file| summary.verified_files.contains(file))
+                .collect();
+            let unverified: Vec<&str> = aporia_agent::record::DERIVED_FILES
+                .iter()
+                .map(|(file, _)| *file)
+                .filter(|file| !summary.verified_files.contains(file))
+                .collect();
             let _ = writeln!(
                 out,
                 "verified journal chain, manifest head and event count{}",
-                if report_verified { ", report.md" } else { "" }
+                if verified.is_empty() {
+                    String::new()
+                } else {
+                    format!(", {}", verified.join(", "))
+                }
             );
-            if !report_verified {
+            if !unverified.is_empty() {
                 let _ = writeln!(
                     out,
-                    "NOT verified: report.md (this record's manifest does not cover it); the text below is whatever is on disk"
+                    "NOT verified: {} (this record's manifest does not cover {}); the report below is whatever is on disk",
+                    unverified.join(", "),
+                    if unverified.len() == 1 { "it" } else { "them" }
                 );
             }
             write_workspace_check(root, out);

@@ -34,6 +34,10 @@ those are read later, possibly by another build.
   own closing summary, says the host did not verify it, quotes it, and names any path in it that is
   not a recorded artefact or change. A summary that claimed an instrument run and an archive after a
   session in which nothing ran used to read as a result (#81).
+- Altering, truncating, emptying or deleting `sandbox.json` (the baseline the record's "the original was
+  not changed" and the export diff rest on) or `inspection.json` (the facts plans and findings cite) is
+  now an integrity failure, exit `5`, from `agent report` and `investigate report`; both were accepted
+  before. Records written earlier still verify and are reported as not covering those files (#82).
 - `aporia agent` and `aporia investigate`:
   - both commands and `agent resume` now share one flag parser (`aporia-cli/src/flags.rs`) (#37); as a
     result `agent` range-checks `--max-turns` (1–1000), `--max-tool-calls` (1–10000) and `--timeout`
@@ -134,6 +138,11 @@ Changes within a schema, with the reader's treatment of records that predate the
 - **Agent record manifest** — gained a `derived` object holding the digests of `report.md` and
   `investigation.json` (#31). A record written before that has no `derived` object, and the reader
   verifies only what the manifest names: the journal chain and the `sandbox.json` digest, as before.
+- **Agent record manifest, `derived`** — now also holds `sandbox_sha256` and `inspection_sha256`, and
+  the first-slice `aporia investigate` manifest gained a `derived` object too (#82). `verify_record`
+  checks each digest the manifest names, so altering or deleting `sandbox.json` or `inspection.json`
+  is an integrity failure (exit `5`). A record without those keys verifies as before, and `agent
+  report` lists the files it could not verify.
 - **Evidence strengths** — the Differential channel's calibration is unchanged for the benchmark and
   the library; only `aporia run` opts into the fixed strength (`Config::absolute_differential`).
 
