@@ -420,6 +420,25 @@ impl Manifest {
                 .unwrap_or_default()
                 .to_string()
         };
+        // A calibration scale that is not a number used to read as 0.0, which divides nothing by
+        // nothing and looks like a finished calibration. An archive that has no `calibration` at all
+        // (older ones) is still empty; one that has an entry it cannot read is refused by name.
+        let calibration = match value.get("calibration") {
+            Some(Json::Obj(fields)) => fields
+                .iter()
+                .map(|(channel, scale)| {
+                    scale
+                        .as_f64()
+                        .map(|number| (channel.clone(), number))
+                        .ok_or_else(|| {
+                            crate::StoreError::Format(format!(
+                                "the manifest's calibration scale for `{channel}` is not a number"
+                            ))
+                        })
+                })
+                .collect::<Result<_, _>>()?,
+            _ => Vec::default(),
+        };
         Ok(Self {
             schema: text("schema"),
             tool_version: text("tool_version"),
@@ -444,18 +463,7 @@ impl Manifest {
                 .and_then(Json::as_u64)
                 .unwrap_or(0),
             environment: Environment::from_json(value.get("environment").unwrap_or(&Json::Null)),
-            calibration: value
-                .get("calibration")
-                .and_then(|c| match c {
-                    Json::Obj(fields) => Some(
-                        fields
-                            .iter()
-                            .map(|(k, v)| (k.clone(), v.as_f64().unwrap_or(0.0)))
-                            .collect(),
-                    ),
-                    _ => None,
-                })
-                .unwrap_or_default(),
+            calibration,
             correlation: value
                 .get("channel_correlation")
                 .and_then(Json::as_array)
@@ -671,6 +679,27 @@ mod tests {
         let m = Manifest::from_json(&value).unwrap();
         assert_eq!(m.counts, Counts::default());
         assert!(m.files.is_empty());
+    }
+
+    #[test]
+    fn a_calibration_scale_that_is_not_a_number_is_refused_by_name_not_read_as_zero() {
+        let mut value = manifest().to_json();
+        let Json::Obj(fields) = &mut value else {
+            panic!("a manifest is an object");
+        };
+        for (name, field) in fields.iter_mut() {
+            if name == "calibration" {
+                *field = Json::object(vec![("physical", Json::text("wide"))]);
+            }
+        }
+        let error = Manifest::from_json(&value).expect_err("a scale of \"wide\" is not a scale");
+        assert!(
+            error.to_string().contains("`physical`"),
+            "the channel is named: {error}"
+        );
+        // Older archives have no calibration at all, and that stays an empty one.
+        let bare = Json::parse(r#"{"schema":"aporia.experiment/1"}"#).unwrap();
+        assert!(Manifest::from_json(&bare).unwrap().calibration.is_empty());
     }
 
     #[test]

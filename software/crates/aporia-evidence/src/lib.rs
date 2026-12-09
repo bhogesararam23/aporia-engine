@@ -16,5 +16,5 @@ pub mod channel;
 pub mod fuse;
 
 pub use calibrate::{Calibrator, MIN_SCALE};
-pub use channel::{Channel, Confidence, Evidence, EvidenceSet, PatternKind, Subject};
+pub use channel::{ALL_PARAMS, Channel, Confidence, Evidence, EvidenceSet, PatternKind, Subject};
 pub use fuse::{ChannelCorrelation, Contribution, Risk, fuse, strongest};

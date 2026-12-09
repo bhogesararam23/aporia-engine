@@ -66,6 +66,9 @@ those are read later, possibly by another build.
   argument is a usage error, exit `2`, instead of a panic (#16); a closed standard output ends the
   command quietly, exit `0` for a broken pipe and `13` for a real write error (#15).
 - The parser bounds expression and loop nesting (128) and the rendered diagnostics (#14, #52).
+- A `truth.json` without a `method` is refused, naming the field, instead of being read as `"analytic"`,
+  and an archive manifest whose calibration scale is not a number is refused, naming the channel, instead
+  of reading as `0.0`; every committed entry and archive already satisfies both (#88).
 - A flat chain of operators is no longer counted as nesting: `x + x + ... + x` with more than 128 terms
   compiled to "this nests deeper than 128 levels", although it is not nested. Parentheses, calls,
   unary operators, powers and loops are still bounded at 128 levels; a chain of one operator may run to
@@ -90,6 +93,8 @@ those are read later, possibly by another build.
 
 ### Internal
 
+- `aporia_runtime::batch` (`run_batch`, `BatchOutcome`) is removed: it was exported, tested and never
+  called, and it contradicted the developer guide's "nothing here is a placeholder" (#88).
 - The unit tests of `atlas`, `campaign`, `analyse.rs`, `truth.rs` and `lower` live in sibling
   `tests.rs` files, and `atlas.rs`, `campaign.rs`, `harness.rs` and `lower.rs` are now module directories
   split by responsibility with their public paths unchanged; the benchmark and ablation outputs

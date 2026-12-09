@@ -734,7 +734,7 @@ pub fn disagreement(
                 if channel == Channel::Numerical {
                     Subject::Pattern {
                         output: j as u16,
-                        param: u16::MAX,
+                        param: aporia_evidence::ALL_PARAMS,
                         kind: PatternKind::Continuity,
                     }
                 } else {

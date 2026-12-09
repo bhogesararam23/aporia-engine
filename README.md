@@ -133,7 +133,7 @@ software/crates/
   aporia-ir         A-IR: three-address instructions, operands, counted loops, dimension algebra,
                     canonical text form with bit-exact literals
   aporia-dsl        the Aporia language: lexer, parser, unit checker, lowering to A-IR
-  aporia-runtime    scalar interpreter (the reference meaning) and lane-major batch evaluator,
+  aporia-runtime    scalar interpreter (the reference meaning),
                     f64/f32 modes, traces, flags
   aporia-numerics   double-double arithmetic, ulp/relative/cancellation metrics, splitmix64,
                     a reference evaluator that shares no arithmetic with the runtime

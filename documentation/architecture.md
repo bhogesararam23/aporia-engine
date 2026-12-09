@@ -36,13 +36,12 @@ outside every leaf, and a SUSPICIOUS finding printed at risk 0.000 with no evide
 ## Execution
 
 `aporia-runtime`'s `Executor` trait is the boundary: `execute(&mut self, model, x, cfg) -> Outcome`,
-plus two capability questions — `varies_with_precision()` and `has_reference_path()`. Three
+plus two capability questions — `varies_with_precision()` and `has_reference_path()`. Two
 implementations ship:
 
 | executor | what it is | capabilities |
 |---|---|---|
 | `Interp` | the scalar interpreter, the reference meaning of A-IR | precision varies, reference path exists |
-| `batch` | lane-major evaluation of the same instructions | same model, different arithmetic order |
 | `Program` | a child process, one JSON request and response per line | neither: asking it about precision would measure whether it ignores a field it was never sent |
 
 The capability flags describe the *execution path*, not the model. A model the interpreter cannot run
