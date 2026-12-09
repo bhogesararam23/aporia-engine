@@ -15,6 +15,19 @@ those are read later, possibly by another build.
   everywhere is now `SUSPICIOUS` with the reference path on.
 - An evaluation cut off at the interpreter's step budget is reported as a finding and counted in the
   summary instead of being read as a result; `aporia run` exits `1` for it (#40).
+- A rule that fails on its own bound is now a violation: `require vout < 4` at `vout = 4` was reported
+  clean, because the distance to the bound is exactly zero and a zero-magnitude finding was dropped. It
+  is reported at one rounding step (`f64::EPSILON`) and the rule's own comparison decides whether it
+  fired, so `<=` and `>=` are unchanged. This changes what a campaign can find when it evaluates a
+  point exactly on a bound (the `discrete/scheme_branch` and `ode/euler_decay_2d` ladder archives
+  differ in their findings); results already published were measured before it and are not rewritten
+  (#80).
+- `aporia bench verify` and `bench audit` no longer evaluate a point past an axis's upper edge: the last
+  grid point is the edge itself (`lo + step * (n - 1)` could land an ulp beyond it, which made the
+  `aerospace/projectile_clean` control report a violation at `a = pi/2` on some grids). The documented
+  gate `bench verify --grid 40` passes, and a test now checks grids 33, 40, 41 and 64 (#80). Two
+  entries still disagree with direct evaluation on other grids (`granular/semantic_step` at 51 and 101,
+  `ode/euler_decay_2d` on some grids from 79 points up); they are recorded in `limitations.md`.
 - `aporia agent` and `aporia investigate`:
   - both commands and `agent resume` now share one flag parser (`aporia-cli/src/flags.rs`) (#37); as a
     result `agent` range-checks `--max-turns` (1–1000), `--max-tool-calls` (1–10000) and `--timeout`

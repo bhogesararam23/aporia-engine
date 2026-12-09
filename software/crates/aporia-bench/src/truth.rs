@@ -1079,7 +1079,16 @@ pub fn index_point(model: &Model, mut index: usize, per_axis: usize) -> Vec<f64>
         match &p.domain {
             Domain::Interval { lo, hi } => {
                 let step = (hi - lo) / (per_axis - 1).max(1) as f64;
-                x.push(*lo + step * digit as f64);
+                // `lo + step * (n - 1)` is not always `hi`: rounding can land one ulp past it, and
+                // a point outside the declared domain is a point the model was never asked about —
+                // `sin(2 * pi/2)` goes negative one ulp above `pi/2`. The last point is the edge
+                // itself and no point may pass it.
+                let at = if digit + 1 >= per_axis {
+                    *hi
+                } else {
+                    (*lo + step * digit as f64).min(*hi)
+                };
+                x.push(at);
             }
             Domain::Choices(v) if v.is_empty() => x.push(0.0),
             Domain::Choices(v) => {

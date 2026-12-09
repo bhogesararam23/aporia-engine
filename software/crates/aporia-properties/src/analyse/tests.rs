@@ -220,6 +220,35 @@ fn a_satisfied_rule_produces_nothing() {
 }
 
 #[test]
+fn a_strict_rule_is_violated_on_its_own_bound() {
+    // `require y < 4` does not hold at y = 4, but the distance to the bound is exactly zero there,
+    // and a zero magnitude used to be discarded as "nothing fired". The rule has to fire, at a
+    // magnitude that says it is as small as a violation can be, and the non-strict form of the same
+    // rule has to stay quiet on the same point.
+    let strict = model("model s \"\" {\n input x in [0, 8]\n let y = x\n require y < 4\n}\n");
+    let at_bound = record(&strict, 0, &[4.0]);
+    let ev = constraints(&strict, &at_bound);
+    assert_eq!(ev.len(), 1, "the rule holds on its bound by `<`: {ev:?}");
+    assert!(
+        ev[0].magnitude > 0.0 && ev[0].magnitude <= 1e-12,
+        "{}",
+        ev[0].magnitude
+    );
+    assert!(ev[0].fixed, "a rule that fired is a fact");
+    let just_inside = record(&strict, 1, &[3.999]);
+    assert!(constraints(&strict, &just_inside).is_empty());
+
+    let strict_above = model("model s \"\" {\n input x in [0, 8]\n let y = x\n require y > 4\n}\n");
+    assert_eq!(
+        constraints(&strict_above, &record(&strict_above, 0, &[4.0])).len(),
+        1
+    );
+
+    let loose = model("model s \"\" {\n input x in [0, 8]\n let y = x\n require y <= 4\n}\n");
+    assert!(constraints(&loose, &record(&loose, 0, &[4.0])).is_empty());
+}
+
+#[test]
 fn a_violated_rule_reports_how_far_outside_it_the_model_is() {
     let m = model("model n \"\" {\n input x in [-10, 10]\n let y = x\n require y >= 0\n}\n");
     let bad = record(&m, 0, &[-3.0]);
