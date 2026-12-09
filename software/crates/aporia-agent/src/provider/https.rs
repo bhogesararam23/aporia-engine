@@ -2,7 +2,8 @@
 //!
 //! TLS is `native-tls`: the platform's own implementation and trust store (schannel on Windows,
 //! Security Framework on macOS, OpenSSL on Linux). A custom root certificate can be added for an
-//! enterprise proxy or a test server; nothing disables verification.
+//! enterprise proxy or a test server; nothing disables verification. An HTTP proxy named by
+//! `HTTPS_PROXY` is tunnelled through with `CONNECT` before the handshake (see [`super::proxy`]).
 //!
 //! Credentials: the key is read from an environment variable the user names, never from argv,
 //! and it never appears in `describe`, in an error message, or in any record. An error body that
@@ -10,6 +11,7 @@
 //! only for failures where trying again is honest: a connection that never answered, a timeout,
 //! or a 429/5xx status. A 4xx refusal is not retried.
 
+use super::proxy::Proxy;
 use super::wire::{self, Endpoint};
 use super::{ModelProvider, ModelRequest, ModelResponse, ProviderError};
 use aporia_store::Json;
@@ -31,6 +33,7 @@ pub struct HttpsProvider {
     label: String,
     api_key: Option<String>,
     connector: TlsConnector,
+    proxy: Option<Proxy>,
 }
 
 // The key is a credential: the debug form names the endpoint and says whether auth is present,
@@ -45,6 +48,7 @@ impl std::fmt::Debug for HttpsProvider {
             .field("path", &self.path)
             .field("model", &self.model)
             .field("has_api_key", &self.api_key.is_some())
+            .field("proxy", &self.proxy)
             .finish()
     }
 }
@@ -70,10 +74,10 @@ impl HttpsProvider {
         let connector = TlsConnector::new()
             .map_err(|error| ProviderError::Unreachable(format!("TLS init: {error}")))?;
         let timeout = Duration::from_millis(timeout_ms.max(1));
-        let label = format!(
-            "openai-compatible https://{host}:{port}{path} model {model} (timeout {} ms)",
-            timeout.as_millis()
-        );
+        // `HTTPS_PROXY` / `NO_PROXY`, as `curl` reads them. A malformed variable is a refusal here,
+        // not a silent direct connection that a proxy-only network would time out on.
+        let proxy = Proxy::from_env(&host)?;
+        let label = Self::label(&host, port, &path, model, timeout, proxy.as_ref());
         Ok(Self {
             host,
             port,
@@ -83,7 +87,41 @@ impl HttpsProvider {
             label,
             api_key: None,
             connector,
+            proxy,
         })
+    }
+
+    fn label(
+        host: &str,
+        port: u16,
+        path: &str,
+        model: &str,
+        timeout: Duration,
+        proxy: Option<&Proxy>,
+    ) -> String {
+        // The record names the proxy's address, because a run that went through one is not the same
+        // observation as one that did not; it never names the proxy's credentials.
+        let via = proxy.map_or_else(String::new, |p| format!(" via proxy {}", p.address()));
+        format!(
+            "openai-compatible https://{host}:{port}{path} model {model} (timeout {} ms){via}",
+            timeout.as_millis()
+        )
+    }
+
+    /// Use this proxy, or none, instead of what the environment named. An explicit choice is used
+    /// for every request, loopback included.
+    #[must_use]
+    pub fn with_proxy(mut self, proxy: Option<Proxy>) -> Self {
+        self.label = Self::label(
+            &self.host,
+            self.port,
+            &self.path,
+            &self.model,
+            self.timeout,
+            proxy.as_ref(),
+        );
+        self.proxy = proxy;
+        self
     }
 
     /// Read the bearer key from the named environment variable. A named-but-unset variable is
@@ -132,7 +170,10 @@ impl HttpsProvider {
         &self,
         deadline: Instant,
     ) -> Result<native_tls::TlsStream<wire::Deadlined>, ProviderError> {
-        let stream = wire::connect(&self.host, self.port, deadline)?;
+        let stream = match &self.proxy {
+            Some(proxy) => proxy.tunnel(&self.host, self.port, deadline)?,
+            None => wire::connect(&self.host, self.port, deadline)?,
+        };
         self.connector
             .connect(&self.host, stream)
             .map_err(|error| ProviderError::Unreachable(format!("TLS handshake: {error}")))

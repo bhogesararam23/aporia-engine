@@ -307,7 +307,7 @@ them; its own limits are in the next section, and the first slice keeps working 
 - **`aporia investigate` and `aporia agent` share one provider, and there is no vendor adapter.** `--provider`,
   `--model`, `--api-key-env` and `--ca-file` are parsed, checked and opened by one `ProviderSpec`, so the two
   commands cannot disagree about them: plain HTTP to a local endpoint, or HTTPS with a bearer key read from a
-  named environment variable (see the workbench section below). Content-part responses are refused rather
+  named environment variable, through an HTTP `CONNECT` proxy when `https_proxy` is set (see the workbench section below). Only HTTP proxies are supported (no `https://` or SOCKS proxy URLs), and only `Basic` proxy authentication. Content-part responses are refused rather
   than guessed, and nothing is specific to a vendor's API.
 - **`aporia investigate` has no patch-and-verify stage.** Its tasks are observations: the instrument run
   and `exec`. It does not edit the project, compare a modified version, or run regression tests for a
