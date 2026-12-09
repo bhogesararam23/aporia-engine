@@ -255,6 +255,14 @@ Known defects still open, each recorded with how it was found:
    and unreadable to a human). The finding-block defaults were the dangerous ones — they attached
    evidence to execution 0 of cell 0 — and are closed: a `.apx` missing a field it always writes is now
    refused with the file and the field named.
+3. `bench verify` still disagrees with two committed entries on grids other than the documented ones.
+   The gate passes at the grids the guides name (33, 40, 41, 64 are tested) and at every size from 5
+   to 120 except these: `granular/semantic_step` declares its failing box as `duty` in [0.58, 1] with
+   the rule `response >= 0.71`, so at exactly 0.58 the rule holds and the closed edge is wrong (grids
+   51 and 101), and `ode/euler_decay_2d`'s boxes are an inner approximation of a curved region that
+   points just outside them still violate (79 points per axis and up). Changing either entry changes a
+   corpus identity that published results cite, so they are left as measured and not edited to quiet
+   the check.
 
 Closed since, each with its own commit and its own test: the minimiser now asks the execution path that
 produced the finding rather than the interpreter, and a program's finding is verified by that program

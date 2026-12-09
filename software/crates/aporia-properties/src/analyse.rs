@@ -115,8 +115,13 @@ pub fn constraints(model: &Model, o: &Observation) -> Vec<Evidence> {
                         }
                         (
                             // Whichever comparison failed, the distance to the declared bound is the
-                            // same quantity: how far the value sits outside the rule.
-                            residual(l, r),
+                            // same quantity: how far the value sits outside the rule. A strict rule
+                            // (`<`, `>`) fails *on* its bound, where that distance is exactly zero,
+                            // and a zero would be dropped below as "nothing happened" — so a model
+                            // that sits on `require vout < 4` at `vout = 4` was reported clean while
+                            // the rule did not hold. The failure is real and smaller than any gap
+                            // the arithmetic can show, so it is reported at one rounding step.
+                            residual(l, r).max(f64::EPSILON),
                             format!("{} violated: {l} not {other:?} {r}", c.name),
                         )
                     }

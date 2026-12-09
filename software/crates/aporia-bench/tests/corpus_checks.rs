@@ -283,3 +283,79 @@ fn skipping_an_entry_and_reporting_it_are_the_same_decision() {
         assert!(!refused.contains(id), "{id} was both swept and refused");
     }
 }
+
+#[test]
+fn the_documented_gate_holds_on_every_grid_the_guides_name() {
+    // `README.md` and the developer guide name `bench verify --grid 40` as the check on a corpus.
+    // A gate that passes or fails by grid choice is not one: `granular/rail_ceiling` failed at 40
+    // and 64 and passed at 33 and 41, because a grid point on the entry's own boundary
+    // (`8s/(2+s) = 4` at `s = 2`) was read as "does not violate" while the rule `vout < 4` fails on
+    // equality. The grids below are the ones that used to disagree.
+    let entries = corpus::load(&corpus_root()).expect("the corpus loads");
+    for per_axis in [33, 40, 41, 64] {
+        let problems = corpus::verify(&entries, per_axis);
+        assert!(
+            problems.is_empty(),
+            "grid {per_axis}: {:?}",
+            problems
+                .iter()
+                .map(|p| format!("{}: {}", p.entry, p.detail))
+                .collect::<Vec<_>>()
+        );
+    }
+}
+
+#[test]
+fn a_boundary_point_of_a_strict_rule_is_a_violation_in_the_verifier() {
+    let model = entry("granular/rail_ceiling")
+        .model
+        .expect("the entry has a model");
+    assert!(
+        corpus::violates(&model, &[2.0]),
+        "8 * 2 / (2 + 2) is exactly 4, and `require vout < 4` fails on equality"
+    );
+    assert!(!corpus::violates(&model, &[1.999]));
+}
+
+#[test]
+fn no_verification_point_lies_outside_the_declared_domain() {
+    // `lo + step * (n - 1)` can round one ulp past `hi`. `aerospace/projectile_clean` declares
+    // `a in [0, pi/2]` and its rule `sin(2 * a) >= 0` fails one ulp above `pi/2`, so a clean control
+    // was reported as violating on grids 26, 42, 51 and others. Every axis of every entry, on every
+    // grid size in a wide range, stays inside its interval and ends exactly on the upper edge.
+    let entries = corpus::load(&corpus_root()).expect("the corpus loads");
+    for e in &entries {
+        let Some(model) = &e.model else { continue };
+        for (axis, p) in model.params.iter().enumerate() {
+            let aporia_ir::Domain::Interval { lo, hi } = &p.domain else {
+                continue;
+            };
+            // Point `d` of an axis is the one whose index puts digit `d` on that axis.
+            for per_axis in 2..=200usize {
+                for d in 0..per_axis {
+                    let index = d * per_axis.pow(axis as u32);
+                    let x = aporia_bench::truth::index_point(model, index, per_axis);
+                    assert!(
+                        x[axis] >= *lo && x[axis] <= *hi,
+                        "{} axis {}: point {d} of {per_axis} is {:?}, outside [{lo:?}, {hi:?}]",
+                        e.id(),
+                        p.name,
+                        x[axis]
+                    );
+                }
+                let last = aporia_bench::truth::index_point(
+                    model,
+                    (per_axis - 1) * per_axis.pow(axis as u32),
+                    per_axis,
+                );
+                assert_eq!(
+                    last[axis],
+                    *hi,
+                    "{} axis {}: the last point is the edge",
+                    e.id(),
+                    p.name
+                );
+            }
+        }
+    }
+}
