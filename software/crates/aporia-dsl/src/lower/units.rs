@@ -41,31 +41,45 @@ impl Binder {
                 self.error(format!("`{name}` is not a unit APORIA knows"), *span);
                 Err(())
             }
-            Expr::Binary { op, lhs, rhs, .. } => {
-                let l = self.resolve_unit(lhs)?;
-                let r = self.resolve_unit(rhs)?;
-                match op {
-                    BinOp::Mul => Ok(l.mul(&r)),
-                    BinOp::Div => Ok(l.div(&r)),
-                    BinOp::Pow => {
-                        if let Some(k) = int_literal(rhs) {
-                            Ok(l.pow(k))
-                        } else {
-                            self.error("a unit exponent has to be a whole number", rhs.span());
-                            Err(())
-                        }
-                    }
-                    other => {
-                        self.error(
-                            format!(
-                                "`{}` cannot appear in a unit; units are products and powers",
-                                op_name(*other)
-                            ),
-                            e.span(),
-                        );
-                        Err(())
-                    }
+            Expr::Binary { .. } => {
+                // A chain such as `m * m * m * ...` is walked from the leaf up, one operator per
+                // loop turn, so its length is not its stack depth.
+                let mut spine: Vec<&Expr> = Vec::new();
+                let mut at = e;
+                while let Expr::Binary { lhs, .. } = at {
+                    spine.push(at);
+                    at = lhs;
                 }
+                let mut l = self.resolve_unit(at)?;
+                for node in spine.into_iter().rev() {
+                    let Expr::Binary { op, rhs, .. } = node else {
+                        unreachable!("the spine holds only binary nodes")
+                    };
+                    let r = self.resolve_unit(rhs)?;
+                    l = match op {
+                        BinOp::Mul => l.mul(&r),
+                        BinOp::Div => l.div(&r),
+                        BinOp::Pow => {
+                            if let Some(k) = int_literal(rhs) {
+                                l.pow(k)
+                            } else {
+                                self.error("a unit exponent has to be a whole number", rhs.span());
+                                return Err(());
+                            }
+                        }
+                        other => {
+                            self.error(
+                                format!(
+                                    "`{}` cannot appear in a unit; units are products and powers",
+                                    op_name(*other)
+                                ),
+                                node.span(),
+                            );
+                            return Err(());
+                        }
+                    };
+                }
+                Ok(l)
             }
             Expr::Call { func, args, .. } if func == "sqrt" && args.len() == 1 => {
                 let u = self.resolve_unit(&args[0])?;

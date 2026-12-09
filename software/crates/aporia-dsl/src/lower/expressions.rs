@@ -85,7 +85,7 @@ impl Binder {
                     unit: Unit::dimensionless(),
                 })
             }
-            Expr::Binary { op, lhs, rhs, span } => self.binary(*op, lhs, rhs, *span, expected),
+            Expr::Binary { .. } => self.binary_chain(e, expected),
             Expr::Compare {
                 cmp,
                 lhs,
@@ -98,16 +98,45 @@ impl Binder {
         }
     }
 
-    pub(super) fn binary(
+    /// A left-associative chain (`a + b + c + ...`) is a tree as deep as it is long, so it is walked
+    /// down its left edge and lowered from the leaf up rather than by one call per operator: a model
+    /// with several hundred terms must not need several hundred stack frames, and the order the
+    /// operands are lowered in, and so the order of the emitted instructions, is the one a recursive
+    /// walk would have produced (leaf, then each right operand from the bottom of the chain up).
+    fn binary_chain(&mut self, e: &Expr, expected: Option<Unit>) -> Option<Bound> {
+        let mut spine: Vec<(&Expr, Option<Unit>)> = Vec::new();
+        let mut at = e;
+        let mut want = expected;
+        while let Expr::Binary { op, lhs, .. } = at {
+            spine.push((at, want));
+            // The declared unit only travels down an additive chain (see `binary_step`).
+            if !matches!(op, BinOp::Add | BinOp::Sub | BinOp::Rem) {
+                want = None;
+            }
+            at = lhs;
+        }
+        let mut acc = self.expr_in(at, want)?;
+        for (node, node_expected) in spine.into_iter().rev() {
+            let Expr::Binary { op, lhs, rhs, span } = node else {
+                unreachable!("the spine holds only binary nodes")
+            };
+            acc = self.binary_step(*op, lhs, acc, rhs, *span, node_expected)?;
+        }
+        Some(acc)
+    }
+
+    /// One operator, with its left operand already lowered (`left`, which is what `lhs` lowered to).
+    fn binary_step(
         &mut self,
         op: BinOp,
         lhs: &Expr,
+        left: Bound,
         rhs: &Expr,
         span: Span,
         expected: Option<Unit>,
     ) -> Option<Bound> {
         if matches!(op, BinOp::And | BinOp::Or) {
-            let l = self.expr(lhs)?;
+            let l = left;
             let r = self.expr(rhs)?;
             if l.num != NumType::Bool || r.num != NumType::Bool {
                 self.error(format!("`{}` needs boolean operands", op_name(op)), span);
@@ -138,14 +167,10 @@ impl Binder {
         // see: `2 s * m/s` is `m*s`, not `m/s`.
         let inherit = matches!(op, BinOp::Add | BinOp::Sub | BinOp::Rem);
         let (mut l, mut r) = if op == BinOp::Pow {
-            (
-                self.expr_in(lhs, if inherit { expected } else { None })?,
-                self.expr(rhs)?,
-            )
+            (left, self.expr(rhs)?)
         } else {
-            let left = if inherit { expected } else { None };
             let right = if inherit { expected } else { None };
-            (self.expr_in(lhs, left)?, self.expr_in(rhs, right)?)
+            (left, self.expr_in(rhs, right)?)
         };
         if matches!(op, BinOp::Add | BinOp::Sub | BinOp::Rem) {
             adopt_units(lhs, &mut l, rhs, &mut r);

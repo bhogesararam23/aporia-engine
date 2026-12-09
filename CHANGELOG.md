@@ -66,6 +66,12 @@ those are read later, possibly by another build.
   argument is a usage error, exit `2`, instead of a panic (#16); a closed standard output ends the
   command quietly, exit `0` for a broken pipe and `13` for a real write error (#15).
 - The parser bounds expression and loop nesting (128) and the rendered diagnostics (#14, #52).
+- A flat chain of operators is no longer counted as nesting: `x + x + ... + x` with more than 128 terms
+  compiled to "this nests deeper than 128 levels", although it is not nested. Parentheses, calls,
+  unary operators, powers and loops are still bounded at 128 levels; a chain of one operator may run to
+  10,000 operators (`aporia_dsl::parser::MAX_CHAIN`) and past that says it chains too many. The
+  lowering, the constant folder, the unit resolver and the destructor follow the left edge of a chain in
+  a loop, so its length costs memory and not stack, and the instructions emitted are unchanged (#83).
 - `aporia replay`, `report` and `compare` verify every archive file against the manifest before parsing
   it, and name an unlisted or altered file as an integrity failure, exit `5`, not an input error (#28,
   #29).

@@ -89,6 +89,36 @@ pub enum Expr {
     },
 }
 
+/// Dropping a tree takes its children apart in a loop. The derived drop would recurse once per level,
+/// and a left-associative chain is as deep as it is long, so a model with ten thousand terms would
+/// overflow the stack of whichever thread freed it.
+impl Drop for Expr {
+    fn drop(&mut self) {
+        fn take_children(e: &mut Expr, into: &mut Vec<Expr>) {
+            let leaf = |span| Expr::Lit {
+                value: LitValue::Bool(false),
+                span,
+            };
+            match e {
+                Expr::Lit { .. } | Expr::Ident { .. } => {}
+                Expr::Unary { expr, span, .. } => {
+                    into.push(std::mem::replace(&mut **expr, leaf(*span)));
+                }
+                Expr::Binary { lhs, rhs, span, .. } | Expr::Compare { lhs, rhs, span, .. } => {
+                    into.push(std::mem::replace(&mut **lhs, leaf(*span)));
+                    into.push(std::mem::replace(&mut **rhs, leaf(*span)));
+                }
+                Expr::Call { args, .. } => into.append(args),
+            }
+        }
+        let mut pending = Vec::new();
+        take_children(self, &mut pending);
+        while let Some(mut e) = pending.pop() {
+            take_children(&mut e, &mut pending);
+        }
+    }
+}
+
 impl Expr {
     #[must_use]
     pub fn span(&self) -> Span {
@@ -106,21 +136,29 @@ impl Expr {
     /// arithmetic over them. Used for domains and unit annotations.
     #[must_use]
     pub fn is_constant_shape(&self) -> bool {
-        match self {
-            Self::Lit { .. } | Self::Ident { .. } => true,
-            Self::Unary { expr, .. } => expr.is_constant_shape(),
-            Self::Binary { lhs, rhs, op, .. } => {
-                *op != BinOp::And
-                    && *op != BinOp::Or
-                    && lhs.is_constant_shape()
-                    && rhs.is_constant_shape()
-            }
-            Self::Compare { .. } => false,
-            Self::Call { func, args, .. } => {
-                crate::builtins::is_constant_callable(func)
-                    && args.iter().all(Self::is_constant_shape)
+        // An explicit stack, not recursion: a chain of several hundred terms is as deep as it is long.
+        let mut pending = vec![self];
+        while let Some(e) = pending.pop() {
+            match e {
+                Self::Lit { .. } | Self::Ident { .. } => {}
+                Self::Unary { expr, .. } => pending.push(expr),
+                Self::Binary { lhs, rhs, op, .. } => {
+                    if *op == BinOp::And || *op == BinOp::Or {
+                        return false;
+                    }
+                    pending.push(lhs);
+                    pending.push(rhs);
+                }
+                Self::Compare { .. } => return false,
+                Self::Call { func, args, .. } => {
+                    if !crate::builtins::is_constant_callable(func) {
+                        return false;
+                    }
+                    pending.extend(args);
+                }
             }
         }
+        true
     }
 }
 

@@ -55,8 +55,24 @@ impl Binder {
                 rhs,
                 ..
             } => {
-                self.require_parts(lhs, None, r);
-                self.require_parts(rhs, None, r);
+                // `a and b and c ...` nests to the left; its operands are taken from the leaf up
+                // (the order recursion gave) without a stack frame per `and`.
+                let mut rights = vec![&**rhs];
+                let mut at = &**lhs;
+                while let Expr::Binary {
+                    op: BinOp::And,
+                    lhs,
+                    rhs,
+                    ..
+                } = at
+                {
+                    rights.push(rhs);
+                    at = lhs;
+                }
+                self.require_parts(at, None, r);
+                for rhs in rights.into_iter().rev() {
+                    self.require_parts(rhs, None, r);
+                }
             }
             Expr::Compare { cmp, lhs, rhs, .. } => {
                 let Some(mut l) = self.expr(lhs) else { return };
