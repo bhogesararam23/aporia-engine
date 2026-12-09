@@ -489,6 +489,101 @@ fn the_summary_file_is_covered_by_the_manifest_too() {
     assert!(err.contains("investigation.json"), "{err}");
 }
 
+/// A way to damage a file: new bytes, or `None` to delete it.
+type Mutation = fn(&[u8]) -> Option<Vec<u8>>;
+
+#[test]
+fn altering_or_deleting_the_baseline_or_the_facts_is_an_integrity_failure() {
+    // `sandbox.json` is the baseline every "the original was not changed" claim and the export diff
+    // rest on, and `inspection.json` holds the facts (`F1`, `F2`) that plans and findings cite. Both
+    // used to be accepted in any state: flipped, truncated, emptied, deleted or appended to.
+    for file in ["sandbox.json", "inspection.json"] {
+        let mutations: [(&str, Mutation); 5] = [
+            ("flip two bits", |b| {
+                let mut b = b.to_vec();
+                b[0] ^= 0x01;
+                let last = b.len() - 2;
+                b[last] ^= 0x01;
+                Some(b)
+            }),
+            ("truncate to half", |b| Some(b[..b.len() / 2].to_vec())),
+            ("empty", |_| Some(Vec::new())),
+            ("delete", |_| None),
+            ("append a line", |b| {
+                let mut b = b.to_vec();
+                b.extend_from_slice(b"\n{}\n");
+                Some(b)
+            }),
+        ];
+        for (name, mutate) in mutations {
+            let (_source, _workdir, root) = recorded("covered");
+            let path = root.join(file);
+            let original = fs::read(&path).expect(file);
+            match mutate(&original) {
+                Some(bytes) => fs::write(&path, bytes).expect("write"),
+                None => fs::remove_file(&path).expect("remove"),
+            }
+            let (exit, _out, err) = report(&root);
+            assert_eq!(exit, Exit::Integrity, "agent report, {file}, {name}: {err}");
+            assert!(err.contains(file), "{file}, {name}: {err}");
+        }
+    }
+}
+
+#[test]
+fn an_untouched_record_lists_every_covered_file_as_verified() {
+    let (_source, _workdir, root) = recorded("all-covered");
+    let (exit, out, err) = report(&root);
+    assert_eq!(exit, Exit::Clean, "{err}");
+    assert!(
+        out.contains("event count, report.md, investigation.json, sandbox.json, inspection.json"),
+        "{out}"
+    );
+    assert!(!out.contains("NOT verified"), "{out}");
+}
+
+#[test]
+fn a_record_written_before_the_two_files_were_covered_still_verifies_and_says_so() {
+    let (_source, _workdir, root) = recorded("covered-old");
+    let manifest_path = root.join("manifest.json");
+    let manifest =
+        aporia_store::Json::parse(&fs::read_to_string(&manifest_path).expect("manifest"))
+            .expect("json");
+    let aporia_store::Json::Obj(fields) = manifest else {
+        panic!("the manifest is an object");
+    };
+    let rewritten: Vec<_> = fields
+        .into_iter()
+        .map(|(name, value)| match (name.as_str(), value) {
+            ("derived", aporia_store::Json::Obj(derived)) => (
+                name,
+                aporia_store::Json::Obj(
+                    derived
+                        .into_iter()
+                        .filter(|(key, _)| key != "sandbox_sha256" && key != "inspection_sha256")
+                        .collect(),
+                ),
+            ),
+            (_, value) => (name, value),
+        })
+        .collect();
+    fs::write(
+        &manifest_path,
+        aporia_store::Json::Obj(rewritten).to_pretty(),
+    )
+    .expect("rewrite");
+    let (exit, out, err) = report(&root);
+    assert_eq!(exit, Exit::Clean, "{err}");
+    assert!(
+        out.contains("event count, report.md, investigation.json\n"),
+        "{out}"
+    );
+    assert!(
+        out.contains("NOT verified: sandbox.json, inspection.json (this record's manifest does not cover them)"),
+        "{out}"
+    );
+}
+
 #[test]
 fn a_record_whose_manifest_does_not_cover_the_report_says_the_report_is_not_verified() {
     // Records written before the manifest carried derived-file digests are still readable; the

@@ -872,7 +872,16 @@ impl<'a> Session<'a> {
             .write_text("report.md", &report::render_report(&report))?;
         self.record
             .write_json("investigation.json", &report::machine_summary(&report))?;
-        let manifest = manifest_json(&report, &self.config, &finished);
+        let mut manifest = manifest_json(&report, &self.config, &finished);
+        // `inspection.json` and the derived files were all written before this point, so their
+        // digests can be recorded; `verify_record` then covers them too. `sandbox.json` is
+        // covered here as well as by the top-level `sandbox_sha256`, which older readers use.
+        if let Json::Obj(fields) = &mut manifest {
+            fields.push((
+                "derived".to_string(),
+                crate::record::derived_digests(self.record.root()),
+            ));
+        }
         self.record.finish(&manifest)?;
         Ok(report)
     }

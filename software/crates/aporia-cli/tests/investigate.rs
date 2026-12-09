@@ -173,6 +173,42 @@ fn a_tampered_journal_is_refused_with_integrity_status() {
 }
 
 #[test]
+fn a_record_whose_inspection_facts_were_altered_or_removed_is_refused() {
+    // The first-slice record covers `sandbox.json` through its own manifest field; `inspection.json`,
+    // the facts a plan cites, was covered by nothing.
+    for (name, remove) in [("edit", false), ("delete", true)] {
+        let work = Temp::new(name);
+        let out = run_demo(work.path(), true);
+        assert_eq!(out.status.code(), Some(1), "{}", text(&out.stderr));
+        let record = records(work.path()).remove(0);
+        let path = record.join("inspection.json");
+        if remove {
+            std::fs::remove_file(&path).expect("remove");
+        } else {
+            let mut bytes = std::fs::read(&path).expect("inspection");
+            bytes.extend_from_slice(b"\n");
+            std::fs::write(&path, bytes).expect("append");
+        }
+        let report = aporia()
+            .args(["investigate", "report"])
+            .arg(&record)
+            .output()
+            .expect("aporia runs");
+        assert_eq!(
+            report.status.code(),
+            Some(5),
+            "{name}: {}",
+            text(&report.stderr)
+        );
+        assert!(
+            text(&report.stderr).contains("inspection.json"),
+            "{}",
+            text(&report.stderr)
+        );
+    }
+}
+
+#[test]
 fn without_approval_nothing_runs() {
     let work = Temp::new("refused");
     let out = run_demo(work.path(), false);

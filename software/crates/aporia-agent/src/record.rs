@@ -235,9 +235,18 @@ pub struct RecordSummary {
 }
 
 /// The derived files a finished investigation's manifest carries digests for, with the manifest key.
-pub const DERIVED_FILES: [(&str, &str); 2] = [
+///
+/// `sandbox.json` (every copied file with its digest, the baseline "the original was not changed" and
+/// the export diff rest on) and `inspection.json` (the facts `F1`, `F2`… that plans and findings
+/// cite) are listed here although neither is derived from the journal: they are written once, before
+/// the first turn, and the manifest is the only thing that can say they were not altered afterwards.
+/// They sit in the manifest's `derived` object so that a record written before they were covered
+/// still verifies as it always did, and says so (see [`RecordSummary::verified_files`]).
+pub const DERIVED_FILES: [(&str, &str); 4] = [
     ("report.md", "report_sha256"),
     ("investigation.json", "summary_sha256"),
+    ("sandbox.json", "sandbox_sha256"),
+    ("inspection.json", "inspection_sha256"),
 ];
 
 /// The `derived` manifest object for the files in `root`: each present file's digest under its key.

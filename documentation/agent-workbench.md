@@ -133,8 +133,9 @@ inv-1750000000/
 
 `aporia agent list` lists the sessions and their status; `aporia agent status <dir>` prints one
 session's checkpoint; `aporia agent report <dir>` prints a finished investigation's report without
-executing anything. It says what it verified (the journal chain, the manifest, and `report.md` against
-the digest the manifest carries) and adds one cross-check line: whether the files the edit tools
+executing anything. It says what it verified (the journal chain, the manifest, and `report.md`, `investigation.json`,
+`sandbox.json` and `inspection.json` each against the digest the manifest carries; a record written
+before a file was covered says it is not verified for that file) and adds one cross-check line: whether the files the edit tools
 changed still match the digests the journal recorded. That line is informational, not a verification;
 see [limitations.md](limitations.md).
 
