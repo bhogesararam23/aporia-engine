@@ -617,17 +617,50 @@ impl Investigation {
         self.experiments.iter_mut().find(|item| item.id == id)
     }
 
-    /// The backlog, most valuable first: unfinished before finished, priority before recency.
+    /// The backlog, most useful to do next first.
+    ///
+    /// The order is a fixed list of keys, each applied only to what the one before left tied, and every
+    /// key is read from the record, never judged:
+    ///
+    /// 1. unfinished work before finished work;
+    /// 2. the priority the model gave (`critical`, `high`, `recommended`, `exploratory`, then anything
+    ///    else) — still the model's claim, which is why it is only the first of several keys;
+    /// 3. work that can start before work that cannot: an experiment marked `blocked`, or one whose
+    ///    `dependencies` name another experiment in this backlog that has not finished, comes after one
+    ///    that is free to run (a dependency that names no experiment here is prose and blocks nothing);
+    /// 4. the experiment that cites more distinct evidence, because it is anchored to more of what was
+    ///    observed;
+    /// 5. the earlier-proposed experiment (`X2` before `X10`), so the order is total and never depends on
+    ///    the order the records happen to be held in.
+    ///
+    /// `estimated_cost` is free text and is deliberately not used: ranking on a string nobody can
+    /// compare would be ranking on the model's tone.
     #[must_use]
     pub fn ranked_experiments(&self) -> Vec<&Experiment> {
         let mut items: Vec<&Experiment> = self.experiments.iter().collect();
-        items.sort_by(|left, right| {
-            let finished = left.status.is_finished().cmp(&right.status.is_finished());
-            finished
-                .then_with(|| priority_rank(&left.priority).cmp(&priority_rank(&right.priority)))
-                .then_with(|| left.id.cmp(&right.id))
+        items.sort_by_cached_key(|item| {
+            (
+                item.status.is_finished(),
+                priority_rank(&item.priority),
+                self.is_held_back(item),
+                std::cmp::Reverse(distinct(&item.evidence)),
+                id_order(&item.id),
+            )
         });
         items
+    }
+
+    /// Whether an unfinished experiment cannot start yet. A finished one is never held back: it is
+    /// history, and its dependencies no longer matter.
+    fn is_held_back(&self, item: &Experiment) -> bool {
+        if item.status.is_finished() {
+            return false;
+        }
+        item.status == ExperimentStatus::Blocked
+            || item.dependencies.iter().any(|name| {
+                self.experiment(name)
+                    .is_some_and(|other| other.id != item.id && !other.status.is_finished())
+            })
     }
 
     #[must_use]
@@ -670,6 +703,20 @@ impl Investigation {
             ("calls", Json::count(self.calls)),
         ])
     }
+}
+
+/// How many different pieces of evidence an experiment cites.
+fn distinct(evidence: &[String]) -> usize {
+    let mut seen: Vec<&str> = evidence.iter().map(String::as_str).collect();
+    seen.sort_unstable();
+    seen.dedup();
+    seen.len()
+}
+
+/// `X2` before `X10`: the number first, the whole text only to break a tie between odd ids.
+fn id_order(id: &str) -> (u64, String) {
+    let digits: String = id.chars().filter(char::is_ascii_digit).collect();
+    (digits.parse().unwrap_or(u64::MAX), id.to_string())
 }
 
 fn priority_rank(priority: &str) -> u8 {
@@ -835,5 +882,87 @@ mod tests {
             .map(|item| item.id.as_str())
             .collect();
         assert_eq!(ranked, vec!["X2", "X3", "X1"]);
+    }
+
+    fn experiment(id: &str, priority: &str, status: ExperimentStatus) -> Experiment {
+        Experiment {
+            id: id.to_string(),
+            title: id.to_string(),
+            question: "q".to_string(),
+            reason: "r".to_string(),
+            evidence: Vec::new(),
+            priority: priority.to_string(),
+            methodology: "m".to_string(),
+            variables: Vec::new(),
+            dependencies: Vec::new(),
+            required_data: Vec::new(),
+            expected_outcomes: "e".to_string(),
+            metrics: Vec::new(),
+            estimated_cost: "c".to_string(),
+            success_criteria: "s".to_string(),
+            risks: "none".to_string(),
+            status,
+            result: None,
+            follow_up: None,
+        }
+    }
+
+    fn order(items: Vec<Experiment>) -> Vec<String> {
+        let mut investigation = Investigation::default();
+        for item in items {
+            investigation.upsert_experiment(item);
+        }
+        investigation
+            .ranked_experiments()
+            .iter()
+            .map(|item| item.id.clone())
+            .collect()
+    }
+
+    #[test]
+    fn work_that_can_start_comes_before_work_that_waits_at_the_same_priority() {
+        let mut waits = experiment("X1", "high", ExperimentStatus::Proposed);
+        waits.dependencies = vec!["X2".to_string()];
+        let free = experiment("X2", "high", ExperimentStatus::Proposed);
+        let marked = experiment("X3", "high", ExperimentStatus::Blocked);
+        assert_eq!(order(vec![waits, marked, free]), ["X2", "X1", "X3"]);
+    }
+
+    #[test]
+    fn a_finished_dependency_no_longer_holds_work_back_and_prose_never_does() {
+        let mut after_done = experiment("X1", "high", ExperimentStatus::Proposed);
+        after_done.dependencies = vec!["X2".to_string(), "the vendor's answer".to_string()];
+        let done = experiment("X2", "high", ExperimentStatus::Completed);
+        let rival = experiment("X3", "high", ExperimentStatus::Proposed);
+        // X1 and X3 are both free, so the earlier id decides; X2 is finished and comes last.
+        assert_eq!(order(vec![after_done, done, rival]), ["X1", "X3", "X2"]);
+    }
+
+    #[test]
+    fn priority_still_outranks_readiness_and_evidence_breaks_the_rest() {
+        let mut critical_but_waiting = experiment("X1", "critical", ExperimentStatus::Proposed);
+        critical_but_waiting.dependencies = vec!["X2".to_string()];
+        let free_but_minor = experiment("X2", "exploratory", ExperimentStatus::Proposed);
+        let mut anchored = experiment("X4", "recommended", ExperimentStatus::Proposed);
+        anchored.evidence = vec!["I1".to_string(), "I1".to_string(), "F2".to_string()];
+        let unanchored = experiment("X3", "recommended", ExperimentStatus::Proposed);
+        assert_eq!(
+            order(vec![
+                free_but_minor,
+                unanchored,
+                anchored,
+                critical_but_waiting
+            ]),
+            ["X1", "X4", "X3", "X2"],
+            "duplicate citations count once; more distinct evidence wins a tie"
+        );
+    }
+
+    #[test]
+    fn ids_are_compared_as_numbers_and_a_self_reference_blocks_nothing() {
+        let mut selfish = experiment("X10", "high", ExperimentStatus::Proposed);
+        selfish.dependencies = vec!["X10".to_string()];
+        let earlier = experiment("X2", "high", ExperimentStatus::Proposed);
+        assert_eq!(order(vec![selfish, earlier]), ["X2", "X10"]);
     }
 }

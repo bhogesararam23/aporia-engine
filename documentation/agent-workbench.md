@@ -184,6 +184,15 @@ count as success, the risk, the status, and — once it ran — the result and t
 statuses are `proposed`, `approved`, `ready`, `running`, `completed`, `failed`, `inconclusive`,
 `blocked` and `cancelled`.
 
+The backlog is listed in a fixed order, each rule applied only to what the one before left tied:
+unfinished before finished; the model's own priority label (`critical`, `high`, `recommended`,
+`exploratory`); work that can start before work that cannot (marked `blocked`, or listing a `dependencies`
+entry that is another unfinished experiment of the same backlog — a dependency that names nothing in the
+backlog is prose and blocks nothing); more distinct cited evidence first; then the earlier id (`X2`
+before `X10`). `estimated_cost` is free text and is not ranked on. Every key is read from the record, so
+the same record always gives the same order; the priority label is still the model's claim and is
+weighed first only because nothing else in the record says how much a finding matters.
+
 An experiment without an available runner stays a **proposal**: it is never reported as a
 completed experiment, and a failed one stays in the history.
 
