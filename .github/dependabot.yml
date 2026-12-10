@@ -16,3 +16,7 @@ updates:
     open-pull-requests-limit: 5
     commit-message:
       prefix: "ci"
+    ignore:
+      # The `minimum supported Rust` job pins this action to the crate's `rust-version` on purpose;
+      # a bump would move the floor it checks. Change the pin by hand, together with `Cargo.toml`.
+      - dependency-name: "dtolnay/rust-toolchain"
