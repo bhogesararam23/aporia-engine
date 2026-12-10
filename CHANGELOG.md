@@ -9,6 +9,10 @@ those are read later, possibly by another build.
 
 ### Changed behaviour you can see
 
+- The agent's experiment backlog is ranked by more than the model's priority label: within a priority, work
+  that can start comes before work that is `blocked` or waits on another unfinished experiment, then the one
+  citing more distinct evidence, then the earlier id. Ids were compared as text, so `X10` was listed before
+  `X2`; they are now compared as numbers. `estimated_cost` is free text and is not ranked on.
 - The HTTPS provider honours `https_proxy` / `HTTPS_PROXY` and `no_proxy` / `NO_PROXY`: it opens an HTTP `CONNECT`
   tunnel and does the TLS handshake inside it, with the same single deadline. Loopback is never proxied, proxy
   credentials are sent only in `Proxy-Authorization` and appear in no error, label or record, and a refused
