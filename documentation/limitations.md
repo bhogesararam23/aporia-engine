@@ -384,7 +384,11 @@ What the workbench does not claim, in the same spirit. Its contract is
   to end; the Rust one through the real binary, under the sandbox's default resource limits. They are small
   and dependency-free on purpose: a project that downloads crates needs the network, which the agent has no
   tool for, and `cargo` there would have to run with `--offline` against a vendored or pre-fetched registry.
-  Where `cargo` is not on the machine the Rust test skips itself and says so.
+  Where `cargo` is not on the machine the Rust test skips itself and says so. **On Windows it is skipped
+  too**: `cargo` starts and compiles inside the sandbox, but `link.exe` then fails, because the environment
+  allowlist does not carry what the MSVC toolchain looks for (the exact variable is not isolated; tracked in
+  #118). A native build on Windows therefore does not work under `aporia agent` today, and the record shows
+  the failed link rather than hiding it.
 
 ## Questions that come up
 
