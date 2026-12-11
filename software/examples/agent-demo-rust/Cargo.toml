@@ -1,0 +1,10 @@
+[package]
+name = "windowstats"
+version = "0.1.0"
+edition = "2021"
+description = "Summary statistics for a window of sensor readings (a demonstration project for APORIA's agent)."
+publish = false
+
+# Its own workspace root: this project lives inside APORIA's repository but is not part of it, and
+# the agent works on a copy somewhere else entirely. No dependencies, so nothing is downloaded.
+[workspace]
