@@ -85,18 +85,26 @@ fn the_rust_crate_workflow_runs_end_to_end_under_the_sandbox_limits() {
         assert!(journal.contains(needle), "missing {needle}");
     }
 
+    // What `cargo` said, for the failure message: a build that cannot start is easier to read here
+    // than in a journal line.
+    let commands: Vec<&str> = journal
+        .lines()
+        .filter(|line| line.contains("\"kind\":\"tool.completed\"") && line.contains("run_command"))
+        .collect();
+    let commands = commands.join("\n");
+
     // The tests pass before and after: they never covered the even case. The check is what notices.
     assert!(
         journal.contains("test result: ok. 3 passed"),
-        "the project's tests did not run"
+        "the project's tests did not run; the commands were:\n{commands}"
     );
     assert!(
         journal.contains("\\\"median\\\": 5,") && journal.contains("\\\"median_error\\\": 0.5}"),
-        "the defective measurement is not in the record"
+        "the defective measurement is not in the record; the commands were:\n{commands}"
     );
     assert!(
         journal.contains("\\\"median\\\": 4.5,") && journal.contains("\\\"median_error\\\": 0}"),
-        "the fixed measurement is not in the record"
+        "the fixed measurement is not in the record; the commands were:\n{commands}"
     );
 
     // The record says what limits `cargo` ran under. Where the platform has them, they were applied:
