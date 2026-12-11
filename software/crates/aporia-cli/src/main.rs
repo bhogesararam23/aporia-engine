@@ -90,6 +90,18 @@ fn usage() -> &'static str {
 }
 
 fn main() {
+    // The sandbox's launcher: applies resource limits to itself and becomes the command. It is
+    // not a user command, so it is handled before the usual argument parsing and is not in `usage`.
+    // Read as OS strings: a non-UTF-8 argument is a usage error for every other command, not a panic.
+    if std::env::args_os().nth(1).as_deref()
+        == Some(std::ffi::OsStr::new(aporia_sandbox::LAUNCHER_ARG))
+    {
+        let rest: Vec<String> = std::env::args_os()
+            .skip(2)
+            .map(|arg| arg.to_string_lossy().into_owned())
+            .collect();
+        std::process::exit(aporia_sandbox::run_launcher(&rest));
+    }
     let args = match aporia_bench::cli::arguments() {
         Ok(args) => args,
         Err(error) => {

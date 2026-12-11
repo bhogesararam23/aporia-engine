@@ -6,7 +6,7 @@
 //! than a host failure.
 
 use crate::plan::{Operation, ValidatedTask};
-use aporia_sandbox::{Captured, ExecSpec, ExecStatus, Sandbox};
+use aporia_sandbox::{Captured, ExecSpec, ExecStatus, ResourceLimits, Sandbox};
 use aporia_store::Json;
 use aporia_store::digest::sha256_hex;
 use std::path::Path;
@@ -131,6 +131,7 @@ pub fn execute(
         Operation::Exec { argv, timeout_ms } => (
             ExecSpec::new(argv.clone())
                 .with_timeout(*timeout_ms)
+                .with_limits(ResourceLimits::standard(*timeout_ms), instrument)
                 .with_env_allowlist(aporia_sandbox::minimal_environment()),
             None,
         ),
@@ -140,6 +141,11 @@ pub fn execute(
     let mut artifacts = Vec::new();
     if let ExecStatus::LaunchFailed(reason) = &outcome.status {
         note.clone_from(reason);
+    } else if let Some(limit) = outcome.limit_hit() {
+        note = format!("stopped by the {limit} limit set for this command");
+    } else if !outcome.limits.applied && !outcome.limits.requested.is_empty() {
+        // Resource limits were asked for and could not be applied: say so where the result is read.
+        note = format!("resource limits: {}", outcome.limits.describe());
     }
     if let Some(archive) = archive
         && matches!(outcome.status, ExecStatus::Completed)

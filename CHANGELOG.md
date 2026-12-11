@@ -9,6 +9,13 @@ those are read later, possibly by another build.
 
 ### Changed behaviour you can see
 
+- Commands the agent runs for the project now run under kernel resource limits on Unix: CPU time per process,
+  one file's size and, on Linux, memory and the number of tasks (#86). A launcher (the `aporia` binary's hidden
+  `__sandbox-launch` mode) applies them with `setrlimit` before the command starts, so a busy loop, an
+  unbounded allocation, a runaway write or a thread bomb is stopped by the kernel and not only by the wall-clock
+  timeout. Every `exec` result records the limits requested, whether they were applied and what is known not to
+  be enforced (the task limit against a superuser, a limit the platform cannot apply, Windows). Network isolation and a narrower filesystem
+  view are not part of this and remain open under #86.
 - The agent's experiment backlog is ranked by more than the model's priority label: within a priority, work
   that can start comes before work that is `blocked` or waits on another unfinished experiment, then the one
   citing more distinct evidence, then the earlier id. Ids were compared as text, so `X10` was listed before

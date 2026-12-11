@@ -227,10 +227,29 @@ names a program will inherit and say whether `HOME` is "yours" or "private". `in
 option. On Windows programs find their configuration through `USERPROFILE`/`APPDATA`, which the
 allowlist never passes, so the option changes nothing there that was not already true.
 
+**Resource limits.** Every program the agent runs for the project (`exec` and the first slice's `exec`
+tasks) is started through a launcher — the `aporia` binary's own hidden `__sandbox-launch` mode — that
+sets kernel limits on itself with `setrlimit` and then becomes the command, so the limits bind each
+process of the command from its first instruction and the timeout's process-group kill still reaches
+it (the workspace forbids `unsafe`, which is why a launcher is used instead of setting limits between
+`fork` and `exec`). The defaults are ceilings for a runaway, not budgets for a build: CPU time per
+process equal to the timeout plus a second (`SIGXCPU`, then `SIGKILL`), memory of half of physical
+memory and at most 16 GiB (Linux only, `RLIMIT_DATA`: macOS rejects `RLIMIT_AS` outright and does not enforce
+`RLIMIT_DATA`, so it is not requested there), one written file of at most
+4 GiB, and — on Linux — at most 1024 more tasks than the user already runs (`RLIMIT_NPROC`, a per-user
+count, so it is measured against what is running when the command starts). They are fixed, not yet
+options. Each `exec` result records `limits`: what was requested, whether the launcher applied it, and
+what is known not to be enforced. If a limit cannot be applied the command still runs and the record says
+`applied: false` with the reason; a limit is never reported as applied when it was not. Known gaps,
+stated in the record where they apply: the kernel does not bind a superuser to the task limit; a limit the
+platform cannot apply (memory off Linux, tasks where `/proc` cannot be read) is simply not in `requested`;
+there are no limits on Windows (the launcher is Unix-only). A CPU or file-size stop is named in the failure (`the CPU-time limit set for this command`);
+a memory or task stop appears as a failed allocation or `fork` inside the program and is not attributed.
+
 What this is **not**: an operating-system jail. The timeout and the cancellation end the
 child's whole process group (on Windows, its tree, best effort), so ordinary workers die with it; a
 process that starts its own session or group is outside that and can outlive it. There is no network
-isolation, because there are no network tools. [limitations.md](limitations.md) says the same
+isolation: a command can still use the network and read any file the user can. [limitations.md](limitations.md) says the same
 things in full.
 
 ## The demonstrations

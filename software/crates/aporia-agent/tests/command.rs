@@ -168,6 +168,51 @@ fn a_successful_command_returns_its_output_and_duration() {
 }
 
 #[test]
+fn every_command_records_which_resource_limits_applied_and_never_overstates_it() {
+    let (source, workspace, sandbox, instrument) = fixture();
+    let bin = program_dir(&workspace);
+    let approved = scope("agent-fixture");
+    let output = run(
+        &sandbox,
+        source.path(),
+        &instrument,
+        Some(&approved),
+        &argv("agent-fixture", &bin, &["echo", "hi"]),
+    )
+    .expect("ok");
+    let limits = output
+        .data
+        .get("limits")
+        .expect("the result records its limits");
+    // Here the "instrument" is this test binary, which is not a launcher: the command ran, and the
+    // record says no limit was applied rather than implying the usual ones were.
+    #[cfg(unix)]
+    {
+        assert_eq!(
+            limits.get("applied").and_then(Json::as_bool),
+            Some(false),
+            "{limits:?}"
+        );
+        let notes = limits.get("notes").and_then(Json::as_array).expect("notes");
+        assert!(
+            notes.iter().any(|note| note
+                .as_str()
+                .is_some_and(|text| text.contains("not a launcher"))),
+            "{limits:?}"
+        );
+        assert!(
+            limits
+                .get("requested")
+                .and_then(|r| r.get("cpu_seconds"))
+                .is_some(),
+            "the record names what was asked for: {limits:?}"
+        );
+    }
+    #[cfg(not(unix))]
+    assert_eq!(limits.get("applied").and_then(Json::as_bool), Some(false));
+}
+
+#[test]
 fn a_nonzero_exit_is_a_failure_with_the_streams_attached() {
     let (source, workspace, sandbox, instrument) = fixture();
     let bin = program_dir(&workspace);

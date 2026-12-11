@@ -57,6 +57,7 @@ dependencies = [
  "aporia-evidence",
  "aporia-ir",
  "aporia-runtime",
+ "aporia-sandbox",
  "aporia-search",
  "aporia-store",
  "native-tls",

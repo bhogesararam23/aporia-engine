@@ -10,7 +10,7 @@ use super::result::{ArtifactRef, ErrorClass, ToolFailure, ToolOutput, ToolResult
 use super::{Tool, ToolContext, ToolMeta};
 use crate::json;
 use crate::scope::{Risk, validate_program};
-use aporia_sandbox::{ExecSpec, ExecStatus, exec_in_with_cancel};
+use aporia_sandbox::{ExecSpec, ExecStatus, LimitReport, ResourceLimits, exec_in_with_cancel};
 use aporia_store::Json;
 use aporia_store::digest::sha256_hex;
 use std::fmt::Write as _;
@@ -26,6 +26,28 @@ const MAX_ARGV: usize = 32;
 const MAX_ENV: usize = 16;
 const MAX_ARTIFACTS: usize = 16;
 const EXCERPT: usize = 2000;
+
+/// The limits of one command as the record keeps them: what was asked, whether it was applied, and
+/// what is known not to be enforced. Never a claim of enforcement the sandbox did not make.
+fn limits_json(report: &LimitReport) -> Json {
+    Json::object(vec![
+        (
+            "requested",
+            Json::object(
+                report
+                    .requested
+                    .iter()
+                    .map(|(name, value)| (name.as_str(), Json::count(*value)))
+                    .collect(),
+            ),
+        ),
+        ("applied", Json::Bool(report.applied)),
+        (
+            "notes",
+            Json::Arr(report.notes.iter().map(Json::text).collect()),
+        ),
+    ])
+}
 
 /// Register the execution tool.
 pub fn register(registry: &mut super::Registry) -> Result<(), String> {
@@ -112,8 +134,10 @@ impl Tool for RunCommand {
         let timeout_ms = json::optional_u64(fields, "timeout_ms")?.unwrap_or(DEFAULT_TIMEOUT_MS);
         let output_limit =
             json::optional_u64(fields, "output_limit")?.unwrap_or(DEFAULT_OUTPUT_LIMIT);
+        let timeout_ms = timeout_ms.min(MAX_TIMEOUT_MS);
         let mut spec = ExecSpec::new(argv.clone())
-            .with_timeout(timeout_ms.min(MAX_TIMEOUT_MS))
+            .with_timeout(timeout_ms)
+            .with_limits(ResourceLimits::standard(timeout_ms), context.instrument())
             .with_output_limit(output_limit.min(MAX_OUTPUT_LIMIT))
             .with_env_allowlist(aporia_sandbox::minimal_environment());
         for (name, value) in extra_environment(fields)? {
@@ -136,6 +160,7 @@ impl Tool for RunCommand {
             ("stderr_sha256", Json::text(outcome.stderr.sha256.clone())),
             ("stdout_bytes", Json::count(outcome.stdout.bytes)),
             ("stderr_bytes", Json::count(outcome.stderr.bytes)),
+            ("limits", limits_json(&outcome.limits)),
         ]);
 
         match outcome.status {
