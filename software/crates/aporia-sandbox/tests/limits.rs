@@ -260,16 +260,10 @@ fn a_command_that_exits_125_on_its_own_is_not_mistaken_for_the_launcher() {
 /// before it has run anything, so the command is run again without limits and the record says so.
 #[test]
 fn a_launcher_that_cannot_apply_a_limit_means_the_command_runs_unlimited_and_says_so() {
-    use std::os::unix::fs::PermissionsExt;
     let (temp, sandbox) = sandbox();
+    // The fixture acts as a launcher that refuses every limit when it is reached under this name.
     let script = temp.path().join("refusing-launcher");
-    std::fs::write(
-        &script,
-        "#!/bin/sh\nif [ \"$2\" = \"--probe\" ]; then echo 'aporia-launcher 1'; exit 0; fi\n\
-         echo 'aporia-launcher: cannot apply `--memory 1`: Invalid argument' >&2\nexit 125\n",
-    )
-    .expect("script");
-    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).expect("chmod");
+    std::os::unix::fs::symlink(fixture(), &script).expect("link");
     let limits = ResourceLimits {
         memory_bytes: Some(1),
         cpu_seconds: Some(5),

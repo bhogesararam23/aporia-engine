@@ -7,6 +7,20 @@
 use std::io::Write;
 
 fn main() {
+    // A launcher that refuses every limit, for the test of what the host does then: reached through a
+    // symlink with this name, because a script written and executed at once can fail with ETXTBSY
+    // while another thread's `fork` holds the write descriptor.
+    if std::env::args()
+        .next()
+        .is_some_and(|program| program.ends_with("refusing-launcher"))
+    {
+        if std::env::args().nth(2).as_deref() == Some("--probe") {
+            println!("{}", aporia_sandbox::limits::LAUNCHER_PROBE_REPLY);
+            return;
+        }
+        eprintln!("aporia-launcher: cannot apply `--memory 1`: Invalid argument");
+        std::process::exit(aporia_sandbox::limits::LAUNCHER_FAILURE);
+    }
     let args: Vec<String> = std::env::args().skip(1).collect();
     // The fixture is also the launcher the limit tests use: the real one is the `aporia` binary.
     if args.first().map(String::as_str) == Some(aporia_sandbox::LAUNCHER_ARG) {
