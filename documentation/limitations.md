@@ -321,8 +321,9 @@ them; its own limits are in the next section, and the first slice keeps working 
   method and cost; the report prints the list. It is not ranked against the remaining gaps, and the
   agent cannot start one without a new investigation.
 - **The instrument is demonstrated; `exec` is exercised only with a fixture.** The committed corpus run
-  is a real instrument run with a real archive. `exec` is implemented and tested, but no Python or Rust
-  build is part of the demonstration.
+  is a real instrument run with a real archive. `exec` is implemented and tested; no project build is part of
+  *that* demonstration. The agent workbench demonstrates real project commands (Python, Node.js and `cargo`;
+  see the end of the workbench section below).
 - **The journal is tamper-evident, not tamper-proof.** Editing a line breaks the next line's `prev`;
   editing the last line breaks the manifest's head. Anyone who rewrites the whole chain and the manifest
   can produce a record that verifies. The claim is "these are the bytes that were written", not
@@ -378,10 +379,12 @@ What the workbench does not claim, in the same spirit. Its contract is
 - **Grounding is existence, not truth.** A finished experiment must cite a recorded evidence id, and a
   finding must cite recorded ids — but the host cannot check that the interpretation is right. The
   repetition guard refuses a third identical failing call; it cannot recognise a *rephrased* repetition.
-- **Two project types are demonstrated, not every language.** The Python numerical demo and the Node.js
-  pipeline demo run end to end through the real binary. A Rust project's `cargo test` inside the sandbox
-  is supported by the same tools but is not part of the committed demonstrations; the build machine's
-  application-control policy makes freshly linked test binaries an unreliable demonstration there.
+- **Three project types are demonstrated, not every language.** The Python numerical demo, the Node.js
+  pipeline demo and the Rust crate demo (`cargo test` and `cargo run --example` inside the sandbox) run end
+  to end; the Rust one through the real binary, under the sandbox's default resource limits. They are small
+  and dependency-free on purpose: a project that downloads crates needs the network, which the agent has no
+  tool for, and `cargo` there would have to run with `--offline` against a vendored or pre-fetched registry.
+  Where `cargo` is not on the machine the Rust test skips itself and says so.
 
 ## Questions that come up
 

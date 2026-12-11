@@ -256,7 +256,7 @@ things in full.
 
 ## The demonstrations
 
-Two committed projects, materially different, each with a real defect its own tests do not catch:
+Three committed projects, materially different, each with a real defect its own tests do not catch:
 
 - `software/examples/agent-demo/` — a Python numerical project: the integration rule closes the
   loop over its samples, so the error approaches `-0.5` instead of shrinking. The transcript drives
@@ -267,8 +267,15 @@ Two committed projects, materially different, each with a real defect its own te
   `n` while the project documents the sample (`n - 1`) estimator. The transcript drives the same
   workflow, runs the project's own tests inside the sandbox, and the test `agent_demo_node` asserts
   the before/after measurements are both in the record.
+- `software/examples/agent-demo-rust/` — a Rust crate: `median` returns the upper middle reading for an even
+  window while the crate documents the average of the two middle ones, and its tests only use odd windows.
+  The program the agent runs is `cargo` itself (`cargo test`, then `cargo run --example check`, which
+  measures `median_error`), inside the sandbox copy. The test `agent_demo_rust` starts the real `aporia`
+  binary, not the command in-process, because the sandbox's resource limits are applied by that binary's own
+  launcher: it asserts that a real `cargo` build and test ran under the default limits and that the journal
+  says they were applied, plus the before (`median_error` 0.5) and after (0) measurements.
 
-Both demonstrations are offline: the provider is a committed transcript, and no claim is made that
+All three demonstrations are offline: the provider is a committed transcript, and no claim is made that
 a live model was consulted. The adversarial suite (`agent_adversarial`) and the definition-of-done
 chain (`agent_definition_of_done`) exercise interruption, resume, refusal, exhaustion, timeout,
 rollback, credential canaries and the authorised export round-trip through the real binary.

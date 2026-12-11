@@ -9,6 +9,10 @@ those are read later, possibly by another build.
 
 ### Changed behaviour you can see
 
+- A third offline demonstration, `software/examples/agent-demo-rust/`: a Rust crate whose even-window median is
+  wrong while its tests pass, investigated with `cargo test` and a `cargo run --example` check inside the
+  sandbox. Its test starts the real binary, so it is also the first end-to-end run of a real build under the
+  sandbox's resource limits (#86): they were applied and the build fit inside them.
 - Commands the agent runs for the project now run under kernel resource limits on Unix: CPU time per process,
   one file's size and, on Linux, memory and the number of tasks (#86). A launcher (the `aporia` binary's hidden
   `__sandbox-launch` mode) applies them with `setrlimit` before the command starts, so a busy loop, an
