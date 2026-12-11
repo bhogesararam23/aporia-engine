@@ -23,6 +23,10 @@ exact median is 4.5 and the library reports 5, so `median_error` is 0.5.
 
 `cargo test` passes: no test uses an even window. That is the gap an investigation should find.
 
+**Windows:** the demonstration is not run there. Inside the sandbox `cargo` compiles but `link.exe` fails
+(the sandbox's environment allowlist does not carry what the MSVC toolchain needs; see issue #118). By hand,
+outside the sandbox, the commands below work everywhere.
+
 ## Running it by hand
 
 ```sh

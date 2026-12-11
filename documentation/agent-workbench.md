@@ -273,7 +273,8 @@ Three committed projects, materially different, each with a real defect its own 
   measures `median_error`), inside the sandbox copy. The test `agent_demo_rust` starts the real `aporia`
   binary, not the command in-process, because the sandbox's resource limits are applied by that binary's own
   launcher: it asserts that a real `cargo` build and test ran under the default limits and that the journal
-  says they were applied, plus the before (`median_error` 0.5) and after (0) measurements.
+  says they were applied, plus the before (`median_error` 0.5) and after (0) measurements. It is skipped on
+  Windows, where a native build does not link inside the sandbox (#118).
 
 All three demonstrations are offline: the provider is a committed transcript, and no claim is made that
 a live model was consulted. The adversarial suite (`agent_adversarial`) and the definition-of-done
