@@ -1,0 +1,266 @@
+{
+  "note": "The offline demonstration transcript for the Rust demo. It drives the real tool registry and the real agent loop: inspect, propose, get approval, run the project's own tests (they pass), measure the median error with a cargo example, fix the even case in the workspace, measure again, run the tests, keep the follow-up in the backlog, and close.",
+  "responses": [
+    {
+      "content": null,
+      "tool_calls": [
+        {
+          "id": "call-1",
+          "name": "read_file",
+          "arguments": {
+            "path": "src/lib.rs"
+          }
+        }
+      ]
+    },
+    {
+      "content": null,
+      "tool_calls": [
+        {
+          "id": "call-2",
+          "name": "propose_plan",
+          "arguments": {
+            "objective": "find out why the median is wrong, fix the even case, and check the fix",
+            "gaps": [
+              {
+                "id": "G1",
+                "title": "the median of an even window is the upper middle reading, not the average of the two middle ones",
+                "priority": "critical",
+                "why": "the crate documents the usual median, but the code indexes n / 2 for every n",
+                "condition": "no test uses an even window",
+                "evidence": [
+                  "I1"
+                ]
+              }
+            ],
+            "tasks": [
+              {
+                "id": "T1",
+                "title": "measure the median error",
+                "question": "how far is the median from the exact median, and do the tests notice?",
+                "gap_ids": [
+                  "G1"
+                ],
+                "depends_on": [],
+                "method": "run the tests and the check example",
+                "expected_evidence": "the tests pass and the error is not zero",
+                "success_criteria": "the error is measured",
+                "estimated_cost": "a few seconds of compiling",
+                "risk": "none"
+              },
+              {
+                "id": "T2",
+                "title": "fix the even case and re-measure",
+                "question": "does the error vanish when the two middle readings are averaged?",
+                "gap_ids": [
+                  "G1"
+                ],
+                "depends_on": [
+                  "T1"
+                ],
+                "method": "change the library in the workspace, run the check and the tests",
+                "expected_evidence": "zero error and passing tests",
+                "success_criteria": "median_error is 0 and the tests pass",
+                "estimated_cost": "a few seconds of compiling",
+                "risk": "none"
+              }
+            ],
+            "scope": {
+              "allow_exec": [
+                "cargo"
+              ],
+              "allow_write": true,
+              "max_turns": 20,
+              "max_tool_calls": 40,
+              "timeout_ms": 600000
+            },
+            "success_criteria": "the median is explained, fixed in the workspace, and the new numbers are measured"
+          }
+        }
+      ]
+    },
+    {
+      "content": null,
+      "tool_calls": [
+        {
+          "id": "call-3",
+          "name": "run_command",
+          "arguments": {
+            "argv": [
+              "cargo",
+              "test",
+              "--offline",
+              "--quiet"
+            ],
+            "timeout_ms": 240000,
+            "artifacts": []
+          }
+        }
+      ]
+    },
+    {
+      "content": null,
+      "tool_calls": [
+        {
+          "id": "call-4",
+          "name": "run_command",
+          "arguments": {
+            "argv": [
+              "cargo",
+              "run",
+              "--offline",
+              "--quiet",
+              "--example",
+              "check"
+            ],
+            "timeout_ms": 240000,
+            "artifacts": []
+          }
+        }
+      ]
+    },
+    {
+      "content": null,
+      "tool_calls": [
+        {
+          "id": "call-5",
+          "name": "record_finding",
+          "arguments": {
+            "kind": "observation",
+            "severity": "critical",
+            "text": "the tests pass but median_error is 0.5: the median of the even window 2,4,4,4,5,5,7,9 is reported as 5, not 4.5",
+            "evidence": [
+              "I3",
+              "I4"
+            ],
+            "uncertainty": "the n / 2 index is the suspected cause, not yet verified by a fix"
+          }
+        }
+      ]
+    },
+    {
+      "content": null,
+      "tool_calls": [
+        {
+          "id": "call-6",
+          "name": "write_file",
+          "arguments": {
+            "path": "src/lib.rs",
+            "content": "//! Summary statistics for a window of sensor readings.\n//!\n//! The project documents the **median** as the usual one: the middle reading when the count is\n//! odd, and the average of the two middle readings when it is even.\n\n/// The arithmetic mean of the readings. Panics on an empty window.\npub fn mean(values: &[f64]) -> f64 {\n    assert!(!values.is_empty(), \"no readings\");\n    values.iter().sum::<f64>() / values.len() as f64\n}\n\n/// The median of the readings. Panics on an empty window.\npub fn median(values: &[f64]) -> f64 {\n    assert!(!values.is_empty(), \"no readings\");\n    let mut sorted = values.to_vec();\n    sorted.sort_by(|a, b| a.partial_cmp(b).expect(\"readings are numbers\"));\n    let n = sorted.len();\n    if n % 2 == 1 {\n        sorted[n / 2]\n    } else {\n        (sorted[n / 2 - 1] + sorted[n / 2]) / 2.0\n    }\n}\n"
+          }
+        }
+      ]
+    },
+    {
+      "content": null,
+      "tool_calls": [
+        {
+          "id": "call-7",
+          "name": "run_command",
+          "arguments": {
+            "argv": [
+              "cargo",
+              "run",
+              "--offline",
+              "--quiet",
+              "--example",
+              "check"
+            ],
+            "timeout_ms": 240000,
+            "artifacts": []
+          }
+        }
+      ]
+    },
+    {
+      "content": null,
+      "tool_calls": [
+        {
+          "id": "call-8",
+          "name": "record_finding",
+          "arguments": {
+            "kind": "observation",
+            "severity": "moderate",
+            "text": "after the fix median_error is 0 and mean_error stays 0",
+            "evidence": [
+              "I7"
+            ],
+            "uncertainty": "only this one window of eight readings has been checked"
+          }
+        }
+      ]
+    },
+    {
+      "content": null,
+      "tool_calls": [
+        {
+          "id": "call-9",
+          "name": "run_command",
+          "arguments": {
+            "argv": [
+              "cargo",
+              "test",
+              "--offline",
+              "--quiet"
+            ],
+            "timeout_ms": 240000,
+            "artifacts": []
+          }
+        }
+      ]
+    },
+    {
+      "content": null,
+      "tool_calls": [
+        {
+          "id": "call-10",
+          "name": "propose_experiment",
+          "arguments": {
+            "title": "windows that contain NaN",
+            "question": "what do mean and median do when a reading is NaN?",
+            "reason": "the sort unwraps partial_cmp, so a NaN reading panics, and only finite windows are checked",
+            "evidence": [
+              "I7"
+            ],
+            "priority": "recommended",
+            "methodology": "run both functions on windows with NaN and infinities and decide the contract",
+            "variables": [
+              "position and count of non-finite readings"
+            ],
+            "dependencies": [],
+            "required_data": [
+              "windows with non-finite readings"
+            ],
+            "expected_outcomes": "a documented behaviour and a test for it",
+            "metrics": [
+              "panics",
+              "result"
+            ],
+            "estimated_cost": "half an hour",
+            "success_criteria": "the behaviour is decided and tested",
+            "risks": "none"
+          }
+        }
+      ]
+    },
+    {
+      "content": null,
+      "tool_calls": [
+        {
+          "id": "call-11",
+          "name": "finish",
+          "arguments": {
+            "summary": "median returned the upper middle reading for an even window while the crate documents the average of the two middle ones; the workspace copy now averages them, the measured median_error is zero, and the project tests still pass (they never covered the even case)",
+            "next_steps": [
+              "add a test with an even window",
+              "decide what NaN readings should do"
+            ],
+            "unresolved": [
+              "the behaviour for NaN readings is still unmeasured"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}
