@@ -227,6 +227,14 @@ fn a_nonzero_exit_is_a_failure_with_the_streams_attached() {
     .expect_err("exit 3");
     assert_eq!(failure.class, ErrorClass::Execution);
     assert!(failure.message.contains("exited 3"), "{}", failure.message);
+    // Here no launcher is available, so no limit was applied; a failure's text says so, because the
+    // text is what the record keeps.
+    #[cfg(unix)]
+    assert!(
+        failure.message.contains("[limits: ") && failure.message.contains("NOT applied"),
+        "{}",
+        failure.message
+    );
     let fields = aporia_agent::json::fields(&failure.data).expect("data");
     assert_eq!(aporia_agent::json::u64_value(fields, "exit_code"), Ok(3));
 }

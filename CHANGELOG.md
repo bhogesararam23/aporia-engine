@@ -16,6 +16,10 @@ those are read later, possibly by another build.
   timeout. Every `exec` result records the limits requested, whether they were applied and what is known not to
   be enforced (the task limit against a superuser, a limit the platform cannot apply, Windows). Network isolation and a narrower filesystem
   view are not part of this and remain open under #86.
+- The `limits` an `exec` ran under are now in the journal, not only in the result handed to the model: the journal
+  keeps a result's text, so a successful result's text carries a `limits:` line and a failure's carries
+  `[limits: …]` when a limit was not applied or is what ended the command (#86; #115 had put them only in the
+  structured result).
 - The agent's experiment backlog is ranked by more than the model's priority label: within a priority, work
   that can start comes before work that is `blocked` or waits on another unfinished experiment, then the one
   citing more distinct evidence, then the earlier id. Ids were compared as text, so `X10` was listed before

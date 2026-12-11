@@ -238,8 +238,10 @@ memory and at most 16 GiB (Linux only, `RLIMIT_DATA`: macOS rejects `RLIMIT_AS` 
 `RLIMIT_DATA`, so it is not requested there), one written file of at most
 4 GiB, and — on Linux — at most 1024 more tasks than the user already runs (`RLIMIT_NPROC`, a per-user
 count, so it is measured against what is running when the command starts). They are fixed, not yet
-options. Each `exec` result records `limits`: what was requested, whether the launcher applied it, and
-what is known not to be enforced. If a limit cannot be applied the command still runs and the record says
+options. Each `exec` result records its limits: what was requested, whether the launcher applied them, and
+what is known not to be enforced. The journal keeps a result's text, so the text carries a `limits:` line (and a
+failure's text carries `[limits: …]` when a limit was not applied or is what ended the command); the same
+thing is in the result's structured `limits` field. If a limit cannot be applied the command still runs and the record says
 `applied: false` with the reason; a limit is never reported as applied when it was not. Known gaps,
 stated in the record where they apply: the kernel does not bind a superuser to the task limit; a limit the
 platform cannot apply (memory off Linux, tasks where `/proc` cannot be read) is simply not in `requested`;

@@ -185,6 +185,9 @@ impl Tool for RunCommand {
                         argv.join(" "),
                         outcome.duration_ms
                     );
+                    // The journal keeps a result's text and not its data, so this line is how the
+                    // persisted record names the limits the command ran under.
+                    let _ = writeln!(text, "limits: {}", outcome.limits.describe());
                     if !outcome.stdout.text.is_empty() {
                         let _ = writeln!(text, "stdout:\n{}", outcome.stdout.text.trim_end());
                     }
@@ -212,11 +215,14 @@ impl Tool for RunCommand {
                     });
                 }
                 let excerpt = excerpt(&outcome.stderr.text, &outcome.stdout.text);
-                Err(ToolFailure::new(
-                    ErrorClass::Execution,
-                    format!("`{}` {}: {excerpt}", argv.join(" "), outcome.ended_by()),
-                )
-                .with_data(data))
+                let mut message = format!("`{}` {}: {excerpt}", argv.join(" "), outcome.ended_by());
+                // A failing command's text is what the record keeps, so a limit that was not
+                // applied, or that is what ended the command, is named there; routine runs are not
+                // padded with it.
+                if outcome.limit_hit().is_some() || !outcome.limits.applied {
+                    let _ = write!(message, " [limits: {}]", outcome.limits.describe());
+                }
+                Err(ToolFailure::new(ErrorClass::Execution, message).with_data(data))
             }
             ExecStatus::LaunchFailed(reason) => Err(ToolFailure::new(
                 ErrorClass::Execution,
