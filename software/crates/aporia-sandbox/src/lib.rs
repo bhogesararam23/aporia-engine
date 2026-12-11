@@ -5,8 +5,9 @@
 //!
 //! What this crate guarantees is narrow and testable: the source is never written, the copy is
 //! complete for regular project content or the copy fails, a path a tool names resolves inside the
-//! workspace, and a child process is given no shell, a fixed working directory, a bounded lifetime
-//! and a bounded output. What it does not guarantee is written down in
+//! workspace, and a child process is given no shell, a fixed working directory, a bounded lifetime,
+//! a bounded output and, on Unix, kernel resource limits (see [`limits`]) whose application is
+//! reported for every command. What it does not guarantee is written down in
 //! `documentation/limitations.md`: this is copy isolation, not an operating-system jail.
 //!
 //! The digest comes from `aporia-store` rather than a second implementation here. A sandbox that
@@ -15,6 +16,7 @@
 
 pub mod copy;
 pub mod exec;
+pub mod limits;
 pub mod path;
 
 pub use copy::{CopyLimits, CopyReport, FileRecord, IGNORED_DIRS, Sandbox, SandboxError};
@@ -22,4 +24,5 @@ pub use exec::{
     Captured, ExecOutcome, ExecSpec, ExecStatus, exec_in, exec_in_with_cancel, is_sensitive_env,
     minimal_environment, signal_name,
 };
+pub use limits::{LAUNCHER_ARG, LimitReport, ResourceLimits, is_launcher, run_launcher};
 pub use path::PathError;

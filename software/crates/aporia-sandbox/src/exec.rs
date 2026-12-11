@@ -9,10 +9,13 @@
 //! pipes open, which is why draining stops at a deadline of its own and the outcome says whether
 //! the capture finished. That limitation is stated again in `documentation/limitations.md`.
 
+use crate::limits::{
+    LAUNCHER_FAILURE, LAUNCHER_PREFIX, LimitReport, ResourceLimits, is_launcher, launcher_argv,
+};
 use aporia_store::digest::Sha256;
 use std::fmt::Write as _;
 use std::io::Read;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -39,6 +42,10 @@ pub struct ExecSpec {
     /// When set, the child inherits ONLY these names (still minus credential-shaped ones).
     /// `None` keeps the name-policy scrub, which is what the first slice's tasks use.
     pub env_allowlist: Option<Vec<String>>,
+    /// Kernel limits to put on each process of the command; none by default.
+    pub limits: ResourceLimits,
+    /// The program that applies `limits` and then becomes the command (see [`crate::limits`]).
+    pub launcher: Option<PathBuf>,
 }
 
 impl ExecSpec {
@@ -50,7 +57,19 @@ impl ExecSpec {
             output_limit: DEFAULT_OUTPUT_LIMIT,
             env: Vec::new(),
             env_allowlist: None,
+            limits: ResourceLimits::none(),
+            launcher: None,
         }
+    }
+
+    /// Run the command under `limits`, applied by `launcher`. If the launcher cannot be used the
+    /// command still runs, unlimited, and [`ExecOutcome::limits`] says so; a limit is never reported
+    /// as applied when it was not.
+    #[must_use]
+    pub fn with_limits(mut self, limits: ResourceLimits, launcher: &Path) -> Self {
+        self.limits = limits;
+        self.launcher = Some(launcher.to_path_buf());
+        self
     }
 
     #[must_use]
@@ -127,6 +146,8 @@ pub struct ExecOutcome {
     pub stderr: Captured,
     /// Both pipes reached EOF before the drain grace ended.
     pub output_complete: bool,
+    /// Which resource limits were requested for the command and whether they were applied.
+    pub limits: LimitReport,
 }
 
 struct CaptureState {
@@ -365,11 +386,17 @@ pub fn exec_in_with_cancel(
 ) -> ExecOutcome {
     let started = Instant::now();
     if spec.argv.is_empty() {
-        return failure("the command line is empty".to_string(), started, true);
+        return failure(
+            "the command line is empty".to_string(),
+            started,
+            true,
+            LimitReport::unlimited(),
+        );
     }
-    let mut child = match spawn(directory, spec) {
+    let (argv, mut limits) = effective_command(spec);
+    let mut child = match spawn(directory, spec, &argv) {
         Ok(child) => child,
-        Err(reason) => return failure(reason, started, true),
+        Err(reason) => return failure(reason, started, true, limits),
     };
     let spawned = Instant::now();
 
@@ -391,25 +418,91 @@ pub fn exec_in_with_cancel(
         WaitEnd::Exited(status) => (Some(status), ExecStatus::Completed),
         WaitEnd::TimedOut => (None, ExecStatus::Timeout),
         WaitEnd::Cancelled => (None, ExecStatus::Cancelled),
-        WaitEnd::Failed(reason) => return failure(reason, started, false),
+        WaitEnd::Failed(reason) => return failure(reason, started, false, limits),
     };
     let (stdout, stderr, complete) = finish_capture(&stdout_state, &stderr_state);
+    let exit_code = exit_status.and_then(|status| status.code());
+
+    // The launcher reports that it could not apply a limit, or could not start the command, in its
+    // own words and with a status of its own. Believe that only when it is the launcher speaking.
+    if limits.applied
+        && matches!(exit_code, Some(code) if code == LAUNCHER_FAILURE || code == 127)
+        && stderr.text.starts_with(LAUNCHER_PREFIX)
+    {
+        let reason = stderr.text[LAUNCHER_PREFIX.len()..].trim().to_string();
+        if exit_code == Some(LAUNCHER_FAILURE) {
+            // The launcher refused before it ran anything, so nothing has happened that a second
+            // attempt could repeat. A platform that rejects one limit must not make every command
+            // unusable: run it without limits, and let the record say that and why.
+            let mut unlimited = spec.clone();
+            unlimited.limits = ResourceLimits::none();
+            unlimited.launcher = None;
+            let mut outcome = exec_in_with_cancel(directory, &unlimited, cancel);
+            outcome.limits = LimitReport::not_applied(
+                &spec.limits,
+                format!(
+                    "the launcher could not apply a limit ({reason}); the command ran without limits"
+                ),
+            );
+            return outcome;
+        }
+        limits = LimitReport::not_applied(&spec.limits, reason.clone());
+        return failure(reason, started, complete, limits);
+    }
 
     ExecOutcome {
         status,
-        exit_code: exit_status.and_then(|status| status.code()),
+        exit_code,
         signal: exit_status.and_then(terminating_signal),
         duration_ms: elapsed(started),
         stdout,
         stderr,
         output_complete: complete,
+        limits,
     }
 }
 
-fn spawn(directory: &Path, spec: &ExecSpec) -> Result<Child, String> {
-    let mut command = Command::new(&spec.argv[0]);
+/// The command line to run, and what is known about the limits on it. Limits are requested through
+/// a launcher; if there is none, or it is not one, the command runs as given and the report says
+/// that nothing was applied.
+fn effective_command(spec: &ExecSpec) -> (Vec<String>, LimitReport) {
+    if !spec.limits.any() {
+        return (spec.argv.clone(), LimitReport::unlimited());
+    }
+    let Some(launcher) = spec.launcher.as_deref() else {
+        return (
+            spec.argv.clone(),
+            LimitReport::not_applied(&spec.limits, "no launcher was given"),
+        );
+    };
+    if !cfg!(unix) {
+        return (
+            spec.argv.clone(),
+            LimitReport::not_applied(
+                &spec.limits,
+                "resource limits are not available on this platform",
+            ),
+        );
+    }
+    if !is_launcher(launcher) {
+        return (
+            spec.argv.clone(),
+            LimitReport::not_applied(
+                &spec.limits,
+                format!("`{}` is not a launcher", launcher.display()),
+            ),
+        );
+    }
+    (
+        launcher_argv(launcher, &spec.limits, &spec.argv),
+        LimitReport::applied(&spec.limits),
+    )
+}
+
+fn spawn(directory: &Path, spec: &ExecSpec, argv: &[String]) -> Result<Child, String> {
+    let mut command = Command::new(&argv[0]);
     command
-        .args(&spec.argv[1..])
+        .args(&argv[1..])
         .current_dir(directory)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -526,7 +619,7 @@ fn finish_capture(
     (stdout, stderr, out_done && err_done)
 }
 
-fn failure(reason: String, started: Instant, complete: bool) -> ExecOutcome {
+fn failure(reason: String, started: Instant, complete: bool, limits: LimitReport) -> ExecOutcome {
     ExecOutcome {
         status: ExecStatus::LaunchFailed(reason),
         exit_code: None,
@@ -535,6 +628,7 @@ fn failure(reason: String, started: Instant, complete: bool) -> ExecOutcome {
         stdout: Captured::empty(),
         stderr: Captured::empty(),
         output_complete: complete,
+        limits,
     }
 }
 
@@ -557,12 +651,32 @@ impl ExecOutcome {
         match (self.exit_code, self.signal) {
             (Some(code), _) => format!("exited {code}"),
             (None, Some(signal)) => {
-                format!(
+                let mut text = format!(
                     "was terminated by signal {signal} ({})",
                     signal_name(signal)
-                )
+                );
+                if let Some(limit) = self.limit_hit() {
+                    let _ = write!(text, ", the {limit} limit set for this command");
+                }
+                text
             }
             (None, None) => "ended without an exit status".to_string(),
+        }
+    }
+
+    /// The limit the signal that ended the process names, when limits were applied. `SIGXCPU` and
+    /// `SIGXFSZ` are sent by the kernel for exactly these two limits. A memory or task limit shows up
+    /// as a failed allocation or `fork` inside the program, which has no signal to point at, so it is
+    /// not claimed here.
+    #[must_use]
+    pub fn limit_hit(&self) -> Option<&'static str> {
+        if !self.limits.applied {
+            return None;
+        }
+        match self.signal? {
+            24 => Some("CPU-time"),
+            25 => Some("file-size"),
+            _ => None,
         }
     }
 }

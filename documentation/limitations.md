@@ -274,7 +274,11 @@ them; its own limits are in the next section, and the first slice keeps working 
 - **The sandbox is copy isolation, not an operating-system jail.** A command runs as the user, can read
   and write paths outside the workspace, and can use the network. Path containment governs the tools the
   host itself performs; it cannot govern what a child process does. Running adversarial code is outside
-  this slice's claim.
+  this slice's claim. What *is* enforced is a set of kernel resource limits on each command (CPU time,
+  memory, tasks, one file's size), applied by a launcher and recorded per command; see "Resource limits"
+  in [`agent-workbench.md`](agent-workbench.md). Not done: network isolation, a narrower filesystem view
+  (an approved interpreter can still read `~/.ssh`), per-tree rather than per-process CPU and memory
+  accounting (that needs cgroups), any limit on Windows, and the task limit against a superuser.
 - **A timeout or cancellation ends the process group, not every descendant.** On Unix the child leads a
   process group of its own and the whole group is killed when the command times out, is cancelled, or
   exits (so a background worker it left behind does not keep writing into the workspace). A process that
