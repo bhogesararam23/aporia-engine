@@ -44,12 +44,37 @@ impl Drop for Temp {
 /// choose to run them unisolated; the tests make that same explicit choice, and the record they read
 /// says `DEGRADED`. A Linux machine whose kernel forbids user namespaces can do the same with
 /// `APORIA_TEST_DEGRADED=1`; CI does not, and instead fails if it cannot isolate.
+///
+/// `APORIA_TEST_SECCOMP=allowlist` runs the same workflows under the strict default-deny system-call
+/// filter, with hardening required, so that the three demonstrations (Python, Node, Rust) are the
+/// measurement of whether ordinary tools survive it.
 pub fn isolation_flags() -> Vec<String> {
-    if cfg!(target_os = "linux") && std::env::var_os("APORIA_TEST_DEGRADED").is_none() {
-        Vec::new()
+    if view_expected() {
+        if strict_seccomp() {
+            vec![
+                "--seccomp-profile".to_string(),
+                "allowlist".to_string(),
+                "--require-hardening".to_string(),
+            ]
+        } else {
+            Vec::new()
+        }
     } else {
         vec!["--allow-degraded-sandbox".to_string()]
     }
+}
+
+/// Whether this machine builds an enforced view (Linux namespaces, macOS Seatbelt) and the test run
+/// has not asked to be degraded. Where it does not, the tests make the explicit choice to run
+/// unisolated and the record says `DEGRADED`.
+pub fn view_expected() -> bool {
+    cfg!(any(target_os = "linux", target_os = "macos"))
+        && std::env::var_os("APORIA_TEST_DEGRADED").is_none()
+}
+
+/// Whether the strict filter was asked for by the environment.
+pub fn strict_seccomp() -> bool {
+    std::env::var("APORIA_TEST_SECCOMP").is_ok_and(|value| value == "allowlist")
 }
 
 /// What a finished `aporia` process left.
@@ -73,9 +98,9 @@ pub fn aporia(args: &[String]) -> Ran {
     }
 }
 
-/// On Linux, every program in the record ran inside the enforced view and none was refused.
+/// Where a view is built, every program in the record ran inside it and none was refused.
 pub fn assert_programs_were_isolated(journal: &str) {
-    if cfg!(target_os = "linux") && std::env::var_os("APORIA_TEST_DEGRADED").is_none() {
+    if view_expected() {
         assert!(
             journal.contains("isolation: isolation enforced"),
             "no command in the record says it ran isolated"
@@ -84,6 +109,12 @@ pub fn assert_programs_were_isolated(journal: &str) {
             !journal.contains("DEGRADED") && !journal.contains("REFUSED"),
             "a command ran degraded or was refused"
         );
+        if strict_seccomp() {
+            assert!(
+                journal.contains("\"seccomp_profile\":\"allowlist\""),
+                "the strict profile was asked for and the record does not say it ran"
+            );
+        }
     } else {
         assert!(
             journal.contains("DEGRADED"),

@@ -95,9 +95,9 @@ fn the_real_corpus_project_completes_and_leaves_a_verifiable_record() {
     assert!(report.contains("scripted"), "{report}");
     assert!(report.contains("No model was consulted"), "{report}");
     assert!(report.contains("Finding 1"), "{report}");
-    if cfg!(target_os = "linux") && std::env::var_os("APORIA_TEST_DEGRADED").is_none() {
+    if common::view_expected() {
         assert!(
-            report.contains("- isolation: isolation enforced (private root; network denied"),
+            report.contains("- isolation: isolation enforced ("),
             "the instrument ran inside the measured view and the report says so: {report}"
         );
     } else {

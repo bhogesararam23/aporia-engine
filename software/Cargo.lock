@@ -75,6 +75,14 @@ name = "aporia-evidence"
 version = "0.1.0"
 
 [[package]]
+name = "aporia-hardening"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "windows-sys",
+]
+
+[[package]]
 name = "aporia-ir"
 version = "0.1.0"
 
@@ -120,6 +128,7 @@ dependencies = [
 name = "aporia-sandbox"
 version = "0.1.0"
 dependencies = [
+ "aporia-hardening",
  "aporia-store",
  "rustix",
 ]

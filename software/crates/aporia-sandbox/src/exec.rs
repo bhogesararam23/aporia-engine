@@ -9,6 +9,7 @@
 //! pipes open, which is why draining stops at a deadline of its own and the outcome says whether
 //! the capture finished. That limitation is stated again in `documentation/limitations.md`.
 
+use crate::cgroup::{Cgroup, CgroupLimits};
 use crate::isolation::{
     IsolationMode, IsolationPolicy, IsolationReport, NetworkAccess, SANDBOX_HOME, SANDBOX_TMP,
 };
@@ -450,8 +451,8 @@ pub fn exec_in_with_cancel(
         isolated,
         isolation,
     } = plan;
-    let mut child = match spawn(directory, spec, &argv, isolated.as_ref()) {
-        Ok(child) => child,
+    let (mut child, tree) = match spawn(directory, spec, &argv, isolated.as_ref()) {
+        Ok(started) => started,
         Err(reason) => {
             let mut outcome = failure(reason, started, true, limits);
             outcome.isolation = isolation;
@@ -473,7 +474,7 @@ pub fn exec_in_with_cancel(
     // whose first launch is delayed by a policy verdict could report a 5-second child as having
     // no timeout at all, because the launch itself had already spent the budget.
     let deadline = spawned + Duration::from_millis(spec.timeout_ms.max(1));
-    let ended = wait_for(&mut child, deadline, cancel);
+    let ended = wait_for(&mut child, &tree, deadline, cancel);
     let (exit_status, status) = match ended {
         WaitEnd::Exited(status) => (Some(status), ExecStatus::Completed),
         WaitEnd::TimedOut => (None, ExecStatus::Timeout),
@@ -549,6 +550,7 @@ pub fn exec_in_with_cancel(
         return outcome;
     }
 
+    tree.describe_into(&mut limits, &spec.limits);
     ExecOutcome {
         status,
         exit_code,
@@ -582,7 +584,53 @@ fn measured_report(isolated: Option<&Isolated>, fallback: IsolationReport) -> Is
     if measured.is_empty() {
         return IsolationReport::refused("the launcher wrote an empty report");
     }
+    let mut measured = measured;
+    cgroup_facts(&isolated.cgroup, &mut measured);
     IsolationReport::enforced(measured, isolated.network)
+}
+
+/// The most tasks a command's tree may hold when a cgroup bounds it.
+const MAX_TREE_TASKS: u64 = 4096;
+
+/// What the cgroup did, from its own files and from the view's own `/proc/self/cgroup`: a cgroup is
+/// reported `enforced` only if the command was measured inside it and the kernel's counters were read.
+fn cgroup_facts(cgroup: &Result<Cgroup, String>, measured: &mut Vec<(String, String)>) {
+    let fact = |measured: &mut Vec<(String, String)>, key: &str, value: String| {
+        measured.push((key.to_string(), value));
+    };
+    match cgroup {
+        Err(reason) => fact(measured, "cgroup_status", format!("unsupported: {reason}")),
+        Ok(cgroup) => {
+            let member = measured
+                .iter()
+                .find(|(key, _)| key == "cgroup_membership")
+                .map(|(_, value)| value.clone())
+                .unwrap_or_default();
+            if !member.ends_with(cgroup.leaf()) {
+                fact(
+                    measured,
+                    "cgroup_status",
+                    format!(
+                        "unsupported: the command was measured in `{member}`, not in {}",
+                        cgroup.leaf()
+                    ),
+                );
+                return;
+            }
+            let back = cgroup.readback();
+            fact(measured, "cgroup_status", "enforced".to_string());
+            fact(measured, "cgroup_path", cgroup.path().display().to_string());
+            fact(measured, "cgroup_memory_max", back.memory_max);
+            fact(measured, "cgroup_pids_max", back.pids_max);
+            fact(measured, "cgroup_oom_kills", back.oom_kills.to_string());
+            fact(
+                measured,
+                "cgroup_pids_limit_hits",
+                back.pids_limit_hits.to_string(),
+            );
+            fact(measured, "cgroup_memory_peak", back.memory_peak);
+        }
+    }
 }
 
 /// One command's private directory for the launcher: the new root is built in it and the report is
@@ -618,6 +666,12 @@ struct Isolated {
     network: NetworkAccess,
     report: PathBuf,
     env: Vec<(String, String)>,
+    /// The cgroup that bounds the command's whole process tree, or why there is none.
+    cgroup: Result<Cgroup, String>,
+    /// Where the command's `HOME` and temporary directory are: fixed paths inside a Linux view, host
+    /// directories the Seatbelt profile makes writable on macOS.
+    home: String,
+    tmp: String,
     // Held so the directory outlives the command and is removed after the report is read.
     _scratch: ScratchDir,
 }
@@ -647,7 +701,15 @@ fn plan_command(directory: &Path, spec: &ExecSpec) -> Result<Plan, Box<Refusal>>
             isolation: IsolationReport::not_requested(),
         });
     };
-    if let Some(reason) = isolation_unavailable(directory, spec, policy) {
+    let mut reason = isolation_unavailable(directory, spec, policy);
+    let mut seatbelt = None;
+    if reason.is_none() && cfg!(target_os = "macos") {
+        match plan_seatbelt(directory, spec, policy) {
+            Ok(plan) => seatbelt = Some(plan),
+            Err(why) => reason = Some(why),
+        }
+    }
+    if let Some(reason) = reason {
         return match policy.mode {
             IsolationMode::Enforce => Err(Box::new(Refusal {
                 reason: format!(
@@ -667,6 +729,9 @@ fn plan_command(directory: &Path, spec: &ExecSpec) -> Result<Plan, Box<Refusal>>
             }
         };
     }
+    if let Some(plan) = seatbelt {
+        return Ok(plan);
+    }
     let launcher = spec
         .launcher
         .as_deref()
@@ -679,11 +744,24 @@ fn plan_command(directory: &Path, spec: &ExecSpec) -> Result<Plan, Box<Refusal>>
         })
     })?;
     let report = scratch.0.join("report");
+    let cgroup = if spec.limits.memory_bytes.is_none() && spec.limits.tasks.is_none() {
+        Err(
+            "no memory or task limit was requested, so there is nothing for a cgroup to bound"
+                .to_string(),
+        )
+    } else {
+        Cgroup::create(CgroupLimits {
+            memory_bytes: spec.limits.memory_bytes,
+            // A tree needs far fewer tasks than a host-wide process count plus a margin.
+            tasks: spec.limits.tasks.map(|tasks| tasks.min(MAX_TREE_TASKS)),
+        })
+    };
     let request = IsolationRequest {
         policy,
         cwd: directory,
         scratch: &scratch.0,
         report: &report,
+        cgroup: cgroup.as_ref().ok(),
     };
     let argv = launcher_argv(launcher, &spec.limits, Some(&request), &spec.argv);
     let limits = if spec.limits.any() {
@@ -698,6 +776,126 @@ fn plan_command(directory: &Path, spec: &ExecSpec) -> Result<Plan, Box<Refusal>>
             network: policy.network,
             report,
             env: policy.env.clone(),
+            cgroup,
+            home: SANDBOX_HOME.to_string(),
+            tmp: SANDBOX_TMP.to_string(),
+            _scratch: scratch,
+        }),
+        isolation: IsolationReport::refused("the command did not start"),
+    })
+}
+
+/// The macOS view: a Seatbelt profile for this command, probed before the command is allowed to run.
+/// Everything that can go wrong is an `Err` the caller turns into a refusal or, by permission, a
+/// degraded run: a missing `sandbox-exec`, a profile the system rejects, a probe that found a hole.
+#[allow(clippy::too_many_lines)] // one linear sequence: profile, probe, argv
+fn plan_seatbelt(
+    directory: &Path,
+    spec: &ExecSpec,
+    policy: &IsolationPolicy,
+) -> Result<Plan, String> {
+    const SANDBOX_EXEC: &str = "/usr/bin/sandbox-exec";
+    if !Path::new(SANDBOX_EXEC).exists() {
+        return Err(format!("{SANDBOX_EXEC} is not present on this macOS"));
+    }
+    let launcher = spec
+        .launcher
+        .as_deref()
+        .expect("isolation_unavailable checked the launcher");
+    let scratch = ScratchDir::create(&policy.scratch)?;
+    let tmp = scratch.0.join("tmp");
+    let home = policy
+        .home
+        .clone()
+        .unwrap_or_else(|| scratch.0.join("home"));
+    for dir in [&tmp, &home] {
+        std::fs::create_dir_all(dir)
+            .map_err(|error| format!("cannot create {}: {error}", dir.display()))?;
+    }
+    let canary = scratch.0.join("canary");
+    std::fs::write(&canary, b"outside the view")
+        .map_err(|error| format!("cannot write the probe's canary: {error}"))?;
+    let network = matches!(policy.network, NetworkAccess::Allowed);
+    let mut read_write = policy.read_write.clone();
+    read_write.extend([tmp.clone(), home.clone()]);
+    let profile = crate::seatbelt::profile(&crate::seatbelt::Spec {
+        read_only: policy.read_only.clone(),
+        read_write,
+        launcher: launcher.to_path_buf(),
+        network,
+    });
+    let profile_path = scratch.0.join("profile.sb");
+    std::fs::write(&profile_path, &profile)
+        .map_err(|error| format!("cannot write the Seatbelt profile: {error}"))?;
+    // The probe: the same profile, the launcher binary, what the command must not be able to do.
+    let real_home = std::env::var("HOME").unwrap_or_else(|_| "/var/root".to_string());
+    // A listener on the host's loopback, for the probe to be refused at. Held until the probe ends.
+    let listener = std::net::TcpListener::bind("127.0.0.1:0")
+        .map_err(|error| format!("cannot open the loopback probe listener: {error}"))?;
+    let port = listener.local_addr().map_or(0, |address| address.port());
+    let output = Command::new(SANDBOX_EXEC)
+        .arg("-f")
+        .arg(&profile_path)
+        .arg(launcher)
+        .arg(crate::limits::LAUNCHER_ARG)
+        .arg("--seatbelt-probe")
+        .arg(&canary)
+        .arg(&real_home)
+        .arg(directory)
+        .arg(if network { "net" } else { "nonet" })
+        .arg(port.to_string())
+        .env_clear()
+        .stdin(Stdio::null())
+        .output()
+        .map_err(|error| format!("cannot run {SANDBOX_EXEC}: {error}"))?;
+    if !output.status.success() {
+        return Err(format!(
+            "the Seatbelt profile could not be applied: {}",
+            String::from_utf8_lossy(&output.stderr).trim()
+        ));
+    }
+    let mut measured: Vec<(String, String)> = String::from_utf8_lossy(&output.stdout)
+        .lines()
+        .filter_map(|line| line.split_once('='))
+        .map(|(key, value)| (key.to_string(), value.to_string()))
+        .collect();
+    drop(listener);
+    crate::seatbelt::verify(&measured, network)?;
+    measured.push(("platform".to_string(), "macos".to_string()));
+    measured.push(("seatbelt_status".to_string(), "enforced".to_string()));
+    measured.push((
+        "rlimits_applied".to_string(),
+        spec.limits.entries_count().to_string(),
+    ));
+    let report = scratch.0.join("report");
+    let text = measured
+        .iter()
+        .map(|(key, value)| format!("{key}={value}"))
+        .collect::<Vec<_>>()
+        .join("\n");
+    std::fs::write(&report, text).map_err(|error| format!("cannot write the report: {error}"))?;
+    let mut inner = vec![
+        SANDBOX_EXEC.to_string(),
+        "-f".to_string(),
+        profile_path.to_string_lossy().to_string(),
+    ];
+    inner.extend(spec.argv.iter().cloned());
+    let argv = launcher_argv(launcher, &spec.limits, None, &inner);
+    let limits = if spec.limits.any() {
+        LimitReport::applied(&spec.limits)
+    } else {
+        LimitReport::unlimited()
+    };
+    Ok(Plan {
+        argv,
+        limits,
+        isolated: Some(Isolated {
+            network: policy.network,
+            report,
+            env: policy.env.clone(),
+            cgroup: Err("cgroups are a Linux mechanism".to_string()),
+            home: home.to_string_lossy().to_string(),
+            tmp: tmp.to_string_lossy().to_string(),
             _scratch: scratch,
         }),
         isolation: IsolationReport::refused("the command did not start"),
@@ -711,10 +909,15 @@ fn isolation_unavailable(
     spec: &ExecSpec,
     policy: &IsolationPolicy,
 ) -> Option<String> {
-    if !cfg!(target_os = "linux") {
+    if !cfg!(any(target_os = "linux", target_os = "macos")) {
         return Some(format!(
-            "filesystem and network isolation is implemented on Linux only, and this is {}",
-            std::env::consts::OS
+            "filesystem and network isolation is implemented on Linux (namespaces, Landlock, seccomp) and macOS (Seatbelt) only, and this is {}{}",
+            std::env::consts::OS,
+            if cfg!(windows) {
+                "; a job object bounds and ends the command's process tree but restricts neither files nor network, and AppContainer is not implemented"
+            } else {
+                ""
+            }
         ));
     }
     let Some(launcher) = spec.launcher.as_deref() else {
@@ -752,6 +955,14 @@ fn effective_command(spec: &ExecSpec) -> (Vec<String>, LimitReport) {
     if !spec.limits.any() {
         return (spec.argv.clone(), LimitReport::unlimited());
     }
+    if cfg!(windows) {
+        // No launcher is involved: the host places the command in a job object as it starts it, and
+        // the report is completed from what the kernel says about that job once the command ran.
+        return (
+            spec.argv.clone(),
+            LimitReport::not_applied(&spec.limits, "the job object was not read back"),
+        );
+    }
     let Some(launcher) = spec.launcher.as_deref() else {
         return (
             spec.argv.clone(),
@@ -787,7 +998,7 @@ fn spawn(
     spec: &ExecSpec,
     argv: &[String],
     isolated: Option<&Isolated>,
-) -> Result<Child, String> {
+) -> Result<(Child, Tree), String> {
     let mut command = Command::new(&argv[0]);
     command
         .args(&argv[1..])
@@ -812,9 +1023,11 @@ fn spawn(
     }
     if isolated.is_some() {
         // Where the view puts them, whatever the host's `HOME` was or the command asked for.
-        command.env("HOME", SANDBOX_HOME);
-        for name in ["TMPDIR", "TEMP", "TMP"] {
-            command.env(name, SANDBOX_TMP);
+        if let Some(isolated) = isolated {
+            command.env("HOME", &isolated.home);
+            for name in ["TMPDIR", "TEMP", "TMP"] {
+                command.env(name, &isolated.tmp);
+            }
         }
     }
     command.env("APORIA_SANDBOX", "1");
@@ -825,9 +1038,98 @@ fn spawn(
         use std::os::unix::process::CommandExt;
         command.process_group(0);
     }
-    command
+    #[cfg(windows)]
+    {
+        spawn_in_job(&mut command, spec)
+    }
+    #[cfg(not(windows))]
+    {
+        command
+            .spawn()
+            .map(|child| (child, Tree::default()))
+            .map_err(|error| format!("cannot start `{}`: {error}", spec.argv[0]))
+    }
+}
+
+/// Start the command suspended, put it in a job object, and only then let it run, so that it and
+/// everything it starts are in the job from its first instruction. Not being able to do that is a
+/// refusal: a tree that cannot be ended is not something to run.
+#[cfg(windows)]
+fn spawn_in_job(command: &mut Command, spec: &ExecSpec) -> Result<(Child, Tree), String> {
+    use aporia_hardening::job::{Job, JobLimits};
+    use std::os::windows::process::CommandExt;
+    const CREATE_SUSPENDED: u32 = 0x0000_0004;
+    let job = Job::create(&JobLimits {
+        memory_bytes: spec.limits.memory_bytes,
+        active_processes: spec
+            .limits
+            .tasks
+            .map(|tasks| u32::try_from(tasks.min(MAX_TREE_TASKS)).unwrap_or(u32::MAX)),
+        cpu_seconds: spec.limits.cpu_seconds,
+    })
+    .map_err(|error| {
+        format!(
+            "cannot create the job object for `{}`: {error}",
+            spec.argv[0]
+        )
+    })?;
+    command.creation_flags(CREATE_SUSPENDED);
+    let mut child = command
         .spawn()
-        .map_err(|error| format!("cannot start `{}`: {error}", spec.argv[0]))
+        .map_err(|error| format!("cannot start `{}`: {error}", spec.argv[0]))?;
+    if let Err(error) = job.assign_and_resume(&child) {
+        let _ = child.kill();
+        let _ = child.wait();
+        return Err(format!(
+            "cannot place `{}` in its job object, so its process tree could not be ended: {error}",
+            spec.argv[0]
+        ));
+    }
+    Ok((child, Tree { job: Some(job) }))
+}
+
+/// What ends a command's descendants: a process group on Unix (the child leads one), a job object on
+/// Windows (the child and everything it starts are in one).
+#[derive(Default)]
+struct Tree {
+    #[cfg(windows)]
+    job: Option<aporia_hardening::job::Job>,
+}
+
+impl Tree {
+    /// Kill everything the child started that is still running. Best effort: the usual case is that
+    /// there is nothing left, which is not an error.
+    #[cfg_attr(not(windows), allow(clippy::unused_self))]
+    fn end_descendants(&self, child: &Child) {
+        #[cfg(unix)]
+        {
+            use rustix::process::{Pid, Signal, kill_process_group};
+            if let Some(group) = i32::try_from(child.id()).ok().and_then(Pid::from_raw) {
+                let _ = kill_process_group(group, Signal::KILL);
+            }
+        }
+        #[cfg(windows)]
+        {
+            let _ = child;
+            if let Some(job) = &self.job {
+                job.terminate();
+            }
+        }
+        #[cfg(not(any(unix, windows)))]
+        let _ = child;
+    }
+
+    /// Say what the job did and what it did not, in the limit report. Only a job reads back from the
+    /// kernel; elsewhere the launcher's own report stands.
+    #[cfg_attr(not(windows), allow(clippy::unused_self))]
+    fn describe_into(&self, report: &mut LimitReport, requested: &ResourceLimits) {
+        #[cfg(windows)]
+        if let Some(job) = &self.job {
+            report.note_job(&job.readback(), requested);
+        }
+        #[cfg(not(windows))]
+        let _ = (report, requested);
+    }
 }
 
 enum WaitEnd {
@@ -837,28 +1139,33 @@ enum WaitEnd {
     Failed(String),
 }
 
-fn wait_for(child: &mut Child, deadline: Instant, cancel: Option<&AtomicBool>) -> WaitEnd {
+fn wait_for(
+    child: &mut Child,
+    tree: &Tree,
+    deadline: Instant,
+    cancel: Option<&AtomicBool>,
+) -> WaitEnd {
     loop {
         if cancel.is_some_and(|flag| flag.load(Ordering::SeqCst)) {
-            end_tree(child);
+            end_tree(child, tree);
             return WaitEnd::Cancelled;
         }
         match child.try_wait() {
             Ok(Some(status)) => {
                 // The child is gone; anything it left running is not part of the result and would
                 // go on writing into the workspace after the tool result is recorded.
-                end_descendants(child);
+                tree.end_descendants(child);
                 return WaitEnd::Exited(status);
             }
             Ok(None) => {
                 if Instant::now() >= deadline {
-                    end_tree(child);
+                    end_tree(child, tree);
                     return WaitEnd::TimedOut;
                 }
                 thread::sleep(Duration::from_millis(5));
             }
             Err(error) => {
-                end_tree(child);
+                end_tree(child, tree);
                 return WaitEnd::Failed(format!("cannot wait for the child: {error}"));
             }
         }
@@ -866,34 +1173,11 @@ fn wait_for(child: &mut Child, deadline: Instant, cancel: Option<&AtomicBool>) -
 }
 
 /// End the child and everything it started, and reap the child.
-fn end_tree(child: &mut Child) {
-    end_descendants(child);
+fn end_tree(child: &mut Child, tree: &Tree) {
+    tree.end_descendants(child);
     let _ = child.kill();
     let _ = child.wait();
 }
-
-/// Kill the process group the child leads (Unix), or its process tree (Windows). Best effort: the
-/// group may already be empty, which is the usual case and not an error.
-#[cfg(unix)]
-fn end_descendants(child: &Child) {
-    use rustix::process::{Pid, Signal, kill_process_group};
-    if let Some(group) = i32::try_from(child.id()).ok().and_then(Pid::from_raw) {
-        let _ = kill_process_group(group, Signal::KILL);
-    }
-}
-
-#[cfg(windows)]
-fn end_descendants(child: &Child) {
-    // `taskkill /T` walks the tree; there is no safe-Rust job-object API in `std`.
-    let _ = Command::new("taskkill")
-        .args(["/T", "/F", "/PID", &child.id().to_string()])
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status();
-}
-
-#[cfg(not(any(unix, windows)))]
-fn end_descendants(_child: &Child) {}
 
 fn finish_capture(
     stdout_state: &Arc<Mutex<CaptureState>>,

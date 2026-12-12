@@ -10,6 +10,8 @@
 //! | no sight of, or signal to, the host's processes | PID namespace and a `/proc` that belongs to it |
 //! | no shared memory or message queues with the host | IPC namespace |
 //! | everything it started dies with it | it *is* the PID namespace's init: when it exits, or the launcher is killed, the kernel kills the rest |
+//! | file access restated by the kernel's access check | a Landlock ruleset built from the same paths the mounts expose (`harden.rs`) |
+//! | no mounting, no nested user namespace, no `bpf`, `io_uring`, keyrings, module loading | a seccomp **denylist** (`harden.rs`) |
 //!
 //! The launcher runs in two stages because a user namespace must be entered by a process that has
 //! no other thread, and a PID namespace only applies to the *children* of the process that creates
@@ -19,14 +21,17 @@
 //! never started and the launcher says why in its own words, which is how the host knows the
 //! difference between "the command failed" and "the isolation could not be built".
 //!
-//! Everything here goes through `rustix`'s safe wrappers. The workspace forbids `unsafe`, and this
-//! module does not weaken that.
+//! Everything here goes through `rustix`'s safe wrappers. This crate forbids `unsafe`. The two kernel
+//! layers applied last, which have no safe wrapper, live in the `aporia-hardening` crate, the one
+//! place in the workspace that may use it.
 //!
-//! What this is not, said once so the code does not have to repeat it: it is not a system-call
-//! filter, so a flaw in the kernel's unprivileged interface is outside what it blocks; and it is
-//! enforced by the kernel the host is running, so a kernel that refuses user namespaces (a hardened
-//! distribution, a container with the default seccomp profile) refuses the sandbox too, and the
-//! caller must fail closed or accept a degraded run explicitly.
+//! What this is not, said once so the code does not have to repeat it: the system-call filter is a
+//! **denylist**, so a flaw in a call it does not name is outside what it blocks; Landlock and the
+//! filter exist only where the kernel has them, and where it does not the report says so (or, for a
+//! caller that requires them, the command does not run); and everything is enforced by the kernel the
+//! host is running, so a kernel that refuses user namespaces (a hardened distribution, a container
+//! with the default seccomp profile) refuses the sandbox too, and the caller must fail closed or
+//! accept a degraded run explicitly.
 
 use crate::limits::{LAUNCHER_FAILURE, LAUNCHER_PREFIX, LaunchArgs, apply_limits};
 use rustix::fs::{StatVfsMountFlags, statvfs};
@@ -58,12 +63,19 @@ pub(crate) struct IsolationArgs {
     pub tmp_bytes: u64,
     pub cwd: PathBuf,
     pub report: PathBuf,
+    /// Refuse to start the command when a hardening layer is unavailable (see `crate::harden`).
+    pub require_hardening: bool,
+    /// Use at most this Landlock ABI (`Some(0)`: none), to measure what an older kernel would do.
+    pub landlock_abi_cap: Option<u32>,
+    /// A cgroup directory the host made for this command; the launcher joins it first.
+    pub cgroup: Option<PathBuf>,
+    pub seccomp: crate::isolation::SeccompProfile,
 }
 
 /// The files of `/etc` a dynamically linked program, a name lookup and a time-zone conversion need.
 /// Nothing that holds a secret is on the list: `shadow`, `ssh`, `ssl/private`, `sudoers` and
 /// `hostname`-style identifiers are not here.
-const ETC_FILES: [&str; 9] = [
+pub(crate) const ETC_FILES: [&str; 9] = [
     "/etc/ld.so.cache",
     "/etc/ld.so.conf",
     "/etc/ld.so.conf.d",
@@ -77,7 +89,7 @@ const ETC_FILES: [&str; 9] = [
 
 /// The device nodes a program legitimately uses. `/dev/tty` is absent on purpose: the command has
 /// no controlling terminal.
-const DEVICES: [&str; 5] = [
+pub(crate) const DEVICES: [&str; 5] = [
     "/dev/null",
     "/dev/zero",
     "/dev/full",
@@ -108,6 +120,16 @@ pub(crate) fn run(parsed: &LaunchArgs, isolation: &IsolationArgs, raw: &[String]
 /// What the kernel must allow for this to work, asked as questions the launcher can answer from its
 /// own process. A failed question is a refusal the host reports, never a silent fallback.
 fn stage_one(isolation: &IsolationArgs, raw: &[String]) -> i32 {
+    // First, before any process of the command's tree exists: everything this launcher starts is
+    // born in the cgroup, so no descendant is ever outside it. Writing `0` moves the writer.
+    if let Some(cgroup) = &isolation.cgroup
+        && let Err(error) = fs::write(cgroup.join("cgroup.procs"), "0")
+    {
+        return fail(&format!(
+            "cannot join the cgroup {}: {error}",
+            cgroup.display()
+        ));
+    }
     // Before the namespace exists: inside it an unmapped uid reads as 65534.
     let uid = getuid().as_raw();
     let gid = rustix::process::getgid().as_raw();
@@ -190,6 +212,8 @@ fn stage_two(parsed: &LaunchArgs, isolation: &IsolationArgs) -> i32 {
     if let Err(error) = set_parent_process_death_signal(Some(Signal::KILL)) {
         return fail(&format!("cannot arm the parent-death signal: {error}"));
     }
+    // Counted before this process opens anything of its own: whatever is open now was inherited.
+    let inherited = aporia_hardening::descriptors::open_beyond_stdio().len();
     let mut report = match fs::File::create(&isolation.report) {
         Ok(file) => file,
         Err(error) => {
@@ -213,8 +237,21 @@ fn stage_two(parsed: &LaunchArgs, isolation: &IsolationArgs) -> i32 {
     if let Err(message) = drop_privileges() {
         return fail(&message);
     }
-    let measured = measure();
-    if let Err(message) = verify(&measured, isolation) {
+    // Last, because both layers are irreversible and everything above needed what they take away.
+    let hardening = match crate::harden::apply(isolation, isolation.require_hardening) {
+        Ok(hardening) => hardening,
+        Err(message) => return fail(&message),
+    };
+    let mut measured = measure();
+    measured.push(("inherited_descriptors".to_string(), inherited.to_string()));
+    measured.push((
+        "rlimits_applied".to_string(),
+        parsed.limits.len().to_string(),
+    ));
+    measured.extend(hardening.facts);
+    if let Err(message) =
+        verify(&measured, isolation).and_then(|()| crate::harden::verify(&measured))
+    {
         return fail(&format!(
             "the finished view failed its own check: {message}"
         ));
@@ -578,6 +615,14 @@ fn measure() -> Vec<(String, String)> {
     ] {
         facts.push((key.to_string(), field(name)));
     }
+    // Where the kernel says this process is, for the host to compare with the cgroup it made.
+    let membership = fs::read_to_string("/proc/self/cgroup")
+        .unwrap_or_default()
+        .lines()
+        .find_map(|line| line.strip_prefix("0::"))
+        .unwrap_or("")
+        .to_string();
+    facts.push(("cgroup_membership".to_string(), membership));
     let interfaces: Vec<String> = fs::read_to_string("/proc/net/dev")
         .unwrap_or_default()
         .lines()
@@ -640,6 +685,12 @@ fn verify(measured: &[(String, String)], isolation: &IsolationArgs) -> Result<()
     }
     if get("no_new_privs") != "1" {
         return Err("no_new_privs is not set".to_string());
+    }
+    if get("inherited_descriptors") != "0" {
+        return Err(format!(
+            "{} descriptors inherited from the host were still open",
+            get("inherited_descriptors")
+        ));
     }
     if get("root_filesystem") != "tmpfs" || get("root_read_only") != "true" {
         return Err(format!(

@@ -68,10 +68,11 @@ fn main() {
             let code = args.get(1).and_then(|s| s.parse().ok()).unwrap_or(1);
             std::process::exit(code);
         }
-        Some("spin" | "alloc" | "write" | "tasks" | "limits") => misbehave(&args),
+        Some("spin" | "alloc" | "hold" | "tree" | "write" | "tasks" | "limits") => misbehave(&args),
         Some(
             "read" | "put" | "list" | "connect" | "udp" | "unix" | "kill" | "pids" | "mount"
-            | "chroot" | "sethostname" | "detach" | "uname" | "status" | "loopback" | "abstract",
+            | "chroot" | "sethostname" | "detach" | "uname" | "status" | "loopback" | "abstract"
+            | "syscall" | "fds" | "link" | "rename" | "truncate" | "mkdir" | "fill" | "poke",
         ) => probe(&args),
         _ => {
             eprintln!(
@@ -102,6 +103,42 @@ fn misbehave(args: &[String]) {
                 mib += 16;
             }
             println!("reserved {mib} of {target} MiB");
+        }
+        // Allocate and *touch* this many MiB (resident, not just reserved), then hold them.
+        Some("hold") => {
+            let mib: usize = args.get(1).and_then(|s| s.parse().ok()).unwrap_or(0);
+            let hold_ms: u64 = args.get(2).and_then(|s| s.parse().ok()).unwrap_or(0);
+            let mut memory = vec![0_u8; mib << 20];
+            for page in (0..memory.len()).step_by(4096) {
+                memory[page] = 1;
+            }
+            std::hint::black_box(&memory);
+            std::thread::sleep(std::time::Duration::from_millis(hold_ms));
+            println!("held {mib} MiB");
+        }
+        // Start `count` processes that each hold `mib` MiB for a while and wait for all of them:
+        // every one fits any per-process limit, and together they may not fit a tree's.
+        Some("tree") => {
+            let count: usize = args.get(1).and_then(|s| s.parse().ok()).unwrap_or(0);
+            let mib = args.get(2).map_or("0", String::as_str);
+            let exe = std::env::current_exe().expect("exe");
+            let children: Vec<_> = (0..count)
+                .filter_map(|_| {
+                    std::process::Command::new(&exe)
+                        .args(["hold", mib, "1500"])
+                        .stdout(std::process::Stdio::null())
+                        .spawn()
+                        .ok()
+                })
+                .collect();
+            let started = children.len();
+            let mut finished = 0;
+            for mut child in children {
+                if child.wait().is_ok_and(|status| status.success()) {
+                    finished += 1;
+                }
+            }
+            println!("tree: started {started}, finished {finished} of {count}");
         }
         Some("write") => {
             let path = args.get(1).expect("a path");
@@ -169,6 +206,41 @@ fn probe(args: &[String]) {
         "put" => report(
             "put",
             std::fs::write(arg(1), arg(2))
+                .map(|()| String::new())
+                .map_err(|error| error.to_string()),
+        ),
+        // Write 1 MiB chunks into a new file until `arg(2)` MiB are written or the write fails, and say
+        // how many made it and why it stopped: what a full private `/tmp` looks like to a program.
+        "fill" => {
+            use std::io::Write;
+            let wanted: usize = arg(2).parse().unwrap_or(0);
+            let chunk = vec![7_u8; 1 << 20];
+            let mut written = 0_usize;
+            let mut stopped = "reached the target".to_string();
+            match std::fs::File::create(arg(1)) {
+                Ok(mut file) => {
+                    while written < wanted {
+                        if let Err(error) = file.write_all(&chunk).and_then(|()| file.flush()) {
+                            stopped = error.to_string();
+                            break;
+                        }
+                        written += 1;
+                    }
+                }
+                Err(error) => stopped = error.to_string(),
+            }
+            println!("OK fill {written} MiB: {stopped}");
+        }
+        // Open a path for writing without creating it, the way a program tries a kernel interface.
+        "poke" => report(
+            "poke",
+            std::fs::OpenOptions::new()
+                .write(true)
+                .open(arg(1))
+                .and_then(|mut file| {
+                    use std::io::Write;
+                    file.write_all(arg(2).as_bytes())
+                })
                 .map(|()| String::new())
                 .map_err(|error| error.to_string()),
         ),
@@ -263,6 +335,41 @@ fn probe(args: &[String]) {
                 .map_err(|error| error.to_string()),
         ),
         "abstract" => report("abstract", abstract_connect(arg(1))),
+        "syscall" => report("syscall", syscall_attempt(arg(1))),
+        "link" => report(
+            "link",
+            std::fs::hard_link(arg(1), arg(2))
+                .map(|()| String::new())
+                .map_err(|error| error.to_string()),
+        ),
+        "rename" => report(
+            "rename",
+            std::fs::rename(arg(1), arg(2))
+                .map(|()| String::new())
+                .map_err(|error| error.to_string()),
+        ),
+        "truncate" => report(
+            "truncate",
+            std::fs::OpenOptions::new()
+                .write(true)
+                .open(arg(1))
+                .and_then(|file| file.set_len(0))
+                .map(|()| String::new())
+                .map_err(|error| error.to_string()),
+        ),
+        "mkdir" => report(
+            "mkdir",
+            std::fs::create_dir(arg(1))
+                .map(|()| String::new())
+                .map_err(|error| error.to_string()),
+        ),
+        // Every descriptor above 2 this process holds, by number: what it inherited, not what it opened.
+        "fds" => {
+            let open: Vec<u32> = (3..1024_u32)
+                .filter(|fd| std::fs::read_link(format!("/proc/self/fd/{fd}")).is_ok())
+                .collect();
+            println!("OK fds {open:?}");
+        }
         "uname" => {
             println!(
                 "OK uname {}",
@@ -279,6 +386,17 @@ fn probe(args: &[String]) {
         }
         _ => unreachable!("main routes only the probes above"),
     }
+}
+
+/// One call whose unfiltered answer differs from the filtered one (`aporia_hardening::probe`).
+#[cfg(target_os = "linux")]
+fn syscall_attempt(name: &str) -> Result<String, String> {
+    aporia_hardening::probe::attempt(name)
+}
+
+#[cfg(not(target_os = "linux"))]
+fn syscall_attempt(_name: &str) -> Result<String, String> {
+    Err("not a Linux probe".to_string())
 }
 
 #[cfg(target_os = "linux")]

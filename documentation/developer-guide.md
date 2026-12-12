@@ -68,9 +68,9 @@ cargo clippy --workspace --all-targets
 
 Those four are the real gates and they are portable. CI (`.github/workflows/ci.yml`) runs them on every push to
 `main` and every pull request: fmt and clippy (`-D warnings`) on current stable, the release suite on Linux,
-macOS and Windows, the debug suite on Linux, `cargo check` on the declared minimum (keep it and
+macOS, Windows and Linux aarch64, the debug suite on Linux, `cargo check` on the declared minimum (keep it and
 `rust-version` in step), `cargo doc --workspace --no-deps` with `-D warnings` (a broken documentation link fails),
-the corpus gate (`aporia bench verify` on grids 33, 40, 41 and 64, and `bench audit`), and on pull requests
+the corpus gate (`aporia bench verify` on grids 20, 33, 40, 41, 51, 64, 79, 101 and 130, and `bench audit`), and on pull requests
 `scripts/verify-commits.sh` over the branch. Dependabot proposes cargo and workflow-action updates weekly
 (`.github/dependabot.yml`). It calls `cargo` directly, and it runs no ladder, so green means "builds and passes", not "a published number reproduces".
 The scripts in `software/scripts/` are wrappers that add things `cargo` cannot do alone:
@@ -81,6 +81,20 @@ The scripts in `software/scripts/` are wrappers that add things `cargo` cannot d
 | `scripts/test.sh` | runs the release suite and, when Smart App Control refuses a freshly linked binary, forces a genuine re-link and retries with the reason printed |
 | `scripts/clippy.sh` | the clippy gate on a machine where `cargo-clippy.exe` is refused: sets `RUSTC_WORKSPACE_WRAPPER` to the allowed `clippy-driver` and re-enters `cargo check` |
 | `scripts/verify-commits.sh` | exports each commit's own tree and builds it, because the test suite runs against the working tree and an uncommitted file can hide a broken commit |
+
+### Testing the sandbox
+
+The sandbox tests attack the boundary from inside, so a machine that cannot build the boundary must fail
+them and not skip them. Four variables say which: `APORIA_REQUIRE_ISOLATION=1` (Linux user namespaces),
+`APORIA_REQUIRE_LANDLOCK=1` (a kernel with Landlock), `APORIA_REQUIRE_CGROUP=1` (a cgroup v2 subtree the
+test user may write; `APORIA_CGROUP_BASE` names it) and, for the three project demonstrations,
+`APORIA_TEST_SECCOMP=allowlist` (run them under the default-deny filter with hardening required). CI sets
+all four where they hold (the cgroup step creates its own delegated subtree, see the workflow). Locally,
+without them, the tests that need a mechanism the machine lacks say so and skip; a skip is not a pass, and
+`documentation/roadmap.md` says which rows of the platform table were run on which operating system.
+The macOS and Windows tests (`tests/seatbelt.rs`, `tests/job.rs`) compile only there and run only on those
+runners; from another machine `cargo check --target aarch64-apple-darwin` or
+`--target x86_64-pc-windows-gnu` (with `clippy --all-targets`) is what can be done, and it is not a test.
 
 When the machine blocks `cargo.exe` itself rather than only freshly linked test binaries — which is what
 Windows Smart App Control did for a whole session in October 2026 — the four gates above cannot be
@@ -95,7 +109,10 @@ which is why `scripts/test.sh` re-links rather than merely sleeping. None of tha
 machine-specific scaffolding around a machine-specific policy, and the portable gates are the four
 commands above.
 
-Lints live in `software/Cargo.toml` under `[workspace.lints]`: `unsafe_code = "forbid"`, clippy
+Lints live in `software/Cargo.toml` under `[workspace.lints]`: `unsafe_code = "forbid"` (with one exception: `aporia-hardening`, the Linux seccomp and Landlock crate, does
+not inherit the workspace table because a forbid cannot be relaxed per crate; it denies
+`unsafe_op_in_unsafe_fn` and `clippy::undocumented_unsafe_blocks` instead, so every `unsafe` block carries a
+safety argument), clippy
 `all` + `pedantic` at warn, with a short list of rules allowed, each with its reason beside it in that file:
 this is index-heavy numeric code and rules such as `cast_*` fire on the shape of the domain rather than on
 mistakes. CI uses current stable clippy, so a lint a newer clippy adds fails there before it surprises a

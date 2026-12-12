@@ -18,7 +18,7 @@ fn usage() -> &'static str {
     "usage: aporia investigate <project-dir> --objective TEXT --provider PROVIDER\n\
      \x20   [--model NAME] [--api-key-env VAR] [--ca-file FILE] [--workdir DIR] [--approve]\n\
      \x20   [--allow-exec PROGRAM]... [--max-turns N] [--max-tool-calls N] [--timeout MS]\n\
-     \x20   [--provider-timeout MS] [--allow-network] [--allow-degraded-sandbox] [--expose-ro DIR]...\n\
+     \x20   [--provider-timeout MS] [--allow-network] [--allow-degraded-sandbox] [--require-hardening] [--seccomp-profile denylist|allowlist] [--expose-ro DIR]...\n\
      \x20   (a compatibility command: `aporia agent` is the workbench and takes the same flags)\n\
      \x20   inspect a project, propose an evidence-backed plan, and run the approved tasks in a\n\
      \x20   sandbox copy. PROVIDER is `scripted:<transcript.json>`, `http://host:port/v1` or\n\

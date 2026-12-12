@@ -157,7 +157,15 @@ software/crates/
   aporia-sandbox    the investigation workspace and the execution boundary: a complete copy with a
                     digest per file, path containment, argv-only execution, timeouts, output caps, a
                     scrubbed environment and, on Linux, a measured private view (read-only toolchain,
-                    private home, no network) that fails closed where it cannot be built
+                    private home, no network, a seccomp filter, a Landlock ruleset and, where
+                    delegated, a cgroup), on macOS a probed Seatbelt profile, and on Windows a job
+                    object; each reports per protection whether it was enforced, unsupported,
+                    degraded or refused, and the view fails closed where it cannot be built
+  aporia-hardening  the platform calls the sandbox needs that have no safe wrapper: on Linux a seccomp
+                    system-call filter (denylist, and a measured allowlist) and a Landlock ruleset, on
+                    Unix closing inherited descriptors, on Windows a job object. The one crate in the
+                    workspace allowed `unsafe` (each use has a safety argument), and it depends only on
+                    `libc` and `windows-sys`; the rest of the workspace still forbids it
   aporia-agent      the application layer: inspect, plan validation and evidence grounding, the
                     provider boundary (scripted and local HTTP), the orchestrator, the hash-chained
                     investigation journal and the host-generated report
@@ -193,7 +201,8 @@ line tools on macOS. On Linux the HTTPS provider also needs the OpenSSL developm
 library and need nothing extra. Python 3 and git are optional and each used by one thing: the
 language-boundary fixture and three checkout tests. Apart from the TLS binding (`native-tls`, used only
 for HTTPS endpoints, by `aporia agent` and `aporia investigate`), `rustix` on Unix (ending a command's
-process group without `unsafe`) and the handful of crates `cargo` fetches for them, there is no
+process group without `unsafe`), `libc` on Unix and `windows-sys` on Windows (the seccomp, Landlock, descriptor and job-object calls, in the one
+crate that may use `unsafe`) and the handful of crates `cargo` fetches for them, there is no
 dependency, and no service to configure. From `software/`:
 
 ```sh

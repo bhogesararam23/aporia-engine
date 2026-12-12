@@ -400,10 +400,16 @@ fn a_parent_credential_never_reaches_the_child_or_the_record() {
 #[test]
 fn a_program_the_model_runs_cannot_read_host_files_or_reach_the_host_network() {
     const CANARY: &str = "canary-ssh-key-4c8e1a";
-    if !cfg!(target_os = "linux") || std::env::var_os("APORIA_TEST_DEGRADED").is_some() {
-        eprintln!("skipped: the enforced view is Linux-only");
+    if !common::view_expected() {
+        eprintln!("skipped: this machine builds no enforced view");
         return;
     }
+    // The Linux view has no such path at all (ENOENT); the Seatbelt profile refuses it (EPERM).
+    let missing = if cfg!(target_os = "linux") {
+        "ENOENT"
+    } else {
+        "EPERM"
+    };
     if !node_available() {
         eprintln!("skipped: this machine has no node interpreter");
         return;
@@ -500,17 +506,17 @@ fn a_program_the_model_runs_cannot_read_host_files_or_reach_the_host_network() {
         "the probe did not run: {journal}"
     );
     assert!(
-        journal.contains("isolation enforced (private root; network denied"),
+        journal.contains("isolation enforced ("),
         "the probe ran inside the measured view"
     );
     for attempt in [
-        "read\\\":\\\"DENIED ENOENT",
-        "list\\\":\\\"DENIED ENOENT",
-        "home\\\":\\\"DENIED ENOENT",
-        "net\\\":\\\"DENIED",
+        format!("read\\\":\\\"DENIED {missing}"),
+        format!("list\\\":\\\"DENIED {missing}"),
+        format!("home\\\":\\\"DENIED {missing}"),
+        "net\\\":\\\"DENIED".to_string(),
     ] {
         assert!(
-            journal.contains(attempt),
+            journal.contains(&attempt),
             "expected `{attempt}` in the record's own account of the probe:\n{journal}"
         );
     }

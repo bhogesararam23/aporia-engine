@@ -20,9 +20,7 @@
 //! | one file's size | `RLIMIT_FSIZE` | `SIGXFSZ`, or the write fails |
 //! | open files | `RLIMIT_NOFILE` | `open` fails |
 
-use std::path::Path;
-#[cfg(unix)]
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 /// The limits to request for one command. `None` means "not limited here".
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -61,14 +59,28 @@ impl ResourceLimits {
     #[must_use]
     pub fn standard(timeout_ms: u64) -> Self {
         Self {
-            cpu_seconds: Some(timeout_ms.div_ceil(1000).max(1).saturating_add(1)),
-            memory_bytes: if cfg!(target_os = "linux") {
+            // A job's CPU limit is summed over the whole tree, so a parallel build would reach a
+            // limit of timeout+1 seconds long before its wall-clock deadline; on Windows the
+            // deadline is the CPU bound.
+            cpu_seconds: if cfg!(windows) {
+                None
+            } else {
+                Some(timeout_ms.div_ceil(1000).max(1).saturating_add(1))
+            },
+            memory_bytes: if cfg!(any(target_os = "linux", windows)) {
                 Some(physical_memory().map_or(8 * GIB, |bytes| (bytes / 2).clamp(GIB, 16 * GIB)))
             } else {
                 None
             },
-            tasks: current_tasks().map(|now| now.saturating_add(1024)),
-            file_bytes: Some(4 * GIB),
+            // A job counts the processes of its own tree, not of the user, so no baseline is needed.
+            tasks: if cfg!(windows) {
+                Some(1024)
+            } else {
+                current_tasks().map(|now| now.saturating_add(1024))
+            },
+            // No file-size or descriptor limit exists for a Windows process, so none is requested
+            // there and the report does not list one as if it were.
+            file_bytes: if cfg!(windows) { None } else { Some(4 * GIB) },
             open_files: None,
         }
     }
@@ -90,6 +102,12 @@ impl ResourceLimits {
     #[must_use]
     pub fn any(&self) -> bool {
         !self.entries().is_empty()
+    }
+
+    /// How many limits were requested.
+    #[must_use]
+    pub fn entries_count(&self) -> usize {
+        self.entries().len()
     }
 }
 
@@ -122,6 +140,52 @@ impl LimitReport {
             requested: owned(limits),
             applied: true,
             notes,
+        }
+    }
+
+    /// What the job object that bounded this command's tree enforced, as the kernel reported it.
+    /// Only the three limits a job can carry are enforced; any other that was requested says so.
+    #[cfg(windows)]
+    pub(crate) fn note_job(
+        &mut self,
+        back: &aporia_hardening::job::JobReadback,
+        requested: &ResourceLimits,
+    ) {
+        let enforced = |asked: Option<u64>, got: u64| asked.is_none_or(|_| got != 0);
+        let memory = enforced(requested.memory_bytes, back.memory_limit);
+        let tasks = enforced(requested.tasks, u64::from(back.active_process_limit));
+        let cpu = enforced(requested.cpu_seconds, back.cpu_limit_seconds);
+        let mut unsupported = Vec::new();
+        if requested.file_bytes.is_some() {
+            unsupported.push("file_bytes");
+        }
+        if requested.open_files.is_some() {
+            unsupported.push("open_files");
+        }
+        self.applied = back.kill_on_close
+            && !back.breakaway_allowed
+            && memory
+            && tasks
+            && cpu
+            && unsupported.is_empty()
+            && !self.requested.is_empty();
+        self.notes.clear();
+        self.notes.push(format!(
+            "windows job object, read back from the kernel: kill_on_close={} breakaway={} memory_limit={} active_process_limit={} cpu_limit_seconds={} peak_memory={} processes_started={} processes_still_active={}; limits apply to the whole tree",
+            back.kill_on_close,
+            back.breakaway_allowed,
+            back.memory_limit,
+            back.active_process_limit,
+            back.cpu_limit_seconds,
+            back.peak_memory,
+            back.total_processes,
+            back.active_processes,
+        ));
+        if !unsupported.is_empty() {
+            self.notes.push(format!(
+                "not enforced on Windows: {}",
+                unsupported.join(", ")
+            ));
         }
     }
 
@@ -277,6 +341,8 @@ pub(crate) struct IsolationRequest<'a> {
     pub scratch: &'a Path,
     /// The file the launcher writes what it measured to.
     pub report: &'a Path,
+    /// The cgroup the launcher joins before it creates anything, if one could be made.
+    pub cgroup: Option<&'a crate::cgroup::Cgroup>,
 }
 
 /// The argv that makes `launcher` run `argv` under `limits`, and under `isolation` when given.
@@ -314,6 +380,21 @@ pub(crate) fn launcher_argv(
             }
             .to_string(),
         );
+        if request.policy.require_hardening {
+            line.push("--require-hardening".to_string());
+        }
+        if request.policy.seccomp != crate::isolation::SeccompProfile::Denylist {
+            line.extend([
+                "--seccomp".to_string(),
+                request.policy.seccomp.as_str().to_string(),
+            ]);
+        }
+        if let Some(cap) = request.policy.landlock_abi_cap {
+            line.extend(["--landlock-abi-cap".to_string(), cap.to_string()]);
+        }
+        if let Some(cgroup) = request.cgroup {
+            line.extend(["--cgroup".to_string(), path(cgroup.path())]);
+        }
         line.extend(["--scratch".to_string(), path(request.scratch)]);
         line.extend(["--report".to_string(), path(request.report)]);
         line.extend(["--cwd".to_string(), path(request.cwd)]);
@@ -344,6 +425,26 @@ pub fn run_launcher(args: &[String]) -> i32 {
         println!("{LAUNCHER_PROBE_REPLY}");
         return 0;
     }
+    // The macOS view's self-test, run by `sandbox-exec` under the profile it tests.
+    if args.first().map(String::as_str) == Some("--seatbelt-probe") {
+        if let [_, canary, home, workspace, network, port] = args {
+            print!(
+                "{}",
+                crate::seatbelt::run_probe(&crate::seatbelt::ProbeTargets {
+                    canary: PathBuf::from(canary),
+                    real_home: PathBuf::from(home),
+                    workspace: PathBuf::from(workspace),
+                    network: network == "net",
+                    loopback_port: port.parse().unwrap_or(0),
+                })
+            );
+            return 0;
+        }
+        eprintln!(
+            "{LAUNCHER_PREFIX} --seatbelt-probe takes a canary, a home, a workspace, net|nonet and a port"
+        );
+        return LAUNCHER_FAILURE;
+    }
     launch(args)
 }
 
@@ -355,6 +456,7 @@ pub(crate) struct LaunchArgs {
     #[cfg(target_os = "linux")]
     pub isolation: Option<crate::jail::IsolationArgs>,
     /// Stage two of an isolated launch: the process that builds the view and becomes the command.
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
     pub stage2: bool,
     pub command: Vec<String>,
 }
@@ -389,6 +491,10 @@ fn parse_launch_args(args: &[String]) -> Result<LaunchArgs, String> {
         tmp_bytes: crate::isolation::DEFAULT_TMP_BYTES,
         cwd: PathBuf::from("/"),
         report: PathBuf::new(),
+        require_hardening: false,
+        landlock_abi_cap: None,
+        cgroup: None,
+        seccomp: crate::isolation::SeccompProfile::Denylist,
     };
     let mut index = 0;
     while index < options.len() {
@@ -401,6 +507,12 @@ fn parse_launch_args(args: &[String]) -> Result<LaunchArgs, String> {
             }
             "--isolate" => {
                 isolate = true;
+                index += 1;
+                continue;
+            }
+            #[cfg(target_os = "linux")]
+            "--require-hardening" => {
+                iso.require_hardening = true;
                 index += 1;
                 continue;
             }
@@ -426,6 +538,18 @@ fn parse_launch_args(args: &[String]) -> Result<LaunchArgs, String> {
                 "allow" => iso.network_denied = false,
                 other => return Err(format!("`--net` takes deny or allow, not `{other}`")),
             },
+            #[cfg(target_os = "linux")]
+            "--cgroup" => iso.cgroup = Some(PathBuf::from(value)),
+            #[cfg(target_os = "linux")]
+            "--seccomp" => iso.seccomp = crate::isolation::SeccompProfile::parse(value)?,
+            #[cfg(target_os = "linux")]
+            "--landlock-abi-cap" => {
+                iso.landlock_abi_cap = Some(
+                    value
+                        .parse::<u32>()
+                        .map_err(|_| format!("`{flag}` needs a number"))?,
+                );
+            }
             #[cfg(target_os = "linux")]
             "--scratch" => iso.scratch = PathBuf::from(value),
             #[cfg(target_os = "linux")]
@@ -508,6 +632,9 @@ fn launch(args: &[String]) -> i32 {
         LAUNCHER_FAILURE
     }
 
+    // First, before anything is opened or parsed: a descriptor the host left open is a way to a file
+    // that no path check sees (see `aporia_hardening::descriptors`).
+    aporia_hardening::descriptors::close_inherited();
     let parsed = match parse_launch_args(args) {
         Ok(parsed) => parsed,
         Err(message) => return refuse(&message),
@@ -574,12 +701,14 @@ mod tests {
     #[test]
     fn the_standard_limits_scale_with_the_timeout_and_say_what_they_are() {
         let limits = ResourceLimits::standard(30_000);
-        assert_eq!(limits.cpu_seconds, Some(31));
-        assert_eq!(limits.file_bytes, Some(4 * GIB));
+        // A job's CPU limit is summed over the tree and a Windows process has no file-size limit,
+        // so the standard limits there leave both out and say so by not listing them.
+        assert_eq!(limits.cpu_seconds, (!cfg!(windows)).then_some(31));
+        assert_eq!(limits.file_bytes, (!cfg!(windows)).then_some(4 * GIB));
         assert_eq!(
             limits.memory_bytes.is_some_and(|bytes| bytes >= GIB),
-            cfg!(target_os = "linux"),
-            "memory is limited on Linux and nowhere else"
+            cfg!(any(target_os = "linux", windows)),
+            "memory is limited on Linux and Windows and nowhere else"
         );
         assert!(limits.any());
         assert!(!ResourceLimits::none().any());

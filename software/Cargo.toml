@@ -15,6 +15,7 @@ members = [
     "crates/aporia-cli",
     "crates/aporia-adapter",
     "crates/aporia-sandbox",
+    "crates/aporia-hardening",
     "crates/aporia-agent",
 ]
 
