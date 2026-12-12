@@ -52,8 +52,17 @@ const SYSTEM_READ: [&str; 6] = [
 pub fn developer_directories() -> Vec<PathBuf> {
     let mut found: Vec<PathBuf> = Vec::new();
     let mut add = |path: PathBuf| {
-        if path.exists() && !found.contains(&path) {
-            found.push(path);
+        // `Xcode.app/Contents/Developer` is where the SDK is, but `xcrun` and `xcodebuild` load
+        // their frameworks from the rest of the bundle (`Contents/SharedFrameworks`), so the whole
+        // application is what the selection means.
+        let bundle = path
+            .ancestors()
+            .find(|dir| dir.extension().is_some_and(|ext| ext == "app"))
+            .map(Path::to_path_buf);
+        for path in [Some(path), bundle].into_iter().flatten() {
+            if path.exists() && !found.contains(&path) {
+                found.push(path);
+            }
         }
     };
     add(PathBuf::from("/Library/Developer/CommandLineTools"));
@@ -138,6 +147,12 @@ pub fn profile(spec: &Spec) -> String {
     subpaths(&mut out, "file-read*", &developer_directories());
     subpaths(&mut out, "file-read*", &spec.read_only);
     subpaths(&mut out, "file-read* file-write*", &spec.read_write);
+    // `xcrun` keeps a cache in the per-user temporary directory the system names (not `TMPDIR`, which it
+    // does not read) and stops with an error when it cannot create it. That is the one write outside
+    // the view the profile allows, and only to a file with that tool's own name.
+    out.push_str(
+        "(allow file-write* (regex #\"^/private/var/folders/[^/]+/[^/]+/T/xcrun_db[^/]*$\"))\n",
+    );
     for device in DEVICES {
         let _ = writeln!(
             out,
