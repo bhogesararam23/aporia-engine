@@ -208,9 +208,9 @@ nothing about what a program the model started can do, and **a copy is not secur
 
 **The execution view** is what confines the programs. It is enforced by the kernel, not requested of the
 program, and it exists on **Linux** (namespaces, Landlock, seccomp, optionally a cgroup) and **macOS**
-(a Seatbelt profile). On **Windows** there is no view: a job object bounds and ends the program's process
-tree, nothing restricts its files or network, and the view is therefore refused unless
-`--allow-degraded-sandbox` is given. Every command's record says, per protection, whether it was
+(a Seatbelt profile). On **Windows** it is an AppContainer (granted only the exposed paths, no network
+capability, probed from inside) in a job object that bounds and ends the process tree; where the container
+cannot be built, or a toolchain is not exposed, the view is refused unless `--allow-degraded-sandbox` is given. Every command's record says, per protection, whether it was
 **enforced**, **unsupported**, **degraded** or **refused** (next section).
 
 ### Four words, used the same way everywhere
@@ -336,10 +336,11 @@ false one:
 - **The granted network is the host's network**, not a filtered one.
 - **It is not a virtual machine.** Timing, CPU-cache and other side channels of a shared machine are out
   of scope.
-- **Windows has no filesystem or network view.** A job object bounds and ends the process tree (below),
-  and that is all it does; AppContainer or a restricted token is not implemented. Windows fails closed
-  unless `--allow-degraded-sandbox` is given, and then runs with the environment scrub, the job, and
-  nothing more.
+- **The Windows view is an AppContainer, first slice.** It denies reads and writes outside the exposures,
+  the real profile directory and all network (loopback included) as measured from inside before each
+  command; it is a boundary of access lists on a shared kernel, with no system-call filter and no private
+  root. Toolchain exposures for the Python, Node.js and Rust demonstrations are not done on Windows, so
+  those still need `--allow-degraded-sandbox`. See "Windows" below.
 - **The macOS view is a profile, not a namespace.** Seatbelt (`sandbox-exec`, which Apple has marked
   deprecated for years and still ships) denies by default and allows the paths and the network the policy
   names, and the launcher probes it before the command runs. A profile cannot give the program a private
@@ -447,18 +448,44 @@ link `xcode-select` writes, read-only), one preference file for the Xcode licenc
 on the macOS runner and are the one write outside the view that the profile allows. The profile and its probe,
 and the Python, Node.js and Rust demonstrations inside it, run natively on the macOS CI runner.
 
-### Windows: a job object, and an honest `degraded`
+### Windows: an AppContainer inside a job object
 
-On Windows each command is started suspended, put in a job object, and resumed: `KILL_ON_JOB_CLOSE`, no
-breakaway, tree-wide committed-memory and active-process limits, the UI restrictions (clipboard, desktop,
-global atoms, system parameters, logoff), and a read-back from the kernel in the report. A timeout or
-cancel terminates the job, so a worker the command detached does not survive it. A job does **not**
-restrict files or network, and the report never claims it does. `file_bytes` and `open_files` have no
-Windows equivalent and are not requested by default; if a caller asks for one the report says it was not
-enforced. A filesystem and network boundary for Windows would be an AppContainer (or restricted token
-with an integrity level) with capability SIDs, ACLs on the workspace and the toolchain, and
-`CreateProcessAsUser`, none of which this repository does; so the default there is `refused`, and
-`--allow-degraded-sandbox` is the only way to run, with every protection labelled `degraded`.
+Each command gets its own **AppContainer profile** (`CreateAppContainerProfile`). The host grants the
+profile's package SID access, path by path, to the policy's exposures (read-only exposures read and
+execute, read-write ones also write and delete), to the view's private home and temporary directory and to
+the launcher; `C:\Windows` and Program Files are readable already by `ALL APPLICATION PACKAGES` and are
+never edited. The grants are made under a machine-wide mutex, inherit down directories, and are revoked
+when the command's outcome has been read (a test lists the access list afterwards and finds no package
+SID); a host killed in between leaves a stale entry for a profile that no longer exists, and that is a
+stated limit. The container holds **no capability**, so it has no network at all, the host's loopback
+included; `--allow-network` adds the `internetClient` capability and the report says `degraded`.
+
+The launcher (the same binary as on the other platforms) is what starts the command: it calls
+`CreateProcessW` with the container's security capabilities and an explicit handle list of only its own
+three standard handles, so a handle the host left inheritable does not reach the command. Windows will not
+start a container process without `%LOCALAPPDATA%`, so `USERPROFILE`, `LOCALAPPDATA` and `APPDATA` name
+the view's private home.
+
+**Probed before the command.** The launcher starts itself in the same container and tries what the
+command must not be able to do: read and append to a file outside every exposure, list the real profile
+directory, connect to a non-loopback address and to a listener on the host's loopback, and (in a second
+contained command, because using a handle that is not there kills the process with `STATUS_INVALID_HANDLE`)
+read through a handle value the host held open and inheritable; and what it must: write in the workspace
+and carry an AppContainer token. Any wrong answer, or a probe that cannot run, refuses the command (or, by
+permission, runs it `degraded`). The protections are `appcontainer_token`, `appcontainer_filesystem`,
+`appcontainer_network`, `inherited_handles`, `job_limits`, `process_tree_kill` and `environment`.
+
+Around it, as before, the command is started suspended, put in a job object and resumed: `KILL_ON_JOB_CLOSE`,
+no breakaway, tree-wide committed-memory and active-process limits, the UI restrictions, and a read-back
+from the kernel in the report. A timeout or cancel terminates the job. `file_bytes` and `open_files` have no
+Windows equivalent and are reported as not enforced if asked for.
+
+What is not claimed: names and attributes of files outside the view may be visible where an ancestor's
+access list lets them through; there is no system-call filter, no PID namespace and no private root;
+Windows versions other than the CI runner's have not been run; the Python, Node.js and Rust demonstrations
+have not been run under this view (their toolchains are not yet exposed there), so they still run with
+`--allow-degraded-sandbox`; and the `internetClient` grant has been tested only as a report, not as a
+connection that succeeds.
 
 ## The demonstrations
 
