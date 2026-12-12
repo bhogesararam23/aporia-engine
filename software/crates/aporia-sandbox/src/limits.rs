@@ -20,7 +20,7 @@
 //! | one file's size | `RLIMIT_FSIZE` | `SIGXFSZ`, or the write fails |
 //! | open files | `RLIMIT_NOFILE` | `open` fails |
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 /// The limits to request for one command. `None` means "not limited here".
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -265,11 +265,24 @@ pub fn is_launcher(program: &Path) -> bool {
     answer
 }
 
-/// The argv that makes `launcher` run `argv` under `limits`.
+/// The isolation half of a launcher command line: the policy and the per-command paths the host
+/// chose for it.
+pub(crate) struct IsolationRequest<'a> {
+    pub policy: &'a crate::isolation::IsolationPolicy,
+    /// The directory the command starts in; it must be inside an exposure.
+    pub cwd: &'a Path,
+    /// A directory of this one command's own, where the launcher builds the root.
+    pub scratch: &'a Path,
+    /// The file the launcher writes what it measured to.
+    pub report: &'a Path,
+}
+
+/// The argv that makes `launcher` run `argv` under `limits`, and under `isolation` when given.
 #[must_use]
 pub(crate) fn launcher_argv(
     launcher: &Path,
     limits: &ResourceLimits,
+    isolation: Option<&IsolationRequest<'_>>,
     argv: &[String],
 ) -> Vec<String> {
     let mut line = vec![
@@ -288,6 +301,34 @@ pub(crate) fn launcher_argv(
             line.push(value.to_string());
         }
     }
+    if let Some(request) = isolation {
+        let path = |path: &Path| path.to_string_lossy().to_string();
+        line.push("--isolate".to_string());
+        line.push("--net".to_string());
+        line.push(
+            match request.policy.network {
+                crate::isolation::NetworkAccess::Denied => "deny",
+                crate::isolation::NetworkAccess::Allowed => "allow",
+            }
+            .to_string(),
+        );
+        line.extend(["--scratch".to_string(), path(request.scratch)]);
+        line.extend(["--report".to_string(), path(request.report)]);
+        line.extend(["--cwd".to_string(), path(request.cwd)]);
+        line.extend([
+            "--tmp-bytes".to_string(),
+            request.policy.tmp_bytes.to_string(),
+        ]);
+        if let Some(home) = &request.policy.home {
+            line.extend(["--home".to_string(), path(home)]);
+        }
+        for exposed in &request.policy.read_only {
+            line.extend(["--ro".to_string(), path(exposed)]);
+        }
+        for exposed in &request.policy.read_write {
+            line.extend(["--rw".to_string(), path(exposed)]);
+        }
+    }
     line.push("--".to_string());
     line.extend(argv.iter().cloned());
     line
@@ -304,47 +345,137 @@ pub fn run_launcher(args: &[String]) -> i32 {
     launch(args)
 }
 
+/// A command line the launcher understood.
 #[cfg(unix)]
-fn launch(args: &[String]) -> i32 {
-    use rustix::process::{Resource, Rlimit, getrlimit, setrlimit};
-    use std::os::unix::process::CommandExt;
+pub(crate) struct LaunchArgs {
+    /// `(flag, resource, value)` for every limit asked for.
+    pub limits: Vec<(String, rustix::process::Resource, u64)>,
+    #[cfg(target_os = "linux")]
+    pub isolation: Option<crate::jail::IsolationArgs>,
+    /// Stage two of an isolated launch: the process that builds the view and becomes the command.
+    pub stage2: bool,
+    pub command: Vec<String>,
+}
 
-    fn refuse(message: &str) -> i32 {
-        eprintln!("{LAUNCHER_PREFIX} {message}");
-        LAUNCHER_FAILURE
-    }
-
+// One flag per arm; splitting it would only move the arms apart.
+#[allow(clippy::too_many_lines)]
+#[cfg(unix)]
+fn parse_launch_args(args: &[String]) -> Result<LaunchArgs, String> {
+    use rustix::process::Resource;
     let Some(split) = args.iter().position(|arg| arg == "--") else {
-        return refuse("no `--` before the command");
+        return Err("no `--` before the command".to_string());
     };
     let (options, command) = (&args[..split], &args[split + 1..]);
-    let Some(program) = command.first() else {
-        return refuse("no command after `--`");
-    };
+    if command.is_empty() {
+        return Err("no command after `--`".to_string());
+    }
     let memory = if cfg!(target_os = "linux") {
         Resource::Data
     } else {
         Resource::As
     };
+    let mut limits = Vec::new();
+    let mut stage2 = false;
+    let mut isolate = false;
+    #[cfg(target_os = "linux")]
+    let mut iso = crate::jail::IsolationArgs {
+        network_denied: true,
+        scratch: PathBuf::new(),
+        read_only: Vec::new(),
+        read_write: Vec::new(),
+        home: None,
+        tmp_bytes: crate::isolation::DEFAULT_TMP_BYTES,
+        cwd: PathBuf::from("/"),
+        report: PathBuf::new(),
+    };
     let mut index = 0;
     while index < options.len() {
         let flag = options[index].as_str();
-        let Some(value) = options
-            .get(index + 1)
-            .and_then(|text| text.parse::<u64>().ok())
-        else {
-            return refuse(&format!("`{flag}` needs a number"));
+        match flag {
+            "--stage2" => {
+                stage2 = true;
+                index += 1;
+                continue;
+            }
+            "--isolate" => {
+                isolate = true;
+                index += 1;
+                continue;
+            }
+            _ => {}
+        }
+        let Some(value) = options.get(index + 1) else {
+            return Err(format!("`{flag}` needs a value"));
         };
-        let resource = match flag {
-            "--cpu" => Resource::Cpu,
-            "--memory" => memory,
-            "--tasks" => Resource::Nproc,
-            "--file-size" => Resource::Fsize,
-            "--open-files" => Resource::Nofile,
-            other => return refuse(&format!("unknown option `{other}`")),
+        let number = || {
+            value
+                .parse::<u64>()
+                .map_err(|_| format!("`{flag}` needs a number"))
         };
-        // Only ever lower a limit: asking for more than the hard limit allows would fail, and a
-        // stricter limit already in force is the better one to keep.
+        match flag {
+            "--cpu" => limits.push((flag.to_string(), Resource::Cpu, number()?)),
+            "--memory" => limits.push((flag.to_string(), memory, number()?)),
+            "--tasks" => limits.push((flag.to_string(), Resource::Nproc, number()?)),
+            "--file-size" => limits.push((flag.to_string(), Resource::Fsize, number()?)),
+            "--open-files" => limits.push((flag.to_string(), Resource::Nofile, number()?)),
+            #[cfg(target_os = "linux")]
+            "--net" => match value.as_str() {
+                "deny" => iso.network_denied = true,
+                "allow" => iso.network_denied = false,
+                other => return Err(format!("`--net` takes deny or allow, not `{other}`")),
+            },
+            #[cfg(target_os = "linux")]
+            "--scratch" => iso.scratch = PathBuf::from(value),
+            #[cfg(target_os = "linux")]
+            "--report" => iso.report = PathBuf::from(value),
+            #[cfg(target_os = "linux")]
+            "--cwd" => iso.cwd = PathBuf::from(value),
+            #[cfg(target_os = "linux")]
+            "--home" => iso.home = Some(PathBuf::from(value)),
+            #[cfg(target_os = "linux")]
+            "--tmp-bytes" => iso.tmp_bytes = number()?,
+            #[cfg(target_os = "linux")]
+            "--ro" => iso.read_only.push(PathBuf::from(value)),
+            #[cfg(target_os = "linux")]
+            "--rw" => iso.read_write.push(PathBuf::from(value)),
+            other => return Err(format!("unknown option `{other}`")),
+        }
+        index += 2;
+    }
+    #[cfg(target_os = "linux")]
+    {
+        if isolate && (iso.scratch.as_os_str().is_empty() || iso.report.as_os_str().is_empty()) {
+            return Err("`--isolate` needs `--scratch` and `--report`".to_string());
+        }
+        Ok(LaunchArgs {
+            limits,
+            isolation: isolate.then_some(iso),
+            stage2,
+            command: command.to_vec(),
+        })
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        if isolate {
+            return Err("isolation is only available on Linux".to_string());
+        }
+        Ok(LaunchArgs {
+            limits,
+            stage2,
+            command: command.to_vec(),
+        })
+    }
+}
+
+/// Lower each limit on this process. Only ever lowers: asking for more than the hard limit allows
+/// would fail, and a stricter limit already in force is the better one to keep.
+#[cfg(unix)]
+pub(crate) fn apply_limits(
+    limits: &[(String, rustix::process::Resource, u64)],
+) -> Result<(), String> {
+    use rustix::process::{Resource, Rlimit, getrlimit, setrlimit};
+    for (flag, resource, value) in limits {
+        let (resource, value) = (*resource, *value);
         let current = getrlimit(resource);
         let hard = current.maximum.map_or(value, |hard| hard.min(value));
         let soft = current.current.map_or(hard, |soft| soft.min(hard));
@@ -354,20 +485,42 @@ fn launch(args: &[String]) -> i32 {
         } else {
             hard
         };
-        if let Err(error) = setrlimit(
+        setrlimit(
             resource,
             Rlimit {
                 current: Some(soft.min(hard)),
                 maximum: Some(hard),
             },
-        ) {
-            return refuse(&format!("cannot apply `{flag} {value}`: {error}"));
-        }
-        index += 2;
+        )
+        .map_err(|error| format!("cannot apply `{flag} {value}`: {error}"))?;
     }
+    Ok(())
+}
+
+#[cfg(unix)]
+fn launch(args: &[String]) -> i32 {
+    use std::os::unix::process::CommandExt;
+
+    fn refuse(message: &str) -> i32 {
+        eprintln!("{LAUNCHER_PREFIX} {message}");
+        LAUNCHER_FAILURE
+    }
+
+    let parsed = match parse_launch_args(args) {
+        Ok(parsed) => parsed,
+        Err(message) => return refuse(&message),
+    };
+    #[cfg(target_os = "linux")]
+    if let Some(isolation) = &parsed.isolation {
+        return crate::jail::run(&parsed, isolation, args);
+    }
+    if let Err(message) = apply_limits(&parsed.limits) {
+        return refuse(&message);
+    }
+    let program = &parsed.command[0];
     // `exec` only returns when it failed.
     let error = std::process::Command::new(program)
-        .args(&command[1..])
+        .args(&parsed.command[1..])
         .exec();
     eprintln!("{LAUNCHER_PREFIX} cannot start `{program}`: {error}");
     127
@@ -395,6 +548,7 @@ mod tests {
         let line = launcher_argv(
             Path::new("/bin/aporia"),
             &limits,
+            None,
             &["prog".to_string(), "--x".to_string()],
         );
         assert_eq!(

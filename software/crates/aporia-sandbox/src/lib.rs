@@ -16,6 +16,10 @@
 
 pub mod copy;
 pub mod exec;
+pub mod exposure;
+pub mod isolation;
+#[cfg(target_os = "linux")]
+mod jail;
 pub mod limits;
 pub mod path;
 
@@ -23,6 +27,10 @@ pub use copy::{CopyLimits, CopyReport, FileRecord, IGNORED_DIRS, Sandbox, Sandbo
 pub use exec::{
     Captured, ExecOutcome, ExecSpec, ExecStatus, exec_in, exec_in_with_cancel, is_sensitive_env,
     minimal_environment, signal_name,
+};
+pub use isolation::{
+    DEFAULT_TMP_BYTES, IsolationLevel, IsolationMode, IsolationPolicy, IsolationReport,
+    NetworkAccess, SANDBOX_HOME, SANDBOX_TMP, check_exposure,
 };
 pub use limits::{LAUNCHER_ARG, LimitReport, ResourceLimits, is_launcher, run_launcher};
 pub use path::PathError;

@@ -69,9 +69,13 @@ fn main() {
             std::process::exit(code);
         }
         Some("spin" | "alloc" | "write" | "tasks" | "limits") => misbehave(&args),
+        Some(
+            "read" | "put" | "list" | "connect" | "udp" | "unix" | "kill" | "pids" | "mount"
+            | "chroot" | "sethostname" | "detach" | "uname" | "status" | "loopback" | "abstract",
+        ) => probe(&args),
         _ => {
             eprintln!(
-                "sandbox-fixture: choose echo, sleep, emit, dump, cwd, fail, spin, alloc, write, tasks or limits"
+                "sandbox-fixture: choose echo, sleep, emit, dump, cwd, fail, spin, alloc, write, tasks, limits or a probe"
             );
             std::process::exit(2);
         }
@@ -142,4 +146,200 @@ fn misbehave(args: &[String]) {
         }
         _ => unreachable!("main routes only the modes above"),
     }
+}
+
+/// What an approved program running under the isolation could try, one attempt per call. Each prints
+/// `OK ...` when it worked and `DENIED ...` with the operating system's own words when it did not, so
+/// a test can assert both the refusal and that the refusal is the kernel's and not a missing tool.
+// One arm per attempt, so each probe reads as the one thing it tries.
+#[allow(clippy::too_many_lines)]
+fn probe(args: &[String]) {
+    let arg = |index: usize| args.get(index).map_or("", String::as_str);
+    let report = |what: &str, result: Result<String, String>| match result {
+        Ok(detail) => println!("OK {what} {detail}"),
+        Err(error) => println!("DENIED {what} {error}"),
+    };
+    match arg(0) {
+        "read" => report(
+            "read",
+            std::fs::read_to_string(arg(1))
+                .map(|text| text.trim().to_string())
+                .map_err(|error| error.to_string()),
+        ),
+        "put" => report(
+            "put",
+            std::fs::write(arg(1), arg(2))
+                .map(|()| String::new())
+                .map_err(|error| error.to_string()),
+        ),
+        "list" => report(
+            "list",
+            std::fs::read_dir(arg(1))
+                .map(|entries| {
+                    let mut names: Vec<String> = entries
+                        .filter_map(Result::ok)
+                        .map(|entry| entry.file_name().to_string_lossy().to_string())
+                        .collect();
+                    names.sort();
+                    names.join(",")
+                })
+                .map_err(|error| error.to_string()),
+        ),
+        "connect" => report(
+            "connect",
+            arg(1)
+                .parse::<std::net::SocketAddr>()
+                .map_err(|error| error.to_string())
+                .and_then(|address| {
+                    std::net::TcpStream::connect_timeout(
+                        &address,
+                        std::time::Duration::from_millis(1500),
+                    )
+                    .map(|_| String::new())
+                    .map_err(|error| error.to_string())
+                }),
+        ),
+        "udp" => report(
+            "udp",
+            std::net::UdpSocket::bind("0.0.0.0:0")
+                .and_then(|socket| socket.send_to(b"x", arg(1)))
+                .map(|sent| format!("{sent} bytes"))
+                .map_err(|error| error.to_string()),
+        ),
+        "unix" => report(
+            "unix",
+            std::os::unix::net::UnixStream::connect(arg(1))
+                .map(|_| String::new())
+                .map_err(|error| error.to_string()),
+        ),
+        "kill" => report("kill", kill(arg(1))),
+        "pids" => {
+            let mut pids: Vec<u64> = std::fs::read_dir("/proc")
+                .into_iter()
+                .flatten()
+                .filter_map(Result::ok)
+                .filter_map(|entry| entry.file_name().to_string_lossy().parse().ok())
+                .collect();
+            pids.sort_unstable();
+            println!("OK pids {pids:?}");
+        }
+        "mount" => report("mount", mount_attempt()),
+        "chroot" => report("chroot", chroot_attempt()),
+        "sethostname" => report("sethostname", sethostname_attempt()),
+        "detach" => {
+            // A worker in a group and session of its own: outside the process-group kill the
+            // sandbox has always had, and the thing a namespace can still reach.
+            let mut command = std::process::Command::new(std::env::current_exe().expect("exe"));
+            command.args(["sleep", arg(1)]);
+            #[cfg(unix)]
+            {
+                use std::os::unix::process::CommandExt;
+                command.process_group(0);
+            }
+            match command
+                .stdin(std::process::Stdio::null())
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null())
+                .spawn()
+            {
+                Ok(child) => println!("OK detach {}", child.id()),
+                Err(error) => println!("DENIED detach {error}"),
+            }
+        }
+        "loopback" => report(
+            "loopback",
+            std::net::TcpListener::bind("127.0.0.1:0")
+                .and_then(|listener| {
+                    let address = listener.local_addr()?;
+                    std::net::TcpStream::connect_timeout(
+                        &address,
+                        std::time::Duration::from_millis(1500),
+                    )
+                })
+                .map(|_| "connected to a listener of its own".to_string())
+                .map_err(|error| error.to_string()),
+        ),
+        "abstract" => report("abstract", abstract_connect(arg(1))),
+        "uname" => {
+            println!(
+                "OK uname {}",
+                std::fs::read_to_string("/proc/sys/kernel/osrelease")
+                    .unwrap_or_default()
+                    .trim()
+            );
+        }
+        "status" => {
+            print!(
+                "{}",
+                std::fs::read_to_string("/proc/self/status").unwrap_or_default()
+            );
+        }
+        _ => unreachable!("main routes only the probes above"),
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn kill(pid: &str) -> Result<String, String> {
+    use rustix::process::{Pid, Signal, kill_process};
+    let raw: i32 = pid.parse().map_err(|_| format!("`{pid}` is not a pid"))?;
+    let pid = Pid::from_raw(raw).ok_or_else(|| "pid 0".to_string())?;
+    kill_process(pid, Signal::KILL)
+        .map(|()| "signalled".to_string())
+        .map_err(|error| error.to_string())
+}
+
+#[cfg(not(target_os = "linux"))]
+fn kill(_pid: &str) -> Result<String, String> {
+    Err("not a Linux probe".to_string())
+}
+
+#[cfg(target_os = "linux")]
+fn mount_attempt() -> Result<String, String> {
+    rustix::mount::mount_bind("/", "/tmp")
+        .map(|()| "mounted".to_string())
+        .map_err(|error| error.to_string())
+}
+
+#[cfg(not(target_os = "linux"))]
+fn mount_attempt() -> Result<String, String> {
+    Err("not a Linux probe".to_string())
+}
+
+#[cfg(target_os = "linux")]
+fn chroot_attempt() -> Result<String, String> {
+    rustix::process::chroot("/tmp")
+        .map(|()| "chrooted".to_string())
+        .map_err(|error| error.to_string())
+}
+
+#[cfg(not(target_os = "linux"))]
+fn chroot_attempt() -> Result<String, String> {
+    Err("not a Linux probe".to_string())
+}
+
+#[cfg(target_os = "linux")]
+fn sethostname_attempt() -> Result<String, String> {
+    rustix::system::sethostname(b"escaped")
+        .map(|()| "renamed the host".to_string())
+        .map_err(|error| error.to_string())
+}
+
+#[cfg(not(target_os = "linux"))]
+fn sethostname_attempt() -> Result<String, String> {
+    Err("not a Linux probe".to_string())
+}
+
+#[cfg(target_os = "linux")]
+fn abstract_connect(name: &str) -> Result<String, String> {
+    use std::os::linux::net::SocketAddrExt;
+    let address =
+        std::os::unix::net::SocketAddr::from_abstract_name(name).map_err(|e| e.to_string())?;
+    std::os::unix::net::UnixStream::connect_addr(&address)
+        .map(|_| "connected".to_string())
+        .map_err(|error| error.to_string())
+}
+
+#[cfg(not(target_os = "linux"))]
+fn abstract_connect(_name: &str) -> Result<String, String> {
+    Err("not a Linux probe".to_string())
 }

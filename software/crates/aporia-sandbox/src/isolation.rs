@@ -1,0 +1,434 @@
+//! What a command is allowed to see and reach, what was asked, and what was measured.
+//!
+//! Resource limits (see [`crate::limits`]) bound how much a command can consume. They are not
+//! isolation: a command inside them can still read `~/.ssh` and open a socket. This module is the
+//! other half. An [`IsolationPolicy`] names the one writable tree (the workspace), the read-only
+//! inputs a toolchain needs, a private home and a private temporary directory, and whether the
+//! network is reachable. On Linux the `aporia` launcher builds exactly that view out of namespaces
+//! (see [`crate::jail`]); everywhere else, and wherever the kernel refuses, the policy cannot be
+//! enforced, and what happens then is a decision the caller states in [`IsolationMode`]:
+//!
+//! * [`IsolationMode::Enforce`] fails closed. The command does not run.
+//! * [`IsolationMode::AllowDegraded`] runs it with resource limits only, and every outcome says,
+//!   in its [`IsolationReport`], that nothing was isolated and why.
+//!
+//! There is no third behaviour. A command is never run unisolated under a report that says
+//! otherwise, and a report never lists a protection the launcher did not measure for itself.
+
+use aporia_store::Json;
+use std::path::{Path, PathBuf};
+
+/// Where the private home appears inside the isolated view.
+pub const SANDBOX_HOME: &str = "/home/aporia";
+
+/// Where the private temporary directory appears inside the isolated view.
+pub const SANDBOX_TMP: &str = "/tmp";
+
+/// Default size of the private temporary directory, which is memory-backed.
+pub const DEFAULT_TMP_BYTES: u64 = 256 * 1024 * 1024;
+
+/// What to do when the isolation asked for cannot be enforced.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum IsolationMode {
+    /// Refuse to run the command. The default for every caller that has not been told otherwise.
+    Enforce,
+    /// Run it with resource limits only, and say so in the report. Only ever chosen by a person.
+    AllowDegraded,
+}
+
+impl IsolationMode {
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Enforce => "enforce",
+            Self::AllowDegraded => "allow_degraded",
+        }
+    }
+}
+
+/// Whether a command may use the network.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NetworkAccess {
+    /// The command gets an empty network namespace: no route, no device but its own loopback.
+    Denied,
+    /// The command shares the host's network. A recorded, explicit grant.
+    Allowed,
+}
+
+impl NetworkAccess {
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Denied => "denied",
+            Self::Allowed => "allowed",
+        }
+    }
+}
+
+/// The view a command is to get.
+#[derive(Clone, Debug)]
+pub struct IsolationPolicy {
+    pub mode: IsolationMode,
+    pub network: NetworkAccess,
+    /// Paths visible read-only, at the same absolute path as on the host: system directories, the
+    /// toolchain, a dependency cache the person exposed.
+    pub read_only: Vec<PathBuf>,
+    /// Paths visible read-write at the same absolute path. The workspace, and nothing else.
+    pub read_write: Vec<PathBuf>,
+    /// A host directory that appears as the command's home ([`SANDBOX_HOME`]). It persists between
+    /// commands. `None` gives each command an empty one.
+    pub home: Option<PathBuf>,
+    /// A host directory the launcher may build the new root in and write its report to. It is never
+    /// visible to the command.
+    pub scratch: PathBuf,
+    /// Bytes of private temporary space ([`SANDBOX_TMP`]), memory-backed.
+    pub tmp_bytes: u64,
+    /// Variables that only mean something inside the view (`RUSTUP_HOME` pointing at an exposed
+    /// toolchain). They are set on the command after the inherited environment is built.
+    pub env: Vec<(String, String)>,
+}
+
+impl IsolationPolicy {
+    /// A policy with nothing exposed: a command under it can run only what is inside its own view.
+    #[must_use]
+    pub fn new(scratch: PathBuf) -> Self {
+        Self {
+            mode: IsolationMode::Enforce,
+            network: NetworkAccess::Denied,
+            read_only: Vec::new(),
+            read_write: Vec::new(),
+            home: None,
+            scratch,
+            tmp_bytes: DEFAULT_TMP_BYTES,
+            env: Vec::new(),
+        }
+    }
+
+    #[must_use]
+    pub fn with_mode(mut self, mode: IsolationMode) -> Self {
+        self.mode = mode;
+        self
+    }
+
+    #[must_use]
+    pub fn with_network(mut self, network: NetworkAccess) -> Self {
+        self.network = network;
+        self
+    }
+
+    #[must_use]
+    pub fn expose_read_only(mut self, path: &Path) -> Self {
+        self.read_only.push(path.to_path_buf());
+        self
+    }
+
+    #[must_use]
+    pub fn expose_read_write(mut self, path: &Path) -> Self {
+        self.read_write.push(path.to_path_buf());
+        self
+    }
+
+    #[must_use]
+    pub fn with_home(mut self, home: &Path) -> Self {
+        self.home = Some(home.to_path_buf());
+        self
+    }
+
+    #[must_use]
+    pub fn with_env(mut self, name: &str, value: &str) -> Self {
+        self.env.push((name.to_string(), value.to_string()));
+        self
+    }
+
+    /// The policy as the record keeps it: what was asked, never a claim about what happened.
+    #[must_use]
+    pub fn to_json(&self) -> Json {
+        let paths = |list: &[PathBuf]| {
+            Json::Arr(
+                list.iter()
+                    .map(|path| Json::text(path.to_string_lossy().to_string()))
+                    .collect(),
+            )
+        };
+        Json::object(vec![
+            ("mode", Json::text(self.mode.as_str())),
+            ("network", Json::text(self.network.as_str())),
+            ("read_only", paths(&self.read_only)),
+            ("read_write", paths(&self.read_write)),
+            ("private_home", Json::Bool(true)),
+            ("tmp_bytes", Json::count(self.tmp_bytes)),
+        ])
+    }
+}
+
+/// How much of the policy the command ran under.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum IsolationLevel {
+    /// The launcher built the view, checked it from inside, and only then started the command.
+    Enforced,
+    /// Isolation was asked for, could not be enforced, and a person had allowed the command to run
+    /// anyway. The command had the user's files and the host network.
+    Degraded,
+    /// No isolation was requested for this command. It ran with whatever its caller gave it.
+    NotRequested,
+    /// Isolation was required and could not be enforced, so the command was not run (or, if the
+    /// launcher ended first, nothing is claimed about it).
+    Refused,
+}
+
+impl IsolationLevel {
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Enforced => "enforced",
+            Self::Degraded => "degraded",
+            Self::NotRequested => "not_requested",
+            Self::Refused => "refused",
+        }
+    }
+}
+
+/// What the sandbox can say about the isolation of one command afterwards.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct IsolationReport {
+    pub level: IsolationLevel,
+    /// Facts the launcher read from inside the finished view, just before it started the command:
+    /// `network_interfaces=lo`, `capabilities_effective=0000000000000000`, `no_new_privs=1`, ...
+    /// Empty unless the level is [`IsolationLevel::Enforced`].
+    pub measured: Vec<(String, String)>,
+    /// What this isolation does not provide, or why it was not provided at all. Never empty: even a
+    /// fully enforced view has limits worth naming.
+    pub not_enforced: Vec<String>,
+}
+
+impl IsolationReport {
+    /// A command that was never asked to be isolated.
+    #[must_use]
+    pub fn not_requested() -> Self {
+        Self {
+            level: IsolationLevel::NotRequested,
+            measured: Vec::new(),
+            not_enforced: vec![
+                "no isolation was requested: the command could read what the user can read and use the network".to_string(),
+            ],
+        }
+    }
+
+    /// A command that was not run, or about whose view nothing can be said, and why.
+    #[must_use]
+    pub fn refused(reason: &str) -> Self {
+        Self {
+            level: IsolationLevel::Refused,
+            measured: Vec::new(),
+            not_enforced: vec![reason.to_string()],
+        }
+    }
+
+    /// A command that was meant to be isolated and was run without it, by permission.
+    #[must_use]
+    pub fn degraded(reason: &str) -> Self {
+        Self {
+            level: IsolationLevel::Degraded,
+            measured: Vec::new(),
+            not_enforced: vec![format!(
+                "filesystem, network, process and environment isolation were NOT enforced ({reason}); the command could read what the user can read and use the network"
+            )],
+        }
+    }
+
+    /// A measured, enforced view. `network` is what the policy granted.
+    #[must_use]
+    pub fn enforced(measured: Vec<(String, String)>, network: NetworkAccess) -> Self {
+        let mut not_enforced = vec![
+            "no system-call filter (seccomp): the whole kernel interface an unprivileged process can reach is reachable, so a kernel vulnerability is a possible escape".to_string(),
+            "CPU time and memory are limited per process, not per process tree (no cgroup)".to_string(),
+            "everything under a read-only exposure is readable, including the toolchain's own files".to_string(),
+            "the workspace and the private home are writable, and what a command writes there persists for the commands after it".to_string(),
+        ];
+        match network {
+            NetworkAccess::Denied => not_enforced.push(
+                "network denied by an empty network namespace; a path through an already-open descriptor or a shared filesystem socket is outside what this blocks (none is exposed)".to_string(),
+            ),
+            NetworkAccess::Allowed => not_enforced.push(
+                "the network is the host's, by an explicit grant: the command can reach anything the host can, and anything it can read it can send".to_string(),
+            ),
+        }
+        Self {
+            level: IsolationLevel::Enforced,
+            measured,
+            not_enforced,
+        }
+    }
+
+    /// Look up one measured fact.
+    #[must_use]
+    pub fn fact(&self, name: &str) -> Option<&str> {
+        self.measured
+            .iter()
+            .find(|(key, _)| key == name)
+            .map(|(_, value)| value.as_str())
+    }
+
+    #[must_use]
+    pub fn to_json(&self) -> Json {
+        Json::object(vec![
+            ("level", Json::text(self.level.as_str())),
+            (
+                "measured",
+                Json::object(
+                    self.measured
+                        .iter()
+                        .map(|(key, value)| (key.as_str(), Json::text(value)))
+                        .collect(),
+                ),
+            ),
+            (
+                "not_enforced",
+                Json::Arr(self.not_enforced.iter().map(Json::text).collect()),
+            ),
+        ])
+    }
+
+    /// One line for a person, and for the text the journal keeps.
+    #[must_use]
+    pub fn describe(&self) -> String {
+        match self.level {
+            IsolationLevel::Enforced => format!(
+                "isolation enforced (private root; network {}; {} mounts; {})",
+                match self.fact("network_interfaces") {
+                    Some("lo") => "denied".to_string(),
+                    Some(other) => format!("INTERFACES {other}"),
+                    None => "unknown".to_string(),
+                },
+                self.fact("mounts").unwrap_or("?"),
+                match self.fact("no_new_privs") {
+                    Some("1") => "no new privileges",
+                    _ => "privileges NOT locked",
+                },
+            ),
+            IsolationLevel::Degraded => format!(
+                "isolation DEGRADED by permission: {}",
+                self.not_enforced.first().map_or("", String::as_str)
+            ),
+            IsolationLevel::NotRequested => "no isolation requested".to_string(),
+            IsolationLevel::Refused => format!(
+                "isolation REFUSED: {}",
+                self.not_enforced.first().map_or("", String::as_str)
+            ),
+        }
+    }
+}
+
+/// Directories where people keep the credentials the view exists to hide.
+const CREDENTIAL_DIRS: [&str; 14] = [
+    ".ssh",
+    ".aws",
+    ".gnupg",
+    ".kube",
+    ".docker",
+    ".netrc",
+    ".npmrc",
+    ".pypirc",
+    ".git-credentials",
+    ".azure",
+    "gcloud",
+    ".gh",
+    ".password-store",
+    ".config/gh",
+];
+
+/// Whether a path may be offered to a command as an exposure at all. The person asked for it by
+/// name, so this is a guard against a mistake, not a policy against a decision: the filesystem
+/// root and the whole home directory would make the rest of the view pointless, and the
+/// directories below are where people keep the credentials the view exists to hide.
+pub fn check_exposure(path: &Path, home: Option<&Path>) -> Result<(), String> {
+    if !path.is_absolute() {
+        return Err(format!("`{}` is not an absolute path", path.display()));
+    }
+    if path.components().count() <= 1 {
+        return Err("the filesystem root cannot be exposed".to_string());
+    }
+    if let Some(home) = home
+        && path == home
+    {
+        return Err(format!(
+            "`{}` is the whole home directory; name the directory a tool needs instead",
+            path.display()
+        ));
+    }
+    let text = path.to_string_lossy().replace('\\', "/");
+    let wrapped = format!("{}/", text.trim_end_matches('/'));
+    for name in CREDENTIAL_DIRS {
+        if wrapped.contains(&format!("/{name}/")) {
+            return Err(format!(
+                "`{}` is inside `{name}`, which holds credentials; it is never exposed to a command",
+                path.display()
+            ));
+        }
+    }
+    // The credentials file cargo and a registry login leave next to the toolchain.
+    if wrapped.contains("/.cargo/credentials") {
+        return Err(format!(
+            "`{}` is a registry credential file and is never exposed",
+            path.display()
+        ));
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn exposures_refuse_the_root_the_home_and_credential_directories() {
+        let home = Path::new("/home/ada");
+        assert!(check_exposure(Path::new("/"), Some(home)).is_err());
+        assert!(check_exposure(home, Some(home)).is_err());
+        assert!(check_exposure(Path::new("/home/ada/.ssh"), Some(home)).is_err());
+        assert!(check_exposure(Path::new("/home/ada/.aws/config"), Some(home)).is_err());
+        assert!(
+            check_exposure(Path::new("/home/ada/.cargo/credentials.toml"), Some(home)).is_err()
+        );
+        assert!(check_exposure(Path::new("relative/dir"), Some(home)).is_err());
+        assert!(check_exposure(Path::new("/home/ada/.cargo/registry"), Some(home)).is_ok());
+        assert!(check_exposure(Path::new("/opt/node22"), Some(home)).is_ok());
+        // A name that merely contains a credential word is not a credential directory.
+        assert!(check_exposure(Path::new("/home/ada/ssh-notes"), Some(home)).is_ok());
+    }
+
+    #[test]
+    fn a_degraded_or_unrequested_report_never_lists_a_measurement() {
+        let degraded = IsolationReport::degraded("user namespaces are disabled");
+        assert_eq!(degraded.level, IsolationLevel::Degraded);
+        assert!(degraded.measured.is_empty());
+        assert!(degraded.describe().contains("DEGRADED"));
+        assert!(
+            IsolationReport::not_requested()
+                .describe()
+                .contains("no isolation")
+        );
+    }
+
+    #[test]
+    fn an_enforced_report_always_names_what_it_does_not_cover() {
+        let report = IsolationReport::enforced(
+            vec![("network_interfaces".to_string(), "lo".to_string())],
+            NetworkAccess::Denied,
+        );
+        assert!(
+            report
+                .not_enforced
+                .iter()
+                .any(|gap| gap.contains("seccomp"))
+        );
+        assert!(report.describe().contains("network denied"));
+        let allowed = IsolationReport::enforced(Vec::new(), NetworkAccess::Allowed);
+        assert!(
+            allowed
+                .not_enforced
+                .iter()
+                .any(|gap| gap.contains("host's"))
+        );
+    }
+}
