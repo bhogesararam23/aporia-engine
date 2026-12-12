@@ -1,9 +1,22 @@
 param([string]$keepText, [string]$proj)
 $keep = $keepText -split ','
-# Resolved before the environment is stripped: the sandbox's own spawn does not use PATHEXT either.
 $cargo = (Get-Command cargo.exe).Source
-Get-ChildItem Env: | Where-Object { $keep -notcontains $_.Name } | ForEach-Object { [Environment]::SetEnvironmentVariable($_.Name, $null) }
-Set-Location $proj
-$env:CARGO_TARGET_DIR = Join-Path $proj ('t-' + [guid]::NewGuid())
-$out = & $cargo build 2>&1 | Out-String
-if ($LASTEXITCODE -eq 0) { 'RESULT: LINKED' } else { 'RESULT: FAILED'; ($out -split "`n" | Select-Object -Last 14) -join "`n" }
+# Mirrors the sandbox's spawn: an empty environment plus the named variables, nothing else.
+$psi = New-Object System.Diagnostics.ProcessStartInfo
+$psi.FileName = $cargo
+$psi.Arguments = 'build'
+$psi.WorkingDirectory = $proj
+$psi.UseShellExecute = $false
+$psi.RedirectStandardOutput = $true
+$psi.RedirectStandardError = $true
+$psi.Environment.Clear()
+foreach ($name in $keep) {
+  $value = [Environment]::GetEnvironmentVariable($name)
+  if ($null -ne $value) { $psi.Environment[$name] = $value }
+}
+$psi.Environment['CARGO_TARGET_DIR'] = Join-Path $proj ('t-' + [guid]::NewGuid())
+$p = [System.Diagnostics.Process]::Start($psi)
+$stdout = $p.StandardOutput.ReadToEndAsync()
+$stderr = $p.StandardError.ReadToEnd()
+$p.WaitForExit()
+if ($p.ExitCode -eq 0) { 'RESULT: LINKED' } else { 'RESULT: FAILED'; ($stderr -split "`n" | Select-Object -Last 16) -join "`n" }
