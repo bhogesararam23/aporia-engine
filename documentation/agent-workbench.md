@@ -371,10 +371,15 @@ Three committed projects, materially different, each with a real defect its own 
   window while the crate documents the average of the two middle ones, and its tests only use odd windows.
   The program the agent runs is `cargo` itself (`cargo test`, then `cargo run --example check`, which
   measures `median_error`), inside the sandbox copy. The test `agent_demo_rust` starts the real `aporia`
-  binary, not the command in-process, because the sandbox's resource limits are applied by that binary's own
-  launcher: it asserts that a real `cargo` build and test ran under the default limits and that the journal
-  says they were applied, plus the before (`median_error` 0.5) and after (0) measurements. It is skipped on
-  Windows, where a native build does not link inside the sandbox (#118).
+  binary, not the command in-process, because the isolation and the resource limits are applied by that
+  binary's own launcher: it asserts that a real `cargo` build and test ran, that the journal says they ran
+  inside the enforced view (on Linux) and under the default limits, plus the before (`median_error` 0.5)
+  and after (0) measurements. On Windows it runs degraded (`--allow-degraded-sandbox`, because there is no
+  view there) and links, since `ProgramData` joined the allowlist (#118).
+
+On Linux all three demonstrations assert that their programs ran inside the enforced view and not
+degraded (`assert_programs_were_isolated`); on macOS and Windows they assert the opposite, that every
+result says `DEGRADED`, so neither platform can pass while claiming a boundary it does not have.
 
 All three demonstrations are offline: the provider is a committed transcript, and no claim is made that
 a live model was consulted. The adversarial suite (`agent_adversarial`) and the definition-of-done
