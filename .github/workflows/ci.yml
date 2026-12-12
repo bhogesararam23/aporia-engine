@@ -54,6 +54,15 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: software
+      # The sandbox's tests attack the isolation from inside. Ubuntu 24.04 runners restrict
+      # unprivileged user namespaces by default; lifting that is the one thing the view needs from
+      # the host. APORIA_REQUIRE_ISOLATION turns "this machine cannot isolate" from a skipped test
+      # into a failure, so a green Linux run means the isolation was exercised.
+      - name: allow unprivileged user namespaces and require isolation
+        if: runner.os == 'Linux'
+        run: |
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+          echo "APORIA_REQUIRE_ISOLATION=1" >> "$GITHUB_ENV"
       - run: cargo build --workspace --all-targets --release
       # Release is the profile the project documents and measures in. `--no-fail-fast` so one red
       # test does not hide the others behind it.
@@ -68,6 +77,15 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: software
+      # The sandbox's tests attack the isolation from inside. Ubuntu 24.04 runners restrict
+      # unprivileged user namespaces by default; lifting that is the one thing the view needs from
+      # the host. APORIA_REQUIRE_ISOLATION turns "this machine cannot isolate" from a skipped test
+      # into a failure, so a green Linux run means the isolation was exercised.
+      - name: allow unprivileged user namespaces and require isolation
+        if: runner.os == 'Linux'
+        run: |
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+          echo "APORIA_REQUIRE_ISOLATION=1" >> "$GITHUB_ENV"
       # Debug builds enable overflow checks and debug assertions that release builds skip.
       - run: cargo test --workspace --no-fail-fast
 
