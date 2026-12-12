@@ -99,5 +99,9 @@ Nothing here is a code defect, and none of it moved in this milestone.
 
 - [x] CI, dependabot configuration, documentation build, corpus gate and `bench verify`/`audit` (#85, #108)
 - [ ] branch protection on `main`, private vulnerability reporting and Dependabot security updates are
-      repository settings. They need the owner (or a token that may write settings); see the end of the
-      pull request that introduced this file for what was attempted.
+      repository settings. They were attempted through the API during this milestone and refused (HTTP 403
+      on every write), so they are **not enabled**; the repository owner can turn them on under Settings.
+      For branch protection, require these checks (the job names in `.github/workflows/ci.yml`): `fmt and
+      clippy`, `minimum supported Rust (1.88)`, `documentation links`, `corpus gate`, `test (ubuntu-latest,
+      release)`, `test (ubuntu-latest, debug)`, `test (ubuntu-24.04-arm, release)`, `test (macos-latest,
+      release)`, `test (windows-latest, release)`, `every commit builds`; forbid force-pushes and deletion.
