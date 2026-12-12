@@ -92,11 +92,24 @@ pub const MACOS_NAMES: [&str; 6] = [
     "environment",
 ];
 
+/// The protections a Windows view can carry.
+pub const WINDOWS_NAMES: [&str; 7] = [
+    "appcontainer_token",
+    "appcontainer_filesystem",
+    "appcontainer_network",
+    "inherited_handles",
+    "job_limits",
+    "process_tree_kill",
+    "environment",
+];
+
 /// The names this platform reports, for a command that never got a view.
 #[must_use]
 pub fn names_here() -> &'static [&'static str] {
     if cfg!(target_os = "macos") {
         &MACOS_NAMES
+    } else if cfg!(windows) {
+        &WINDOWS_NAMES
     } else {
         &NAMES
     }
@@ -195,6 +208,92 @@ fn macos(facts: &Facts<'_>, network_granted: bool) -> Vec<Protection> {
     ]
 }
 
+/// The Windows view's protections, from what its probe measured inside the `AppContainer`.
+fn windows(facts: &Facts<'_>, network_granted: bool) -> Vec<Protection> {
+    use ProtectionState::{Degraded, Enforced, Unsupported};
+    let state = |ok: bool| if ok { Enforced } else { Unsupported };
+    let limits: usize = facts.get("rlimits_applied").parse().unwrap_or(0);
+    let probe = |name: &str| facts.get(&format!("appcontainer_probe_{name}")).to_string();
+    vec![
+        Protection::new(
+            "appcontainer_token",
+            state(facts.get("appcontainer_status") == "enforced" && probe("token") == "1"),
+            format!(
+                "the probe's own token reports an AppContainer ({}); access is what the package SID was granted, nothing else",
+                facts.get("appcontainer_package_sid")
+            ),
+        ),
+        Protection::new(
+            "appcontainer_filesystem",
+            state(
+                facts.get("appcontainer_status") == "enforced"
+                    && probe("read_outside") == "denied"
+                    && probe("write_outside") == "denied"
+                    && probe("list_home") == "denied"
+                    && probe("workspace_write") == "allowed",
+            ),
+            format!(
+                "access is granted path by path to the container's SID ({} grants); probe: read outside {}, write outside {}, list home {}, workspace write {}",
+                facts.get("appcontainer_grants"),
+                probe("read_outside"),
+                probe("write_outside"),
+                probe("list_home"),
+                probe("workspace_write")
+            ),
+        ),
+        if network_granted {
+            Protection::new(
+                "appcontainer_network",
+                Degraded,
+                "the internetClient capability, by an explicit grant (--allow-network); the host's own loopback stays unreachable from an AppContainer",
+            )
+        } else {
+            Protection::new(
+                "appcontainer_network",
+                state(probe("network") == "denied" && probe("loopback") == "denied"),
+                format!(
+                    "no network capability; probe: a non-loopback address was {}, a listener on the host's loopback was {}",
+                    probe("network"),
+                    probe("loopback")
+                ),
+            )
+        },
+        Protection::new(
+            "inherited_handles",
+            state(probe("handles") == "0"),
+            format!(
+                "a handle the host held open and inheritable was {} to the command; the launcher passes only the three standard handles",
+                if probe("handles") == "0" {
+                    "not given"
+                } else {
+                    "GIVEN"
+                }
+            ),
+        ),
+        Protection::new(
+            "job_limits",
+            state(limits > 0),
+            if limits > 0 {
+                format!(
+                    "{limits} limits set on the job object that holds the whole tree; the values read back are in the limit report"
+                )
+            } else {
+                "none requested".to_string()
+            },
+        ),
+        Protection::new(
+            "process_tree_kill",
+            Enforced,
+            "the launcher and the command are in a kill-on-close job object that allows no breakaway, so ending the job ends every descendant",
+        ),
+        Protection::new(
+            "environment",
+            Enforced,
+            "an allowlisted environment; unrelated host variables are withheld",
+        ),
+    ]
+}
+
 /// The protections of a view the launcher built and measured. `network_granted` is the policy's
 /// explicit grant of the host's network.
 #[must_use]
@@ -205,6 +304,9 @@ pub fn from_measured(measured: &[(String, String)], network_granted: bool) -> Ve
     let facts = Facts(measured);
     if facts.get("platform") == "macos" {
         return macos(&facts, network_granted);
+    }
+    if facts.get("platform") == "windows" {
+        return windows(&facts, network_granted);
     }
     let mut out = Vec::new();
     let pid_one = facts.get("pid") == "1";
@@ -422,6 +524,8 @@ mod tests {
             names_here().len(),
             if cfg!(target_os = "macos") {
                 6
+            } else if cfg!(windows) {
+                WINDOWS_NAMES.len()
             } else {
                 NAMES.len()
             }
@@ -516,6 +620,86 @@ mod tests {
         assert_eq!(
             state(&from_measured(&measured, true), "seatbelt_network"),
             ProtectionState::Degraded
+        );
+    }
+
+    fn windows_facts() -> Vec<(String, String)> {
+        facts(&[
+            ("platform", "windows"),
+            ("appcontainer_status", "enforced"),
+            ("appcontainer_package_sid", "S-1-15-2-1"),
+            ("appcontainer_grants", "4"),
+            ("appcontainer_probe_token", "1"),
+            ("appcontainer_probe_read_outside", "denied"),
+            ("appcontainer_probe_write_outside", "denied"),
+            ("appcontainer_probe_list_home", "denied"),
+            ("appcontainer_probe_workspace_write", "allowed"),
+            ("appcontainer_probe_network", "denied"),
+            ("appcontainer_probe_loopback", "denied"),
+            ("appcontainer_probe_handles", "0"),
+            ("rlimits_applied", "2"),
+        ])
+    }
+
+    #[test]
+    fn a_windows_view_reports_its_own_protections_and_never_the_linux_ones() {
+        let protections = from_measured(&windows_facts(), false);
+        let names: Vec<&str> = protections.iter().map(|p| p.name).collect();
+        assert_eq!(names, WINDOWS_NAMES);
+        for name in WINDOWS_NAMES {
+            assert_eq!(
+                state(&protections, name),
+                ProtectionState::Enforced,
+                "{name}"
+            );
+        }
+        assert_eq!(
+            state(
+                &from_measured(&windows_facts(), true),
+                "appcontainer_network"
+            ),
+            ProtectionState::Degraded
+        );
+    }
+
+    #[test]
+    fn a_windows_view_that_measured_a_hole_does_not_claim_the_protection() {
+        for (key, bad, protection) in [
+            ("appcontainer_probe_token", "0", "appcontainer_token"),
+            (
+                "appcontainer_probe_read_outside",
+                "REACHED",
+                "appcontainer_filesystem",
+            ),
+            (
+                "appcontainer_probe_loopback",
+                "REACHED",
+                "appcontainer_network",
+            ),
+            ("appcontainer_probe_handles", "LEAKED", "inherited_handles"),
+        ] {
+            let measured: Vec<(String, String)> = windows_facts()
+                .into_iter()
+                .map(|(k, v)| {
+                    if k == key {
+                        (k, bad.to_string())
+                    } else {
+                        (k, v)
+                    }
+                })
+                .collect();
+            assert_eq!(
+                state(&from_measured(&measured, false), protection),
+                ProtectionState::Unsupported,
+                "{key}"
+            );
+        }
+        assert_eq!(
+            state(
+                &from_measured(&[("platform".into(), "windows".into())], false),
+                "appcontainer_filesystem"
+            ),
+            ProtectionState::Unsupported
         );
     }
 

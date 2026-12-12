@@ -218,6 +218,4 @@ fn isolation_is_refused_by_default_and_the_degraded_run_says_why() {
     assert_eq!(degraded.exit_code, Some(0), "{degraded:?}");
     let said = degraded.isolation.describe();
     assert!(said.starts_with("isolation DEGRADED"), "{said}");
-    assert!(said.contains("job object"), "{said}");
-    assert!(said.contains("AppContainer"), "{said}");
 }

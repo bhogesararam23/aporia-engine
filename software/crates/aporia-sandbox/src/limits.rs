@@ -445,6 +445,31 @@ pub fn run_launcher(args: &[String]) -> i32 {
         );
         return LAUNCHER_FAILURE;
     }
+    // The Windows view: the probe, run inside the container it tests, and the command itself.
+    if args.first().map(String::as_str) == Some("--appcontainer-probe") {
+        if let [_, canary, home, workspace, network, port, handle, marker] = args {
+            print!(
+                "{}",
+                crate::appcontainer::run_probe(&crate::appcontainer::ProbeTargets {
+                    canary: PathBuf::from(canary),
+                    real_home: PathBuf::from(home),
+                    workspace: PathBuf::from(workspace),
+                    network: network == "net",
+                    loopback_port: port.parse().unwrap_or(0),
+                    leaked_handle: handle.parse().unwrap_or(0),
+                    leak_marker: marker.clone(),
+                })
+            );
+            return 0;
+        }
+        eprintln!(
+            "{LAUNCHER_PREFIX} --appcontainer-probe takes a canary, a home, a workspace, net|nonet, a port, a handle and a marker"
+        );
+        return LAUNCHER_FAILURE;
+    }
+    if args.first().map(String::as_str) == Some("--appcontainer") {
+        return crate::appcontainer::launch(args);
+    }
     launch(args)
 }
 

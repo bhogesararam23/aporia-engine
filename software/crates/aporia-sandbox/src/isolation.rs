@@ -319,6 +319,9 @@ impl IsolationReport {
         if fact("platform") == "macos" {
             return Self::enforced_macos(measured, network);
         }
+        if fact("platform") == "windows" {
+            return Self::enforced_windows(measured, network);
+        }
         let mut not_enforced = Vec::new();
         // What the kernel layers did, stated from what the launcher measured and nothing else.
         if fact("seccomp_status") == "enforced" && fact("seccomp_profile") == "allowlist" {
@@ -377,6 +380,33 @@ impl IsolationReport {
             ),
             NetworkAccess::Allowed => not_enforced.push(
                 "the network is the host's, by an explicit grant: the command can reach anything the host can, and anything it can read it can send".to_string(),
+            ),
+        }
+        let protections =
+            protection::from_measured(&measured, matches!(network, NetworkAccess::Allowed));
+        Self {
+            level: IsolationLevel::Enforced,
+            measured,
+            not_enforced,
+            protections,
+        }
+    }
+
+    /// The Windows view, judged by what its probe measured from inside the `AppContainer`.
+    fn enforced_windows(measured: Vec<(String, String)>, network: NetworkAccess) -> Self {
+        let mut not_enforced = vec![
+            "the filesystem boundary is the container's package SID against ordinary DACLs: the names and attributes of files outside the view can still be read where an ancestor's DACL lets `ALL APPLICATION PACKAGES` or the traverse privilege through, only their contents and the ability to write are refused (what the probe measured is what is claimed)".to_string(),
+            "access is granted by editing the host's DACLs for the container's SID while the command runs, and revoked when it ends; a host process killed in between leaves an access entry for a container profile that no longer exists".to_string(),
+            "the kernel, the registry's world-readable keys and the `ALL APPLICATION PACKAGES` parts of the system directories are shared with the host: this is not a virtual machine or a separate kernel".to_string(),
+            "there is no system-call filter and no private root, home or temporary directory mount: the view's HOME, USERPROFILE and TEMP are host directories the container was granted".to_string(),
+            "CPU time, memory and process count are limited for the whole tree by a job object, not per process".to_string(),
+        ];
+        match network {
+            NetworkAccess::Denied => not_enforced.push(
+                "network: the container holds no network capability, so it has no network at all, loopback included (a project test that starts its own local server will fail here until --allow-network is given)".to_string(),
+            ),
+            NetworkAccess::Allowed => not_enforced.push(
+                "the network is the host's, by an explicit grant of the internetClient capability: the command can reach anything the host can except the host's own loopback, and anything it can read it can send".to_string(),
             ),
         }
         let protections =
