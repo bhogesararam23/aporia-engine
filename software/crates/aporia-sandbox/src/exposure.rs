@@ -64,8 +64,10 @@ pub fn toolchain(
         .map(Path::to_path_buf)
         .or(default_cargo)
         .map(|dir| dir.join("bin"));
+    let mut rustup_proxy_dirs: Vec<PathBuf> = Vec::new();
     for entry in path_var.split(':').filter(|entry| !entry.is_empty()) {
         let entry = PathBuf::from(entry);
+        let entry_dir = entry.clone();
         if !entry.is_absolute() || !entry.is_dir() {
             continue;
         }
@@ -85,14 +87,28 @@ pub fn toolchain(
         } else {
             entry
         };
+        // Remembered for the rustup check below: where the proxy sits is where it was found on `PATH`,
+        // not where its prefix was exposed (`/opt/homebrew/bin` is exposed as `/opt/homebrew`).
+        if entry_dir.join("rustup").is_file() || entry_dir.join("cargo").is_file() {
+            rustup_proxy_dirs.push(entry_dir);
+        }
         add(&mut out, exposed);
     }
     // A rustup-managed toolchain: `cargo` on `PATH` is a proxy that reads the toolchain from here.
     let rustup = rustup_home
         .map(Path::to_path_buf)
         .or_else(|| home.map(|home| home.join(".rustup")));
-    if let (Some(bin), Some(rustup)) = (cargo_bin, rustup)
-        && out.read_only.iter().any(|path| path == &bin)
+    // `cargo` is found either in the cargo home's own `bin`, or wherever else a package manager put the
+    // proxies (Homebrew's `rustup` on a macOS runner); in both cases the toolchains are in the rustup
+    // home, and the proxy cannot find them without it.
+    let proxy_exposed = cargo_bin
+        .as_ref()
+        .is_some_and(|bin| out.read_only.contains(bin))
+        || rustup_proxy_dirs
+            .iter()
+            .any(|dir| out.read_only.iter().any(|exposed| dir.starts_with(exposed)));
+    if let Some(rustup) = rustup
+        && proxy_exposed
         && rustup.is_dir()
     {
         add(&mut out, rustup.clone());
@@ -154,6 +170,32 @@ mod tests {
                 rustup.to_string_lossy().to_string()
             )]
         );
+        std::fs::remove_dir_all(&temp).ok();
+    }
+
+    // Unix paths: the view they describe exists only where such paths do.
+    #[cfg(unix)]
+    #[test]
+    fn a_rustup_proxy_in_a_package_managers_prefix_still_gets_the_rustup_home() {
+        let temp =
+            std::env::temp_dir().join(format!("aporia-exposure-brew-{}", std::process::id()));
+        let home = temp.join("home");
+        let prefix_bin = temp.join("opt").join("homebrew").join("bin");
+        let rustup = home.join(".rustup");
+        std::fs::create_dir_all(&prefix_bin).expect("prefix bin");
+        std::fs::create_dir_all(&rustup).expect("rustup");
+        std::fs::write(prefix_bin.join("cargo"), b"#!/bin/sh\n").expect("proxy");
+        let found = toolchain(&prefix_bin.to_string_lossy(), Some(&home), None, None);
+        assert!(
+            found.read_only.contains(&temp.join("opt").join("homebrew")),
+            "{found:?}"
+        );
+        assert!(found.read_only.contains(&rustup), "{found:?}");
+        assert_eq!(found.env.len(), 1, "{found:?}");
+        // The same layout with no proxy on the path exposes nothing of the rustup home.
+        std::fs::remove_file(prefix_bin.join("cargo")).expect("remove");
+        let without = toolchain(&prefix_bin.to_string_lossy(), Some(&home), None, None);
+        assert!(!without.read_only.contains(&rustup), "{without:?}");
         std::fs::remove_dir_all(&temp).ok();
     }
 

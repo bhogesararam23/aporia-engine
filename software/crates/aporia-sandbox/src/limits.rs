@@ -700,12 +700,14 @@ mod tests {
     #[test]
     fn the_standard_limits_scale_with_the_timeout_and_say_what_they_are() {
         let limits = ResourceLimits::standard(30_000);
-        assert_eq!(limits.cpu_seconds, Some(31));
-        assert_eq!(limits.file_bytes, Some(4 * GIB));
+        // A job's CPU limit is summed over the tree and a Windows process has no file-size limit,
+        // so the standard limits there leave both out and say so by not listing them.
+        assert_eq!(limits.cpu_seconds, (!cfg!(windows)).then_some(31));
+        assert_eq!(limits.file_bytes, (!cfg!(windows)).then_some(4 * GIB));
         assert_eq!(
             limits.memory_bytes.is_some_and(|bytes| bytes >= GIB),
-            cfg!(target_os = "linux"),
-            "memory is limited on Linux and nowhere else"
+            cfg!(any(target_os = "linux", windows)),
+            "memory is limited on Linux and Windows and nowhere else"
         );
         assert!(limits.any());
         assert!(!ResourceLimits::none().any());

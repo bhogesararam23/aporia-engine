@@ -32,6 +32,7 @@ fn cargo_available() -> bool {
 }
 
 #[test]
+#[allow(clippy::too_many_lines)] // one workflow, asserted in order
 fn the_rust_crate_workflow_runs_end_to_end_under_the_sandbox_limits() {
     if !cargo_available() {
         eprintln!("skipped: this machine has no cargo");
@@ -93,11 +94,26 @@ fn the_rust_crate_workflow_runs_end_to_end_under_the_sandbox_limits() {
         .filter(|line| line.contains("\"kind\":\"tool.completed\"") && line.contains("run_command"))
         .collect();
     let commands = commands.join("\n");
+    // What the host derived from this machine's `PATH`, for a failure message: where the toolchain is
+    // differs between runners, and this is the part that decides what the command can reach.
+    let derived = aporia_sandbox::exposure::toolchain(
+        &std::env::var("PATH").unwrap_or_default(),
+        std::env::var_os("HOME")
+            .map(std::path::PathBuf::from)
+            .as_deref(),
+        std::env::var_os("CARGO_HOME")
+            .map(std::path::PathBuf::from)
+            .as_deref(),
+        std::env::var_os("RUSTUP_HOME")
+            .map(std::path::PathBuf::from)
+            .as_deref(),
+    );
 
     // The tests pass before and after: they never covered the even case. The check is what notices.
     assert!(
         journal.contains("test result: ok. 3 passed"),
-        "the project's tests did not run; the commands were:\n{commands}"
+        "the project's tests did not run; the commands were:\n{commands}\nPATH={:?}\nthe toolchain exposure derived from it: {derived:?}",
+        std::env::var("PATH")
     );
     assert!(
         journal.contains("\\\"median\\\": 5,") && journal.contains("\\\"median_error\\\": 0.5}"),

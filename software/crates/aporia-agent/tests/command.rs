@@ -208,8 +208,25 @@ fn every_command_records_which_resource_limits_applied_and_never_overstates_it()
             "the record names what was asked for: {limits:?}"
         );
     }
-    #[cfg(not(unix))]
-    assert_eq!(limits.get("applied").and_then(Json::as_bool), Some(false));
+    // On Windows the host puts the command in a job object itself, with no launcher, and the record
+    // is what the kernel read back: the limits a job can carry were applied, and it says so.
+    #[cfg(windows)]
+    {
+        assert_eq!(
+            limits.get("applied").and_then(Json::as_bool),
+            Some(true),
+            "{limits:?}"
+        );
+        let notes = limits.get("notes").and_then(Json::as_array).expect("notes");
+        assert!(
+            notes.iter().any(|note| {
+                note.as_str().is_some_and(|text| {
+                    text.contains("windows job object, read back from the kernel")
+                })
+            }),
+            "{limits:?}"
+        );
+    }
 }
 
 #[test]

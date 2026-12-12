@@ -226,8 +226,10 @@ fn landlock_confines_a_process_to_its_rules_and_reports_what_it_enforced() {
     );
     assert!(text.contains("write_usr=Err(PermissionDenied)"), "{text}");
     assert!(text.contains("read_usr=Ok(true)"), "{text}");
-    // A rule for a path that does not exist grants nothing and is reported as missing.
-    assert!(text.contains("missing: [\"/does/not/exist\"]"), "{text}");
+    // A rule for a path that does not exist grants nothing and is reported as missing. (Other
+    // entries may be missing too: `/lib64` does not exist on aarch64.)
+    assert!(text.contains("\"/does/not/exist\""), "{text}");
+    assert!(text.contains("missing: ["), "{text}");
     assert!(
         !outside.join("planted.txt").exists(),
         "the write outside must not have happened"
