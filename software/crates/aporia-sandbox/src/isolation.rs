@@ -354,7 +354,17 @@ impl IsolationReport {
             ));
         }
         not_enforced.extend([
-            "CPU time and memory are limited per process, not per process tree (no cgroup)".to_string(),
+            if fact("cgroup_status") == "enforced" {
+                "memory and task counts are limited for the whole process tree by a cgroup; CPU time is still limited per process (a cgroup has no CPU-time limit)".to_string()
+            } else {
+                format!(
+                    "CPU time and memory are limited per process, not per process tree (no cgroup: {})",
+                    match fact("cgroup_status") {
+                        "" => "none was reported",
+                        other => other.trim_start_matches("unsupported: "),
+                    }
+                )
+            },
             "everything under a read-only exposure is readable, including the toolchain's own files".to_string(),
             "the workspace and the private home are writable, and what a command writes there persists for the commands after it".to_string(),
         ]);

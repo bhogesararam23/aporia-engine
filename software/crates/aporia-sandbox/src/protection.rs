@@ -231,10 +231,13 @@ pub fn from_measured(measured: &[(String, String)], network_granted: bool) -> Ve
             "cgroup",
             Enforced,
             format!(
-                "cgroup v2 {}: memory.max {}, pids.max {}",
+                "cgroup v2 {}: memory.max {}, pids.max {}; oom kills {}, fork refusals {}, peak {}",
                 facts.get("cgroup_path"),
                 facts.get("cgroup_memory_max"),
-                facts.get("cgroup_pids_max")
+                facts.get("cgroup_pids_max"),
+                facts.get("cgroup_oom_kills"),
+                facts.get("cgroup_pids_limit_hits"),
+                facts.get("cgroup_memory_peak")
             ),
         ),
         "" => Protection::new(

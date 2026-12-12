@@ -9,6 +9,7 @@
 //! pipes open, which is why draining stops at a deadline of its own and the outcome says whether
 //! the capture finished. That limitation is stated again in `documentation/limitations.md`.
 
+use crate::cgroup::{Cgroup, CgroupLimits};
 use crate::isolation::{
     IsolationMode, IsolationPolicy, IsolationReport, NetworkAccess, SANDBOX_HOME, SANDBOX_TMP,
 };
@@ -582,7 +583,53 @@ fn measured_report(isolated: Option<&Isolated>, fallback: IsolationReport) -> Is
     if measured.is_empty() {
         return IsolationReport::refused("the launcher wrote an empty report");
     }
+    let mut measured = measured;
+    cgroup_facts(&isolated.cgroup, &mut measured);
     IsolationReport::enforced(measured, isolated.network)
+}
+
+/// The most tasks a command's tree may hold when a cgroup bounds it.
+const MAX_TREE_TASKS: u64 = 4096;
+
+/// What the cgroup did, from its own files and from the view's own `/proc/self/cgroup`: a cgroup is
+/// reported `enforced` only if the command was measured inside it and the kernel's counters were read.
+fn cgroup_facts(cgroup: &Result<Cgroup, String>, measured: &mut Vec<(String, String)>) {
+    let fact = |measured: &mut Vec<(String, String)>, key: &str, value: String| {
+        measured.push((key.to_string(), value));
+    };
+    match cgroup {
+        Err(reason) => fact(measured, "cgroup_status", format!("unsupported: {reason}")),
+        Ok(cgroup) => {
+            let member = measured
+                .iter()
+                .find(|(key, _)| key == "cgroup_membership")
+                .map(|(_, value)| value.clone())
+                .unwrap_or_default();
+            if !member.ends_with(cgroup.leaf()) {
+                fact(
+                    measured,
+                    "cgroup_status",
+                    format!(
+                        "unsupported: the command was measured in `{member}`, not in {}",
+                        cgroup.leaf()
+                    ),
+                );
+                return;
+            }
+            let back = cgroup.readback();
+            fact(measured, "cgroup_status", "enforced".to_string());
+            fact(measured, "cgroup_path", cgroup.path().display().to_string());
+            fact(measured, "cgroup_memory_max", back.memory_max);
+            fact(measured, "cgroup_pids_max", back.pids_max);
+            fact(measured, "cgroup_oom_kills", back.oom_kills.to_string());
+            fact(
+                measured,
+                "cgroup_pids_limit_hits",
+                back.pids_limit_hits.to_string(),
+            );
+            fact(measured, "cgroup_memory_peak", back.memory_peak);
+        }
+    }
 }
 
 /// One command's private directory for the launcher: the new root is built in it and the report is
@@ -618,6 +665,8 @@ struct Isolated {
     network: NetworkAccess,
     report: PathBuf,
     env: Vec<(String, String)>,
+    /// The cgroup that bounds the command's whole process tree, or why there is none.
+    cgroup: Result<Cgroup, String>,
     // Held so the directory outlives the command and is removed after the report is read.
     _scratch: ScratchDir,
 }
@@ -679,11 +728,24 @@ fn plan_command(directory: &Path, spec: &ExecSpec) -> Result<Plan, Box<Refusal>>
         })
     })?;
     let report = scratch.0.join("report");
+    let cgroup = if spec.limits.memory_bytes.is_none() && spec.limits.tasks.is_none() {
+        Err(
+            "no memory or task limit was requested, so there is nothing for a cgroup to bound"
+                .to_string(),
+        )
+    } else {
+        Cgroup::create(CgroupLimits {
+            memory_bytes: spec.limits.memory_bytes,
+            // A tree needs far fewer tasks than a host-wide process count plus a margin.
+            tasks: spec.limits.tasks.map(|tasks| tasks.min(MAX_TREE_TASKS)),
+        })
+    };
     let request = IsolationRequest {
         policy,
         cwd: directory,
         scratch: &scratch.0,
         report: &report,
+        cgroup: cgroup.as_ref().ok(),
     };
     let argv = launcher_argv(launcher, &spec.limits, Some(&request), &spec.argv);
     let limits = if spec.limits.any() {
@@ -698,6 +760,7 @@ fn plan_command(directory: &Path, spec: &ExecSpec) -> Result<Plan, Box<Refusal>>
             network: policy.network,
             report,
             env: policy.env.clone(),
+            cgroup,
             _scratch: scratch,
         }),
         isolation: IsolationReport::refused("the command did not start"),

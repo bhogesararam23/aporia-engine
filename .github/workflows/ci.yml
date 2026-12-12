@@ -47,7 +47,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        # ubuntu-24.04-arm is the aarch64 Linux runner: the seccomp tables, the Landlock syscalls and the
+        # whole isolation are exercised there on a real arm64 kernel, not only type-checked.
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest, windows-latest]
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
@@ -73,6 +75,21 @@ jobs:
         run: cargo test --release -p aporia-cli --test agent_demo --test agent_demo_node --test agent_demo_rust
         env:
           APORIA_TEST_SECCOMP: allowlist
+      # A process tree bounded by a cgroup v2 needs a cgroup the user may write. A runner has none
+      # delegated, so this step makes one (an empty subtree of the root with memory and pids enabled) and
+      # runs the cgroup tests as root inside it: the kernel's own OOM and fork counters are what the
+      # tests read, and APORIA_REQUIRE_CGROUP turns "no cgroup here" into a failure.
+      - name: cgroup v2 limits on a delegated subtree
+        if: runner.os == 'Linux'
+        run: |
+          set -eu
+          test -f /sys/fs/cgroup/cgroup.controllers
+          sudo mkdir -p /sys/fs/cgroup/aporia-ci
+          sudo sh -c 'echo "+memory +pids" > /sys/fs/cgroup/cgroup.subtree_control' || true
+          sudo sh -c 'echo "+memory +pids" > /sys/fs/cgroup/aporia-ci/cgroup.subtree_control'
+          cat /sys/fs/cgroup/aporia-ci/cgroup.controllers
+          bin=$(cargo test --release -p aporia-sandbox --test cgroup --no-run --message-format=json | jq -r 'select(.executable != null and .target.name == "cgroup") | .executable')
+          sudo env APORIA_CGROUP_BASE=/sys/fs/cgroup/aporia-ci APORIA_REQUIRE_CGROUP=1 APORIA_REQUIRE_ISOLATION=1 "$bin" --nocapture
       # Release is the profile the project documents and measures in. `--no-fail-fast` so one red
       # test does not hide the others behind it.
       - run: cargo test --workspace --release --no-fail-fast

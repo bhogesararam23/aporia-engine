@@ -67,6 +67,8 @@ pub(crate) struct IsolationArgs {
     pub require_hardening: bool,
     /// Use at most this Landlock ABI (`Some(0)`: none), to measure what an older kernel would do.
     pub landlock_abi_cap: Option<u32>,
+    /// A cgroup directory the host made for this command; the launcher joins it first.
+    pub cgroup: Option<PathBuf>,
     pub seccomp: crate::isolation::SeccompProfile,
 }
 
@@ -118,6 +120,16 @@ pub(crate) fn run(parsed: &LaunchArgs, isolation: &IsolationArgs, raw: &[String]
 /// What the kernel must allow for this to work, asked as questions the launcher can answer from its
 /// own process. A failed question is a refusal the host reports, never a silent fallback.
 fn stage_one(isolation: &IsolationArgs, raw: &[String]) -> i32 {
+    // First, before any process of the command's tree exists: everything this launcher starts is
+    // born in the cgroup, so no descendant is ever outside it. Writing `0` moves the writer.
+    if let Some(cgroup) = &isolation.cgroup
+        && let Err(error) = fs::write(cgroup.join("cgroup.procs"), "0")
+    {
+        return fail(&format!(
+            "cannot join the cgroup {}: {error}",
+            cgroup.display()
+        ));
+    }
     // Before the namespace exists: inside it an unmapped uid reads as 65534.
     let uid = getuid().as_raw();
     let gid = rustix::process::getgid().as_raw();
@@ -603,6 +615,14 @@ fn measure() -> Vec<(String, String)> {
     ] {
         facts.push((key.to_string(), field(name)));
     }
+    // Where the kernel says this process is, for the host to compare with the cgroup it made.
+    let membership = fs::read_to_string("/proc/self/cgroup")
+        .unwrap_or_default()
+        .lines()
+        .find_map(|line| line.strip_prefix("0::"))
+        .unwrap_or("")
+        .to_string();
+    facts.push(("cgroup_membership".to_string(), membership));
     let interfaces: Vec<String> = fs::read_to_string("/proc/net/dev")
         .unwrap_or_default()
         .lines()

@@ -22,6 +22,7 @@
 //! hashed output differently from the archive would produce a record that cannot be checked against
 //! the artefact it describes.
 
+pub mod cgroup;
 pub mod copy;
 pub mod exec;
 pub mod exposure;

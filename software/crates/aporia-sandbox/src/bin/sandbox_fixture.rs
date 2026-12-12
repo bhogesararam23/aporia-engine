@@ -68,7 +68,7 @@ fn main() {
             let code = args.get(1).and_then(|s| s.parse().ok()).unwrap_or(1);
             std::process::exit(code);
         }
-        Some("spin" | "alloc" | "write" | "tasks" | "limits") => misbehave(&args),
+        Some("spin" | "alloc" | "hold" | "tree" | "write" | "tasks" | "limits") => misbehave(&args),
         Some(
             "read" | "put" | "list" | "connect" | "udp" | "unix" | "kill" | "pids" | "mount"
             | "chroot" | "sethostname" | "detach" | "uname" | "status" | "loopback" | "abstract"
@@ -103,6 +103,42 @@ fn misbehave(args: &[String]) {
                 mib += 16;
             }
             println!("reserved {mib} of {target} MiB");
+        }
+        // Allocate and *touch* this many MiB (resident, not just reserved), then hold them.
+        Some("hold") => {
+            let mib: usize = args.get(1).and_then(|s| s.parse().ok()).unwrap_or(0);
+            let hold_ms: u64 = args.get(2).and_then(|s| s.parse().ok()).unwrap_or(0);
+            let mut memory = vec![0_u8; mib << 20];
+            for page in (0..memory.len()).step_by(4096) {
+                memory[page] = 1;
+            }
+            std::hint::black_box(&memory);
+            std::thread::sleep(std::time::Duration::from_millis(hold_ms));
+            println!("held {mib} MiB");
+        }
+        // Start `count` processes that each hold `mib` MiB for a while and wait for all of them:
+        // every one fits any per-process limit, and together they may not fit a tree's.
+        Some("tree") => {
+            let count: usize = args.get(1).and_then(|s| s.parse().ok()).unwrap_or(0);
+            let mib = args.get(2).map_or("0", String::as_str);
+            let exe = std::env::current_exe().expect("exe");
+            let children: Vec<_> = (0..count)
+                .filter_map(|_| {
+                    std::process::Command::new(&exe)
+                        .args(["hold", mib, "1500"])
+                        .stdout(std::process::Stdio::null())
+                        .spawn()
+                        .ok()
+                })
+                .collect();
+            let started = children.len();
+            let mut finished = 0;
+            for mut child in children {
+                if child.wait().is_ok_and(|status| status.success()) {
+                    finished += 1;
+                }
+            }
+            println!("tree: started {started}, finished {finished} of {count}");
         }
         Some("write") => {
             let path = args.get(1).expect("a path");
