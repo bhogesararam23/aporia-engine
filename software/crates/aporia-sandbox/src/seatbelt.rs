@@ -43,6 +43,35 @@ const SYSTEM_READ: [&str; 6] = [
     "/private/etc/ssl",
 ];
 
+/// The directories of the developer tools the system's `cc`, `ld` and `xcrun` shims forward to: the
+/// command-line tools, the selected Xcode's developer directory (which holds the SDK) and the link
+/// that selects it. A Rust or C program cannot link without them, they hold no user data, and they are
+/// found from the system's own selection (`DEVELOPER_DIR`, or the link `xcode-select` writes), not
+/// guessed from a name. Only those that exist are returned.
+#[must_use]
+pub fn developer_directories() -> Vec<PathBuf> {
+    let mut found: Vec<PathBuf> = Vec::new();
+    let mut add = |path: PathBuf| {
+        if path.exists() && !found.contains(&path) {
+            found.push(path);
+        }
+    };
+    add(PathBuf::from("/Library/Developer/CommandLineTools"));
+    add(PathBuf::from("/Library/Apple/usr"));
+    if let Some(selected) = std::env::var_os("DEVELOPER_DIR") {
+        add(PathBuf::from(selected));
+    }
+    for link in [
+        "/var/db/xcode_select_link",
+        "/private/var/db/xcode_select_link",
+    ] {
+        if let Ok(real) = std::fs::canonicalize(link) {
+            add(real);
+        }
+    }
+    found
+}
+
 /// The devices a program legitimately writes to or reads from.
 const DEVICES: [&str; 5] = [
     "/dev/null",
@@ -106,6 +135,7 @@ pub fn profile(spec: &Spec) -> String {
             .filter(|path| path.exists()),
     );
     subpaths(&mut out, "file-read*", &system);
+    subpaths(&mut out, "file-read*", &developer_directories());
     subpaths(&mut out, "file-read*", &spec.read_only);
     subpaths(&mut out, "file-read* file-write*", &spec.read_write);
     for device in DEVICES {

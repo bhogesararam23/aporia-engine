@@ -456,6 +456,7 @@ pub(crate) struct LaunchArgs {
     #[cfg(target_os = "linux")]
     pub isolation: Option<crate::jail::IsolationArgs>,
     /// Stage two of an isolated launch: the process that builds the view and becomes the command.
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
     pub stage2: bool,
     pub command: Vec<String>,
 }
