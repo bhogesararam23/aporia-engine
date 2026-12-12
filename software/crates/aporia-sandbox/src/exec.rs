@@ -667,6 +667,10 @@ struct Isolated {
     env: Vec<(String, String)>,
     /// The cgroup that bounds the command's whole process tree, or why there is none.
     cgroup: Result<Cgroup, String>,
+    /// Where the command's `HOME` and temporary directory are: fixed paths inside a Linux view, host
+    /// directories the Seatbelt profile makes writable on macOS.
+    home: String,
+    tmp: String,
     // Held so the directory outlives the command and is removed after the report is read.
     _scratch: ScratchDir,
 }
@@ -696,7 +700,15 @@ fn plan_command(directory: &Path, spec: &ExecSpec) -> Result<Plan, Box<Refusal>>
             isolation: IsolationReport::not_requested(),
         });
     };
-    if let Some(reason) = isolation_unavailable(directory, spec, policy) {
+    let mut reason = isolation_unavailable(directory, spec, policy);
+    let mut seatbelt = None;
+    if reason.is_none() && cfg!(target_os = "macos") {
+        match plan_seatbelt(directory, spec, policy) {
+            Ok(plan) => seatbelt = Some(plan),
+            Err(why) => reason = Some(why),
+        }
+    }
+    if let Some(reason) = reason {
         return match policy.mode {
             IsolationMode::Enforce => Err(Box::new(Refusal {
                 reason: format!(
@@ -715,6 +727,9 @@ fn plan_command(directory: &Path, spec: &ExecSpec) -> Result<Plan, Box<Refusal>>
                 })
             }
         };
+    }
+    if let Some(plan) = seatbelt {
+        return Ok(plan);
     }
     let launcher = spec
         .launcher
@@ -761,6 +776,124 @@ fn plan_command(directory: &Path, spec: &ExecSpec) -> Result<Plan, Box<Refusal>>
             report,
             env: policy.env.clone(),
             cgroup,
+            home: SANDBOX_HOME.to_string(),
+            tmp: SANDBOX_TMP.to_string(),
+            _scratch: scratch,
+        }),
+        isolation: IsolationReport::refused("the command did not start"),
+    })
+}
+
+/// The macOS view: a Seatbelt profile for this command, probed before the command is allowed to run.
+/// Everything that can go wrong is an `Err` the caller turns into a refusal or, by permission, a
+/// degraded run: a missing `sandbox-exec`, a profile the system rejects, a probe that found a hole.
+fn plan_seatbelt(
+    directory: &Path,
+    spec: &ExecSpec,
+    policy: &IsolationPolicy,
+) -> Result<Plan, String> {
+    const SANDBOX_EXEC: &str = "/usr/bin/sandbox-exec";
+    if !Path::new(SANDBOX_EXEC).exists() {
+        return Err(format!("{SANDBOX_EXEC} is not present on this macOS"));
+    }
+    let launcher = spec
+        .launcher
+        .as_deref()
+        .expect("isolation_unavailable checked the launcher");
+    let scratch = ScratchDir::create(&policy.scratch)?;
+    let tmp = scratch.0.join("tmp");
+    let home = policy
+        .home
+        .clone()
+        .unwrap_or_else(|| scratch.0.join("home"));
+    for dir in [&tmp, &home] {
+        std::fs::create_dir_all(dir)
+            .map_err(|error| format!("cannot create {}: {error}", dir.display()))?;
+    }
+    let canary = scratch.0.join("canary");
+    std::fs::write(&canary, b"outside the view")
+        .map_err(|error| format!("cannot write the probe's canary: {error}"))?;
+    let network = matches!(policy.network, NetworkAccess::Allowed);
+    let mut read_write = policy.read_write.clone();
+    read_write.extend([tmp.clone(), home.clone()]);
+    let profile = crate::seatbelt::profile(&crate::seatbelt::Spec {
+        read_only: policy.read_only.clone(),
+        read_write,
+        launcher: launcher.to_path_buf(),
+        network,
+    });
+    let profile_path = scratch.0.join("profile.sb");
+    std::fs::write(&profile_path, &profile)
+        .map_err(|error| format!("cannot write the Seatbelt profile: {error}"))?;
+    // The probe: the same profile, the launcher binary, what the command must not be able to do.
+    let real_home = std::env::var("HOME").unwrap_or_else(|_| "/var/root".to_string());
+    // A listener on the host's loopback, for the probe to be refused at. Held until the probe ends.
+    let listener = std::net::TcpListener::bind("127.0.0.1:0")
+        .map_err(|error| format!("cannot open the loopback probe listener: {error}"))?;
+    let port = listener.local_addr().map_or(0, |address| address.port());
+    let output = Command::new(SANDBOX_EXEC)
+        .arg("-f")
+        .arg(&profile_path)
+        .arg(launcher)
+        .arg(crate::limits::LAUNCHER_ARG)
+        .arg("--seatbelt-probe")
+        .arg(&canary)
+        .arg(&real_home)
+        .arg(directory)
+        .arg(if network { "net" } else { "nonet" })
+        .arg(port.to_string())
+        .env_clear()
+        .stdin(Stdio::null())
+        .output()
+        .map_err(|error| format!("cannot run {SANDBOX_EXEC}: {error}"))?;
+    if !output.status.success() {
+        return Err(format!(
+            "the Seatbelt profile could not be applied: {}",
+            String::from_utf8_lossy(&output.stderr).trim()
+        ));
+    }
+    let mut measured: Vec<(String, String)> = String::from_utf8_lossy(&output.stdout)
+        .lines()
+        .filter_map(|line| line.split_once('='))
+        .map(|(key, value)| (key.to_string(), value.to_string()))
+        .collect();
+    drop(listener);
+    crate::seatbelt::verify(&measured, network)?;
+    measured.push(("platform".to_string(), "macos".to_string()));
+    measured.push(("seatbelt_status".to_string(), "enforced".to_string()));
+    measured.push((
+        "rlimits_applied".to_string(),
+        spec.limits.entries_count().to_string(),
+    ));
+    let report = scratch.0.join("report");
+    let text = measured
+        .iter()
+        .map(|(key, value)| format!("{key}={value}"))
+        .collect::<Vec<_>>()
+        .join("\n");
+    std::fs::write(&report, text).map_err(|error| format!("cannot write the report: {error}"))?;
+    let mut inner = vec![
+        SANDBOX_EXEC.to_string(),
+        "-f".to_string(),
+        profile_path.to_string_lossy().to_string(),
+    ];
+    inner.extend(spec.argv.iter().cloned());
+    let argv = launcher_argv(launcher, &spec.limits, None, &inner);
+    let limits = if spec.limits.any() {
+        LimitReport::applied(&spec.limits)
+    } else {
+        LimitReport::unlimited()
+    };
+    Ok(Plan {
+        argv,
+        limits,
+        isolated: Some(Isolated {
+            network: policy.network,
+            report,
+            env: policy.env.clone(),
+            cgroup: Err("cgroups are a Linux mechanism".to_string()),
+            home: home.to_string_lossy().to_string(),
+            tmp: tmp.to_string_lossy().to_string(),
             _scratch: scratch,
         }),
         isolation: IsolationReport::refused("the command did not start"),
@@ -774,9 +907,9 @@ fn isolation_unavailable(
     spec: &ExecSpec,
     policy: &IsolationPolicy,
 ) -> Option<String> {
-    if !cfg!(target_os = "linux") {
+    if !cfg!(any(target_os = "linux", target_os = "macos")) {
         return Some(format!(
-            "filesystem and network isolation is implemented on Linux only, and this is {}",
+            "filesystem and network isolation is implemented on Linux (namespaces, Landlock, seccomp) and macOS (Seatbelt) only, and this is {}",
             std::env::consts::OS
         ));
     }
@@ -875,9 +1008,11 @@ fn spawn(
     }
     if isolated.is_some() {
         // Where the view puts them, whatever the host's `HOME` was or the command asked for.
-        command.env("HOME", SANDBOX_HOME);
-        for name in ["TMPDIR", "TEMP", "TMP"] {
-            command.env(name, SANDBOX_TMP);
+        if let Some(isolated) = isolated {
+            command.env("HOME", &isolated.home);
+            for name in ["TMPDIR", "TEMP", "TMP"] {
+                command.env(name, &isolated.tmp);
+            }
         }
     }
     command.env("APORIA_SANDBOX", "1");

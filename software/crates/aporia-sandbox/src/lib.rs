@@ -34,6 +34,7 @@ mod jail;
 pub mod limits;
 pub mod path;
 pub mod protection;
+pub mod seatbelt;
 
 pub use copy::{CopyLimits, CopyReport, FileRecord, IGNORED_DIRS, Sandbox, SandboxError};
 pub use exec::{

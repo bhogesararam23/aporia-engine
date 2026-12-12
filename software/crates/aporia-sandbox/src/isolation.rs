@@ -316,6 +316,9 @@ impl IsolationReport {
                 .find(|(key, _)| key == name)
                 .map_or("", |(_, value)| value.as_str())
         };
+        if fact("platform") == "macos" {
+            return Self::enforced_macos(measured, network);
+        }
         let mut not_enforced = Vec::new();
         // What the kernel layers did, stated from what the launcher measured and nothing else.
         if fact("seccomp_status") == "enforced" && fact("seccomp_profile") == "allowlist" {
@@ -374,6 +377,33 @@ impl IsolationReport {
             ),
             NetworkAccess::Allowed => not_enforced.push(
                 "the network is the host's, by an explicit grant: the command can reach anything the host can, and anything it can read it can send".to_string(),
+            ),
+        }
+        let protections =
+            protection::from_measured(&measured, matches!(network, NetworkAccess::Allowed));
+        Self {
+            level: IsolationLevel::Enforced,
+            measured,
+            not_enforced,
+            protections,
+        }
+    }
+
+    /// The macOS view, judged by what its probe measured under the Seatbelt profile.
+    fn enforced_macos(measured: Vec<(String, String)>, network: NetworkAccess) -> Self {
+        let mut not_enforced = vec![
+            "the filesystem boundary is a Seatbelt profile applied by `sandbox-exec`, which Apple has deprecated: the names and sizes of files outside the view can still be read (path resolution needs it), only their contents and the ability to write are refused".to_string(),
+            "there is no PID namespace: a descendant that leaves the command's process group is not ended with it".to_string(),
+            "there is no private root, home or temporary directory mount: the command sees the host's paths for what the profile allows, and the view's HOME and TMPDIR are host directories".to_string(),
+            "CPU time and memory are limited per process, not per process tree (no cgroup)".to_string(),
+            "there is no system-call filter".to_string(),
+        ];
+        match network {
+            NetworkAccess::Denied => not_enforced.push(
+                "network: the profile has no network rule, not even loopback (a command that could reach the host's loopback could reach every local database and dev server); a project test that starts its own local server will fail here until --allow-network is given".to_string(),
+            ),
+            NetworkAccess::Allowed => not_enforced.push(
+                "the network is the host's, by an explicit grant".to_string(),
             ),
         }
         let protections =

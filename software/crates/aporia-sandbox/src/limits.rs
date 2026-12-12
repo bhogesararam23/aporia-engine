@@ -91,6 +91,12 @@ impl ResourceLimits {
     pub fn any(&self) -> bool {
         !self.entries().is_empty()
     }
+
+    /// How many limits were requested.
+    #[must_use]
+    pub fn entries_count(&self) -> usize {
+        self.entries().len()
+    }
 }
 
 /// What the sandbox can say about the limits of one command afterwards.
@@ -360,6 +366,26 @@ pub fn run_launcher(args: &[String]) -> i32 {
     if args.first().map(String::as_str) == Some("--probe") {
         println!("{LAUNCHER_PROBE_REPLY}");
         return 0;
+    }
+    // The macOS view's self-test, run by `sandbox-exec` under the profile it tests.
+    if args.first().map(String::as_str) == Some("--seatbelt-probe") {
+        if let [_, canary, home, workspace, network, port] = args {
+            print!(
+                "{}",
+                crate::seatbelt::run_probe(&crate::seatbelt::ProbeTargets {
+                    canary: PathBuf::from(canary),
+                    real_home: PathBuf::from(home),
+                    workspace: PathBuf::from(workspace),
+                    network: network == "net",
+                    loopback_port: port.parse().unwrap_or(0),
+                })
+            );
+            return 0;
+        }
+        eprintln!(
+            "{LAUNCHER_PREFIX} --seatbelt-probe takes a canary, a home, a workspace, net|nonet and a port"
+        );
+        return LAUNCHER_FAILURE;
     }
     launch(args)
 }

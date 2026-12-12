@@ -95,7 +95,7 @@ fn a_network_grant_is_recorded_and_shown_on_every_result() {
         journal.contains("\"network\":\"allowed\""),
         "the grant is part of session.started"
     );
-    if cfg!(target_os = "linux") && std::env::var_os("APORIA_TEST_DEGRADED").is_none() {
+    if common::view_expected() {
         // The view was still built; only the network differs from the default.
         assert!(
             journal.contains("isolation enforced"),

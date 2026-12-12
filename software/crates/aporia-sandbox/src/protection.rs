@@ -82,10 +82,31 @@ pub const NAMES: [&str; 11] = [
     "environment",
 ];
 
-/// All of [`NAMES`] in one state, for a command that never got a view (`degraded`, `refused`).
+/// The protections a macOS view can carry.
+pub const MACOS_NAMES: [&str; 6] = [
+    "seatbelt_filesystem",
+    "seatbelt_network",
+    "inherited_descriptors",
+    "rlimits",
+    "process_tree_kill",
+    "environment",
+];
+
+/// The names this platform reports, for a command that never got a view.
+#[must_use]
+pub fn names_here() -> &'static [&'static str] {
+    if cfg!(target_os = "macos") {
+        &MACOS_NAMES
+    } else {
+        &NAMES
+    }
+}
+
+/// Every protection this platform reports in one state, for a command that never got a view
+/// (`degraded`, `refused`).
 #[must_use]
 pub fn all(state: ProtectionState, detail: &str) -> Vec<Protection> {
-    NAMES
+    names_here()
         .iter()
         .map(|name| Protection::new(name, state, detail))
         .collect()
@@ -103,6 +124,77 @@ impl Facts<'_> {
     }
 }
 
+/// The macOS view's protections, from what its probe measured under the profile.
+fn macos(facts: &Facts<'_>, network_granted: bool) -> Vec<Protection> {
+    use ProtectionState::{Degraded, Enforced, Unsupported};
+    let state = |ok: bool| if ok { Enforced } else { Unsupported };
+    let rlimits: usize = facts.get("rlimits_applied").parse().unwrap_or(0);
+    vec![
+        Protection::new(
+            "seatbelt_filesystem",
+            state(
+                facts.get("seatbelt_status") == "enforced"
+                    && facts.get("seatbelt_probe_read_outside") == "denied"
+                    && facts.get("seatbelt_probe_write_outside") == "denied",
+            ),
+            format!(
+                "profile denies by default; probe: read outside {}, write outside {}, list home {}, workspace write {}",
+                facts.get("seatbelt_probe_read_outside"),
+                facts.get("seatbelt_probe_write_outside"),
+                facts.get("seatbelt_probe_list_home"),
+                facts.get("seatbelt_probe_workspace_write")
+            ),
+        ),
+        if network_granted {
+            Protection::new(
+                "seatbelt_network",
+                Degraded,
+                "the host's network, by an explicit grant (--allow-network)",
+            )
+        } else {
+            Protection::new(
+                "seatbelt_network",
+                state(
+                    facts.get("seatbelt_probe_network") == "denied"
+                        && facts.get("seatbelt_probe_loopback") == "denied",
+                ),
+                format!(
+                    "no network rule at all; probe: a non-loopback address was {}, a listener on the host's loopback was {}",
+                    facts.get("seatbelt_probe_network"),
+                    facts.get("seatbelt_probe_loopback")
+                ),
+            )
+        },
+        Protection::new(
+            "inherited_descriptors",
+            state(facts.get("seatbelt_probe_descriptors") == "0"),
+            format!(
+                "{} descriptors above stderr reached the command",
+                facts.get("seatbelt_probe_descriptors")
+            ),
+        ),
+        Protection::new(
+            "rlimits",
+            state(rlimits > 0),
+            if rlimits > 0 {
+                format!("{rlimits} per-process setrlimit values applied by the launcher")
+            } else {
+                "none requested".to_string()
+            },
+        ),
+        Protection::new(
+            "process_tree_kill",
+            Degraded,
+            "the process group is killed on timeout; macOS has no PID namespace, so a descendant that left the group survives",
+        ),
+        Protection::new(
+            "environment",
+            Enforced,
+            "an allowlisted environment; unrelated host variables are withheld",
+        ),
+    ]
+}
+
 /// The protections of a view the launcher built and measured. `network_granted` is the policy's
 /// explicit grant of the host's network.
 #[must_use]
@@ -111,6 +203,9 @@ impl Facts<'_> {
 pub fn from_measured(measured: &[(String, String)], network_granted: bool) -> Vec<Protection> {
     use ProtectionState::{Degraded, Enforced, Unsupported};
     let facts = Facts(measured);
+    if facts.get("platform") == "macos" {
+        return macos(&facts, network_granted);
+    }
     let mut out = Vec::new();
     let pid_one = facts.get("pid") == "1";
     out.push(Protection::new(
@@ -323,6 +418,14 @@ mod tests {
     fn nothing_measured_claims_nothing_enforced() {
         let protections = from_measured(&[], false);
         assert_eq!(protections.len(), NAMES.len());
+        assert_eq!(
+            names_here().len(),
+            if cfg!(target_os = "macos") {
+                6
+            } else {
+                NAMES.len()
+            }
+        );
         for name in [
             "landlock",
             "seccomp",
@@ -377,6 +480,42 @@ mod tests {
         assert_eq!(
             state(&from_measured(&measured, false), "network"),
             ProtectionState::Unsupported
+        );
+    }
+
+    #[test]
+    fn a_macos_view_reports_its_own_protections_and_never_the_linux_ones() {
+        let measured = facts(&[
+            ("platform", "macos"),
+            ("seatbelt_status", "enforced"),
+            ("seatbelt_probe_read_outside", "denied"),
+            ("seatbelt_probe_write_outside", "denied"),
+            ("seatbelt_probe_list_home", "denied"),
+            ("seatbelt_probe_workspace_write", "allowed"),
+            ("seatbelt_probe_network", "denied"),
+            ("seatbelt_probe_loopback", "denied"),
+            ("seatbelt_probe_descriptors", "0"),
+            ("rlimits_applied", "3"),
+        ]);
+        let protections = from_measured(&measured, false);
+        let names: Vec<&str> = protections.iter().map(|p| p.name).collect();
+        assert_eq!(names, MACOS_NAMES);
+        assert_eq!(
+            state(&protections, "seatbelt_filesystem"),
+            ProtectionState::Enforced
+        );
+        assert_eq!(
+            state(&protections, "seatbelt_network"),
+            ProtectionState::Enforced
+        );
+        // There is no PID namespace to end a descendant that left the group, and the record says so.
+        assert_eq!(
+            state(&protections, "process_tree_kill"),
+            ProtectionState::Degraded
+        );
+        assert_eq!(
+            state(&from_measured(&measured, true), "seatbelt_network"),
+            ProtectionState::Degraded
         );
     }
 

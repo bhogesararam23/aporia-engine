@@ -49,7 +49,7 @@ impl Drop for Temp {
 /// filter, with hardening required, so that the three demonstrations (Python, Node, Rust) are the
 /// measurement of whether ordinary tools survive it.
 pub fn isolation_flags() -> Vec<String> {
-    if cfg!(target_os = "linux") && std::env::var_os("APORIA_TEST_DEGRADED").is_none() {
+    if view_expected() {
         if strict_seccomp() {
             vec![
                 "--seccomp-profile".to_string(),
@@ -62,6 +62,14 @@ pub fn isolation_flags() -> Vec<String> {
     } else {
         vec!["--allow-degraded-sandbox".to_string()]
     }
+}
+
+/// Whether this machine builds an enforced view (Linux namespaces, macOS Seatbelt) and the test run
+/// has not asked to be degraded. Where it does not, the tests make the explicit choice to run
+/// unisolated and the record says `DEGRADED`.
+pub fn view_expected() -> bool {
+    cfg!(any(target_os = "linux", target_os = "macos"))
+        && std::env::var_os("APORIA_TEST_DEGRADED").is_none()
 }
 
 /// Whether the strict filter was asked for by the environment.
@@ -90,9 +98,9 @@ pub fn aporia(args: &[String]) -> Ran {
     }
 }
 
-/// On Linux, every program in the record ran inside the enforced view and none was refused.
+/// Where a view is built, every program in the record ran inside it and none was refused.
 pub fn assert_programs_were_isolated(journal: &str) {
-    if cfg!(target_os = "linux") && std::env::var_os("APORIA_TEST_DEGRADED").is_none() {
+    if view_expected() {
         assert!(
             journal.contains("isolation: isolation enforced"),
             "no command in the record says it ran isolated"
