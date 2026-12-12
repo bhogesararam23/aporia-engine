@@ -83,19 +83,26 @@ in `software/benchmarks/results/README.md` rather than being explained away.
   other ([reproducibility.md](reproducibility.md#replay)). Replay's semantics are therefore stated as: **bit-exact on the
   platform that produced the archive**; cross-platform equality is an open question, and the answer will
   be a measurement, not a relaxation of the check.
-- **Execution isolation is Linux-only.** The private view (user, mount, PID, IPC, UTS and network
+- **Execution isolation is Linux and macOS; Windows has a job object only.** The Linux private view (user, mount, PID, IPC, UTS and network
   namespaces, capabilities dropped, read-only toolchain) needs a Linux kernel with unprivileged user
   namespaces; CI lifts Ubuntu 24.04's AppArmor restriction on them and sets `APORIA_REQUIRE_ISOLATION=1`
   so that a runner that cannot isolate fails the sandbox tests instead of skipping them. The Landlock and
   seccomp layers are applied on top where the kernel has them; `APORIA_REQUIRE_LANDLOCK=1` makes a kernel
-  without Landlock fail those tests too, and is set in CI only where the runner's kernel was checked to have it. macOS and Windows
-  have no enforced view: the agent refuses to run a program there unless `--allow-degraded-sandbox` is
-  given, and the demonstrations pass that flag. Seatbelt (macOS) and AppContainer/job objects (Windows)
-  are the intended mechanisms and are not implemented, so nothing here claims them.
+  without Landlock fail those tests too, and is set in CI only where the runner's kernel was checked to have it. The seccomp filter is
+  written for x86-64 and aarch64 (the CI matrix runs both: `ubuntu-latest` and `ubuntu-24.04-arm`); x32 is
+  killed and any other architecture is `unsupported`, never given another architecture's table. macOS
+  builds a Seatbelt profile and probes it before each command (`sandbox-exec`, run natively on
+  `macos-latest`). Windows has **no** filesystem or network boundary: the agent refuses to run a program
+  there unless `--allow-degraded-sandbox` is given, and the demonstrations pass that flag; what Windows
+  does have is a job object (kill on close, no breakaway, tree-wide memory and process limits, UI
+  restrictions), tested on `windows-latest`. AppContainer is not implemented, so nothing here claims it.
+  A cgroup v2 limit on the process tree needs a delegated subtree, which the Linux runners do not have by
+  default; CI creates one for an unprivileged test user and sets `APORIA_REQUIRE_CGROUP=1`.
 - **Process teardown.** A command the agent starts leads a process group of its own on Unix, and a
-  timeout, a cancellation or a normal exit kills the whole group; on Windows the tree is ended with
-  `taskkill /T /F`, best effort, with no job object. A process that starts its own session or group
-  (`setsid`, a daemonising server) is outside it and survives. The `--program` adapter is different: its
+  timeout, a cancellation or a normal exit kills the whole group; on Windows the command is in a
+  job object and the whole tree ends with it. On Unix a process that starts its own session or group
+  (`setsid`, a daemonising server) is outside the group and survives, except under the Linux view, whose PID
+  namespace ends it. The `--program` adapter is different: its
   `stop()` closes stdin, waits up to 250 ms and then kills the one child, so a solver that forks workers
   leaves them running. Documented rather than silently relied on.
 - **Programs get to finish.** `stop()` closes stdin and waits up to 250 ms for the child to exit at

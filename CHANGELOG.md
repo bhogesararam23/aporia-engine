@@ -9,6 +9,51 @@ those are read later, possibly by another build.
 
 ### Changed behaviour you can see
 
+- **Every command's isolation is reported protection by protection, as `enforced`, `unsupported`,
+  `degraded` or `refused` (#86).** The structured result gained `protections`, an array of
+  `{name, state, detail}` (eleven names on Linux, six on macOS, one per mechanism: namespaces, mounts,
+  capabilities, `no_new_privs`, network, Landlock, seccomp, descriptors, rlimits, process-tree kill and
+  cgroup on Linux), and the text line ends `protections: N enforced, …`. A protection is `enforced` only
+  when the command's own process measured its effect; a view that was never built labels every protection
+  `degraded` or `refused`, never `enforced`.
+- **Descriptors the host left open no longer reach the program (#86).** A real defect found by test: a
+  descriptor above 2 that the host held open when it started a command was inherited by the program, and
+  a descriptor is a capability a path check cannot see. The launcher closes them first, before it does
+  anything else, and the program counts its own (`inherited_descriptors=0`) and the launch fails if it is
+  not zero.
+- **`--seccomp-profile allowlist`, a default-deny system-call filter measured against real toolchains
+  (#86).** 215 calls (251 on x86-64, including 36 legacy ones aarch64 never had) that `cargo build`,
+  `cargo test`, `rustc`, `node` (and `node --test`), `python3`, `git` and `cc` were observed to make under
+  `strace -f`; everything else answers `ENOSYS`, so a program that probes a newer call falls back. The
+  denylist stays the default. Both check the architecture first (x86-64 and aarch64; x32 is killed; any other
+  is `unsupported`). The three demonstrations pass under the allowlist in CI. (An earlier commit message
+  says 263 calls; that figure was wrong and this is the measured one.)
+- **`--require-hardening` on `agent` and `investigate`** refuses to run a program unless both Landlock and
+  seccomp were applied (it was the library-level `IsolationPolicy::require_hardening()` only), and
+  `--allow-degraded-sandbox` contradicts it. Landlock now negotiates its ABI explicitly (rights by ABI:
+  `REFER` from 2, `TRUNCATE` from 3, device `ioctl` from 5, abstract-socket and signal scopes from 6) and
+  is tested at every ceiling from 1 to 7; `/proc` writes and `/tmp` writes are measured from inside.
+- **A cgroup v2 around the whole process tree, where one is delegated (#86).** `memory.max`, `pids.max`
+  (and `memory.swap.max=0`, `memory.oom.group=1` where the kernel allows), joined by the launcher before it
+  creates any namespace, read back, and killed with `cgroup.kill`; `cgroup_*` facts record the kernel's own
+  counters. Where no subtree is delegated the report says `cgroup_status=unsupported: <why>` and the
+  `setrlimit` limits are what bind. The CI steps create a delegated subtree for an unprivileged user and
+  require it.
+- **A macOS Seatbelt view (#86).** A deny-by-default profile with no network rule unless granted, probed
+  by `sandbox-exec` running the launcher before the command: the probe tries to read a canary outside the
+  view and the real home, write outside the workspace and connect to a host loopback listener, and the
+  view is `enforced` only if every attempt was refused. It was written and type-checked without a Mac;
+  it runs only on the macOS CI runner.
+- **A Windows job object around every command (#86).** The command starts suspended, joins a job
+  (kill on close, no breakaway, tree-wide committed-memory and process limits, UI restrictions) and is then
+  resumed; a timeout or cancel terminates the job instead of `taskkill`, so a detached worker no longer
+  survives, and the report is read back from the kernel. A job restricts neither files nor network:
+  Windows still refuses to run a program unless `--allow-degraded-sandbox`, and the report says what the job
+  does and what it does not. AppContainer is not implemented. The default limits there leave out the ones
+  a job cannot carry (`file_bytes`, `open_files`) and the summed CPU limit that would stop a parallel
+  build before its deadline.
+- **CI** runs the suite on `ubuntu-24.04-arm` as well (aarch64), runs the three demonstrations under the
+  allowlist, and runs the cgroup tests as an unprivileged user on a delegated subtree.
 - **The Linux view now also carries a Landlock ruleset and a seccomp system-call filter, both measured from
   inside and reported (#86).** After capabilities are dropped, the launcher restricts the filesystem with a
   Landlock ruleset built from the same paths the mounts expose (so the kernel's access check restates the
@@ -221,6 +266,15 @@ Changes within a schema, with the reader's treatment of records that predate the
   archives and the benchmark's are unchanged (#39). `compare` shows it as present on one side only.
 - **Archive verification** — every file in the archive must be listed in the manifest with a matching
   digest, and a file that is present but unlisted is an integrity problem (#28, #29).
+- **Agent `session.started` and `investigation.started` events, isolation protections** — the
+  `isolation` object a tool result carries gained `protections` (see above) and the measured keys
+  `platform`, `landlock_abi_cap`, `landlock_probe_proc_write`, `landlock_probe_tmp_write`,
+  `seccomp_profile`, `seccomp_named`, `inherited_descriptors`, `rlimits_applied`, `cgroup_status`
+  (with `cgroup_path`, `cgroup_memory_max`, `cgroup_pids_max`, `cgroup_oom_kills`,
+  `cgroup_pids_limit_hits`, `cgroup_memory_peak`, `cgroup_membership`) and, on macOS, `seatbelt_*`. The
+  recorded session isolation config gained optional `require_hardening` and `seccomp_profile`; a
+  record without them resumes with `false` and `denylist`, which is what it was run under. The limits
+  note of a Windows command gained the job object's read-back.
 - **Agent `session.started` and `investigation.started` events** — gained `isolation`
   (`{"mode": "enforce"|"allow_degraded", "network": "denied"|"allowed", "expose_read_only": [...]}`). A
   record without it resumes under `enforce` with the network denied, never under a permission nobody

@@ -271,26 +271,28 @@ does not is named as a divergence instead of being skipped.
 same spirit as the rest of this page. The iterative workbench (`aporia agent`) superseded several of
 them; its own limits are in the next section, and the first slice keeps working unchanged.
 
-- **The workspace copy is not isolation; the execution view is, on Linux only.** The copy is path
+- **The workspace copy is not isolation; the execution view is, on Linux and macOS.** The copy is path
   containment for the host's own tools. What confines an approved program is the view the launcher builds
   (a private root, the workspace writable, system and toolchain directories read-only, a private home and
   `/tmp`, no network, no capabilities, its own PID namespace), which `aporia investigate` and `aporia agent`
-  now share and which is measured and reported on every command; see "The sandbox, honestly" in
-  [`agent-workbench.md`](agent-workbench.md). Where the view cannot be built (macOS, Windows, a Linux kernel
-  that refuses unprivileged user namespaces) the program is **not run** unless the person started with
+  now share and which is measured and reported on every command, protection by protection as
+  `enforced`, `unsupported`, `degraded` or `refused`; see "The sandbox, honestly" in
+  [`agent-workbench.md`](agent-workbench.md). Where the view cannot be built (Windows, a Linux kernel
+  that refuses unprivileged user namespaces, a macOS whose Seatbelt profile does not apply) the program is **not run** unless the person started with
   `--allow-degraded-sandbox`, and then every result says `DEGRADED`. On top of the view, and alone where
   it is degraded, are the kernel resource limits (CPU time, memory, tasks, one file's size), applied by the
   launcher and recorded per command. What the view does **not** do is listed in the workbench section
-  below: a seccomp denylist and a Landlock ruleset, not an allowlist or a virtual machine (the kernel is shared), no per-tree accounting (that needs cgroups), no
-  protection from a toolchain directory that holds a secret, and a granted network is the host's.
+  below: a seccomp denylist by default and an allowlist on request, and a Landlock ruleset, not a virtual machine (the kernel is shared); per-tree memory and task limits only where a cgroup v2 is delegated to the user; no
+  protection from a toolchain directory that holds a secret; and a granted network is the host's.
 
-- **Off Linux, or degraded, a timeout or cancellation ends the process group, not every descendant.**
-  (Under an enforced view the kernel ends the whole PID namespace with it, so nothing outlives the
-  command.) On Unix the child leads a
+- **On macOS or Unix degraded, a timeout or cancellation ends the process group, not every descendant.**
+  (Under an enforced Linux view the kernel ends the whole PID namespace with it, and on Windows a job
+  object ends the whole tree, so nothing outlives the command.) On Unix the child leads a
   process group of its own and the whole group is killed when the command times out, is cancelled, or
   exits (so a background worker it left behind does not keep writing into the workspace). A process that
   starts a new session or group (`setsid`, a daemonising server) is outside the group and survives. On
-  Windows the tree is ended with `taskkill /T /F`, best effort, with no job object. Because the child is
+  Windows the command is started suspended, placed in a job object and then resumed, and the timeout
+  terminates the job (tested natively on the Windows runner). Because the child is
   in its own group, a Ctrl-C at the terminal reaches `aporia` but not the command; the command ends at its
   own timeout. Draining still stops after a two-second grace and the outcome records whether both
   streams reached EOF.
@@ -361,11 +363,13 @@ them; its own limits are in the next section, and the first slice keeps working 
 What the workbench does not claim, in the same spirit. Its contract is
 [`agent-workbench.md`](agent-workbench.md).
 
-- **The sandbox is a Linux user-namespace view, not a virtual machine, and elsewhere it is absent.**
+- **The sandbox is a Linux user-namespace view or a macOS Seatbelt profile, not a virtual machine, and on Windows it is absent.**
   The program runs as the user's own uid inside user, mount, PID, IPC, UTS and network namespaces with every
-  capability dropped. The kernel is shared: a seccomp **denylist** and a Landlock ruleset narrow what it
-  will do for the program, but every system call the denylist does not name (`ptrace` and the socket
-  interface among them) still reaches it, so a kernel bug there is an escape; where the kernel lacks
+  capability dropped. The kernel is shared: a seccomp filter and a Landlock ruleset narrow what it
+  will do for the program, but under the default **denylist** every system call it does not name
+  (`ptrace` and the socket interface among them) still reaches the kernel, so a kernel bug there is an
+  escape; `--seccomp-profile allowlist` narrows that to the 215 calls (251 on x86-64) that `cargo`, `node`,
+  `python` and `git` were measured to need, and is still the same kernel; where the kernel lacks
   Landlock or the filter, the report says so and the command runs without it unless the caller required it.
   A host that disables unprivileged user
   namespaces gets no view at all (the command is then refused, never run unisolated, unless
@@ -376,7 +380,12 @@ What the workbench does not claim, in the same spirit. Its contract is
   (`PATH`, `HOME`, `LANG`, `LC_ALL`, `TMPDIR`, `TEMP`, `TMP`, `SYSTEMROOT`, `COMSPEC`, and on Windows
   `ProgramData`), and credential-shaped names are refused even when the model asks for them; a secret under
   an unrecognised name in the parent environment is a name-policy question, not a boundary.
-  macOS (Seatbelt) and Windows (AppContainer, job objects) have no enforced view yet.
+  macOS has a Seatbelt view that is probed before each command, shares the host's PID space and has no
+  private `/tmp`; Windows has a job object (tree teardown and tree-wide memory and process limits) and **no**
+  filesystem or network boundary, so it is refused unless `--allow-degraded-sandbox`; AppContainer is not
+  implemented. Every Landlock ABI from 1 to 7 is tested by capping the ruleset
+  (`landlock_abi_cap`) on the one kernel the test runs on; that is the same code with a lowered ceiling,
+  not an older kernel, and a kernel older than 5.13 has not been run at all.
 - **Dependencies must be vendored or pre-fetched.** `CARGO_HOME` and the user's package caches are not
   exposed, because they hold registry credentials, and there is no network by default. A project that
   downloads crates or packages needs `--expose-ro` on a pre-fetched cache or `--allow-network` and the

@@ -24,9 +24,12 @@ record do more than the approved plan allows:
 
 [`documentation/limitations.md`](documentation/limitations.md) and the sandbox section of
 [`documentation/agent-workbench.md`](documentation/agent-workbench.md) say what the sandbox is **not**
-(on Linux it is a user-namespace view over a shared kernel, with a seccomp **denylist** and a Landlock
-ruleset where the kernel has them, and elsewhere there is none unless `--allow-degraded-sandbox` is given; an approved interpreter outside the
-view is arbitrary code execution as the user).
+(on Linux it is a user-namespace view over a shared kernel, with a seccomp filter (a **denylist** by
+default, an allowlist on request) and a Landlock ruleset where the kernel has them, and a cgroup where one is
+delegated; on macOS it is a Seatbelt profile; on Windows there is a job object that bounds and ends the
+process tree but restricts neither files nor network, so a program runs there only with
+`--allow-degraded-sandbox`; every command's record says, per protection, `enforced`, `unsupported`,
+`degraded` or `refused`; an approved interpreter outside the view is arbitrary code execution as the user).
 Behaviour those pages already state is a known limit, not a vulnerability, though a clearer way to
 say it is always welcome as an ordinary issue.
 

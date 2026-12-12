@@ -206,8 +206,27 @@ original is only read. Paths a *tool* names are resolved inside the copy; a pare
 path or a link that points out is refused. That governs what the host itself does for the model. It says
 nothing about what a program the model started can do, and **a copy is not security isolation**.
 
-**The execution view** is what confines the programs. It is Linux-only and it is enforced by the
-kernel, not requested of the program.
+**The execution view** is what confines the programs. It is enforced by the kernel, not requested of the
+program, and it exists on **Linux** (namespaces, Landlock, seccomp, optionally a cgroup) and **macOS**
+(a Seatbelt profile). On **Windows** there is no view: a job object bounds and ends the program's process
+tree, nothing restricts its files or network, and the view is therefore refused unless
+`--allow-degraded-sandbox` is given. Every command's record says, per protection, whether it was
+**enforced**, **unsupported**, **degraded** or **refused** (next section).
+
+### Four words, used the same way everywhere
+
+Each protection a command is meant to have is reported on its own, in the result and in the journal
+(`isolation.protections`, an array of `{name, state, detail}`), in exactly one of four states:
+
+| state | means |
+|---|---|
+| `enforced` | the launcher applied it **and the command's own process measured the effect** from inside (a failed read of a file it must not see, a rejected syscall, a membership file that names the cgroup). Nothing is `enforced` because it was asked for |
+| `unsupported` | this kernel or platform does not have the mechanism (Landlock on a kernel without it, a cgroup that is not delegated). The view around it still holds, and the record says what is missing; `--require-hardening` turns the absence into a refusal |
+| `degraded` | the person passed `--allow-degraded-sandbox` and the command ran **without the view at all**; every protection says so, with the reason the view could not be built |
+| `refused` | the view could not be built (or a layer that is present failed to apply) and the command **was not run** |
+
+A protection that cannot be proven is never reported as `enforced`, and a mechanism that is a denylist is
+never described as a sandbox: the whole report is described as `protections: N enforced, …`.
 
 ### What a program sees on Linux
 
@@ -232,7 +251,9 @@ one crate in the workspace that may use `unsafe`:
 | network | **none** (a network namespace with only loopback up) unless the session was started with `--allow-network` |
 | privilege | every capability dropped (bounding, ambient, effective, permitted), `no_new_privs` set |
 | file access | a Landlock ruleset with the same paths the mounts expose and the same access; the directories above them can be walked through, not listed. Where the kernel has ABI 6, abstract Unix sockets and signals outside the program's own domain are out of reach, and the report says which ABI was in force |
-| system calls | a seccomp **denylist**: mounting and the new mount API, `setns`, nested user namespaces (`unshare` and `clone` with `CLONE_NEWUSER`; `clone3` answers `ENOSYS`), `bpf`, `perf_event_open`, `userfaultfd`, `io_uring`, keyrings, module loading, `kexec`, cross-process memory access, clock and hostname changes. A foreign or x32 ABI kills the process |
+| system calls | by default a seccomp **denylist**: mounting and the new mount API, `setns`, nested user namespaces (`unshare` and `clone` with `CLONE_NEWUSER`; `clone3` answers `ENOSYS`), `bpf`, `perf_event_open`, `userfaultfd`, `io_uring`, keyrings, module loading, `kexec`, cross-process memory access, clock and hostname changes. With `--seccomp-profile allowlist` a default-deny filter of 215 calls (251 on x86-64) that answers `ENOSYS` to anything else. A foreign or x32 ABI kills the process in both |
+| descriptors | every descriptor the host left open above 2 is closed before the launcher does anything else; the program's own count is measured (`inherited_descriptors=0`) because an inherited descriptor is a capability that a path check does not see |
+| process tree | where a cgroup v2 subtree is delegated to the user: a private cgroup with `memory.max`, `memory.swap.max`, `pids.max` and `memory.oom.group`, joined before the view is built, read back, and killed through `cgroup.kill` when the command ends. Otherwise `unsupported`, with the reason |
 
 Nothing else of the machine is in the view: not `~/.ssh`, `~/.aws`, `~/.cargo`, other projects, the
 investigation records, the source project, `/root`, `/var`, `/run` or host sockets. `CARGO_HOME` is never
@@ -263,8 +284,9 @@ command and never has to trust that it was asked for.
 There are exactly two behaviours, and no third:
 
 - **Default (`Enforce`): the program is not run.** The result is `launch_failed`, the level is `REFUSED`,
-  and the reason is stated. This is what a non-Linux machine, a kernel without unprivileged user
-  namespaces, and a host that restricts them (Ubuntu 24.04's AppArmor profile does by default) all get.
+  and the reason is stated. This is what Windows (and any other platform without a view), a Linux
+  kernel without unprivileged user namespaces, a host that restricts them (Ubuntu 24.04's AppArmor
+  profile does by default), and a macOS whose `sandbox-exec` rejects the profile all get.
 - **`--allow-degraded-sandbox`: the person asked for it, in writing, on the command line.** The program
   then runs with resource limits only, exactly as before this feature, and **every result is labelled
   `DEGRADED`** with the reason. The choice is written into `session.started` and kept by `resume`.
@@ -290,12 +312,12 @@ A record written before this feature (no `isolation` field) resumes under the st
 The record says this too (`not_enforced`), because a claim of isolation that omits its limits is a
 false one:
 
-- **The kernel is shared, and the system-call filter is a denylist.** The filter refuses the calls above
-  and allows every call it does not name, among them `ptrace` and the whole socket interface, so a kernel
-  vulnerability reachable through any of those is still an escape. It is a denylist because an allowlist
-  that a real toolchain (`cargo`, `node`, `python`) survives is a separate, measured piece of work, not
-  a guess. User namespaces are themselves a recurring source of kernel bugs, which is why some hosts
-  disable them, and the filter blocks a command from creating a further one.
+- **The kernel is shared.** The default filter is a denylist: it refuses the calls above and allows
+  every call it does not name, among them `ptrace` and the whole socket interface, so a kernel
+  vulnerability reachable through any of those is still an escape. `--seccomp-profile allowlist` is the
+  stricter profile (see below); even it narrows the kernel's surface and does not remove the sharing.
+  User namespaces are themselves a recurring source of kernel bugs, which is why some hosts disable
+  them, and both filters block a command from creating a further one.
 - **Both kernel layers depend on the kernel having them.** Landlock needs Linux 5.13 and a kernel built
   with it (its ABI, 1 to 7 at the time of writing, decides which rights are enforced: abstract-socket and
   signal scoping need ABI 6); the seccomp filter is written for x86-64 and aarch64. Where one is absent
@@ -307,16 +329,21 @@ false one:
 - **Exposed paths are readable.** The system and toolchain directories and anything in `--expose-ro` can
   be read, and a toolchain directory on `PATH` that happens to hold a secret exposes it. The workspace is
   writable and the private home persists, so a program can leave anything there for the next command.
-- **Limits are per process, not per tree.** No cgroup is used. The `setrlimit` limits below bind each
-  process; a program that forks many can use many times its CPU and memory allowance, and the launcher
-  can only bound the task count to a fixed number.
+- **Limits are per process unless a cgroup is delegated.** The `setrlimit` limits below bind each
+  process; a program that forks many can use many times its CPU and memory allowance. Where a cgroup v2
+  subtree is delegated to the user the memory and task limits bind the whole tree (see below); CPU time
+  is still per process, because a cgroup's CPU control is a share, not a ceiling the way `RLIMIT_CPU` is.
 - **The granted network is the host's network**, not a filtered one.
 - **It is not a virtual machine.** Timing, CPU-cache and other side channels of a shared machine are out
   of scope.
-- **macOS and Windows have no enforced view.** Seatbelt (macOS) and AppContainer/job objects (Windows) are
-  the intended mechanisms and are not implemented; those platforms fail closed unless
-  `--allow-degraded-sandbox` is given, and then run with the environment scrub and, on macOS, the resource
-  limits, and nothing more.
+- **Windows has no filesystem or network view.** A job object bounds and ends the process tree (below),
+  and that is all it does; AppContainer or a restricted token is not implemented. Windows fails closed
+  unless `--allow-degraded-sandbox` is given, and then runs with the environment scrub, the job, and
+  nothing more.
+- **The macOS view is a profile, not a namespace.** Seatbelt (`sandbox-exec`, which Apple has marked
+  deprecated for years and still ships) denies by default and allows the paths and the network the policy
+  names, and the launcher probes it before the command runs. A profile cannot give the program a private
+  PID space, `/tmp` or root: it sees the host's processes and the host's paths that the profile allows.
 
 `documentation/limitations.md` repeats this in its own words; `software/crates/aporia-sandbox/tests/isolation.rs`
 is the suite that attacks each row of the table and each item above from inside a running view.
@@ -358,15 +385,74 @@ what is known not to be enforced. The journal keeps a result's text, so the text
 limit cannot be applied the command still runs and the record says `applied: false` with the reason; a
 limit is never reported as applied when it was not. Known gaps: the kernel does not bind a superuser to the
 task limit; a limit the platform cannot apply (memory off Linux, tasks where `/proc` cannot be read) is not
-in `requested`; there are no limits on Windows (the launcher is Unix-only). A CPU or file-size stop is
+in `requested`; on Windows there are no per-process limits and the job object's three (below) stand in. A CPU or file-size stop is
 named in the failure; a memory or task stop appears as a failed allocation or `fork` inside the program
 and is not attributed.
 
 Under an enforced view the timeout also ends the program's whole PID namespace: when the launcher's
 parent dies, process 1 of the namespace is killed by the kernel and every process in it with it, so a
 worker that started its own session or group no longer outlives the command (it did before the view
-existed). Off Linux, or degraded, the timeout still ends the process group only, and on Windows the tree
-with `taskkill /T /F`, best effort.
+existed). On macOS and when degraded on Unix the timeout ends the process group; a worker that
+started a session of its own is outside it, which is a stated limit of those views. On Windows the
+command is always in a job object (below), so the whole tree ends.
+
+### The system-call filter: a denylist, and an allowlist measured from real toolchains
+
+`--seccomp-profile denylist` (the default) keeps working with anything a program might already do. 
+`--seccomp-profile allowlist` is a default-deny filter. Its table was **measured, not guessed**:
+`strace -f` of `cargo build` and `cargo test`, `rustc`, `node` (including `--test`), `python3`, `git` and
+`cc` produced `tests/measured_syscalls.txt` in `aporia-hardening`, and a test fails if a measured call is
+missing from the table or if a call the table lists is one the denylist already forbids. A call outside the
+table answers `ENOSYS`, so a program that probes for a newer one (`clone3`, `io_uring_setup`, …) falls
+back as it would on an old kernel, instead of being killed. The table has 215 calls on aarch64 and 251
+on x86-64 (36 legacy calls that aarch64 never had), and the three demonstrations (Python, Node.js and a
+Rust crate) run to completion under it in CI. Its cost is measured too: a trivial call goes from 82 ns
+unfiltered to about 100 ns under either filter on the machine the test ran on. It is a measurement of
+what the toolchains this project uses call, not a proof that no other program will; a program that needs
+a call outside it fails with `ENOSYS`, and the answer is to say so, not to widen it silently.
+
+The filter checks `AUDIT_ARCH` first. x86-64 and aarch64 are supported; **x32 is killed**; any other
+architecture is refused (`unsupported: …`) rather than given a table written for another one.
+
+### A cgroup for the whole tree (Linux)
+
+`setrlimit` binds a process; a build that forks many compilers is a tree. Where the launcher can create
+a cgroup v2 (the user has a delegated subtree: `systemd --user` with `Delegate=yes`, a container
+runtime, or the CI step this repository uses) it creates one per command, sets `memory.max` and `pids.max` (and asks for
+`memory.swap.max=0` and `memory.oom.group=1`), moves the launcher into it **before** it
+creates any namespace (so no descendant can be outside it), reads the limits back, and kills the whole
+subtree with `cgroup.kill` when the command ends. The report says `cgroup_status=enforced` only when the
+program, from inside, reads its own `/proc/self/cgroup` and finds the cgroup. Otherwise
+`unsupported: <why>` (no cgroup v2, controllers not delegated, a "no internal processes" refusal) and
+the `setrlimit` limits are what bind. The kernel's `memory.events` (`oom_kill`) and `pids.events`
+(`max`) counters are read back and put in the record (`cgroup_oom_kills`, `cgroup_pids_limit_hits`), so
+a reader can see that a limit was reached, which a bare `setrlimit` does not tell anyone. Swap and group-kill
+are requested best effort; a kernel that refuses either leaves the other limits in force.
+
+### macOS: a Seatbelt view
+
+On macOS the launcher builds a profile (`(version 1) (deny default)`, import of `bsd.sb`) that allows
+reading and executing the exposed system and toolchain paths, reading and writing the workspace, the
+private `HOME` and the temporary directory, and **no network rule at all** unless the session granted one.
+Before the command, `sandbox-exec` runs the launcher's own probe under that profile, and the probe
+**tries** the things the view exists to stop: reading a canary file outside the view, reading the real
+home directory, writing outside the workspace, and connecting to a loopback listener the host opened.
+`seatbelt_filesystem` and `seatbelt_network` are `enforced` only if every attempt was refused and the
+allowed ones worked; a profile `sandbox-exec` rejects, or a probe that gets through, is a refusal.
+This has been type-checked everywhere and is exercised natively only on the macOS CI runner.
+
+### Windows: a job object, and an honest `degraded`
+
+On Windows each command is started suspended, put in a job object, and resumed: `KILL_ON_JOB_CLOSE`, no
+breakaway, tree-wide committed-memory and active-process limits, the UI restrictions (clipboard, desktop,
+global atoms, system parameters, logoff), and a read-back from the kernel in the report. A timeout or
+cancel terminates the job, so a worker the command detached does not survive it. A job does **not**
+restrict files or network, and the report never claims it does. `file_bytes` and `open_files` have no
+Windows equivalent and are not requested by default; if a caller asks for one the report says it was not
+enforced. A filesystem and network boundary for Windows would be an AppContainer (or restricted token
+with an integrity level) with capability SIDs, ACLs on the workspace and the toolchain, and
+`CreateProcessAsUser`, none of which this repository does; so the default there is `refused`, and
+`--allow-degraded-sandbox` is the only way to run, with every protection labelled `degraded`.
 
 ## The demonstrations
 
