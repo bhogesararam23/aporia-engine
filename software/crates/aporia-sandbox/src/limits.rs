@@ -20,7 +20,9 @@
 //! | one file's size | `RLIMIT_FSIZE` | `SIGXFSZ`, or the write fails |
 //! | open files | `RLIMIT_NOFILE` | `open` fails |
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
+#[cfg(unix)]
+use std::path::PathBuf;
 
 /// The limits to request for one command. `None` means "not limited here".
 #[derive(Clone, Debug, Default, PartialEq, Eq)]

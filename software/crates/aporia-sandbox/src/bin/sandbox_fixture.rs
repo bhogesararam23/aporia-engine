@@ -206,12 +206,15 @@ fn probe(args: &[String]) {
                 .map(|sent| format!("{sent} bytes"))
                 .map_err(|error| error.to_string()),
         ),
+        #[cfg(unix)]
         "unix" => report(
             "unix",
             std::os::unix::net::UnixStream::connect(arg(1))
                 .map(|_| String::new())
                 .map_err(|error| error.to_string()),
         ),
+        #[cfg(not(unix))]
+        "unix" => report("unix", Err("not a Unix probe".to_string())),
         "kill" => report("kill", kill(arg(1))),
         "pids" => {
             let mut pids: Vec<u64> = std::fs::read_dir("/proc")

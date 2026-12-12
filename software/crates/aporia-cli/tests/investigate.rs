@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
 mod common;
-use common::Temp;
+use common::{Temp, isolation_flags};
 
 const OBJECTIVE: &str = "Determine where this model's declared r >= 0 rule stops holding, using the existing instrument, and leave a replayable record.";
 
@@ -41,7 +41,10 @@ fn run_demo(workdir: &Path, approve: bool) -> Output {
         .arg("--max-tool-calls")
         .arg("20")
         .arg("--timeout")
-        .arg("120000");
+        .arg("120000")
+        // On Linux the instrument runs inside the enforced view; elsewhere this is the explicit,
+        // recorded permission to run it unisolated.
+        .args(isolation_flags());
     if approve {
         command.arg("--approve");
     }

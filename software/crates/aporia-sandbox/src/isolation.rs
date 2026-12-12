@@ -5,7 +5,7 @@
 //! other half. An [`IsolationPolicy`] names the one writable tree (the workspace), the read-only
 //! inputs a toolchain needs, a private home and a private temporary directory, and whether the
 //! network is reachable. On Linux the `aporia` launcher builds exactly that view out of namespaces
-//! (see [`crate::jail`]); everywhere else, and wherever the kernel refuses, the policy cannot be
+//! (the Linux-only `jail` module); everywhere else, and wherever the kernel refuses, the policy cannot be
 //! enforced, and what happens then is a decision the caller states in [`IsolationMode`]:
 //!
 //! * [`IsolationMode::Enforce`] fails closed. The command does not run.
