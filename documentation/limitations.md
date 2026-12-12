@@ -271,15 +271,22 @@ does not is named as a divergence instead of being skipped.
 same spirit as the rest of this page. The iterative workbench (`aporia agent`) superseded several of
 them; its own limits are in the next section, and the first slice keeps working unchanged.
 
-- **The sandbox is copy isolation, not an operating-system jail.** A command runs as the user, can read
-  and write paths outside the workspace, and can use the network. Path containment governs the tools the
-  host itself performs; it cannot govern what a child process does. Running adversarial code is outside
-  this slice's claim. What *is* enforced is a set of kernel resource limits on each command (CPU time,
-  memory, tasks, one file's size), applied by a launcher and recorded per command; see "Resource limits"
-  in [`agent-workbench.md`](agent-workbench.md). Not done: network isolation, a narrower filesystem view
-  (an approved interpreter can still read `~/.ssh`), per-tree rather than per-process CPU and memory
-  accounting (that needs cgroups), any limit on Windows, and the task limit against a superuser.
-- **A timeout or cancellation ends the process group, not every descendant.** On Unix the child leads a
+- **The workspace copy is not isolation; the execution view is, on Linux only.** The copy is path
+  containment for the host's own tools. What confines an approved program is the view the launcher builds
+  (a private root, the workspace writable, system and toolchain directories read-only, a private home and
+  `/tmp`, no network, no capabilities, its own PID namespace), which `aporia investigate` and `aporia agent`
+  now share and which is measured and reported on every command; see "The sandbox, honestly" in
+  [`agent-workbench.md`](agent-workbench.md). Where the view cannot be built (macOS, Windows, a Linux kernel
+  that refuses unprivileged user namespaces) the program is **not run** unless the person started with
+  `--allow-degraded-sandbox`, and then every result says `DEGRADED`. On top of the view, and alone where
+  it is degraded, are the kernel resource limits (CPU time, memory, tasks, one file's size), applied by the
+  launcher and recorded per command. What the view does **not** do is listed in the workbench section
+  below: no `seccomp` or Landlock (the kernel is shared), no per-tree accounting (that needs cgroups), no
+  protection from a toolchain directory that holds a secret, and a granted network is the host's.
+
+- **Off Linux, or degraded, a timeout or cancellation ends the process group, not every descendant.**
+  (Under an enforced view the kernel ends the whole PID namespace with it, so nothing outlives the
+  command.) On Unix the child leads a
   process group of its own and the whole group is killed when the command times out, is cancelled, or
   exits (so a background worker it left behind does not keep writing into the workspace). A process that
   starts a new session or group (`setsid`, a daemonising server) is outside the group and survives. On
@@ -292,8 +299,9 @@ them; its own limits are in the next section, and the first slice keeps working 
   carriers (`DATABASE_URL`, `KUBECONFIG`, `PGPASSFILE`, `SSH_AUTH_SOCK`, ...), the `GIT_CONFIG_*` family and
   vendor prefixes are not inherited, and commands the agent starts receive only a short allowlist
   (`PATH`, `HOME`, `LANG`, ...). A secret under another name is inherited if the name is on the list, and
-  `HOME` is, so an approved interpreter can read the user's home directory. `aporia agent
-  --private-home` gives programs an empty `HOME` instead (opt-in; `investigate` has no such option).
+  `HOME` is, so an approved interpreter run *without* the view can read the user's home directory. Under
+  an enforced view `HOME` is a private directory, and `aporia agent --private-home` gives degraded-mode
+  programs an empty `HOME` instead (opt-in; `investigate` has no such option).
 - **The copy is complete or refused.** Links and junctions are refused rather than followed; more than
   20,000 files, 512 MiB total or 64 MiB in one file stops the copy. Caches, build output and version
   control (`.git`, `target`, `node_modules`, virtual environments and tool caches) are omitted by name.
@@ -307,7 +315,10 @@ them; its own limits are in the next section, and the first slice keeps working 
 - **No live language model was tested.** There was no provider key or local endpoint on the build
   machine. The HTTP provider is tested against a local mock server, and the committed demonstration uses
   a human-authored scripted transcript. The record labels a scripted provider as one; no live-model
-  quality claim is made.
+  quality claim is made. This was checked again for the isolation milestone: the environment held no
+  provider key and no OpenAI-compatible endpoint (only the coding session's own transport, which is not
+  one the provider can use), so tool calling against a real model, and how real models fail at it, remain
+  **unverified**.
 - **`aporia investigate` and `aporia agent` share one provider, and there is no vendor adapter.** `--provider`,
   `--model`, `--api-key-env` and `--ca-file` are parsed, checked and opened by one `ProviderSpec`, so the two
   commands cannot disagree about them: plain HTTP to a local endpoint, or HTTPS with a bearer key read from a
@@ -350,12 +361,23 @@ them; its own limits are in the next section, and the first slice keeps working 
 What the workbench does not claim, in the same spirit. Its contract is
 [`agent-workbench.md`](agent-workbench.md).
 
-- **The sandbox is still copy isolation, not an operating-system jail.** The same limits as the first
-  slice apply: a command runs as the user, the timeout ends the child's process group (not a process that left it), and the environment
-  scrub is a name policy. The workbench adds an explicit allowlist for `run_command` (PATH, HOME, LANG,
-  LC_ALL, TMPDIR, TEMP, TMP, SYSTEMROOT, COMSPEC) and refuses credential-shaped names even when the model
-  asks for them explicitly — but a secret under an unrecognised name in the parent environment is still
-  a name-policy question, not a boundary.
+- **The sandbox is a Linux user-namespace view, not a virtual machine, and elsewhere it is absent.**
+  The program runs as the user's own uid inside user, mount, PID, IPC, UTS and network namespaces with every
+  capability dropped. The kernel is shared: there is no `seccomp` filter and no Landlock ruleset, so a kernel
+  bug reachable by an unprivileged process is an escape, and a host that disables unprivileged user
+  namespaces gets no view at all (the command is then refused, never run unisolated, unless
+  `--allow-degraded-sandbox`). The paths exposed read-only are readable, and anything the program writes to
+  the workspace or the private home persists for the next command. `--allow-network` is all or nothing for
+  the session and hands the program the host's network, including loopback services and abstract Unix
+  sockets; there is no per-host filtering. The environment is still a name policy plus a short allowlist
+  (`PATH`, `HOME`, `LANG`, `LC_ALL`, `TMPDIR`, `TEMP`, `TMP`, `SYSTEMROOT`, `COMSPEC`, and on Windows
+  `ProgramData`), and credential-shaped names are refused even when the model asks for them; a secret under
+  an unrecognised name in the parent environment is a name-policy question, not a boundary.
+  macOS (Seatbelt) and Windows (AppContainer, job objects) have no enforced view yet.
+- **Dependencies must be vendored or pre-fetched.** `CARGO_HOME` and the user's package caches are not
+  exposed, because they hold registry credentials, and there is no network by default. A project that
+  downloads crates or packages needs `--expose-ro` on a pre-fetched cache or `--allow-network` and the
+  weakened boundary that comes with it.
 - **Resume is journal replay, not process resurrection.** A call that started but never completed is
   reported as interrupted and never re-run; the side effects it may have had before the crash are not
   undone. A resume continues the conversation and the budgets, not the exact process state. The
@@ -384,11 +406,11 @@ What the workbench does not claim, in the same spirit. Its contract is
   to end; the Rust one through the real binary, under the sandbox's default resource limits. They are small
   and dependency-free on purpose: a project that downloads crates needs the network, which the agent has no
   tool for, and `cargo` there would have to run with `--offline` against a vendored or pre-fetched registry.
-  Where `cargo` is not on the machine the Rust test skips itself and says so. **On Windows it is skipped
-  too**: `cargo` starts and compiles inside the sandbox, but `link.exe` then fails, because the environment
-  allowlist does not carry what the MSVC toolchain looks for (the exact variable is not isolated; tracked in
-  #118). A native build on Windows therefore does not work under `aporia agent` today, and the record shows
-  the failed link rather than hiding it.
+  Where `cargo` is not on the machine the Rust test skips itself and says so. On Windows the build used
+  not to link inside the sandbox (#118); the cause was measured on a runner (`rustc` finds `link.exe`
+  through `%ProgramData%`, which the allowlist did not pass, so Git's `link` ran instead) and
+  `ProgramData` alone is now on the Windows allowlist. Windows runs the demonstrations degraded, with
+  `--allow-degraded-sandbox`, because it has no enforced view.
 
 ## Questions that come up
 

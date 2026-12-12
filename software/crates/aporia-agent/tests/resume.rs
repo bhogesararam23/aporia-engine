@@ -65,6 +65,7 @@ fn config(
         workdir: workdir.path().to_path_buf(),
         instrument: std::env::current_exe().expect("exe"),
         private_home: false,
+        isolation: aporia_agent::isolation::IsolationConfig::degraded(),
     }
 }
 

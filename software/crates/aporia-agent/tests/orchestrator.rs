@@ -148,6 +148,7 @@ fn config(harness: &Harness, responses: ScriptedProvider, approve: Approve) -> R
         total_timeout_ms: 60_000,
         workdir: harness.workdir.clone(),
         instrument: PathBuf::from(env!("CARGO_BIN_EXE_agent-fixture")),
+        isolation: aporia_agent::isolation::IsolationConfig::degraded(),
     }
 }
 

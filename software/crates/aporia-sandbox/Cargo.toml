@@ -19,6 +19,14 @@ aporia-store = { path = "../aporia-store" }
 [target.'cfg(unix)'.dependencies]
 rustix = { version = "1", default-features = false, features = ["std", "process"] }
 
+# Linux isolation (`src/jail.rs`): namespaces, mounts, capabilities and a netlink message to bring
+# loopback up, every one of them through rustix's safe wrappers, so the workspace's `unsafe_code =
+# "forbid"` still holds for this crate. One of them, `thread::unshare`, is deprecated upstream because
+# it is *formally* unsafe (`CLONE_FILES`/`CLONE_FS` can break a multithreaded program's assumptions);
+# the launcher calls it only with namespace flags, from a process that has not started a thread.
+[target.'cfg(target_os = "linux")'.dependencies]
+rustix = { version = "1", default-features = false, features = ["std", "process", "thread", "mount", "fs", "net", "system"] }
+
 # The child used by `tests/exec.rs` to observe a real process, a real timeout and a real output cap.
 [[bin]]
 name = "sandbox-fixture"

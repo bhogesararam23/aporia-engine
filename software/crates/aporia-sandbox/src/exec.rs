@@ -9,8 +9,12 @@
 //! pipes open, which is why draining stops at a deadline of its own and the outcome says whether
 //! the capture finished. That limitation is stated again in `documentation/limitations.md`.
 
+use crate::isolation::{
+    IsolationMode, IsolationPolicy, IsolationReport, NetworkAccess, SANDBOX_HOME, SANDBOX_TMP,
+};
 use crate::limits::{
-    LAUNCHER_FAILURE, LAUNCHER_PREFIX, LimitReport, ResourceLimits, is_launcher, launcher_argv,
+    IsolationRequest, LAUNCHER_FAILURE, LAUNCHER_PREFIX, LimitReport, ResourceLimits, is_launcher,
+    launcher_argv,
 };
 use aporia_store::digest::Sha256;
 use std::fmt::Write as _;
@@ -46,6 +50,9 @@ pub struct ExecSpec {
     pub limits: ResourceLimits,
     /// The program that applies `limits` and then becomes the command (see [`crate::limits`]).
     pub launcher: Option<PathBuf>,
+    /// The view the command is to get: what it can read, write and reach. `None` is today's
+    /// behaviour, a command with the user's own view, and the outcome says `not_requested`.
+    pub isolation: Option<IsolationPolicy>,
 }
 
 impl ExecSpec {
@@ -59,7 +66,17 @@ impl ExecSpec {
             env_allowlist: None,
             limits: ResourceLimits::none(),
             launcher: None,
+            isolation: None,
         }
+    }
+
+    /// Run the command inside the view `policy` describes, started by `launcher`. If the view
+    /// cannot be built, the policy's mode decides: refuse, or run degraded and say so.
+    #[must_use]
+    pub fn with_isolation(mut self, policy: IsolationPolicy, launcher: &Path) -> Self {
+        self.isolation = Some(policy);
+        self.launcher = Some(launcher.to_path_buf());
+        self
     }
 
     /// Run the command under `limits`, applied by `launcher`. If the launcher cannot be used the
@@ -148,6 +165,8 @@ pub struct ExecOutcome {
     pub output_complete: bool,
     /// Which resource limits were requested for the command and whether they were applied.
     pub limits: LimitReport,
+    /// What view the command ran in, as the launcher measured it from inside.
+    pub isolation: IsolationReport,
 }
 
 struct CaptureState {
@@ -182,7 +201,7 @@ impl CaptureState {
 /// [`ExecSpec::with_env`], which overrides the inherited value.
 #[must_use]
 pub fn minimal_environment() -> Vec<String> {
-    [
+    let mut names: Vec<String> = [
         "PATH",
         "HOME",
         "LANG",
@@ -195,7 +214,29 @@ pub fn minimal_environment() -> Vec<String> {
     ]
     .iter()
     .map(|name| (*name).to_string())
-    .collect()
+    .collect();
+    names.extend(
+        platform_environment()
+            .iter()
+            .map(|name| (*name).to_string()),
+    );
+    names
+}
+
+/// Variables a platform's native toolchain cannot be found without, and nothing else.
+///
+/// On Windows that is `ProgramData`, and it was measured rather than guessed (#118). `rustc` locates
+/// the MSVC linker by asking Visual Studio's own registry of installed instances, which lives under
+/// `%ProgramData%`. Without the variable the lookup fails silently, `rustc` falls back to the first
+/// `link.exe` on `PATH`, and on a machine with Git for Windows that is Git's coreutils `link`
+/// (`link: extra operand ...`). A real link step was run under an empty environment plus the
+/// allowlist: it failed. Adding only `ProgramData` made it link; adding `ProgramFiles(x86)` alone, or
+/// the `VCINSTALLDIR`/`WindowsSdkDir`/`LIB`/`INCLUDE` family alone, did not. The value is a
+/// machine-wide directory name (`C:\ProgramData`), not a user's data and not a credential, which is
+/// why this variable is on the list and `USERPROFILE`, `APPDATA` and the rest are not.
+#[must_use]
+pub const fn platform_environment() -> &'static [&'static str] {
+    if cfg!(windows) { &["ProgramData"] } else { &[] }
 }
 
 /// A name that is treated as a credential and is not inherited by a sandboxed command.
@@ -377,8 +418,10 @@ pub fn exec_in(directory: &Path, spec: &ExecSpec) -> ExecOutcome {
 
 /// The same execution with a cancellation flag. When the flag is set, the child and the process
 /// group it leads are killed and the outcome says `Cancelled`. A descendant that started its own
-/// session or group is not reached, which is why draining keeps its own deadline.
+/// session or group is not reached by that, which is why draining keeps its own deadline; inside an
+/// isolated view the PID namespace ends such a descendant too.
 #[must_use]
+#[allow(clippy::too_many_lines)] // one linear sequence: plan, spawn, wait, read what the launcher said
 pub fn exec_in_with_cancel(
     directory: &Path,
     spec: &ExecSpec,
@@ -393,10 +436,27 @@ pub fn exec_in_with_cancel(
             LimitReport::unlimited(),
         );
     }
-    let (argv, mut limits) = effective_command(spec);
-    let mut child = match spawn(directory, spec, &argv) {
+    let plan = match plan_command(directory, spec) {
+        Ok(plan) => plan,
+        Err(refusal) => {
+            let mut outcome = failure(refusal.reason, started, true, refusal.limits);
+            outcome.isolation = refusal.isolation;
+            return outcome;
+        }
+    };
+    let Plan {
+        argv,
+        mut limits,
+        isolated,
+        isolation,
+    } = plan;
+    let mut child = match spawn(directory, spec, &argv, isolated.as_ref()) {
         Ok(child) => child,
-        Err(reason) => return failure(reason, started, true, limits),
+        Err(reason) => {
+            let mut outcome = failure(reason, started, true, limits);
+            outcome.isolation = isolation;
+            return outcome;
+        }
     };
     let spawned = Instant::now();
 
@@ -418,18 +478,55 @@ pub fn exec_in_with_cancel(
         WaitEnd::Exited(status) => (Some(status), ExecStatus::Completed),
         WaitEnd::TimedOut => (None, ExecStatus::Timeout),
         WaitEnd::Cancelled => (None, ExecStatus::Cancelled),
-        WaitEnd::Failed(reason) => return failure(reason, started, false, limits),
+        WaitEnd::Failed(reason) => {
+            let mut outcome = failure(reason, started, false, limits);
+            outcome.isolation = isolation;
+            return outcome;
+        }
     };
     let (stdout, stderr, complete) = finish_capture(&stdout_state, &stderr_state);
     let exit_code = exit_status.and_then(|status| status.code());
 
-    // The launcher reports that it could not apply a limit, or could not start the command, in its
-    // own words and with a status of its own. Believe that only when it is the launcher speaking.
-    if limits.applied
+    // The launcher reports that it could not apply a limit, build the view, or start the command, in
+    // its own words and with a status of its own. Believe that only when it is the launcher speaking.
+    let launched_through_launcher = limits.applied || isolated.is_some();
+    if launched_through_launcher
         && matches!(exit_code, Some(code) if code == LAUNCHER_FAILURE || code == 127)
         && stderr.text.starts_with(LAUNCHER_PREFIX)
     {
         let reason = stderr.text[LAUNCHER_PREFIX.len()..].trim().to_string();
+        if let Some(isolated) = &isolated
+            && exit_code == Some(LAUNCHER_FAILURE)
+        {
+            // Nothing of the command has run: the launcher builds the view and checks it before it
+            // starts anything. What happens next is the caller's recorded decision, not a default.
+            let policy = spec
+                .isolation
+                .as_ref()
+                .expect("an isolated plan has a policy");
+            return match policy.mode {
+                IsolationMode::Enforce => {
+                    let mut outcome = failure(
+                        format!(
+                            "the isolated view could not be built ({reason}); the command was not run"
+                        ),
+                        started,
+                        complete,
+                        LimitReport::not_applied(&spec.limits, "the command was not started"),
+                    );
+                    outcome.isolation = IsolationReport::refused(&reason);
+                    outcome
+                }
+                IsolationMode::AllowDegraded => {
+                    let mut degraded = spec.clone();
+                    degraded.isolation = None;
+                    let mut outcome = exec_in_with_cancel(directory, &degraded, cancel);
+                    outcome.isolation = IsolationReport::degraded(&reason);
+                    let _ = isolated;
+                    outcome
+                }
+            };
+        }
         if exit_code == Some(LAUNCHER_FAILURE) {
             // The launcher refused before it ran anything, so nothing has happened that a second
             // attempt could repeat. A platform that rejects one limit must not make every command
@@ -447,7 +544,9 @@ pub fn exec_in_with_cancel(
             return outcome;
         }
         limits = LimitReport::not_applied(&spec.limits, reason.clone());
-        return failure(reason, started, complete, limits);
+        let mut outcome = failure(reason, started, complete, limits);
+        outcome.isolation = measured_report(isolated.as_ref(), isolation);
+        return outcome;
     }
 
     ExecOutcome {
@@ -459,12 +558,196 @@ pub fn exec_in_with_cancel(
         stderr,
         output_complete: complete,
         limits,
+        isolation: measured_report(isolated.as_ref(), isolation),
     }
 }
 
-/// The command line to run, and what is known about the limits on it. Limits are requested through
-/// a launcher; if there is none, or it is not one, the command runs as given and the report says
-/// that nothing was applied.
+/// What a command run through the launcher with isolation is to be told it ran in: the facts the
+/// launcher wrote when the view was finished. A command whose launcher never wrote them (killed
+/// while building the view) is not reported as enforced.
+fn measured_report(isolated: Option<&Isolated>, fallback: IsolationReport) -> IsolationReport {
+    let Some(isolated) = isolated else {
+        return fallback;
+    };
+    let Ok(text) = std::fs::read_to_string(&isolated.report) else {
+        return IsolationReport::refused(
+            "the launcher ended before it had measured the view, so nothing is claimed about it",
+        );
+    };
+    let measured: Vec<(String, String)> = text
+        .lines()
+        .filter_map(|line| line.split_once('='))
+        .map(|(key, value)| (key.to_string(), value.to_string()))
+        .collect();
+    if measured.is_empty() {
+        return IsolationReport::refused("the launcher wrote an empty report");
+    }
+    IsolationReport::enforced(measured, isolated.network)
+}
+
+/// One command's private directory for the launcher: the new root is built in it and the report is
+/// written to it. It is outside every exposure, so the command never sees it, and it is removed when
+/// the command's outcome has been read.
+#[derive(Debug)]
+struct ScratchDir(PathBuf);
+
+impl ScratchDir {
+    fn create(parent: &Path) -> Result<Self, String> {
+        use std::sync::atomic::AtomicU64;
+        static COUNTER: AtomicU64 = AtomicU64::new(0);
+        let path = parent.join(format!(
+            "exec-{}-{}",
+            std::process::id(),
+            COUNTER.fetch_add(1, Ordering::Relaxed)
+        ));
+        std::fs::create_dir_all(&path)
+            .map_err(|error| format!("cannot create {}: {error}", path.display()))?;
+        Ok(Self(path))
+    }
+}
+
+impl Drop for ScratchDir {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+/// What a command is run with when the launcher builds a view for it.
+#[derive(Debug)]
+struct Isolated {
+    network: NetworkAccess,
+    report: PathBuf,
+    env: Vec<(String, String)>,
+    // Held so the directory outlives the command and is removed after the report is read.
+    _scratch: ScratchDir,
+}
+
+/// The command line to run, and what is known about its limits and its view.
+struct Plan {
+    argv: Vec<String>,
+    limits: LimitReport,
+    isolated: Option<Isolated>,
+    isolation: IsolationReport,
+}
+
+/// A command that will not be run, and what to say about why.
+struct Refusal {
+    reason: String,
+    limits: LimitReport,
+    isolation: IsolationReport,
+}
+
+fn plan_command(directory: &Path, spec: &ExecSpec) -> Result<Plan, Box<Refusal>> {
+    let Some(policy) = &spec.isolation else {
+        let (argv, limits) = effective_command(spec);
+        return Ok(Plan {
+            argv,
+            limits,
+            isolated: None,
+            isolation: IsolationReport::not_requested(),
+        });
+    };
+    if let Some(reason) = isolation_unavailable(directory, spec, policy) {
+        return match policy.mode {
+            IsolationMode::Enforce => Err(Box::new(Refusal {
+                reason: format!(
+                    "isolation is required and cannot be enforced ({reason}); the command was not run"
+                ),
+                limits: LimitReport::not_applied(&spec.limits, "the command was not started"),
+                isolation: IsolationReport::refused(&reason),
+            })),
+            IsolationMode::AllowDegraded => {
+                let (argv, limits) = effective_command(spec);
+                Ok(Plan {
+                    argv,
+                    limits,
+                    isolated: None,
+                    isolation: IsolationReport::degraded(&reason),
+                })
+            }
+        };
+    }
+    let launcher = spec
+        .launcher
+        .as_deref()
+        .expect("isolation_unavailable checked the launcher");
+    let scratch = ScratchDir::create(&policy.scratch).map_err(|reason| {
+        Box::new(Refusal {
+            reason: reason.clone(),
+            limits: LimitReport::not_applied(&spec.limits, "the command was not started"),
+            isolation: IsolationReport::refused(&reason),
+        })
+    })?;
+    let report = scratch.0.join("report");
+    let request = IsolationRequest {
+        policy,
+        cwd: directory,
+        scratch: &scratch.0,
+        report: &report,
+    };
+    let argv = launcher_argv(launcher, &spec.limits, Some(&request), &spec.argv);
+    let limits = if spec.limits.any() {
+        LimitReport::applied(&spec.limits)
+    } else {
+        LimitReport::unlimited()
+    };
+    Ok(Plan {
+        argv,
+        limits,
+        isolated: Some(Isolated {
+            network: policy.network,
+            report,
+            env: policy.env.clone(),
+            _scratch: scratch,
+        }),
+        isolation: IsolationReport::refused("the command did not start"),
+    })
+}
+
+/// Why the launcher cannot even be asked to build this view, when that is known without trying.
+/// Whether the *kernel* will allow it is only known by trying, and the launcher says so.
+fn isolation_unavailable(
+    directory: &Path,
+    spec: &ExecSpec,
+    policy: &IsolationPolicy,
+) -> Option<String> {
+    if !cfg!(target_os = "linux") {
+        return Some(format!(
+            "filesystem and network isolation is implemented on Linux only, and this is {}",
+            std::env::consts::OS
+        ));
+    }
+    let Some(launcher) = spec.launcher.as_deref() else {
+        return Some("no launcher was given".to_string());
+    };
+    if !is_launcher(launcher) {
+        return Some(format!("`{}` is not a launcher", launcher.display()));
+    }
+    let exposed = |path: &Path| {
+        policy
+            .read_only
+            .iter()
+            .chain(&policy.read_write)
+            .any(|exposure| path.starts_with(exposure))
+    };
+    if !exposed(directory) {
+        return Some(format!(
+            "the working directory {} is not inside anything the view exposes",
+            directory.display()
+        ));
+    }
+    if exposed(&policy.scratch) {
+        return Some(format!(
+            "the launcher's scratch directory {} is inside an exposure, which would show the command its own report",
+            policy.scratch.display()
+        ));
+    }
+    None
+}
+
+/// The command line to run when no view is built, and what is known about its limits. Limits are
+/// requested through a launcher; if there is none, or it is not one, the command runs as given and
+/// the report says that nothing was applied.
 fn effective_command(spec: &ExecSpec) -> (Vec<String>, LimitReport) {
     if !spec.limits.any() {
         return (spec.argv.clone(), LimitReport::unlimited());
@@ -494,12 +777,17 @@ fn effective_command(spec: &ExecSpec) -> (Vec<String>, LimitReport) {
         );
     }
     (
-        launcher_argv(launcher, &spec.limits, &spec.argv),
+        launcher_argv(launcher, &spec.limits, None, &spec.argv),
         LimitReport::applied(&spec.limits),
     )
 }
 
-fn spawn(directory: &Path, spec: &ExecSpec, argv: &[String]) -> Result<Child, String> {
+fn spawn(
+    directory: &Path,
+    spec: &ExecSpec,
+    argv: &[String],
+    isolated: Option<&Isolated>,
+) -> Result<Child, String> {
     let mut command = Command::new(&argv[0]);
     command
         .args(&argv[1..])
@@ -514,8 +802,20 @@ fn spawn(directory: &Path, spec: &ExecSpec, argv: &[String]) -> Result<Child, St
     for (name, value) in inherited_environment(std::env::vars(), spec.env_allowlist.as_deref()) {
         command.env(name, value);
     }
+    if let Some(isolated) = isolated {
+        for (name, value) in &isolated.env {
+            command.env(name, value);
+        }
+    }
     for (name, value) in &spec.env {
         command.env(name, value);
+    }
+    if isolated.is_some() {
+        // Where the view puts them, whatever the host's `HOME` was or the command asked for.
+        command.env("HOME", SANDBOX_HOME);
+        for name in ["TMPDIR", "TEMP", "TMP"] {
+            command.env(name, SANDBOX_TMP);
+        }
     }
     command.env("APORIA_SANDBOX", "1");
     // The child leads a process group of its own, so that [`end_tree`] can end it and everything it
@@ -629,6 +929,7 @@ fn failure(reason: String, started: Instant, complete: bool, limits: LimitReport
         stderr: Captured::empty(),
         output_complete: complete,
         limits,
+        isolation: IsolationReport::not_requested(),
     }
 }
 

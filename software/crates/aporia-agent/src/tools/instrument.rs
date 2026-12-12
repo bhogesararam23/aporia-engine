@@ -107,6 +107,7 @@ impl Tool for InstrumentRun {
         if let Some(home) = context.private_home() {
             spec = spec.with_env("HOME", &home.to_string_lossy());
         }
+        let spec = context.isolate(crate::isolation::Role::Instrument, spec)?;
         let outcome =
             exec_in_with_cancel(context.sandbox().root(), &spec, Some(context.cancel_flag()));
         let data = Json::object(vec![
@@ -116,6 +117,7 @@ impl Tool for InstrumentRun {
             ("duration_ms", Json::count(outcome.duration_ms)),
             ("stdout_sha256", Json::text(outcome.stdout.sha256.clone())),
             ("stderr_sha256", Json::text(outcome.stderr.sha256.clone())),
+            ("isolation", outcome.isolation.to_json()),
         ]);
         match outcome.status {
             ExecStatus::Completed => {

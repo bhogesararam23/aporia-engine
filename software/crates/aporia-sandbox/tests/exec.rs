@@ -435,3 +435,45 @@ fn a_command_that_exits_does_not_leave_background_work_running_in_the_workspace(
         "the background process outlived the command"
     );
 }
+
+#[test]
+fn the_allowlist_is_the_portable_set_plus_what_a_native_toolchain_cannot_be_found_without() {
+    // #118: on Windows `rustc` finds `link.exe` through `%ProgramData%`, and measured on a runner
+    // that one variable is all the MSVC lookup needed beyond the portable set. Everything else a
+    // person might guess at (the user's profile, the Visual Studio and SDK variables) stays out.
+    let names = aporia_sandbox::minimal_environment();
+    for portable in [
+        "PATH",
+        "HOME",
+        "LANG",
+        "LC_ALL",
+        "TMPDIR",
+        "TEMP",
+        "TMP",
+        "SYSTEMROOT",
+        "COMSPEC",
+    ] {
+        assert!(names.iter().any(|n| n == portable), "{portable}");
+    }
+    if cfg!(windows) {
+        assert_eq!(aporia_sandbox::platform_environment(), ["ProgramData"]);
+        assert!(names.iter().any(|n| n == "ProgramData"));
+    } else {
+        assert!(aporia_sandbox::platform_environment().is_empty());
+        assert_eq!(names.len(), 9, "{names:?}");
+    }
+    for withheld in [
+        "USERPROFILE",
+        "APPDATA",
+        "LOCALAPPDATA",
+        "LIB",
+        "INCLUDE",
+        "VCINSTALLDIR",
+        "WindowsSdkDir",
+    ] {
+        assert!(
+            !names.iter().any(|n| n == withheld),
+            "{withheld} must stay withheld"
+        );
+    }
+}

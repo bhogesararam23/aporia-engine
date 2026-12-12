@@ -9,6 +9,10 @@ reporting problems in.
 Please report, privately, anything that lets a model, a project under investigation, or a crafted
 record do more than the approved plan allows:
 
+- a way for a program the agent runs to read a host file, reach a host process or socket, reach the
+  network when it was not granted, or keep running after its command ended, while the result says
+  `isolation enforced` (the isolation's own tests in `software/crates/aporia-sandbox/tests/isolation.rs`
+  list what is attacked; an escape those tests do not cover is exactly what is wanted);
 - a program, argument, path or environment variable that gets past the sandbox's checks (a path that
   escapes the workspace copy, a link that is followed out of it, a credential that reaches a child
   process, a record, a log line or an error message);
@@ -20,7 +24,9 @@ record do more than the approved plan allows:
 
 [`documentation/limitations.md`](documentation/limitations.md) and the sandbox section of
 [`documentation/agent-workbench.md`](documentation/agent-workbench.md) say what the sandbox is **not**
-(it is not an operating-system jail; an approved interpreter is arbitrary code execution as the user).
+(on Linux it is a user-namespace view over a shared kernel with no `seccomp` or Landlock filter, and
+elsewhere there is none unless `--allow-degraded-sandbox` is given; an approved interpreter outside the
+view is arbitrary code execution as the user).
 Behaviour those pages already state is a known limit, not a vulnerability, though a clearer way to
 say it is always welcome as an ordinary issue.
 

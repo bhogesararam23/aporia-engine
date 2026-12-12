@@ -200,6 +200,9 @@ fn format_result(result: &TaskResult) -> String {
             .map_or_else(|| "none".to_string(), |code| code.to_string()),
         result.duration_ms
     );
+    if !result.isolation.is_empty() {
+        let _ = writeln!(out, "- isolation: {}", result.isolation);
+    }
     if !result.note.is_empty() {
         let _ = writeln!(out, "- note: {}", result.note);
     }
@@ -382,9 +385,12 @@ fn list(out: &mut String, title: &str, items: &[String]) {
 fn limits_section(out: &mut String) {
     out.push_str(
         "\n## Limits of this record\n\n\
-         - The sandbox is a complete copy with path containment, not an operating-system jail. A \
-           command can still read or write elsewhere under the user's account and can use the \
-           network.\n\
+         - The workspace is a complete copy with path containment, which is not isolation. What \
+           confined each command is the `isolation:` line of its task above: only \"isolation \
+           enforced\" means the kernel-enforced private view was built and measured; DEGRADED or \
+           REFUSED means it was not, and a degraded command could read and write elsewhere under \
+           the user's account and use the network. Even enforced, the kernel is shared (no seccomp \
+           or Landlock) and the exposed system and toolchain paths are readable.\n\
          - A timeout or cancellation ends the command's process group; a process that left it \
            (its own session or group) may survive, and the outcome says whether both output pipes \
            reached EOF.\n\

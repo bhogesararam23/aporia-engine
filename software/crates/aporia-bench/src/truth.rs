@@ -72,6 +72,24 @@ impl Declared {
         }
     }
 
+    /// Does the point sit on a face of this region's box, to within rounding of the lattice that
+    /// produced it? A declaration is a *closed* interval; the failure set a strict rule describes is
+    /// usually open at the same edge, so the one point the model cannot be asked to fail at is the
+    /// edge itself.
+    #[must_use]
+    pub fn on_face(&self, model: &Model, x: &[f64]) -> bool {
+        self.axes.iter().any(|(name, [lo, hi])| {
+            let Some(i) = axis_of(model, name) else {
+                return false;
+            };
+            let Some(v) = x.get(i).copied() else {
+                return false;
+            };
+            let tolerance = 1e-9 * axis_width(model, i).max(1e-300);
+            (v - lo).abs() <= tolerance || (v - hi).abs() <= tolerance
+        })
+    }
+
     /// Is the point inside the box, ignoring any predicate? This is the conservative test the search
     /// uses to decide whether a cell is even worth sampling.
     #[must_use]
@@ -668,6 +686,20 @@ impl Truth {
     #[must_use]
     pub fn contains(&self, model: &Model, x: &[f64]) -> bool {
         self.regions.iter().any(|r| r.contains(model, x))
+    }
+
+    /// Is the point inside the declaration only because the declaration is closed? True when every
+    /// region that contains it has it on a face, so no region claims it from the inside.
+    #[must_use]
+    pub fn only_on_faces(&self, model: &Model, x: &[f64]) -> bool {
+        let mut any = false;
+        for region in self.regions.iter().filter(|r| r.contains(model, x)) {
+            if !region.on_face(model, x) {
+                return false;
+            }
+            any = true;
+        }
+        any
     }
 
     /// Distance from the nearest declared region, normalised by the domain width, used so the

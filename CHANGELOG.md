@@ -9,6 +9,36 @@ those are read later, possibly by another build.
 
 ### Changed behaviour you can see
 
+- **The programs the agent runs are now confined by a kernel-enforced private view on Linux, measured and
+  reported on every command (#86).** Resource limits bound how much a command can use; this bounds what it
+  can see and reach. The launcher builds a private root (workspace writable; system and toolchain
+  directories read-only; a private `HOME` and `/tmp`; no network; every capability dropped; its own PID
+  namespace) out of unprivileged user namespaces and `rustix`'s safe wrappers, checks the result from the
+  inside (process 1, no capabilities, `no_new_privs`, read-only root, only `lo`) and starts the command only
+  if the checks pass. `run_command`, `instrument_run`, the host's `git` calls and `aporia investigate` all use
+  it. **Where it cannot be built the command is not run** (macOS, Windows, a kernel or host policy that
+  refuses unprivileged user namespaces): the old behaviour, resource limits only, now requires
+  `--allow-degraded-sandbox` and every result is labelled `DEGRADED`. New flags: `--allow-network` (the
+  host's network for project programs, session-wide and recorded), `--expose-ro DIR` (a read-only
+  directory, refused for `/`, the home directory and credential directories) and
+  `--allow-degraded-sandbox`. Not done, and stated in every record: no `seccomp`/Landlock, per-process
+  rather than per-tree limits, exposed paths are readable, no macOS or Windows view.
+  **Upgrade note:** an existing workflow that ran programs unisolated on macOS or Windows must add
+  `--allow-degraded-sandbox`; on Linux a toolchain that kept state in `~/.cargo` or `~/.cache` now sees
+  an empty private home, and a project that needs the network or a package cache must be given it
+  explicitly.
+- `aporia investigate` is now documented as a compatibility command; `aporia agent` is the product (see
+  `documentation/agent-workflow.md`). It keeps its behaviour and takes the same isolation flags.
+- `aporia bench verify` no longer depends on where a grid point lands (#107): a lattice point exactly on a
+  closed declared edge (`granular/semantic_step` at `duty = 0.58` on grids 51 and 101, the band entries on
+  grid 101) is reported and counted neither for nor against the declaration, and a curved entry
+  (`ode/euler_decay_2d`, grids 79 and up) is judged by its 90% rule alone, not also by naming the first
+  failing point between its boxes. No entry, corpus identity or published result changed; the gate now
+  passes on every grid from 20 to 130 and CI runs it on 33, 40, 41, 51, 64, 79 and 101.
+- On Windows the allowlist gained `ProgramData` and nothing else, and a native `cargo` build links inside
+  the sandbox again (#118). It was measured: Rust finds the MSVC linker through Visual Studio's registry
+  under `%ProgramData%`; without it, on a machine with Git for Windows, Git's own `link` ran in place of
+  `link.exe`. `USERPROFILE`, `APPDATA` and the Visual Studio/SDK variables remain withheld.
 - A third offline demonstration, `software/examples/agent-demo-rust/`: a Rust crate whose even-window median is
   wrong while its tests pass, investigated with `cargo test` and a `cargo run --example` check inside the
   sandbox. Its test starts the real binary, so it is also the first end-to-end run of a real build under the
@@ -19,7 +49,7 @@ those are read later, possibly by another build.
   unbounded allocation, a runaway write or a thread bomb is stopped by the kernel and not only by the wall-clock
   timeout. Every `exec` result records the limits requested, whether they were applied and what is known not to
   be enforced (the task limit against a superuser, a limit the platform cannot apply, Windows). Network isolation and a narrower filesystem
-  view are not part of this and remain open under #86.
+  view were not part of that change; they are the isolation entry above.
 - The `limits` an `exec` ran under are now in the journal, not only in the result handed to the model: the journal
   keeps a result's text, so a successful result's text carries a `limits:` line and a failure's carries
   `[limits: …]` when a limit was not applied or is what ended the command (#86; #115 had put them only in the
@@ -172,6 +202,13 @@ Changes within a schema, with the reader's treatment of records that predate the
   archives and the benchmark's are unchanged (#39). `compare` shows it as present on one side only.
 - **Archive verification** — every file in the archive must be listed in the manifest with a matching
   digest, and a file that is present but unlisted is an integrity problem (#28, #29).
+- **Agent `session.started` and `investigation.started` events** — gained `isolation`
+  (`{"mode": "enforce"|"allow_degraded", "network": "denied"|"allowed", "expose_read_only": [...]}`). A
+  record without it resumes under `enforce` with the network denied, never under a permission nobody
+  gave. Tool results of `run_command` and `instrument_run` gained an `isolation` object (the measured
+  facts and the `not_enforced` list) and a text line, and an `investigate` `task.completed` event and
+  report gained `isolation` (text; absent from tasks that never ran). Readers that ignore unknown fields
+  are unaffected.
 - **Agent `session.started` event** — gained `private_home` (a boolean, #27). A record without it is
   read as `false`, the user's own `HOME`, which is what it ran with.
 - **Agent record manifest** — gained a `derived` object holding the digests of `report.md` and

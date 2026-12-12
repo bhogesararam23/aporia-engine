@@ -330,6 +330,7 @@ fn the_key_never_reaches_the_investigation_record() {
         workdir: workdir.clone(),
         instrument: std::env::current_exe().expect("exe"),
         private_home: false,
+        isolation: aporia_agent::isolation::IsolationConfig::degraded(),
     };
     let mut engine = Engine::start(config, Box::new(AutoApprove), registry).expect("engine");
     let outcome = match engine.resume().expect("resume") {

@@ -5,6 +5,7 @@
 //! and the outcome is a captured observation -- including a nonzero exit, which is a result rather
 //! than a host failure.
 
+use crate::isolation::{IsolationSettings, Role};
 use crate::plan::{Operation, ValidatedTask};
 use aporia_sandbox::{Captured, ExecSpec, ExecStatus, ResourceLimits, Sandbox};
 use aporia_store::Json;
@@ -37,6 +38,8 @@ pub struct TaskResult {
     pub stderr: Captured,
     pub artifacts: Vec<Artifact>,
     pub note: String,
+    /// What was measured about the view this task ran in; empty for a task that never ran.
+    pub isolation: String,
 }
 
 impl TaskResult {
@@ -53,6 +56,7 @@ impl TaskResult {
             stderr: Captured::empty(),
             artifacts: Vec::new(),
             note: reason.to_string(),
+            isolation: String::new(),
         }
     }
 
@@ -76,6 +80,7 @@ impl TaskResult {
                 Json::Arr(self.artifacts.iter().map(Artifact::to_json).collect()),
             ),
             ("note", Json::text(&self.note)),
+            ("isolation", Json::text(&self.isolation)),
         ])
     }
 }
@@ -108,6 +113,7 @@ pub fn execute(
     sandbox: &Sandbox,
     instrument: &Path,
     artifact_prefix: &str,
+    isolation: Option<&IsolationSettings>,
 ) -> TaskResult {
     let (spec, archive) = match &task.operation {
         Operation::Instrument {
@@ -136,6 +142,34 @@ pub fn execute(
             None,
         ),
     };
+    let (role, source) = match &task.operation {
+        Operation::Instrument { .. } => (Role::Instrument, sandbox.root()),
+        Operation::Exec { .. } => (Role::Project, sandbox.root()),
+    };
+    let spec = match isolation {
+        None => spec,
+        Some(settings) => match settings
+            .policy(role, sandbox.root(), source, instrument)
+            .map(|policy| spec.with_isolation(policy, instrument))
+        {
+            Ok(spec) => spec,
+            Err(reason) => {
+                return TaskResult {
+                    id: id.to_string(),
+                    task_id: task.task.id.clone(),
+                    tool: task.task.tool.as_str().to_string(),
+                    status: "launch_failed".to_string(),
+                    exit_code: None,
+                    duration_ms: 0,
+                    stdout: Captured::empty(),
+                    stderr: Captured::empty(),
+                    artifacts: Vec::new(),
+                    note: format!("the isolated view could not be described: {reason}"),
+                    isolation: "isolation REFUSED: no view was built".to_string(),
+                };
+            }
+        },
+    };
     let outcome = sandbox.exec(&spec);
     let mut note = String::new();
     let mut artifacts = Vec::new();
@@ -158,6 +192,7 @@ pub fn execute(
             Err(reason) => note = reason,
         }
     }
+    let outcome_isolation = outcome.isolation.describe();
     TaskResult {
         id: id.to_string(),
         task_id: task.task.id.clone(),
@@ -169,6 +204,7 @@ pub fn execute(
         stderr: outcome.stderr,
         artifacts,
         note,
+        isolation: outcome_isolation,
     }
 }
 

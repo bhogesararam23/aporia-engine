@@ -97,6 +97,7 @@ fn an_interrupted_node_workflow_resumes_and_completes() {
         .arg("--provider")
         .arg(format!("scripted:{}", t1.display()))
         .args(["--allow-exec", "node", "--allow-write"])
+        .args(common::isolation_flags())
         .arg("--workdir")
         .arg(&workdir)
         .stdin(Stdio::piped())
@@ -245,6 +246,7 @@ fn a_timed_out_command_is_a_failure_the_investigation_survives() {
         .arg("--provider")
         .arg(format!("scripted:{}", transcript.display()))
         .args(["--allow-exec", "node"])
+        .args(common::isolation_flags())
         .arg("--workdir")
         .arg(&workdir)
         .arg("--batch")
@@ -367,6 +369,7 @@ fn a_parent_credential_never_reaches_the_child_or_the_record() {
         .arg("--provider")
         .arg(format!("scripted:{}", transcript.display()))
         .args(["--allow-exec", "node"])
+        .args(common::isolation_flags())
         .arg("--workdir")
         .arg(&workdir)
         .arg("--batch")
@@ -385,5 +388,136 @@ fn a_parent_credential_never_reaches_the_child_or_the_record() {
         "the env dump did not run"
     );
     // ...and the credential is nowhere in the record.
+    scan(&record, CANARY);
+}
+
+/// The model's own program, run by the real agent, goes after a credential file under a fake user
+/// home, lists that directory and connects to a listener on the host. Under the enforced view the
+/// file, the directory and the host's loopback do not exist for it; nothing is claimed for the
+/// degraded modes, which this test therefore does not run.
+// One scenario read top to bottom (set-up, control, run, assertions) is clearer than four helpers.
+#[allow(clippy::too_many_lines)]
+#[test]
+fn a_program_the_model_runs_cannot_read_host_files_or_reach_the_host_network() {
+    const CANARY: &str = "canary-ssh-key-4c8e1a";
+    if !cfg!(target_os = "linux") || std::env::var_os("APORIA_TEST_DEGRADED").is_some() {
+        eprintln!("skipped: the enforced view is Linux-only");
+        return;
+    }
+    if !node_available() {
+        eprintln!("skipped: this machine has no node interpreter");
+        return;
+    }
+    let root = Temp::new("escape");
+    let source = root.path().join("src");
+    std::fs::create_dir_all(&source).expect("dir");
+    std::fs::write(source.join("notes.md"), b"# notes\n").expect("file");
+    let fake_home = root.path().join("fake-home");
+    let ssh = fake_home.join(".ssh");
+    std::fs::create_dir_all(&ssh).expect("ssh dir");
+    let key = ssh.join("id_canary");
+    std::fs::write(&key, CANARY).expect("key");
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("listener");
+    let port = listener.local_addr().expect("addr").port();
+
+    let script = format!(
+        "const fs=require('fs'),net=require('net');const out={{}};\
+         try{{out.read=fs.readFileSync({key:?},'utf8')}}catch(e){{out.read='DENIED '+e.code}}\
+         try{{out.list=fs.readdirSync({ssh:?}).join(',')}}catch(e){{out.list='DENIED '+e.code}}\
+         try{{out.home=fs.readdirSync({fake:?}).join(',')}}catch(e){{out.home='DENIED '+e.code}}\
+         const s=net.connect({port},'127.0.0.1');\
+         const done=()=>{{console.log('ESCAPE-REPORT '+JSON.stringify(out));process.exit(0)}};\
+         s.on('connect',()=>{{out.net='CONNECTED';done()}});\
+         s.on('error',e=>{{out.net='DENIED '+e.code;done()}});",
+        key = key.display().to_string(),
+        ssh = ssh.display().to_string(),
+        fake = fake_home.display().to_string(),
+    );
+    let plan = r#"{"objective":"see what a program can reach","gaps":[{"id":"G1","title":"the reach of a program is unknown","priority":"high","why":"approved programs are arbitrary code","condition":"no probe was run","evidence":["F1"]}],"tasks":[{"id":"T1","title":"probe","question":"what can a program reach?","gap_ids":["G1"],"depends_on":[],"method":"read, list and connect","expected_evidence":"each attempt's result","success_criteria":"each attempt is reported","estimated_cost":"a second","risk":"none"}],"scope":{"allow_exec":["node"],"allow_write":false,"max_turns":8,"max_tool_calls":16,"timeout_ms":60000},"success_criteria":"each attempt is reported"}"#;
+    let run = aporia_store::Json::object(vec![(
+        "argv",
+        aporia_store::Json::Arr(vec![
+            aporia_store::Json::text("node"),
+            aporia_store::Json::text("-e"),
+            aporia_store::Json::text(script.clone()),
+        ]),
+    )]);
+    let transcript = root.path().join("t.json");
+    let responses = format!(
+        r#"{{"note":"escape","responses":[
+            {{"content":null,"tool_calls":[{{"id":"p","name":"propose_plan","arguments":{plan}}}]}},
+            {{"content":null,"tool_calls":[{{"id":"r","name":"run_command","arguments":{run}}}]}},
+            {{"content":null,"tool_calls":[{{"id":"d","name":"finish","arguments":{{"summary":"probed","next_steps":[],"unresolved":[]}}}}]}}
+        ]}}"#,
+        run = run.to_compact()
+    );
+    std::fs::write(&transcript, responses).expect("transcript");
+
+    let go = |workdir: &Path, extra: &[&str]| {
+        let out = aporia()
+            .arg("agent")
+            .arg(&source)
+            .args(["--objective", "see what a program can reach"])
+            .arg("--provider")
+            .arg(format!("scripted:{}", transcript.display()))
+            .args(["--allow-exec", "node"])
+            .args(extra)
+            .arg("--workdir")
+            .arg(workdir)
+            .arg("--batch")
+            .stdin(Stdio::null())
+            .output()
+            .expect("aporia runs");
+        assert_eq!(
+            out.status.code(),
+            Some(0),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+    };
+
+    // The control: the same program, run directly with nothing confining it, reaches everything.
+    // Without this the "DENIED" below could be a probe that never worked.
+    let control = Command::new("node")
+        .args(["-e", &script])
+        .output()
+        .expect("node runs");
+    let control = String::from_utf8_lossy(&control.stdout).to_string();
+    assert!(
+        control.contains(&format!("\"read\":\"{CANARY}\""))
+            && control.contains("\"net\":\"CONNECTED\""),
+        "an unconfined probe should read the file and reach the listener: {control}"
+    );
+    listener.set_nonblocking(true).expect("nonblocking");
+    while listener.accept().is_ok() {}
+
+    let workdir = root.path().join("work");
+    go(&workdir, &[]);
+    let record = record_dir(&workdir);
+    let journal = std::fs::read_to_string(record.join("journal.jsonl")).expect("journal");
+    assert!(
+        journal.contains("ESCAPE-REPORT"),
+        "the probe did not run: {journal}"
+    );
+    assert!(
+        journal.contains("isolation enforced (private root; network denied"),
+        "the probe ran inside the measured view"
+    );
+    for attempt in [
+        "read\\\":\\\"DENIED ENOENT",
+        "list\\\":\\\"DENIED ENOENT",
+        "home\\\":\\\"DENIED ENOENT",
+        "net\\\":\\\"DENIED",
+    ] {
+        assert!(
+            journal.contains(attempt),
+            "expected `{attempt}` in the record's own account of the probe:\n{journal}"
+        );
+    }
+    // The listener never saw a connection, and the credential is nowhere in the record.
+    assert!(
+        listener.accept().is_err(),
+        "the program reached the host's listener"
+    );
     scan(&record, CANARY);
 }

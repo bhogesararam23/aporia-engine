@@ -36,3 +36,58 @@ impl Drop for Temp {
         let _ = fs::remove_dir_all(&self.0);
     }
 }
+
+/// The flags that let a test run a project program on a platform that cannot isolate it.
+///
+/// On Linux a program runs inside the enforced view and the tests say nothing extra. Everywhere else
+/// (macOS, Windows) the view cannot be built, a session refuses to run programs, and a person has to
+/// choose to run them unisolated; the tests make that same explicit choice, and the record they read
+/// says `DEGRADED`. A Linux machine whose kernel forbids user namespaces can do the same with
+/// `APORIA_TEST_DEGRADED=1`; CI does not, and instead fails if it cannot isolate.
+pub fn isolation_flags() -> Vec<String> {
+    if cfg!(target_os = "linux") && std::env::var_os("APORIA_TEST_DEGRADED").is_none() {
+        Vec::new()
+    } else {
+        vec!["--allow-degraded-sandbox".to_string()]
+    }
+}
+
+/// What a finished `aporia` process left.
+pub struct Ran {
+    pub code: Option<i32>,
+    pub stdout: String,
+    pub stderr: String,
+}
+
+/// Start the real binary: the sandbox's launcher is the binary itself, so only this shows a
+/// program running under the real isolation.
+pub fn aporia(args: &[String]) -> Ran {
+    let output = std::process::Command::new(env!("CARGO_BIN_EXE_aporia"))
+        .args(args)
+        .output()
+        .expect("run aporia");
+    Ran {
+        code: output.status.code(),
+        stdout: String::from_utf8_lossy(&output.stdout).into_owned(),
+        stderr: String::from_utf8_lossy(&output.stderr).into_owned(),
+    }
+}
+
+/// On Linux, every program in the record ran inside the enforced view and none was refused.
+pub fn assert_programs_were_isolated(journal: &str) {
+    if cfg!(target_os = "linux") && std::env::var_os("APORIA_TEST_DEGRADED").is_none() {
+        assert!(
+            journal.contains("isolation: isolation enforced"),
+            "no command in the record says it ran isolated"
+        );
+        assert!(
+            !journal.contains("DEGRADED") && !journal.contains("REFUSED"),
+            "a command ran degraded or was refused"
+        );
+    } else {
+        assert!(
+            journal.contains("DEGRADED"),
+            "an unisolated run must say so in the record"
+        );
+    }
+}

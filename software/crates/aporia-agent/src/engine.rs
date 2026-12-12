@@ -183,6 +183,8 @@ pub struct EngineConfig {
     /// Run programs with an empty `HOME` inside the investigation record instead of the user's.
     /// Recorded in `session.started`, so a resume keeps it.
     pub private_home: bool,
+    /// What the programs this session starts may see and reach. Recorded in `session.started`.
+    pub isolation: crate::isolation::IsolationConfig,
 }
 
 impl std::fmt::Debug for EngineConfig {
@@ -199,6 +201,7 @@ impl std::fmt::Debug for EngineConfig {
             .field("workdir", &self.workdir)
             .field("instrument", &self.instrument)
             .field("private_home", &self.private_home)
+            .field("isolation", &self.isolation)
             .finish()
     }
 }
@@ -356,6 +359,7 @@ impl Engine {
                     ),
                     ("allow_write", Json::Bool(config.allow_write)),
                     ("private_home", Json::Bool(config.private_home)),
+                    ("isolation", config.isolation.to_json()),
                     ("max_turns", Json::count(config.max_turns as u64)),
                     ("max_tool_calls", Json::count(config.max_tool_calls as u64)),
                     ("timeout_ms", Json::count(config.total_timeout_ms)),
@@ -1352,9 +1356,11 @@ impl Engine {
                 ..
             } = self;
             let record_root = record.root().to_path_buf();
+            let isolation_root = record_root.clone();
             let private_home = config.private_home.then(|| record_root.join("home"));
             let mut session = EngineSession {
                 private_home: config.private_home,
+                isolation: config.isolation.describe(),
                 investigation,
                 journal: record.journal_mut(),
                 record_root,
@@ -1369,7 +1375,11 @@ impl Engine {
                 scope.as_ref(),
                 cancel,
             )
-            .with_session(&mut session);
+            .with_session(&mut session)
+            .with_isolation(crate::isolation::IsolationSettings::new(
+                config.isolation.clone(),
+                &isolation_root,
+            ));
             if let Some(home) = private_home {
                 // Created when first needed, so a resumed record that has none still gets one.
                 let _ = std::fs::create_dir_all(&home);
@@ -1411,6 +1421,7 @@ impl Engine {
 /// The session the control tools act on.
 struct EngineSession<'a> {
     private_home: bool,
+    isolation: String,
     investigation: &'a mut Investigation,
     journal: &'a mut Journal,
     record_root: PathBuf,
@@ -1441,6 +1452,10 @@ impl Session for EngineSession<'_> {
 
     fn private_home(&self) -> bool {
         self.private_home
+    }
+
+    fn isolation_summary(&self) -> String {
+        self.isolation.clone()
     }
 
     fn deliver(&mut self, delivery: crate::orchestrator::Delivery) -> bool {

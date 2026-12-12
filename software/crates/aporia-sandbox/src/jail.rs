@@ -1,0 +1,658 @@
+//! The Linux jail: a private view of the machine, built by the launcher out of namespaces.
+//!
+//! What the command gets, and how:
+//!
+//! | what | mechanism |
+//! |---|---|
+//! | its own uid/gid mapping, no real privilege | user namespace; every capability dropped, `no_new_privs` set |
+//! | a filesystem that holds only what the policy exposed | mount namespace, a fresh `tmpfs` root, bind mounts, `pivot_root` |
+//! | no network (default) | network namespace with nothing in it but a loopback the launcher brings up |
+//! | no sight of, or signal to, the host's processes | PID namespace and a `/proc` that belongs to it |
+//! | no shared memory or message queues with the host | IPC namespace |
+//! | everything it started dies with it | it *is* the PID namespace's init: when it exits, or the launcher is killed, the kernel kills the rest |
+//!
+//! The launcher runs in two stages because a user namespace must be entered by a process that has
+//! no other thread, and a PID namespace only applies to the *children* of the process that creates
+//! it. Stage one creates the namespaces and a child; the child is process 1 of the new PID
+//! namespace, builds the mount view, applies resource limits, locks privileges down, **checks its
+//! own work from the inside**, and only then becomes the command. If any step fails the command is
+//! never started and the launcher says why in its own words, which is how the host knows the
+//! difference between "the command failed" and "the isolation could not be built".
+//!
+//! Everything here goes through `rustix`'s safe wrappers. The workspace forbids `unsafe`, and this
+//! module does not weaken that.
+//!
+//! What this is not, said once so the code does not have to repeat it: it is not a system-call
+//! filter, so a flaw in the kernel's unprivileged interface is outside what it blocks; and it is
+//! enforced by the kernel the host is running, so a kernel that refuses user namespaces (a hardened
+//! distribution, a container with the default seccomp profile) refuses the sandbox too, and the
+//! caller must fail closed or accept a degraded run explicitly.
+
+use crate::limits::{LAUNCHER_FAILURE, LAUNCHER_PREFIX, LaunchArgs, apply_limits};
+use rustix::fs::{StatVfsMountFlags, statvfs};
+use rustix::mount::{
+    MountFlags, MountPropagationFlags, UnmountFlags, mount, mount_bind, mount_change,
+    mount_remount, unmount,
+};
+use rustix::process::{Signal, getpid, getuid, pivot_root, set_parent_process_death_signal};
+use rustix::thread::{
+    CapabilitySet, CapabilitySets, UnshareFlags, capabilities, clear_ambient_capability_set,
+    configure_capability_in_ambient_set, remove_capability_from_bounding_set, set_capabilities,
+    set_no_new_privs,
+};
+use std::fs;
+use std::io::Write;
+use std::os::unix::fs::symlink;
+use std::os::unix::process::{CommandExt, ExitStatusExt};
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+/// Everything the isolated view needs, parsed from the launcher's command line.
+#[derive(Clone, Debug)]
+pub(crate) struct IsolationArgs {
+    pub network_denied: bool,
+    pub scratch: PathBuf,
+    pub read_only: Vec<PathBuf>,
+    pub read_write: Vec<PathBuf>,
+    pub home: Option<PathBuf>,
+    pub tmp_bytes: u64,
+    pub cwd: PathBuf,
+    pub report: PathBuf,
+}
+
+/// The files of `/etc` a dynamically linked program, a name lookup and a time-zone conversion need.
+/// Nothing that holds a secret is on the list: `shadow`, `ssh`, `ssl/private`, `sudoers` and
+/// `hostname`-style identifiers are not here.
+const ETC_FILES: [&str; 9] = [
+    "/etc/ld.so.cache",
+    "/etc/ld.so.conf",
+    "/etc/ld.so.conf.d",
+    "/etc/passwd",
+    "/etc/group",
+    "/etc/nsswitch.conf",
+    "/etc/localtime",
+    "/etc/alternatives",
+    "/etc/ssl/certs",
+];
+
+/// The device nodes a program legitimately uses. `/dev/tty` is absent on purpose: the command has
+/// no controlling terminal.
+const DEVICES: [&str; 5] = [
+    "/dev/null",
+    "/dev/zero",
+    "/dev/full",
+    "/dev/random",
+    "/dev/urandom",
+];
+
+/// The capabilities stage two needs to build the view, kept across the `exec` that starts it by
+/// putting them in the ambient set. They are all dropped before the command starts.
+fn setup_capabilities() -> CapabilitySet {
+    CapabilitySet::SYS_ADMIN | CapabilitySet::NET_ADMIN | CapabilitySet::SETPCAP
+}
+
+fn fail(message: &str) -> i32 {
+    eprintln!("{LAUNCHER_PREFIX} {message}");
+    LAUNCHER_FAILURE
+}
+
+/// Run the launcher with isolation. Stage one unless the arguments say stage two.
+pub(crate) fn run(parsed: &LaunchArgs, isolation: &IsolationArgs, raw: &[String]) -> i32 {
+    if parsed.stage2 {
+        stage_two(parsed, isolation)
+    } else {
+        stage_one(isolation, raw)
+    }
+}
+
+/// What the kernel must allow for this to work, asked as questions the launcher can answer from its
+/// own process. A failed question is a refusal the host reports, never a silent fallback.
+fn stage_one(isolation: &IsolationArgs, raw: &[String]) -> i32 {
+    // Before the namespace exists: inside it an unmapped uid reads as 65534.
+    let uid = getuid().as_raw();
+    let gid = rustix::process::getgid().as_raw();
+    let mut flags =
+        UnshareFlags::NEWUSER | UnshareFlags::NEWPID | UnshareFlags::NEWIPC | UnshareFlags::NEWUTS;
+    if isolation.network_denied {
+        flags |= UnshareFlags::NEWNET;
+    }
+    // `unshare` is deprecated upstream only because it is formally unsafe for flags that change what
+    // a *thread* shares (`CLONE_FILES`, `CLONE_FS`). These are namespace flags, and this process has
+    // started no thread. A multithreaded caller would get `EINVAL` for the user namespace, not
+    // undefined behaviour.
+    #[allow(deprecated)]
+    if let Err(error) = rustix::thread::unshare(flags) {
+        return fail(&format!(
+            "cannot create the namespaces ({error}); this kernel or its policy refuses unprivileged user namespaces"
+        ));
+    }
+    // One uid and one gid, mapped to themselves, so the command is not "root" and file ownership in
+    // the workspace stays what the host sees. `setgroups` must be denied before a gid map is allowed.
+    for (file, text) in [
+        ("/proc/self/setgroups", "deny".to_string()),
+        ("/proc/self/uid_map", format!("{uid} {uid} 1\n")),
+        ("/proc/self/gid_map", format!("{gid} {gid} 1\n")),
+    ] {
+        if let Err(error) = fs::write(file, text) {
+            return fail(&format!("cannot write {file}: {error}"));
+        }
+    }
+    // Stage two is a new process (`exec` is the only way to get one without `unsafe`), and an exec
+    // by a non-root uid drops its capabilities. Putting the ones it needs in the ambient set is what
+    // lets it build the view.
+    if let Err(error) = keep_setup_capabilities() {
+        return fail(&format!("cannot keep the setup capabilities: {error}"));
+    }
+    let Ok(executable) = std::env::current_exe() else {
+        return fail("cannot find the launcher's own executable");
+    };
+    // `raw` is what followed `__sandbox-launch`; stage two is the same command line plus a marker.
+    let mut command = Command::new(executable);
+    command.arg(crate::limits::LAUNCHER_ARG).arg("--stage2");
+    command.args(raw);
+    let mut child = match command.spawn() {
+        Ok(child) => child,
+        Err(error) => return fail(&format!("cannot start the isolated stage: {error}")),
+    };
+    let status = match child.wait() {
+        Ok(status) => status,
+        Err(error) => return fail(&format!("cannot wait for the isolated stage: {error}")),
+    };
+    if let Some(signal) = status.signal() {
+        // Die the way the command did, so the host sees `SIGXCPU`, not an exit code.
+        if let Some(signal) = Signal::from_named_raw(signal) {
+            let _ = rustix::process::kill_process(getpid(), signal);
+        }
+        return 128 + signal;
+    }
+    status.code().unwrap_or(LAUNCHER_FAILURE)
+}
+
+fn keep_setup_capabilities() -> Result<(), String> {
+    let wanted = setup_capabilities();
+    let mut sets = capabilities(None).map_err(|error| error.to_string())?;
+    sets.inheritable |= wanted;
+    set_capabilities(None, sets).map_err(|error| error.to_string())?;
+    for capability in [
+        CapabilitySet::SYS_ADMIN,
+        CapabilitySet::NET_ADMIN,
+        CapabilitySet::SETPCAP,
+    ] {
+        configure_capability_in_ambient_set(capability, true).map_err(|error| error.to_string())?;
+    }
+    Ok(())
+}
+
+/// Process 1 of the new PID namespace: build the view, check it, become the command.
+fn stage_two(parsed: &LaunchArgs, isolation: &IsolationArgs) -> i32 {
+    // If stage one dies (the host's timeout kills it), this process dies, and the kernel ends every
+    // process in the namespace with it. This is what makes a daemonised grandchild die too.
+    if let Err(error) = set_parent_process_death_signal(Some(Signal::KILL)) {
+        return fail(&format!("cannot arm the parent-death signal: {error}"));
+    }
+    let mut report = match fs::File::create(&isolation.report) {
+        Ok(file) => file,
+        Err(error) => {
+            return fail(&format!(
+                "cannot open the report file {}: {error}",
+                isolation.report.display()
+            ));
+        }
+    };
+    if let Err(message) = build_view(isolation) {
+        return fail(&message);
+    }
+    if let Err(message) = apply_limits(&parsed.limits) {
+        return fail(&message);
+    }
+    if isolation.network_denied
+        && let Err(message) = bring_loopback_up()
+    {
+        return fail(&message);
+    }
+    if let Err(message) = drop_privileges() {
+        return fail(&message);
+    }
+    let measured = measure();
+    if let Err(message) = verify(&measured, isolation) {
+        return fail(&format!(
+            "the finished view failed its own check: {message}"
+        ));
+    }
+    let line = measured
+        .iter()
+        .map(|(key, value)| format!("{key}={value}"))
+        .collect::<Vec<_>>()
+        .join("\n");
+    if report
+        .write_all(line.as_bytes())
+        .and_then(|()| report.flush())
+        .is_err()
+    {
+        return fail("cannot write the isolation report");
+    }
+    drop(report);
+    let Some(program) = parsed.command.first() else {
+        return fail("no command after `--`");
+    };
+    let error = Command::new(program).args(&parsed.command[1..]).exec();
+    eprintln!("{LAUNCHER_PREFIX} cannot start `{program}`: {error}");
+    127
+}
+
+/// Mount flags that keep what the source mount already forbids. An unprivileged remount may not
+/// *clear* a flag the host's mount carries (`nosuid`, `nodev`, `noexec`), so they are read and
+/// passed back.
+fn inherited_flags(source: &Path) -> MountFlags {
+    let mut flags = MountFlags::empty();
+    if let Ok(stat) = statvfs(source) {
+        for (host, mount_flag) in [
+            (StatVfsMountFlags::NOSUID, MountFlags::NOSUID),
+            (StatVfsMountFlags::NODEV, MountFlags::NODEV),
+            (StatVfsMountFlags::NOEXEC, MountFlags::NOEXEC),
+            (StatVfsMountFlags::NOATIME, MountFlags::NOATIME),
+            (StatVfsMountFlags::NODIRATIME, MountFlags::NODIRATIME),
+            (StatVfsMountFlags::RELATIME, MountFlags::RELATIME),
+        ] {
+            if stat.f_flag.contains(host) {
+                flags |= mount_flag;
+            }
+        }
+    }
+    flags
+}
+
+fn io_error(what: &str, path: &Path, error: impl std::fmt::Display) -> String {
+    format!("{what} {}: {error}", path.display())
+}
+
+/// Make `source` appear at the same path under `root`. A symlink is recreated, not followed, so
+/// `/bin -> usr/bin` keeps meaning what it means.
+fn expose(root: &Path, source: &Path, read_only: bool) -> Result<(), String> {
+    let Ok(meta) = fs::symlink_metadata(source) else {
+        // A directory that does not exist on this machine (`/lib64`, `/sbin`) is nothing to expose.
+        return Ok(());
+    };
+    let destination = root.join(source.strip_prefix("/").unwrap_or(source));
+    if meta.file_type().is_symlink() {
+        let target = fs::read_link(source)
+            .map_err(|error| io_error("cannot read the link", source, error))?;
+        make_parent(&destination)?;
+        if fs::symlink_metadata(&destination).is_err() {
+            symlink(&target, &destination)
+                .map_err(|error| io_error("cannot recreate the link", &destination, error))?;
+        }
+        return Ok(());
+    }
+    // Already visible through an exposure of a parent on the same filesystem: nothing to add, and
+    // creating a mount point inside a read-only mount would fail.
+    if let Some(parent) = destination.parent()
+        && fs::symlink_metadata(&destination).is_err()
+        && is_inside_read_only_mount(root, parent)
+    {
+        return Ok(());
+    }
+    if meta.is_dir() {
+        fs::create_dir_all(&destination)
+            .map_err(|error| io_error("cannot create the mount point", &destination, error))?;
+    } else {
+        make_parent(&destination)?;
+        if fs::symlink_metadata(&destination).is_err() {
+            fs::File::create(&destination)
+                .map_err(|error| io_error("cannot create the mount point", &destination, error))?;
+        }
+    }
+    mount_bind(source, &destination).map_err(|error| io_error("cannot bind", source, error))?;
+    let mut flags =
+        MountFlags::BIND | MountFlags::NOSUID | MountFlags::NODEV | inherited_flags(source);
+    if read_only {
+        flags |= MountFlags::RDONLY;
+    }
+    mount_remount(&destination, flags, "")
+        .map_err(|error| io_error("cannot restrict the mount of", source, error))?;
+    Ok(())
+}
+
+fn make_parent(path: &Path) -> Result<(), String> {
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent)
+            .map_err(|error| io_error("cannot create the directory", parent, error))?;
+    }
+    Ok(())
+}
+
+/// Whether `directory` (under `root`) is on a read-only mount the launcher itself made. Writing a
+/// mount point there would fail, and the content is already visible.
+fn is_inside_read_only_mount(root: &Path, directory: &Path) -> bool {
+    let Ok(stat) = statvfs(directory) else {
+        return false;
+    };
+    directory.starts_with(root) && stat.f_flag.contains(StatVfsMountFlags::RDONLY)
+}
+
+/// Mount a `tmpfs` at `target`, creating the directory.
+fn mount_tmpfs(
+    target: &Path,
+    flags: MountFlags,
+    options: &std::ffi::CStr,
+    what: &str,
+) -> Result<(), String> {
+    fs::create_dir_all(target).map_err(|error| io_error("cannot create", target, error))?;
+    mount("tmpfs", target, "tmpfs", flags, options)
+        .map_err(|error| format!("cannot mount {what}: {error}"))
+}
+
+/// Build the new root and switch to it. After this function the host's filesystem is not reachable
+/// from this process: the old root is unmounted, not merely hidden.
+fn build_view(isolation: &IsolationArgs) -> Result<(), String> {
+    #[allow(deprecated)]
+    rustix::thread::unshare(UnshareFlags::NEWNS)
+        .map_err(|error| format!("cannot create a mount namespace: {error}"))?;
+    // Nothing mounted from here on may propagate back to the host's namespace.
+    mount_change(
+        "/",
+        MountPropagationFlags::REC | MountPropagationFlags::PRIVATE,
+    )
+    .map_err(|error| format!("cannot make the mounts private: {error}"))?;
+
+    let root = isolation.scratch.join("root");
+    let private = MountFlags::NOSUID | MountFlags::NODEV;
+    mount_tmpfs(&root, private, c"size=16m,mode=755", "the new root")?;
+    mount_private_directories(&root, isolation)?;
+
+    // The exposures come after the private `/tmp`, so that a workspace that lives under a temporary
+    // directory (most test and CI runs) is mounted over it instead of being hidden by it.
+    // Read-only inputs first, shortest path first, so that a parent is in place before a child.
+    let mut inputs: Vec<&PathBuf> = isolation.read_only.iter().collect();
+    inputs.sort_by_key(|path| path.components().count());
+    for path in inputs {
+        expose(&root, path, true)?;
+    }
+    for path in &isolation.read_write {
+        expose(&root, path, false)?;
+    }
+    mount_devices(&root)?;
+    // `/etc`: a short list of files, never the directory. Names resolve only when the network is
+    // the host's.
+    for file in ETC_FILES {
+        expose(&root, Path::new(file), true)?;
+    }
+    if !isolation.network_denied {
+        for file in ["/etc/resolv.conf", "/etc/hosts"] {
+            expose(&root, Path::new(file), true)?;
+        }
+    }
+    // `/proc` belongs to the new PID namespace: the command sees itself and its own children.
+    let proc = root.join("proc");
+    fs::create_dir_all(&proc).map_err(|error| io_error("cannot create", &proc, error))?;
+    mount(
+        "proc",
+        &proc,
+        "proc",
+        MountFlags::NOSUID | MountFlags::NODEV | MountFlags::NOEXEC,
+        None::<&std::ffi::CStr>,
+    )
+    .map_err(|error| format!("cannot mount /proc: {error}"))?;
+    switch_root(&root, &isolation.cwd)
+}
+
+/// A temporary directory only this command has, and a home that holds nothing of the user's.
+fn mount_private_directories(root: &Path, isolation: &IsolationArgs) -> Result<(), String> {
+    let private = MountFlags::NOSUID | MountFlags::NODEV;
+    let tmp = root.join(crate::isolation::SANDBOX_TMP.trim_start_matches('/'));
+    let tmp_options = std::ffi::CString::new(format!("size={},mode=1777", isolation.tmp_bytes))
+        .map_err(|error| format!("bad temporary size: {error}"))?;
+    mount_tmpfs(&tmp, private, tmp_options.as_c_str(), "the private /tmp")?;
+    let home = root.join(crate::isolation::SANDBOX_HOME.trim_start_matches('/'));
+    match &isolation.home {
+        Some(host_home) => {
+            fs::create_dir_all(&home).map_err(|error| io_error("cannot create", &home, error))?;
+            mount_bind(host_home, &home)
+                .map_err(|error| io_error("cannot bind the private home", host_home, error))?;
+            mount_remount(
+                &home,
+                MountFlags::BIND | private | inherited_flags(host_home),
+                "",
+            )
+            .map_err(|error| io_error("cannot restrict the private home", host_home, error))
+        }
+        None => mount_tmpfs(&home, private, c"size=64m,mode=700", "an empty home"),
+    }
+}
+
+/// `/dev`: a small tmpfs, the handful of device nodes a program uses, and shared memory.
+fn mount_devices(root: &Path) -> Result<(), String> {
+    let dev = root.join("dev");
+    mount_tmpfs(
+        &dev,
+        MountFlags::NOSUID | MountFlags::NOEXEC,
+        c"size=1m,mode=755",
+        "/dev",
+    )?;
+    for device in DEVICES {
+        let destination = root.join(&device[1..]);
+        fs::File::create(&destination)
+            .map_err(|error| io_error("cannot create", &destination, error))?;
+        mount_bind(device, &destination)
+            .map_err(|error| io_error("cannot bind the device", Path::new(device), error))?;
+    }
+    for (name, target) in [
+        ("fd", "/proc/self/fd"),
+        ("stdin", "/proc/self/fd/0"),
+        ("stdout", "/proc/self/fd/1"),
+        ("stderr", "/proc/self/fd/2"),
+    ] {
+        symlink(target, dev.join(name)).map_err(|error| io_error("cannot link", &dev, error))?;
+    }
+    mount_tmpfs(
+        &dev.join("shm"),
+        MountFlags::NOSUID | MountFlags::NODEV | MountFlags::NOEXEC,
+        c"size=64m,mode=1777",
+        "/dev/shm",
+    )
+}
+
+/// Swap roots, then let go of the old one entirely.
+fn switch_root(root: &Path, cwd: &Path) -> Result<(), String> {
+    let old = root.join(".old");
+    fs::create_dir_all(&old).map_err(|error| io_error("cannot create", &old, error))?;
+    pivot_root(root, &old).map_err(|error| format!("cannot switch roots: {error}"))?;
+    std::env::set_current_dir("/")
+        .map_err(|error| format!("cannot enter the new root: {error}"))?;
+    unmount("/.old", UnmountFlags::DETACH)
+        .map_err(|error| format!("cannot release the host's filesystem: {error}"))?;
+    let _ = fs::remove_dir("/.old");
+    // Nothing is created at the top of the view from here on.
+    mount_remount(
+        "/",
+        MountFlags::BIND | MountFlags::RDONLY | MountFlags::NOSUID | MountFlags::NODEV,
+        "",
+    )
+    .map_err(|error| format!("cannot make the root read-only: {error}"))?;
+    let _ = rustix::system::sethostname(b"aporia-sandbox");
+    std::env::set_current_dir(cwd).map_err(|error| {
+        format!(
+            "the working directory {} is not inside the view: {error}",
+            cwd.display()
+        )
+    })
+}
+
+/// The new network namespace starts with a loopback that is down; a project's own test server on
+/// `127.0.0.1` needs it up. This is a hand-built `RTM_NEWLINK` message to the kernel's routing
+/// socket, which `std` does not wrap and which needs no `unsafe` through `rustix`.
+fn bring_loopback_up() -> Result<(), String> {
+    use rustix::net::RecvFlags;
+    use rustix::net::{AddressFamily, SendFlags, SocketType, recv, send, socket};
+    const RTM_NEWLINK: u16 = 16;
+    const NLM_F_REQUEST: u16 = 1;
+    const NLM_F_ACK: u16 = 4;
+    const IFF_UP: u32 = 1;
+    let socket = socket(
+        AddressFamily::NETLINK,
+        SocketType::RAW,
+        None, // NETLINK_ROUTE, the default
+    )
+    .map_err(|error| format!("cannot open a routing socket: {error}"))?;
+    let mut message = Vec::with_capacity(32);
+    message.extend_from_slice(&32_u32.to_ne_bytes()); // nlmsg_len
+    message.extend_from_slice(&RTM_NEWLINK.to_ne_bytes()); // nlmsg_type
+    message.extend_from_slice(&(NLM_F_REQUEST | NLM_F_ACK).to_ne_bytes()); // nlmsg_flags
+    message.extend_from_slice(&1_u32.to_ne_bytes()); // nlmsg_seq
+    message.extend_from_slice(&0_u32.to_ne_bytes()); // nlmsg_pid
+    message.push(0); // ifi_family: AF_UNSPEC
+    message.push(0); // padding
+    message.extend_from_slice(&0_u16.to_ne_bytes()); // ifi_type
+    message.extend_from_slice(&1_i32.to_ne_bytes()); // ifi_index: `lo` is always interface 1
+    message.extend_from_slice(&IFF_UP.to_ne_bytes()); // ifi_flags
+    message.extend_from_slice(&IFF_UP.to_ne_bytes()); // ifi_change
+    send(&socket, &message, SendFlags::empty())
+        .map_err(|error| format!("cannot ask for loopback to be brought up: {error}"))?;
+    let mut reply = [0_u8; 128];
+    let (read, _) = recv(&socket, &mut reply, RecvFlags::empty())
+        .map_err(|error| format!("no answer to the loopback request: {error}"))?;
+    // An NLMSG_ERROR (type 2) with errno 0 is the acknowledgement.
+    if read >= 20 && u16::from_ne_bytes([reply[4], reply[5]]) == 2 {
+        let errno = i32::from_ne_bytes([reply[16], reply[17], reply[18], reply[19]]);
+        if errno != 0 {
+            return Err(format!(
+                "the kernel refused to bring loopback up (error {})",
+                -errno
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// No capability, no way to gain one. Done last, because everything before needed them.
+fn drop_privileges() -> Result<(), String> {
+    for bit in 0..64_u32 {
+        let capability = CapabilitySet::from_bits_retain(1_u64 << bit);
+        // A bit the kernel does not know is `EINVAL`: that is the end of the list, not a failure.
+        if let Err(error) = remove_capability_from_bounding_set(capability)
+            && error != rustix::io::Errno::INVAL
+        {
+            return Err(format!(
+                "cannot shrink the bounding set (bit {bit}): {error}"
+            ));
+        }
+    }
+    clear_ambient_capability_set()
+        .map_err(|error| format!("cannot clear ambient capabilities: {error}"))?;
+    set_capabilities(
+        None,
+        CapabilitySets {
+            effective: CapabilitySet::empty(),
+            permitted: CapabilitySet::empty(),
+            inheritable: CapabilitySet::empty(),
+        },
+    )
+    .map_err(|error| format!("cannot drop capabilities: {error}"))?;
+    set_no_new_privs(true).map_err(|error| format!("cannot set no_new_privs: {error}"))?;
+    Ok(())
+}
+
+/// Read the finished view back from the kernel. These are the numbers the record keeps, so they
+/// are read from `/proc`, not remembered from what was asked for.
+fn measure() -> Vec<(String, String)> {
+    let mut facts = Vec::new();
+    let status = fs::read_to_string("/proc/self/status").unwrap_or_default();
+    let field = |name: &str| {
+        status
+            .lines()
+            .find_map(|line| line.strip_prefix(name))
+            .map_or_else(|| "unknown".to_string(), |rest| rest.trim().to_string())
+    };
+    facts.push((
+        "pid".to_string(),
+        getpid().as_raw_nonzero().get().to_string(),
+    ));
+    facts.push(("uid".to_string(), getuid().as_raw().to_string()));
+    for (key, name) in [
+        ("capabilities_effective", "CapEff:"),
+        ("capabilities_permitted", "CapPrm:"),
+        ("capabilities_bounding", "CapBnd:"),
+        ("capabilities_ambient", "CapAmb:"),
+        ("no_new_privs", "NoNewPrivs:"),
+        ("seccomp", "Seccomp:"),
+    ] {
+        facts.push((key.to_string(), field(name)));
+    }
+    let interfaces: Vec<String> = fs::read_to_string("/proc/net/dev")
+        .unwrap_or_default()
+        .lines()
+        .skip(2)
+        .filter_map(|line| line.split(':').next())
+        .map(|name| name.trim().to_string())
+        .filter(|name| !name.is_empty())
+        .collect();
+    facts.push(("network_interfaces".to_string(), interfaces.join(",")));
+    let mountinfo = fs::read_to_string("/proc/self/mountinfo").unwrap_or_default();
+    facts.push(("mounts".to_string(), mountinfo.lines().count().to_string()));
+    // Field 5 is the mount point, field 6 its options; the filesystem type follows the `-`.
+    let root_type = mountinfo
+        .lines()
+        .find(|line| line.split_whitespace().nth(4) == Some("/"))
+        .and_then(|line| line.split(" - ").nth(1))
+        .and_then(|rest| rest.split_whitespace().next())
+        .unwrap_or("unknown");
+    facts.push(("root_filesystem".to_string(), root_type.to_string()));
+    let root_read_only = mountinfo
+        .lines()
+        .find(|line| line.split_whitespace().nth(4) == Some("/"))
+        .and_then(|line| line.split_whitespace().nth(5))
+        .is_some_and(|options| options.split(',').any(|option| option == "ro"));
+    facts.push(("root_read_only".to_string(), root_read_only.to_string()));
+    facts
+}
+
+/// The view must be what was asked for, or the command does not start.
+fn verify(measured: &[(String, String)], isolation: &IsolationArgs) -> Result<(), String> {
+    let get = |name: &str| {
+        measured
+            .iter()
+            .find(|(key, _)| key == name)
+            .map_or("", |(_, value)| value.as_str())
+    };
+    if get("pid") != "1" {
+        return Err(format!(
+            "not process 1 of its PID namespace (pid {})",
+            get("pid")
+        ));
+    }
+    for key in [
+        "capabilities_effective",
+        "capabilities_permitted",
+        "capabilities_ambient",
+    ] {
+        if !get(key).trim_start_matches('0').is_empty() {
+            return Err(format!("{key} is {}, not empty", get(key)));
+        }
+    }
+    if !get("capabilities_bounding")
+        .trim_start_matches('0')
+        .is_empty()
+    {
+        return Err(format!(
+            "the bounding set is {}, not empty",
+            get("capabilities_bounding")
+        ));
+    }
+    if get("no_new_privs") != "1" {
+        return Err("no_new_privs is not set".to_string());
+    }
+    if get("root_filesystem") != "tmpfs" || get("root_read_only") != "true" {
+        return Err(format!(
+            "the root is {} (read-only {}), not a read-only tmpfs",
+            get("root_filesystem"),
+            get("root_read_only")
+        ));
+    }
+    if isolation.network_denied && get("network_interfaces") != "lo" {
+        return Err(format!(
+            "the network namespace holds {}, not only lo",
+            get("network_interfaces")
+        ));
+    }
+    Ok(())
+}

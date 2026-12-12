@@ -7,8 +7,15 @@
 //! complete for regular project content or the copy fails, a path a tool names resolves inside the
 //! workspace, and a child process is given no shell, a fixed working directory, a bounded lifetime,
 //! a bounded output and, on Unix, kernel resource limits (see [`limits`]) whose application is
-//! reported for every command. What it does not guarantee is written down in
-//! `documentation/limitations.md`: this is copy isolation, not an operating-system jail.
+//! reported for every command.
+//!
+//! The copy is path containment and is not isolation. Isolation is a separate, opt-in-by-policy
+//! layer ([`isolation`]): on Linux the launcher builds a private view out of namespaces (writable
+//! workspace, read-only toolchain, private home and `/tmp`, no network, no capabilities), measures
+//! it from the inside and reports what it measured. Where it cannot be built the command is not run
+//! unless the caller said, in the policy, that a degraded run is acceptable, and then every outcome
+//! is labelled. What it does not guarantee (a shared kernel, no `seccomp`, per-process limits) is
+//! written down in `documentation/limitations.md`.
 //!
 //! The digest comes from `aporia-store` rather than a second implementation here. A sandbox that
 //! hashed output differently from the archive would produce a record that cannot be checked against
@@ -16,13 +23,21 @@
 
 pub mod copy;
 pub mod exec;
+pub mod exposure;
+pub mod isolation;
+#[cfg(target_os = "linux")]
+mod jail;
 pub mod limits;
 pub mod path;
 
 pub use copy::{CopyLimits, CopyReport, FileRecord, IGNORED_DIRS, Sandbox, SandboxError};
 pub use exec::{
     Captured, ExecOutcome, ExecSpec, ExecStatus, exec_in, exec_in_with_cancel, is_sensitive_env,
-    minimal_environment, signal_name,
+    minimal_environment, platform_environment, signal_name,
+};
+pub use isolation::{
+    DEFAULT_TMP_BYTES, IsolationLevel, IsolationMode, IsolationPolicy, IsolationReport,
+    NetworkAccess, SANDBOX_HOME, SANDBOX_TMP, check_exposure,
 };
 pub use limits::{LAUNCHER_ARG, LimitReport, ResourceLimits, is_launcher, run_launcher};
 pub use path::PathError;

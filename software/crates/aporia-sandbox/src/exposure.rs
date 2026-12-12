@@ -1,0 +1,165 @@
+//! What a toolchain needs to be visible, worked out from the machine rather than listed by hand.
+//!
+//! An isolated command sees a view that holds only what its policy exposed, so `python`, `node` and
+//! `cargo` are only usable if the directories they live in are on the list. This module derives that
+//! list from `PATH` and the two variables a Rust toolchain keeps its home in, and nothing else:
+//!
+//! * the system directories (`/usr`, `/bin`, `/sbin`, `/lib*`), read-only;
+//! * each `PATH` entry outside them, read-only; for a conventional prefix (`/opt/node22/bin`) the
+//!   prefix itself, because the interpreter's libraries live beside its `bin`;
+//! * `RUSTUP_HOME`, read-only, and the variable that tells `rustup` where it is. `CARGO_HOME` is
+//!   **not** exposed: it holds registry credentials, and an empty one in the private home is what a
+//!   command gets.
+//!
+//! The result is a starting point the person can see (it is recorded) and extend with an explicit
+//! exposure; it is never widened silently. Nothing under the user's home other than a `PATH` entry
+//! and the Rust toolchain is added.
+
+use crate::isolation::check_exposure;
+use std::path::{Path, PathBuf};
+
+/// The directories every dynamically linked program needs. Whichever of them exist are exposed.
+#[must_use]
+pub fn system_directories() -> Vec<PathBuf> {
+    [
+        "/usr", "/bin", "/sbin", "/lib", "/lib32", "/lib64", "/libx32",
+    ]
+    .iter()
+    .map(PathBuf::from)
+    .filter(|path| std::fs::symlink_metadata(path).is_ok())
+    .collect()
+}
+
+/// A derived set of read-only exposures, the environment that goes with them, and what was left out.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Toolchain {
+    pub read_only: Vec<PathBuf>,
+    pub env: Vec<(String, String)>,
+    /// Entries that were considered and not exposed, with the reason.
+    pub skipped: Vec<String>,
+}
+
+/// Work out the toolchain exposure from `path_var` (the value of `PATH`), the user's `home`, and the
+/// Rust variables. Pure: nothing is read except to check that a directory exists.
+#[must_use]
+pub fn toolchain(
+    path_var: &str,
+    home: Option<&Path>,
+    cargo_home: Option<&Path>,
+    rustup_home: Option<&Path>,
+) -> Toolchain {
+    let mut out = Toolchain::default();
+    let system = system_directories();
+    let add = |out: &mut Toolchain, path: PathBuf| {
+        if out.read_only.contains(&path) {
+            return;
+        }
+        match check_exposure(&path, home) {
+            Ok(()) => out.read_only.push(path),
+            Err(reason) => out.skipped.push(reason),
+        }
+    };
+    let default_cargo = home.map(|home| home.join(".cargo"));
+    let cargo_bin = cargo_home
+        .map(Path::to_path_buf)
+        .or(default_cargo)
+        .map(|dir| dir.join("bin"));
+    for entry in path_var.split(':').filter(|entry| !entry.is_empty()) {
+        let entry = PathBuf::from(entry);
+        if !entry.is_absolute() || !entry.is_dir() {
+            continue;
+        }
+        if system.iter().any(|dir| entry.starts_with(dir)) {
+            continue;
+        }
+        let under_home = home.is_some_and(|home| entry.starts_with(home));
+        let exposed = if !under_home
+            && entry.file_name().is_some_and(|name| name == "bin")
+            && entry
+                .parent()
+                .is_some_and(|prefix| prefix.components().count() >= 3)
+        {
+            // `/opt/node22/bin` -> `/opt/node22`: the libraries sit next to the executables. At least
+            // three components, so `/opt/bin` does not expose `/opt`.
+            entry.parent().map(Path::to_path_buf).unwrap_or(entry)
+        } else {
+            entry
+        };
+        add(&mut out, exposed);
+    }
+    // A rustup-managed toolchain: `cargo` on `PATH` is a proxy that reads the toolchain from here.
+    let rustup = rustup_home
+        .map(Path::to_path_buf)
+        .or_else(|| home.map(|home| home.join(".rustup")));
+    if let (Some(bin), Some(rustup)) = (cargo_bin, rustup)
+        && out.read_only.iter().any(|path| path == &bin)
+        && rustup.is_dir()
+    {
+        add(&mut out, rustup.clone());
+        out.env.push((
+            "RUSTUP_HOME".to_string(),
+            rustup.to_string_lossy().to_string(),
+        ));
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // Unix paths: the view they describe exists only where such paths do.
+    #[cfg(unix)]
+    #[test]
+    fn a_path_entry_under_a_conventional_prefix_exposes_the_prefix_not_its_parent() {
+        let temp = std::env::temp_dir().join(format!("aporia-exposure-{}", std::process::id()));
+        let bin = temp.join("opt").join("node22").join("bin");
+        std::fs::create_dir_all(&bin).expect("dirs");
+        let found = toolchain(
+            &bin.to_string_lossy(),
+            Some(Path::new("/home/ada")),
+            None,
+            None,
+        );
+        assert_eq!(found.read_only, vec![temp.join("opt").join("node22")]);
+        std::fs::remove_dir_all(&temp).ok();
+    }
+
+    // Unix paths: the view they describe exists only where such paths do.
+    #[cfg(unix)]
+    #[test]
+    fn the_cargo_home_is_never_exposed_and_the_rustup_home_is_when_cargo_is_on_the_path() {
+        let temp = std::env::temp_dir().join(format!("aporia-exposure-rs-{}", std::process::id()));
+        let home = temp.join("home");
+        let cargo_bin = home.join(".cargo").join("bin");
+        let rustup = home.join(".rustup");
+        std::fs::create_dir_all(&cargo_bin).expect("cargo bin");
+        std::fs::create_dir_all(&rustup).expect("rustup");
+        std::fs::write(
+            home.join(".cargo").join("credentials.toml"),
+            "token = \"x\"",
+        )
+        .expect("c");
+        let found = toolchain(&cargo_bin.to_string_lossy(), Some(&home), None, None);
+        assert!(found.read_only.contains(&cargo_bin), "{found:?}");
+        assert!(found.read_only.contains(&rustup), "{found:?}");
+        assert!(
+            !found.read_only.contains(&home.join(".cargo")),
+            "the cargo home holds credentials and must stay out: {found:?}"
+        );
+        assert_eq!(
+            found.env,
+            vec![(
+                "RUSTUP_HOME".to_string(),
+                rustup.to_string_lossy().to_string()
+            )]
+        );
+        std::fs::remove_dir_all(&temp).ok();
+    }
+
+    #[test]
+    fn system_directories_and_missing_entries_add_nothing() {
+        let found = toolchain("/usr/bin:/nonexistent/bin:relative", None, None, None);
+        assert!(found.read_only.is_empty(), "{found:?}");
+    }
+}

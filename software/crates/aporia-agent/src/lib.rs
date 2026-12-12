@@ -20,6 +20,7 @@ pub mod events;
 pub mod execute;
 pub mod inspect;
 pub mod investigation;
+pub mod isolation;
 pub mod journal;
 pub mod json;
 pub mod orchestrator;

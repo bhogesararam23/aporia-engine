@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 mod common;
-use common::Temp;
+use common::{Temp, assert_programs_were_isolated, isolation_flags};
 
 fn demo_project() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -24,11 +24,6 @@ fn demo_project() -> PathBuf {
         .expect("the demonstration project")
 }
 
-/// On Windows `cargo` starts and compiles inside the sandbox but `link.exe` then fails: the
-/// sandbox's environment allowlist does not carry what the MSVC toolchain needs (issue #118). That is
-/// a limitation to fix deliberately, not to hide, so the demonstration is skipped there and says why.
-const WINDOWS_NATIVE_BUILDS_DO_NOT_LINK: bool = cfg!(windows);
-
 fn cargo_available() -> bool {
     Command::new("cargo")
         .arg("--version")
@@ -38,10 +33,6 @@ fn cargo_available() -> bool {
 
 #[test]
 fn the_rust_crate_workflow_runs_end_to_end_under_the_sandbox_limits() {
-    if WINDOWS_NATIVE_BUILDS_DO_NOT_LINK {
-        eprintln!("skipped on Windows: a native cargo build cannot link inside the sandbox (#118)");
-        return;
-    }
     if !cargo_available() {
         eprintln!("skipped: this machine has no cargo");
         return;
@@ -63,6 +54,7 @@ fn the_rust_crate_workflow_runs_end_to_end_under_the_sandbox_limits() {
             &workdir.path().join("investigations").display().to_string(),
             "--batch",
         ])
+        .args(isolation_flags())
         .output()
         .expect("run aporia");
     assert_eq!(
@@ -130,6 +122,9 @@ fn the_rust_crate_workflow_runs_end_to_end_under_the_sandbox_limits() {
             "a limit was refused for a real cargo run"
         );
     }
+
+    // `cargo` ran in the isolated view: the toolchain read-only, a private home, no network.
+    assert_programs_were_isolated(&journal);
 
     // The fix landed in the workspace; the original project is untouched.
     let fixed = std::fs::read_to_string(root.join("workspace/src/lib.rs")).expect("workspace");

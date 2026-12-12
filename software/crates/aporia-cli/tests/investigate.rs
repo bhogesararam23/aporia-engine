@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
 mod common;
-use common::Temp;
+use common::{Temp, isolation_flags};
 
 const OBJECTIVE: &str = "Determine where this model's declared r >= 0 rule stops holding, using the existing instrument, and leave a replayable record.";
 
@@ -41,7 +41,10 @@ fn run_demo(workdir: &Path, approve: bool) -> Output {
         .arg("--max-tool-calls")
         .arg("20")
         .arg("--timeout")
-        .arg("120000");
+        .arg("120000")
+        // On Linux the instrument runs inside the enforced view; elsewhere this is the explicit,
+        // recorded permission to run it unisolated.
+        .args(isolation_flags());
     if approve {
         command.arg("--approve");
     }
@@ -92,6 +95,17 @@ fn the_real_corpus_project_completes_and_leaves_a_verifiable_record() {
     assert!(report.contains("scripted"), "{report}");
     assert!(report.contains("No model was consulted"), "{report}");
     assert!(report.contains("Finding 1"), "{report}");
+    if cfg!(target_os = "linux") && std::env::var_os("APORIA_TEST_DEGRADED").is_none() {
+        assert!(
+            report.contains("- isolation: isolation enforced (private root; network denied"),
+            "the instrument ran inside the measured view and the report says so: {report}"
+        );
+    } else {
+        assert!(
+            report.contains("- isolation: isolation DEGRADED"),
+            "{report}"
+        );
+    }
     assert!(report.contains("workspace/archives/T1"), "{report}");
     assert!(
         report.contains("r >= 0 violated"),

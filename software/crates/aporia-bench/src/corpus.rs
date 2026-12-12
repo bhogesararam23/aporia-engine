@@ -285,6 +285,7 @@ fn verify_entry(e: &Entry, per_axis: usize) -> Vec<Problem> {
         outside_total,
         outside_ok,
         boundary_layer,
+        face_points,
         first_bad,
     } = tally;
     if let Some(detail) = first_bad {
@@ -320,6 +321,14 @@ fn verify_entry(e: &Entry, per_axis: usize) -> Vec<Problem> {
                 }
             ),
         });
+    }
+    if face_points > 0 {
+        outln!(
+            "  {}:{} grid points lie exactly on a declared face and were not counted either way \
+             (the region is closed, the failure set is open there)",
+            e.id(),
+            face_points
+        );
     }
     if boundary_layer > 0 {
         outln!(
@@ -360,6 +369,12 @@ struct Tally {
     /// Points that violate next to a `where` region — within one grid step — which is the boundary
     /// layer where the model's arithmetic and the authored expression round differently.
     boundary_layer: u64,
+    /// Lattice points that sit exactly on a declared face, do not violate, and have a violating
+    /// neighbour. A closed declaration over an open failure set (`require x >= 0.71` fails for
+    /// `duty > 0.58`, not at it) is right about every point but its own edge, and the edge is the
+    /// one place a lattice can land exactly. These are not counted for or against the declaration:
+    /// neither "the region is wrong" nor "the region is right" is something they can show.
+    face_points: u64,
     first_bad: Option<String>,
 }
 
@@ -381,9 +396,17 @@ fn region_tally(e: &Entry, model: &Model, per_axis: usize) -> Tally {
     let axes = model.params.len();
     let states = grid_states(e, model, per_axis);
     let inside_index: Vec<bool> = states.iter().map(|(_, inside, _)| *inside).collect();
+    let violated_index: Vec<bool> = states.iter().map(|(_, _, violated)| *violated).collect();
     let carved = e.truth.has_predicates();
     for (index, (x, inside, violated)) in states.iter().enumerate() {
         if *inside {
+            if !*violated
+                && e.truth.only_on_faces(model, x)
+                && neighbour_inside(index, &violated_index, per_axis, axes)
+            {
+                out.face_points += 1;
+                continue;
+            }
             out.inside_total += 1;
             if *violated {
                 out.inside_ok += 1;
@@ -412,7 +435,11 @@ fn region_tally(e: &Entry, model: &Model, per_axis: usize) -> Tally {
             }
         } else if e.truth.margin(model, x) > 0.02 {
             out.outside_total += 1;
-            if out.first_bad.is_none() {
+            // A curved entry's boxes are an inner approximation on purpose and say so in their
+            // derivation: the failing points between boxes are counted, and the 90% rule below is
+            // what judges them. Naming the first one as a defect would contradict the declaration's
+            // own account of itself.
+            if out.first_bad.is_none() && !e.truth.curved {
                 out.first_bad = Some(format!(
                     "{x:?} is outside every declared region by a margin and still violates"
                 ));
