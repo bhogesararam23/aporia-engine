@@ -36,6 +36,10 @@ pub struct IsolationConfig {
     pub network: NetworkAccess,
     /// Directories beyond the toolchain that project programs may read: a dependency cache.
     pub expose_read_only: Vec<PathBuf>,
+    /// Refuse to run a program unless this kernel applied both the Landlock ruleset and the seccomp
+    /// filter (`--require-hardening`). Off by default: a layer the kernel lacks is reported as
+    /// `unsupported` on every command instead.
+    pub require_hardening: bool,
 }
 
 impl Default for IsolationConfig {
@@ -44,6 +48,7 @@ impl Default for IsolationConfig {
             mode: IsolationMode::Enforce,
             network: NetworkAccess::Denied,
             expose_read_only: Vec::new(),
+            require_hardening: false,
         }
     }
 }
@@ -76,6 +81,7 @@ impl IsolationConfig {
                         .collect(),
                 ),
             ),
+            ("require_hardening", Json::Bool(self.require_hardening)),
         ])
     }
 
@@ -88,7 +94,10 @@ impl IsolationConfig {
         };
         let fields = json::fields(value)
             .ok_or_else(|| "the isolation record is not an object".to_string())?;
-        json::only(fields, &["mode", "network", "expose_read_only"])?;
+        json::only(
+            fields,
+            &["mode", "network", "expose_read_only", "require_hardening"],
+        )?;
         let mode = match json::string(fields, "mode")? {
             "enforce" => IsolationMode::Enforce,
             "allow_degraded" => IsolationMode::AllowDegraded,
@@ -103,10 +112,18 @@ impl IsolationConfig {
             .into_iter()
             .map(PathBuf::from)
             .collect();
+        // Absent in a record written before the flag existed, which did not require it.
+        let require_hardening = match json::field(fields, "require_hardening") {
+            None => false,
+            Some(value) => value
+                .as_bool()
+                .ok_or_else(|| "`require_hardening` is not true or false".to_string())?,
+        };
         Ok(Self {
             mode,
             network,
             expose_read_only,
+            require_hardening,
         })
     }
 
@@ -124,6 +141,9 @@ impl IsolationConfig {
             NetworkAccess::Denied => "; network denied",
             NetworkAccess::Allowed => "; network ALLOWED for project programs",
         });
+        if self.require_hardening {
+            text.push_str("; Landlock and seccomp required");
+        }
         if !self.expose_read_only.is_empty() {
             text.push_str("; read-only exposures: ");
             text.push_str(
@@ -188,6 +208,9 @@ impl IsolationSettings {
         let mut policy = IsolationPolicy::new(scratch)
             .with_mode(self.config.mode)
             .with_network(NetworkAccess::Denied);
+        if self.config.require_hardening {
+            policy = policy.require_hardening();
+        }
         policy.tmp_bytes = DEFAULT_TMP_BYTES;
         for directory in system_directories() {
             policy = policy.expose_read_only(&directory);
@@ -261,11 +284,21 @@ mod tests {
             mode: IsolationMode::AllowDegraded,
             network: NetworkAccess::Allowed,
             expose_read_only: vec![PathBuf::from("/opt/cache")],
+            require_hardening: true,
         };
         let restored = IsolationConfig::from_json(Some(&config.to_json())).expect("parse");
         assert_eq!(restored, config);
         assert!(config.describe().contains("DEGRADED"));
         assert!(config.describe().contains("ALLOWED"));
+        assert!(config.describe().contains("Landlock and seccomp required"));
+    }
+
+    #[test]
+    fn a_record_from_before_the_flag_resumes_without_requiring_hardening() {
+        let old = Json::parse(r#"{"mode":"enforce","network":"denied","expose_read_only":[]}"#)
+            .expect("json");
+        let config = IsolationConfig::from_json(Some(&old)).expect("parse");
+        assert!(!config.require_hardening);
     }
 
     #[test]

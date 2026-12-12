@@ -175,6 +175,7 @@ pub struct StartFlags {
     timeout_ms: u64,
     allow_network: bool,
     allow_degraded: bool,
+    require_hardening: bool,
     expose_ro: Vec<PathBuf>,
 }
 
@@ -207,6 +208,7 @@ impl StartFlags {
             timeout_ms: defaults.timeout_ms,
             allow_network: false,
             allow_degraded: false,
+            require_hardening: false,
             expose_ro: Vec::new(),
         }
     }
@@ -228,6 +230,7 @@ impl StartFlags {
             "--timeout" => self.timeout_ms = cursor.number("--timeout")?,
             "--allow-network" => self.allow_network = true,
             "--allow-degraded-sandbox" => self.allow_degraded = true,
+            "--require-hardening" => self.require_hardening = true,
             "--expose-ro" => self
                 .expose_ro
                 .push(PathBuf::from(cursor.value("--expose-ro")?)),
@@ -275,6 +278,12 @@ impl StartFlags {
         if !self.allow_exec.iter().all(|program| bare_program(program)) {
             return Err("--allow-exec takes a bare program name".to_string());
         }
+        if self.allow_degraded && self.require_hardening {
+            return Err(
+                "--require-hardening and --allow-degraded-sandbox contradict each other: one refuses to run without the kernel layers, the other runs without any isolation"
+                    .to_string(),
+            );
+        }
         let mut expose_read_only = Vec::new();
         let home = std::env::var_os("HOME").map(PathBuf::from);
         for path in &self.expose_ro {
@@ -301,6 +310,7 @@ impl StartFlags {
                 NetworkAccess::Denied
             },
             expose_read_only,
+            require_hardening: self.require_hardening,
         };
         Ok(Start {
             project,

@@ -14,7 +14,7 @@ with it in a terminal:
 aporia agent <project-dir> --objective TEXT --provider PROVIDER \
     [--model NAME] [--api-key-env VAR] [--ca-file FILE] [--workdir DIR] \
     [--allow-exec PROGRAM]... [--allow-write] [--private-home] \
-    [--allow-network] [--allow-degraded-sandbox] [--expose-ro DIR]... \
+    [--allow-network] [--allow-degraded-sandbox] [--require-hardening] [--expose-ro DIR]... \
     [--max-turns N] [--max-tool-calls N] [--timeout MS] [--provider-timeout MS] [--batch]
 
 aporia agent list [--workdir DIR]
