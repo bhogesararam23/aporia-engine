@@ -483,6 +483,18 @@ impl IsolationReport {
     #[must_use]
     pub fn describe(&self) -> String {
         match self.level {
+            IsolationLevel::Enforced if self.fact("platform").is_some_and(|p| p != "linux") => {
+                let platform = self.fact("platform").unwrap_or("?");
+                format!(
+                    "isolation enforced ({}; protections: {})",
+                    match platform {
+                        "windows" => "AppContainer; filesystem and network measured from inside",
+                        "macos" => "Seatbelt; filesystem and network measured from inside",
+                        other => other,
+                    },
+                    protection::summary(&self.protections)
+                )
+            }
             IsolationLevel::Enforced => {
                 format!(
                     "isolation enforced (private root; network {}; {} mounts; {}; {}; {})",

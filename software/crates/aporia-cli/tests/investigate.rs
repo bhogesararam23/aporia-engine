@@ -95,7 +95,7 @@ fn the_real_corpus_project_completes_and_leaves_a_verifiable_record() {
     assert!(report.contains("scripted"), "{report}");
     assert!(report.contains("No model was consulted"), "{report}");
     assert!(report.contains("Finding 1"), "{report}");
-    if common::view_expected() {
+    if common::instrument_view_expected() {
         assert!(
             report.contains("- isolation: isolation enforced ("),
             "the instrument ran inside the measured view and the report says so: {report}"

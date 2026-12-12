@@ -1059,8 +1059,13 @@ fn plan_appcontainer(
     drop(leak);
     if !output.status.success() {
         return Err(format!(
-            "the AppContainer could not be entered: {}",
-            String::from_utf8_lossy(&output.stderr).trim()
+            "the AppContainer could not be entered (exit {}): {} {}",
+            output
+                .status
+                .code()
+                .map_or("none".to_string(), |code| format!("{code} / {code:#x}")),
+            String::from_utf8_lossy(&output.stderr).trim(),
+            String::from_utf8_lossy(&output.stdout).trim()
         ));
     }
     let mut measured: Vec<(String, String)> = String::from_utf8_lossy(&output.stdout)
