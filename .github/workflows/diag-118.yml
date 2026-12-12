@@ -20,12 +20,12 @@ jobs:
           Set-Content "$proj\src\main.rs" 'fn main() { println!("linked"); }'
           $base = 'PATH','HOME','LANG','LC_ALL','TMPDIR','TEMP','TMP','SYSTEMROOT','COMSPEC'
           $steps = [ordered]@{
-            'A allowlist as shipped' = $base
-            'B + ProgramFiles family' = $base + 'ProgramFiles','ProgramFiles(x86)','ProgramW6432','ProgramData','CommonProgramFiles','CommonProgramFiles(x86)'
-            'C + USERPROFILE,APPDATA,LOCALAPPDATA' = $base + 'ProgramFiles','ProgramFiles(x86)','ProgramW6432','ProgramData','USERPROFILE','APPDATA','LOCALAPPDATA','HOMEDRIVE','HOMEPATH'
-            'D + only ProgramFiles(x86)' = $base + 'ProgramFiles(x86)'
-            'E + only ProgramFiles(x86),ProgramFiles' = $base + 'ProgramFiles(x86)','ProgramFiles'
-            'F + only VS/SDK discovery' = $base + 'VSINSTALLDIR','VCINSTALLDIR','VCToolsInstallDir','WindowsSdkDir','WindowsSDKVersion','LIB','INCLUDE'
+            'G + ProgramData' = $base + 'ProgramData'
+            'H + ProgramData,ProgramFiles(x86)' = $base + 'ProgramData','ProgramFiles(x86)'
+            'I + ProgramData,ProgramFiles(x86),ProgramFiles' = $base + 'ProgramData','ProgramFiles(x86)','ProgramFiles'
+            'J + ProgramW6432,CommonProgramFiles,CommonProgramFiles(x86)' = $base + 'ProgramW6432','CommonProgramFiles','CommonProgramFiles(x86)'
+            'K + ProgramFiles(x86),ProgramFiles,ProgramW6432' = $base + 'ProgramFiles(x86)','ProgramFiles','ProgramW6432'
+            'L + ProgramFiles(x86),ProgramFiles,ProgramW6432,ProgramData' = $base + 'ProgramFiles(x86)','ProgramFiles','ProgramW6432','ProgramData'
           }
           foreach ($name in $steps.Keys) {
             $keep = $steps[$name]
