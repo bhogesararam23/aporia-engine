@@ -32,6 +32,7 @@ pub mod isolation;
 mod jail;
 pub mod limits;
 pub mod path;
+pub mod protection;
 
 pub use copy::{CopyLimits, CopyReport, FileRecord, IGNORED_DIRS, Sandbox, SandboxError};
 pub use exec::{
@@ -44,3 +45,4 @@ pub use isolation::{
 };
 pub use limits::{LAUNCHER_ARG, LimitReport, ResourceLimits, is_launcher, run_launcher};
 pub use path::PathError;
+pub use protection::{Protection, ProtectionState};

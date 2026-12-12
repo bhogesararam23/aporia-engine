@@ -15,6 +15,7 @@
 //! There is no third behaviour. A command is never run unisolated under a report that says
 //! otherwise, and a report never lists a protection the launcher did not measure for itself.
 
+use crate::protection::{self, Protection, ProtectionState};
 use aporia_store::Json;
 use std::path::{Path, PathBuf};
 
@@ -211,6 +212,10 @@ pub struct IsolationReport {
     /// What this isolation does not provide, or why it was not provided at all. Never empty: even a
     /// fully enforced view has limits worth naming.
     pub not_enforced: Vec<String>,
+    /// Each protection and whether it was enforced, unsupported by this machine, degraded by a
+    /// person's permission, or refused (see [`crate::protection`]). Empty only for a command that was
+    /// never asked to be isolated.
+    pub protections: Vec<Protection>,
 }
 
 impl IsolationReport {
@@ -220,6 +225,7 @@ impl IsolationReport {
         Self {
             level: IsolationLevel::NotRequested,
             measured: Vec::new(),
+            protections: Vec::new(),
             not_enforced: vec![
                 "no isolation was requested: the command could read what the user can read and use the network".to_string(),
             ],
@@ -232,6 +238,7 @@ impl IsolationReport {
         Self {
             level: IsolationLevel::Refused,
             measured: Vec::new(),
+            protections: protection::all(ProtectionState::Refused, reason),
             not_enforced: vec![reason.to_string()],
         }
     }
@@ -242,6 +249,7 @@ impl IsolationReport {
         Self {
             level: IsolationLevel::Degraded,
             measured: Vec::new(),
+            protections: protection::all(ProtectionState::Degraded, reason),
             not_enforced: vec![format!(
                 "filesystem, network, process and environment isolation were NOT enforced ({reason}); the command could read what the user can read and use the network"
             )],
@@ -302,10 +310,13 @@ impl IsolationReport {
                 "the network is the host's, by an explicit grant: the command can reach anything the host can, and anything it can read it can send".to_string(),
             ),
         }
+        let protections =
+            protection::from_measured(&measured, matches!(network, NetworkAccess::Allowed));
         Self {
             level: IsolationLevel::Enforced,
             measured,
             not_enforced,
+            protections,
         }
     }
 
@@ -335,6 +346,10 @@ impl IsolationReport {
                 "not_enforced",
                 Json::Arr(self.not_enforced.iter().map(Json::text).collect()),
             ),
+            (
+                "protections",
+                Json::Arr(self.protections.iter().map(Protection::to_json).collect()),
+            ),
         ])
     }
 
@@ -342,27 +357,29 @@ impl IsolationReport {
     #[must_use]
     pub fn describe(&self) -> String {
         match self.level {
-            IsolationLevel::Enforced => format!(
-                "isolation enforced (private root; network {}; {} mounts; {}; {}; {})",
-                match self.fact("network_interfaces") {
-                    Some("lo") => "denied".to_string(),
-                    Some(other) => format!("INTERFACES {other}"),
-                    None => "unknown".to_string(),
-                },
-                self.fact("mounts").unwrap_or("?"),
-                match self.fact("no_new_privs") {
-                    Some("1") => "no new privileges",
-                    _ => "privileges NOT locked",
-                },
-                match self.fact("seccomp_status") {
-                    Some("enforced") => "seccomp denylist".to_string(),
-                    _ => "NO seccomp".to_string(),
-                },
-                match (self.fact("landlock_status"), self.fact("landlock_abi")) {
-                    (Some("enforced"), Some(abi)) => format!("landlock abi {abi}"),
-                    _ => "NO landlock".to_string(),
-                },
-            ),
+            IsolationLevel::Enforced => {
+                format!(
+                    "isolation enforced (private root; network {}; {} mounts; {}; {}; {})",
+                    match self.fact("network_interfaces") {
+                        Some("lo") => "denied".to_string(),
+                        Some(other) => format!("INTERFACES {other}"),
+                        None => "unknown".to_string(),
+                    },
+                    self.fact("mounts").unwrap_or("?"),
+                    match self.fact("no_new_privs") {
+                        Some("1") => "no new privileges",
+                        _ => "privileges NOT locked",
+                    },
+                    match self.fact("seccomp_status") {
+                        Some("enforced") => "seccomp denylist".to_string(),
+                        _ => "NO seccomp".to_string(),
+                    },
+                    match (self.fact("landlock_status"), self.fact("landlock_abi")) {
+                        (Some("enforced"), Some(abi)) => format!("landlock abi {abi}"),
+                        _ => "NO landlock".to_string(),
+                    },
+                ) + &format!("; protections: {}", protection::summary(&self.protections))
+            }
             IsolationLevel::Degraded => format!(
                 "isolation DEGRADED by permission: {}",
                 self.not_enforced.first().map_or("", String::as_str)

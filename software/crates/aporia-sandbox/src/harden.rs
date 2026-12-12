@@ -180,6 +180,7 @@ fn apply_seccomp(require: bool, facts: &mut Vec<(String, String)>) -> Result<(),
         return Ok(());
     }
     fact(facts, "seccomp_status", "enforced");
+    fact(facts, "seccomp_profile", "denylist");
     fact(facts, "seccomp_denied", program.denied().len().to_string());
     let (mode, filters) = seccomp::installed();
     fact(facts, "seccomp_filters", filters);

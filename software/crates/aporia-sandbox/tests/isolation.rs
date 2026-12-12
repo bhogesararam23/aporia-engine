@@ -998,3 +998,52 @@ fn a_descriptor_the_host_left_open_does_not_reach_the_command() {
         "the command inherited descriptor {held} from the host: {line}"
     );
 }
+
+/// The record, not the prose, says what each protection did: every one of them has exactly one of the
+/// four states, and the ones this machine measured are not claimed beyond what was measured.
+#[test]
+fn every_protection_has_one_state_and_the_json_carries_them() {
+    require_isolation!();
+    let outcome = rig("states").run(&["echo", "x"]);
+    let report = &outcome.isolation;
+    let names: Vec<&str> = report.protections.iter().map(|p| p.name).collect();
+    assert_eq!(names, aporia_sandbox::protection::NAMES);
+    let state = |name: &str| {
+        report
+            .protections
+            .iter()
+            .find(|p| p.name == name)
+            .map(|p| p.state)
+            .expect(name)
+    };
+    use aporia_sandbox::ProtectionState::{Enforced, Unsupported};
+    for name in [
+        "namespaces",
+        "private_filesystem",
+        "network",
+        "privileges",
+        "inherited_descriptors",
+        "process_tree_kill",
+    ] {
+        assert_eq!(state(name), Enforced, "{name}: {report:?}");
+    }
+    // These two are enforced only where the kernel has them; either way the state is one of the two
+    // honest ones and the measured fact agrees with it.
+    for name in ["landlock", "seccomp"] {
+        let measured = report.fact(&format!("{name}_status")).unwrap_or("");
+        let expected = if measured == "enforced" {
+            Enforced
+        } else {
+            Unsupported
+        };
+        assert_eq!(state(name), expected, "{name}: {measured}");
+    }
+    let json = report.to_json().to_compact();
+    assert!(json.contains("\"protections\""), "{json}");
+    assert!(json.contains("\"state\":\"enforced\""), "{json}");
+    assert!(
+        report.describe().contains("protections:"),
+        "{}",
+        report.describe()
+    );
+}

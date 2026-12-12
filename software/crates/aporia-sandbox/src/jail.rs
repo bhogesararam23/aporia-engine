@@ -229,6 +229,10 @@ fn stage_two(parsed: &LaunchArgs, isolation: &IsolationArgs) -> i32 {
     };
     let mut measured = measure();
     measured.push(("inherited_descriptors".to_string(), inherited.to_string()));
+    measured.push((
+        "rlimits_applied".to_string(),
+        parsed.limits.len().to_string(),
+    ));
     measured.extend(hardening.facts);
     if let Err(message) =
         verify(&measured, isolation).and_then(|()| crate::harden::verify(&measured))
