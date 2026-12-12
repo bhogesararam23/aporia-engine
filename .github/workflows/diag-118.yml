@@ -3,7 +3,7 @@
 name: diag-118
 on:
   pull_request:
-    paths: [".github/workflows/diag-118.yml"]
+    paths: [".github/workflows/diag-118.yml", ".github/diag-118-probe.ps1"]
 jobs:
   link:
     runs-on: windows-latest
@@ -29,16 +29,7 @@ jobs:
           }
           foreach ($name in $steps.Keys) {
             $keep = $steps[$name]
-            $script = @'
-            param($keep, $proj)
-            Get-ChildItem Env: | Where-Object { $keep -notcontains $_.Name } | ForEach-Object { [Environment]::SetEnvironmentVariable($_.Name, $null) }
-            Set-Location $proj
-            $env:CARGO_TARGET_DIR = Join-Path $proj ('t-' + [guid]::NewGuid())
-            $out = cargo build 2>&1 | Out-String
-            if ($LASTEXITCODE -eq 0) { 'RESULT: LINKED' } else { 'RESULT: FAILED'; ($out -split "`n" | Select-Object -Last 14) -join "`n" }
-'@
-            $file = Join-Path $env:RUNNER_TEMP 'probe.ps1'
-            Set-Content $file $script
+            $file = Join-Path $env:GITHUB_WORKSPACE '.github/diag-118-probe.ps1'
             Write-Host "=== $name"
-            pwsh -NoProfile -File $file -keep ($keep -join ',' -split ',') -proj $proj
+            pwsh -NoProfile -File $file -keepText ($keep -join ',') -proj $proj
           }
