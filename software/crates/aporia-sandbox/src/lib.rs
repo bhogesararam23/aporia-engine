@@ -26,7 +26,7 @@ pub mod path;
 pub use copy::{CopyLimits, CopyReport, FileRecord, IGNORED_DIRS, Sandbox, SandboxError};
 pub use exec::{
     Captured, ExecOutcome, ExecSpec, ExecStatus, exec_in, exec_in_with_cancel, is_sensitive_env,
-    minimal_environment, signal_name,
+    minimal_environment, platform_environment, signal_name,
 };
 pub use isolation::{
     DEFAULT_TMP_BYTES, IsolationLevel, IsolationMode, IsolationPolicy, IsolationReport,

@@ -201,7 +201,7 @@ impl CaptureState {
 /// [`ExecSpec::with_env`], which overrides the inherited value.
 #[must_use]
 pub fn minimal_environment() -> Vec<String> {
-    [
+    let mut names: Vec<String> = [
         "PATH",
         "HOME",
         "LANG",
@@ -214,7 +214,29 @@ pub fn minimal_environment() -> Vec<String> {
     ]
     .iter()
     .map(|name| (*name).to_string())
-    .collect()
+    .collect();
+    names.extend(
+        platform_environment()
+            .iter()
+            .map(|name| (*name).to_string()),
+    );
+    names
+}
+
+/// Variables a platform's native toolchain cannot be found without, and nothing else.
+///
+/// On Windows that is `ProgramData`, and it was measured rather than guessed (#118). `rustc` locates
+/// the MSVC linker by asking Visual Studio's own registry of installed instances, which lives under
+/// `%ProgramData%`. Without the variable the lookup fails silently, `rustc` falls back to the first
+/// `link.exe` on `PATH`, and on a machine with Git for Windows that is Git's coreutils `link`
+/// (`link: extra operand ...`). A real link step was run under an empty environment plus the
+/// allowlist: it failed. Adding only `ProgramData` made it link; adding `ProgramFiles(x86)` alone, or
+/// the `VCINSTALLDIR`/`WindowsSdkDir`/`LIB`/`INCLUDE` family alone, did not. The value is a
+/// machine-wide directory name (`C:\ProgramData`), not a user's data and not a credential, which is
+/// why this variable is on the list and `USERPROFILE`, `APPDATA` and the rest are not.
+#[must_use]
+pub const fn platform_environment() -> &'static [&'static str] {
+    if cfg!(windows) { &["ProgramData"] } else { &[] }
 }
 
 /// A name that is treated as a credential and is not inherited by a sandboxed command.
