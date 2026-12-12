@@ -1026,8 +1026,29 @@ fn plan_appcontainer(
     let listener = std::net::TcpListener::bind("127.0.0.1:0")
         .map_err(|error| format!("cannot open the loopback probe listener: {error}"))?;
     let port = listener.local_addr().map_or(0, |address| address.port());
-    let probe = contained(&[
-        launcher.to_string_lossy().to_string(),
+    let run_contained_probe = |command: Vec<String>| -> Result<std::process::Output, String> {
+        let probe = contained(&command);
+        let mut process = Command::new(&probe[0]);
+        process
+            .args(&probe[1..])
+            .env_clear()
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        for name in ["SystemRoot", "windir"] {
+            if let Some(value) = std::env::var_os(name) {
+                process.env(name, value);
+            }
+        }
+        for name in ["USERPROFILE", "LOCALAPPDATA", "APPDATA"] {
+            process.env(name, &home);
+        }
+        output_within(process, Duration::from_secs(60))
+            .map_err(|error| format!("cannot run the AppContainer probe: {error}"))
+    };
+    let launcher_text = launcher.to_string_lossy().to_string();
+    let output = run_contained_probe(vec![
+        launcher_text.clone(),
         crate::limits::LAUNCHER_ARG.to_string(),
         "--appcontainer-probe".to_string(),
         canary.to_string_lossy().to_string(),
@@ -1035,28 +1056,8 @@ fn plan_appcontainer(
         directory.to_string_lossy().to_string(),
         if network { "net" } else { "nonet" }.to_string(),
         port.to_string(),
-        handle.to_string(),
-        marker,
-    ]);
-    let mut command = Command::new(&probe[0]);
-    command
-        .args(&probe[1..])
-        .env_clear()
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
-    for name in ["SystemRoot", "windir"] {
-        if let Some(value) = std::env::var_os(name) {
-            command.env(name, value);
-        }
-    }
-    for name in ["USERPROFILE", "LOCALAPPDATA", "APPDATA"] {
-        command.env(name, &home);
-    }
-    let output = output_within(command, Duration::from_secs(60))
-        .map_err(|error| format!("cannot run the AppContainer probe: {error}"))?;
+    ])?;
     drop(listener);
-    drop(leak);
     if !output.status.success() {
         return Err(format!(
             "the AppContainer could not be entered (exit {}): {} {}",
@@ -1068,11 +1069,38 @@ fn plan_appcontainer(
             String::from_utf8_lossy(&output.stdout).trim()
         ));
     }
+    // The handle check is a command of its own: if the launcher did not pass the handle on, using the
+    // value kills the process with STATUS_INVALID_HANDLE, and that exit is the answer, not a failure.
+    let handles = run_contained_probe(vec![
+        launcher_text,
+        crate::limits::LAUNCHER_ARG.to_string(),
+        "--appcontainer-handle-probe".to_string(),
+        handle.to_string(),
+        marker,
+    ])?;
+    drop(leak);
+    let handle_answer = {
+        const STATUS_INVALID_HANDLE: i32 = -1_073_741_816;
+        let text = String::from_utf8_lossy(&handles.stdout).into_owned();
+        if text.contains("appcontainer_probe_handles=LEAKED") {
+            "LEAKED"
+        } else if text.contains("appcontainer_probe_handles=0")
+            || handles.status.code() == Some(STATUS_INVALID_HANDLE)
+        {
+            "0"
+        } else {
+            "unmeasured"
+        }
+    };
     let mut measured: Vec<(String, String)> = String::from_utf8_lossy(&output.stdout)
         .lines()
         .filter_map(|line| line.split_once('='))
         .map(|(key, value)| (key.trim().to_string(), value.trim().to_string()))
         .collect();
+    measured.push((
+        "appcontainer_probe_handles".to_string(),
+        handle_answer.to_string(),
+    ));
     crate::appcontainer::verify(&measured, network)?;
     for (key, value) in [
         ("platform", "windows".to_string()),

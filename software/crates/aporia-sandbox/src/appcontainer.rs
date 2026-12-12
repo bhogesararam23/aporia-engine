@@ -26,10 +26,6 @@ pub struct ProbeTargets {
     pub network: bool,
     /// A port the host listens on at its loopback.
     pub loopback_port: u16,
-    /// The numeric value of a handle the host opened (inheritable) on a file the host wrote the marker to, or 0.
-    pub leaked_handle: usize,
-    /// What that file contains.
-    pub leak_marker: String,
 }
 
 /// The `WSAEACCES` Windows answers when a container without the capability tries the network.
@@ -125,32 +121,37 @@ pub fn run_probe(targets: &ProbeTargets) -> String {
         let _ = writeln!(out, "appcontainer_probe_loopback={verdict}");
         let _ = writeln!(out, "appcontainer_probe_loopback_error={code}");
     }
-    let _ = writeln!(
-        out,
-        "appcontainer_probe_handles={}",
-        leaked_handles(targets)
-    );
     out
+}
+
+/// The handle check, run as a command of its own. A handle value the host left inheritable is read
+/// from here; if the launcher passed it on, the read returns the marker. If it did not, the value is not
+/// a handle in this process and Windows may kill the process for using it (`STATUS_INVALID_HANDLE`,
+/// 0xC0000008, the strict handle check): the host judges that exit as "not given", which is why this is
+/// not part of the main probe.
+#[must_use]
+pub fn run_handle_probe(value: usize, marker: &str) -> String {
+    format!(
+        "appcontainer_probe_handles={}\n",
+        leaked_handles(value, marker)
+    )
 }
 
 /// Whether the handle the host planted reached this process, and let it read what the host put there.
 /// A handle is a capability: an inherited one opens the file whatever the container's identity.
 #[cfg(windows)]
-fn leaked_handles(targets: &ProbeTargets) -> &'static str {
-    if targets.leaked_handle == 0 {
+fn leaked_handles(value: usize, marker: &str) -> &'static str {
+    if value == 0 {
         return "not_tested";
     }
-    match aporia_hardening::appcontainer::read_handle_value(
-        targets.leaked_handle,
-        targets.leak_marker.len(),
-    ) {
-        Some(text) if text == targets.leak_marker.as_bytes() => "LEAKED",
+    match aporia_hardening::appcontainer::read_handle_value(value, marker.len()) {
+        Some(text) if text == marker.as_bytes() => "LEAKED",
         _ => "0",
     }
 }
 
 #[cfg(not(windows))]
-fn leaked_handles(_targets: &ProbeTargets) -> &'static str {
+fn leaked_handles(_value: usize, _marker: &str) -> &'static str {
     "not_tested"
 }
 

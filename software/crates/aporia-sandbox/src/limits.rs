@@ -447,7 +447,7 @@ pub fn run_launcher(args: &[String]) -> i32 {
     }
     // The Windows view: the probe, run inside the container it tests, and the command itself.
     if args.first().map(String::as_str) == Some("--appcontainer-probe") {
-        if let [_, canary, home, workspace, network, port, handle, marker] = args {
+        if let [_, canary, home, workspace, network, port] = args {
             print!(
                 "{}",
                 crate::appcontainer::run_probe(&crate::appcontainer::ProbeTargets {
@@ -456,15 +456,24 @@ pub fn run_launcher(args: &[String]) -> i32 {
                     workspace: PathBuf::from(workspace),
                     network: network == "net",
                     loopback_port: port.parse().unwrap_or(0),
-                    leaked_handle: handle.parse().unwrap_or(0),
-                    leak_marker: marker.clone(),
                 })
             );
             return 0;
         }
         eprintln!(
-            "{LAUNCHER_PREFIX} --appcontainer-probe takes a canary, a home, a workspace, net|nonet, a port, a handle and a marker"
+            "{LAUNCHER_PREFIX} --appcontainer-probe takes a canary, a home, a workspace, net|nonet and a port"
         );
+        return LAUNCHER_FAILURE;
+    }
+    if args.first().map(String::as_str) == Some("--appcontainer-handle-probe") {
+        if let [_, handle, marker] = args {
+            print!(
+                "{}",
+                crate::appcontainer::run_handle_probe(handle.parse().unwrap_or(0), marker)
+            );
+            return 0;
+        }
+        eprintln!("{LAUNCHER_PREFIX} --appcontainer-handle-probe takes a handle and a marker");
         return LAUNCHER_FAILURE;
     }
     if args.first().map(String::as_str) == Some("--appcontainer") {
