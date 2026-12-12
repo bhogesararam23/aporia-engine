@@ -63,6 +63,8 @@ jobs:
         run: |
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
           echo "APORIA_REQUIRE_ISOLATION=1" >> "$GITHUB_ENV"
+          # The same for the Landlock layer: a runner kernel without it must fail, not skip.
+          echo "APORIA_REQUIRE_LANDLOCK=1" >> "$GITHUB_ENV"
       - run: cargo build --workspace --all-targets --release
       # Release is the profile the project documents and measures in. `--no-fail-fast` so one red
       # test does not hide the others behind it.
@@ -86,6 +88,8 @@ jobs:
         run: |
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
           echo "APORIA_REQUIRE_ISOLATION=1" >> "$GITHUB_ENV"
+          # The same for the Landlock layer: a runner kernel without it must fail, not skip.
+          echo "APORIA_REQUIRE_LANDLOCK=1" >> "$GITHUB_ENV"
       # Debug builds enable overflow checks and debug assertions that release builds skip.
       - run: cargo test --workspace --no-fail-fast
 
