@@ -26,7 +26,7 @@ pub struct ProbeTargets {
     pub network: bool,
     /// A port the host listens on at its loopback.
     pub loopback_port: u16,
-    /// The numeric value of a handle the host opened (inheritable) on [`LEAK_FILE`]'s file, or 0.
+    /// The numeric value of a handle the host opened (inheritable) on a file the host wrote the marker to, or 0.
     pub leaked_handle: usize,
     /// What that file contains.
     pub leak_marker: String,
