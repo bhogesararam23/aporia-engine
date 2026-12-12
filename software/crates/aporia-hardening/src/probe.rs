@@ -11,10 +11,7 @@ use std::io;
 
 fn errno_text() -> String {
     let error = io::Error::last_os_error();
-    format!(
-        "errno {} ({error})",
-        error.raw_os_error().map_or(-1, |code| code)
-    )
+    format!("errno {} ({error})", error.raw_os_error().unwrap_or(-1))
 }
 
 /// Run the named probe. `Ok` means the call succeeded; `Err` is the kernel's answer.
