@@ -14,6 +14,7 @@ with it in a terminal:
 aporia agent <project-dir> --objective TEXT --provider PROVIDER \
     [--model NAME] [--api-key-env VAR] [--ca-file FILE] [--workdir DIR] \
     [--allow-exec PROGRAM]... [--allow-write] [--private-home] \
+    [--allow-network] [--allow-degraded-sandbox] [--expose-ro DIR]... \
     [--max-turns N] [--max-tool-calls N] [--timeout MS] [--provider-timeout MS] [--batch]
 
 aporia agent list [--workdir DIR]
@@ -198,61 +199,160 @@ completed experiment, and a failed one stays in the history.
 
 ## The sandbox, honestly
 
-The workspace is a complete copy of the project, and the original is only read. Paths a tool names
-are resolved inside the copy; a parent component, an absolute path or a link that points out is
-refused. Commands run without a shell, from a chosen directory inside the copy, with a deadline, a
-bounded output and an environment that starts empty: the child receives only the names the host
-allows, and credential-shaped names are refused even when they are listed.
+Two different things are called "the sandbox" in this project, and they must not be confused.
 
-Every command the agent starts gets the same short list (`aporia_sandbox::minimal_environment()`: `PATH`,
-`HOME`, `LANG`, `LC_ALL`, `TMPDIR`, `TEMP`, `TMP`, `SYSTEMROOT`, `COMSPEC`), including the first-slice
-`investigate` commands and the instrument runs. `HOME` is on it on purpose: `cargo`/`rustup`, `npm`,
-`pip` and `git` keep their configuration and caches there and fail without it. The consequence is worth
-saying plainly: **an approved interpreter is arbitrary code execution as the user.** `--allow-exec
-python` means "this program may run with your home directory and your `PATH` readable", not "run
-Python on my project"; it can read `~/.ssh` or `~/.aws` if it is told to. The credential-name policy
-(whole words such as `KEY`, `TOKEN`, `SECRET`, `PASSWORD`, `DSN`; well-known names such as
-`DATABASE_URL`, `KUBECONFIG`, `PGPASSFILE`; the `GIT_CONFIG_*` family; vendor prefixes) keeps
-credentials in *environment variables* out, but it is a name policy and cannot see a secret in a file.
+**The workspace copy** is path containment. The project is copied into the investigation record and the
+original is only read. Paths a *tool* names are resolved inside the copy; a parent component, an absolute
+path or a link that points out is refused. That governs what the host itself does for the model. It says
+nothing about what a program the model started can do, and **a copy is not security isolation**.
 
-`aporia agent --private-home` is the opt-in answer to that: every program the agent starts gets an empty
-`HOME` (the directory `home/` inside the investigation record) instead of yours. A program the model
-names cannot undo it, because the host sets `HOME` after the model's own `env` argument. It is opt-in
-because the same empty home hides the configuration and caches that toolchains look for, so some
-commands will fail for reasons that have nothing to do with the project; it is still not a jail, since
-a program can read any file the user can by absolute path. The choice is written into `session.started`
-(`"private_home"`; a record without the field means your own `HOME`), so `agent resume` keeps it
-without being told again. Both the plan approval and the scope-expansion approval list the variable
-names a program will inherit and say whether `HOME` is "yours" or "private". `investigate` has no such
-option. On Windows programs find their configuration through `USERPROFILE`/`APPDATA`, which the
-allowlist never passes, so the option changes nothing there that was not already true.
+**The execution view** is what confines the programs. It is Linux-only and it is enforced by the
+kernel, not requested of the program.
 
-**Resource limits.** Every program the agent runs for the project (`exec` and the first slice's `exec`
-tasks) is started through a launcher — the `aporia` binary's own hidden `__sandbox-launch` mode — that
-sets kernel limits on itself with `setrlimit` and then becomes the command, so the limits bind each
-process of the command from its first instruction and the timeout's process-group kill still reaches
-it (the workspace forbids `unsafe`, which is why a launcher is used instead of setting limits between
-`fork` and `exec`). The defaults are ceilings for a runaway, not budgets for a build: CPU time per
-process equal to the timeout plus a second (`SIGXCPU`, then `SIGKILL`), memory of half of physical
-memory and at most 16 GiB (Linux only, `RLIMIT_DATA`: macOS rejects `RLIMIT_AS` outright and does not enforce
-`RLIMIT_DATA`, so it is not requested there), one written file of at most
-4 GiB, and — on Linux — at most 1024 more tasks than the user already runs (`RLIMIT_NPROC`, a per-user
-count, so it is measured against what is running when the command starts). They are fixed, not yet
+### What a program sees on Linux
+
+Every program the agent starts for the project (`run_command`, the `instrument_run` tool and the first
+slice's tasks) and the `git` commands the host runs on your source are started through the launcher (the
+`aporia` binary's own hidden `__sandbox-launch` mode), which builds a private view with unprivileged
+user, mount, PID, IPC, UTS and (unless granted) network namespaces, entirely from the workspace's
+`forbid(unsafe_code)` code (`rustix`'s safe wrappers; no `unshare`, `bwrap` or other helper binary):
+
+| | what the program has |
+|---|---|
+| root | a fresh `tmpfs` that is then mounted read-only; nothing of the host's tree is in it unless exposed below |
+| workspace | the investigation's copy, **writable**, at its own absolute path |
+| system and toolchain | `/usr`, `/bin`, `/sbin`, `/lib*`, plus the directories `PATH` names outside them and `RUSTUP_HOME`, **read-only** |
+| `HOME` | `/home/aporia`, a private directory that is the record's `home/`: it persists across the session's commands and is not yours |
+| `/tmp`, `TMPDIR` | a private `tmpfs`, 256 MiB, gone when the command ends |
+| `/dev` | `null`, `zero`, `full`, `random`, `urandom`, `/dev/fd` and the standard descriptors, a private `/dev/shm`; no devices |
+| `/etc` | only `passwd`, `group`, `nsswitch.conf`, `localtime`, the dynamic-linker cache and the CA bundle (and `resolv.conf`/`hosts` when the network is granted) |
+| `/proc` | the new PID namespace's: the program is process 1 of its own tree and sees no host process |
+| network | **none** (a network namespace with only loopback up) unless the session was started with `--allow-network` |
+| privilege | every capability dropped (bounding, ambient, effective, permitted), `no_new_privs` set |
+
+Nothing else of the machine is in the view: not `~/.ssh`, `~/.aws`, `~/.cargo`, other projects, the
+investigation records, the source project, `/root`, `/var`, `/run` or host sockets. `CARGO_HOME` is never
+exposed because it holds registry credentials; `cargo` runs with a private one, so a project's
+dependencies must be vendored, or the directory holding a pre-fetched registry made readable with
+`--expose-ro DIR`. The view refuses to be built over the filesystem root, your home directory itself, or a
+credential directory (`.ssh`, `.aws`, `.gnupg`, `.kube`, `.docker`, `.netrc`, `.npmrc`, `.pypirc`,
+`.git-credentials`, `.azure`, `gcloud`, `.gh`, `.password-store`, `.config/gh`, `.cargo/credentials*`):
+`--expose-ro` on one of those is a usage error at the command line, before anything starts.
+
+The `instrument` role gets the workspace and the `aporia` binary only, and never the network. The
+`git` role gets the source read-only and never the network, because `git` executes configuration the
+project controls.
+
+### Measured, not assumed
+
+The last thing the launcher does, still as root of the new namespaces and before the program's first
+instruction, is **look at itself**: it reads `/proc` and checks that it is process 1, holds no capability,
+has `no_new_privs`, sees a read-only root, and (when denied) has no network interface but `lo`. If any
+check fails it exits 125 with a message and the program is never started. What it saw is written to a file
+the program cannot see and attached to the result: `isolation: isolation enforced (private root; network
+denied; 28 mounts; no new privileges)`. The structured result carries every measured fact and a
+`not_enforced` list (below). The text is in the journal, so a reader of the record sees the level of every
+command and never has to trust that it was asked for.
+
+### What happens when the view cannot be built
+
+There are exactly two behaviours, and no third:
+
+- **Default (`Enforce`): the program is not run.** The result is `launch_failed`, the level is `REFUSED`,
+  and the reason is stated. This is what a non-Linux machine, a kernel without unprivileged user
+  namespaces, and a host that restricts them (Ubuntu 24.04's AppArmor profile does by default) all get.
+- **`--allow-degraded-sandbox`: the person asked for it, in writing, on the command line.** The program
+  then runs with resource limits only, exactly as before this feature, and **every result is labelled
+  `DEGRADED`** with the reason. The choice is written into `session.started` and kept by `resume`.
+
+A record written before this feature (no `isolation` field) resumes under the strict default.
+
+### Permissions you can grant
+
+- `--allow-network` gives *project programs* the host's network. It is all or nothing for the session
+  (it is not per command or per host), it is recorded in `session.started`, the plan approval says so, and
+  the model cannot widen it. With a network the program can send anything it can read to anywhere, and
+  because the network namespace is then shared, it can also reach services listening on loopback and
+  abstract Unix sockets of the host. The instrument and `git` roles never receive it.
+- `--expose-ro DIR` makes one more directory readable at its own path (a dependency cache). It is
+  canonicalised and checked against the credential list above.
+- `--allow-degraded-sandbox` as described.
+- `--private-home` is implied by an enforced view (`HOME` is already private); it only matters in
+  degraded mode.
+
+### What is still not enforced
+
+The record says this too (`not_enforced`), because a claim of isolation that omits its limits is a
+false one:
+
+- **The kernel is shared.** There is no `seccomp` filter and no Landlock ruleset: a program can issue
+  any system call the kernel allows an unprivileged process in its own namespaces, so a kernel
+  vulnerability reachable that way is an escape. User namespaces are themselves a recurring source of such
+  bugs, which is why some hosts disable them. Doing `seccomp` or Landlock needs raw system calls this
+  workspace's `forbid(unsafe_code)` rules out without a dependency; that is the next boundary to close.
+- **Exposed paths are readable.** The system and toolchain directories and anything in `--expose-ro` can
+  be read, and a toolchain directory on `PATH` that happens to hold a secret exposes it. The workspace is
+  writable and the private home persists, so a program can leave anything there for the next command.
+- **Limits are per process, not per tree.** No cgroup is used. The `setrlimit` limits below bind each
+  process; a program that forks many can use many times its CPU and memory allowance, and the launcher
+  can only bound the task count to a fixed number.
+- **The granted network is the host's network**, not a filtered one.
+- **It is not a virtual machine.** Timing, CPU-cache and other side channels of a shared machine are out
+  of scope.
+- **macOS and Windows have no enforced view.** Seatbelt (macOS) and AppContainer/job objects (Windows) are
+  the intended mechanisms and are not implemented; those platforms fail closed unless
+  `--allow-degraded-sandbox` is given, and then run with the environment scrub and, on macOS, the resource
+  limits, and nothing more.
+
+`documentation/limitations.md` repeats this in its own words; `software/crates/aporia-sandbox/tests/isolation.rs`
+is the suite that attacks each row of the table and each item above from inside a running view.
+
+### The environment
+
+Every command the agent starts also gets the same short environment list
+(`aporia_sandbox::minimal_environment()`: `PATH`, `HOME`, `LANG`, `LC_ALL`, `TMPDIR`, `TEMP`, `TMP`,
+`SYSTEMROOT`, `COMSPEC`, plus `ProgramData` on Windows), including the first-slice `investigate` commands
+and the instrument runs; credential-shaped names (whole words such as `KEY`, `TOKEN`, `SECRET`, `PASSWORD`,
+`DSN`; well-known names such as `DATABASE_URL`, `KUBECONFIG`, `PGPASSFILE`; the `GIT_CONFIG_*` family;
+vendor prefixes) are refused even when listed. That is a name policy and cannot see a secret in a file.
+Under an enforced view `HOME` is the private directory, so the policy matters mostly for variables.
+
+`ProgramData` is on the Windows list because it was measured to be needed (#118): `rustc` finds the MSVC
+linker through Visual Studio's instance registry under `%ProgramData%`, and without it a machine with Git
+for Windows runs Git's `link` instead of `link.exe`. It names a machine-wide directory; `USERPROFILE`,
+`APPDATA` and the Visual Studio and SDK variables stay out, and the test suite pins that.
+
+`aporia agent --private-home` is the opt-in for *degraded* mode: every program gets an empty `HOME` (the
+directory `home/` inside the record) instead of yours. The host sets `HOME` after the model's own `env`
+argument, so a program cannot undo it. It is not a jail; the choice is written into `session.started`
+(`"private_home"`) and `resume` keeps it. Both approvals list the variable names a program inherits and
+say whether `HOME` is "yours" or "private", and the plan approval states the isolation of the session.
+
+### Resource limits
+
+Every program the agent runs for the project is started through the same launcher, which sets kernel
+limits on itself with `setrlimit` and then becomes the command, so the limits bind each process of the
+command from its first instruction and the timeout's process-group kill still reaches it. The defaults are
+ceilings for a runaway, not budgets for a build: CPU time per process equal to the timeout plus a second
+(`SIGXCPU`, then `SIGKILL`), memory of half of physical memory and at most 16 GiB (Linux only,
+`RLIMIT_DATA`: macOS rejects `RLIMIT_AS` outright and does not enforce `RLIMIT_DATA`, so it is not
+requested there), one written file of at most 4 GiB, and on Linux at most 1024 more tasks than the user
+already runs (`RLIMIT_NPROC`, a per-user count measured when the command starts). They are fixed, not yet
 options. Each `exec` result records its limits: what was requested, whether the launcher applied them, and
-what is known not to be enforced. The journal keeps a result's text, so the text carries a `limits:` line (and a
-failure's text carries `[limits: …]` when a limit was not applied or is what ended the command); the same
-thing is in the result's structured `limits` field. If a limit cannot be applied the command still runs and the record says
-`applied: false` with the reason; a limit is never reported as applied when it was not. Known gaps,
-stated in the record where they apply: the kernel does not bind a superuser to the task limit; a limit the
-platform cannot apply (memory off Linux, tasks where `/proc` cannot be read) is simply not in `requested`;
-there are no limits on Windows (the launcher is Unix-only). A CPU or file-size stop is named in the failure (`the CPU-time limit set for this command`);
-a memory or task stop appears as a failed allocation or `fork` inside the program and is not attributed.
+what is known not to be enforced. The journal keeps a result's text, so the text carries a `limits:` line
+(and a failure's carries `[limits: …]` when a limit was not applied or is what ended the command). If a
+limit cannot be applied the command still runs and the record says `applied: false` with the reason; a
+limit is never reported as applied when it was not. Known gaps: the kernel does not bind a superuser to the
+task limit; a limit the platform cannot apply (memory off Linux, tasks where `/proc` cannot be read) is not
+in `requested`; there are no limits on Windows (the launcher is Unix-only). A CPU or file-size stop is
+named in the failure; a memory or task stop appears as a failed allocation or `fork` inside the program
+and is not attributed.
 
-What this is **not**: an operating-system jail. The timeout and the cancellation end the
-child's whole process group (on Windows, its tree, best effort), so ordinary workers die with it; a
-process that starts its own session or group is outside that and can outlive it. There is no network
-isolation: a command can still use the network and read any file the user can. [limitations.md](limitations.md) says the same
-things in full.
+Under an enforced view the timeout also ends the program's whole PID namespace: when the launcher's
+parent dies, process 1 of the namespace is killed by the kernel and every process in it with it, so a
+worker that started its own session or group no longer outlives the command (it did before the view
+existed). Off Linux, or degraded, the timeout still ends the process group only, and on Windows the tree
+with `taskkill /T /F`, best effort.
 
 ## The demonstrations
 

@@ -154,9 +154,10 @@ software/crates/
                     comparison, verdict, explanation
   aporia-adapter    the external-computation boundary: a child program, its line protocol, its
                     failure modes, and an example solver to copy
-  aporia-sandbox    the isolated investigation workspace: a complete copy with a digest per file,
-                    path containment, argv-only execution, timeouts, output caps and a scrubbed
-                    environment
+  aporia-sandbox    the investigation workspace and the execution boundary: a complete copy with a
+                    digest per file, path containment, argv-only execution, timeouts, output caps, a
+                    scrubbed environment and, on Linux, a measured private view (read-only toolchain,
+                    private home, no network) that fails closed where it cannot be built
   aporia-agent      the application layer: inspect, plan validation and evidence grounding, the
                     provider boundary (scripted and local HTTP), the orchestrator, the hash-chained
                     investigation journal and the host-generated report

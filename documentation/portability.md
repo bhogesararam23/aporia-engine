@@ -83,6 +83,13 @@ in `software/benchmarks/results/README.md` rather than being explained away.
   other ([reproducibility.md](reproducibility.md#replay)). Replay's semantics are therefore stated as: **bit-exact on the
   platform that produced the archive**; cross-platform equality is an open question, and the answer will
   be a measurement, not a relaxation of the check.
+- **Execution isolation is Linux-only.** The private view (user, mount, PID, IPC, UTS and network
+  namespaces, capabilities dropped, read-only toolchain) needs a Linux kernel with unprivileged user
+  namespaces; CI lifts Ubuntu 24.04's AppArmor restriction on them and sets `APORIA_REQUIRE_ISOLATION=1`
+  so that a runner that cannot isolate fails the sandbox tests instead of skipping them. macOS and Windows
+  have no enforced view: the agent refuses to run a program there unless `--allow-degraded-sandbox` is
+  given, and the demonstrations pass that flag. Seatbelt (macOS) and AppContainer/job objects (Windows)
+  are the intended mechanisms and are not implemented, so nothing here claims them.
 - **Process teardown.** A command the agent starts leads a process group of its own on Unix, and a
   timeout, a cancellation or a normal exit kills the whole group; on Windows the tree is ended with
   `taskkill /T /F`, best effort, with no job object. A process that starts its own session or group

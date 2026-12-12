@@ -18,12 +18,14 @@ fn usage() -> &'static str {
     "usage: aporia investigate <project-dir> --objective TEXT --provider PROVIDER\n\
      \x20   [--model NAME] [--api-key-env VAR] [--ca-file FILE] [--workdir DIR] [--approve]\n\
      \x20   [--allow-exec PROGRAM]... [--max-turns N] [--max-tool-calls N] [--timeout MS]\n\
-     \x20   [--provider-timeout MS]\n\
+     \x20   [--provider-timeout MS] [--allow-network] [--allow-degraded-sandbox] [--expose-ro DIR]...\n\
+     \x20   (a compatibility command: `aporia agent` is the workbench and takes the same flags)\n\
      \x20   inspect a project, propose an evidence-backed plan, and run the approved tasks in a\n\
      \x20   sandbox copy. PROVIDER is `scripted:<transcript.json>`, `http://host:port/v1` or\n\
      \x20   `https://host/v1` (with --model; HTTPS also takes --api-key-env and --ca-file). The plan is printed and refused unless --approve is given or stdin\n\
      \x20   is a terminal. --allow-exec names a program an exec task may run; with none, exec\n\
-     \x20   tasks are rejected. The source is read; all execution happens in the copy.\n\
+     \x20   tasks are rejected. The source is read; all execution happens in the copy, in a private view\n\
+     \x20   (see `aporia agent help`): without it a program is not run unless --allow-degraded-sandbox.\n\
      \x20 investigate report <investigation-dir>\n\
      \x20   verify a finished record and print its report without executing anything\n\
      \x20 help | --help                  this text\n\

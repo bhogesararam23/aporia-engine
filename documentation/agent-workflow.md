@@ -34,10 +34,19 @@ aporia investigate report <investigation-dir>
   *name* of the variable holding the key) and `--ca-file FILE`. These flags, their checks and the
   provider code are shared with `aporia agent` (one `ProviderSpec` in `aporia-agent`), so the two
   commands cannot disagree about what a provider flag means. There is no vendor-specific adapter.
-- **`investigate` or `agent`?** `investigate` is the first slice, kept and unchanged: one run, one plan,
-  approved once, with no conversation, resume or export. Use `aporia agent`
-  ([agent-workbench.md](agent-workbench.md)) for anything that needs to be paused, resumed, revised or
-  exported, or where you want to talk to the session.
+- **`investigate` or `agent`? A decision (v0.3): `aporia agent` is the product, `investigate` is a
+  frozen compatibility command.** They overlapped because the first slice was built before the
+  workbench and the workbench grew to contain all of it. Removing `investigate` would break committed
+  records (`aporia investigate report` still verifies them), the corpus demonstration in
+  `examples/investigate/` and every script that calls it; keeping two diverging products would double the
+  surface that has to be secured. So: `investigate` keeps its arguments, its exit statuses, its record
+  schema (changed only by *additive* fields, such as the isolation each task ran under) and its
+  one-run, one-plan, approved-once behaviour, and it gets **no new capability**: no resume, patching,
+  conversation or export, and none is planned. The execution boundary is not allowed to diverge, so it
+  runs its tasks through the same launcher and the same isolation policy as `agent` and takes the same
+  `--allow-network`, `--allow-degraded-sandbox` and `--expose-ro` flags, with the same fail-closed default.
+  Use `aporia agent` ([agent-workbench.md](agent-workbench.md)) for anything new. A future change that
+  would make `investigate` need its own execution path is a reason to retire it, not to fork the sandbox.
 - The plan is printed and **refused** unless `--approve` is given or standard input is a terminal.
 - `--allow-exec` names a bare program an `exec` task may run. With none, any `exec` task is rejected
   before approval.
