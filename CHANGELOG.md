@@ -9,6 +9,24 @@ those are read later, possibly by another build.
 
 ### Changed behaviour you can see
 
+- **The Linux view now also carries a Landlock ruleset and a seccomp system-call filter, both measured from
+  inside and reported (#86).** After capabilities are dropped, the launcher restricts the filesystem with a
+  Landlock ruleset built from the same paths the mounts expose (so the kernel's access check restates the
+  view; `/proc` becomes read-only; the directories *above* an exposure can be walked through but no longer
+  listed), then installs a classic-BPF **denylist**: mounting and the new mount API, `setns`, nested user
+  namespaces (`unshare` and `clone` with `CLONE_NEWUSER`; `clone3` is answered `ENOSYS` so libc falls back to
+  the `clone` that can be inspected), `bpf`, `perf_event_open`, `userfaultfd`, `io_uring`, keyrings, module
+  loading, cross-process memory access, clock and hostname changes. A foreign or x32 system-call ABI kills the
+  process. On a kernel with Landlock ABI 6 the ruleset also stops the command connecting to an abstract Unix
+  socket created outside it, which closes the gap that remained when the host's network is granted. What
+  was applied is read back (the kernel's own seccomp counters, a refused listing of `/`, a refused connection
+  to a socket created before the restriction) and the launch fails if it disagrees. **A kernel or
+  architecture without a layer** gets `…_status=unsupported: <why>` in the report and a matching entry in
+  `not_enforced`, and the command still runs; `IsolationPolicy::require_hardening()` (launcher
+  `--require-hardening`) refuses instead. A layer that exists but fails to apply always refuses. Still true,
+  and stated in every record: a denylist is not an allowlist (anything it does not name, `ptrace` and the
+  socket interface among it, reaches the kernel). The code is a new crate, `aporia-hardening`, the only one
+  allowed `unsafe`; it depends only on `libc`.
 - **The programs the agent runs are now confined by a kernel-enforced private view on Linux, measured and
   reported on every command (#86).** Resource limits bound how much a command can use; this bounds what it
   can see and reach. The launcher builds a private root (workspace writable; system and toolchain
@@ -21,8 +39,9 @@ those are read later, possibly by another build.
   `--allow-degraded-sandbox` and every result is labelled `DEGRADED`. New flags: `--allow-network` (the
   host's network for project programs, session-wide and recorded), `--expose-ro DIR` (a read-only
   directory, refused for `/`, the home directory and credential directories) and
-  `--allow-degraded-sandbox`. Not done, and stated in every record: no `seccomp`/Landlock, per-process
-  rather than per-tree limits, exposed paths are readable, no macOS or Windows view.
+  `--allow-degraded-sandbox`. Not done, and stated in every record: a system-call denylist rather than an
+  allowlist (see the entry above), per-process rather than per-tree limits, exposed paths are readable, no
+  macOS or Windows view.
   **Upgrade note:** an existing workflow that ran programs unisolated on macOS or Windows must add
   `--allow-degraded-sandbox`; on Linux a toolchain that kept state in `~/.cargo` or `~/.cache` now sees
   an empty private home, and a project that needs the network or a package cache must be given it
@@ -208,7 +227,11 @@ Changes within a schema, with the reader's treatment of records that predate the
   gave. Tool results of `run_command` and `instrument_run` gained an `isolation` object (the measured
   facts and the `not_enforced` list) and a text line, and an `investigate` `task.completed` event and
   report gained `isolation` (text; absent from tasks that never ran). Readers that ignore unknown fields
-  are unaffected.
+  are unaffected. The `measured` object of an enforced view gained `landlock_*` and `seccomp_*` keys
+  (`seccomp_status`, `seccomp_denied`, `seccomp_filters`, `seccomp_mode`, `landlock_status`, `landlock_abi`,
+  `landlock_handled_fs`, `landlock_scopes`, `landlock_rules`, `landlock_missing`, two `landlock_probe_*`
+  results); a record written before has none of them, and its `not_enforced` still says "no system-call
+  filter", which was true of it.
 - **Agent `session.started` event** — gained `private_home` (a boolean, #27). A record without it is
   read as `false`, the user's own `HOME`, which is what it ran with.
 - **Agent record manifest** — gained a `derived` object holding the digests of `report.md` and

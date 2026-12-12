@@ -157,7 +157,12 @@ software/crates/
   aporia-sandbox    the investigation workspace and the execution boundary: a complete copy with a
                     digest per file, path containment, argv-only execution, timeouts, output caps, a
                     scrubbed environment and, on Linux, a measured private view (read-only toolchain,
-                    private home, no network) that fails closed where it cannot be built
+                    private home, no network, a seccomp denylist and a Landlock ruleset) that fails closed where it cannot
+                    be built
+  aporia-hardening  the two kernel layers the sandbox applies last, on Linux only: a seccomp system-call
+                    denylist and a Landlock ruleset. The one crate in the workspace allowed `unsafe`
+                    (it holds the raw system calls, each with a safety argument), and it depends only
+                    on `libc`; the rest of the workspace still forbids it
   aporia-agent      the application layer: inspect, plan validation and evidence grounding, the
                     provider boundary (scripted and local HTTP), the orchestrator, the hash-chained
                     investigation journal and the host-generated report
@@ -193,7 +198,8 @@ line tools on macOS. On Linux the HTTPS provider also needs the OpenSSL developm
 library and need nothing extra. Python 3 and git are optional and each used by one thing: the
 language-boundary fixture and three checkout tests. Apart from the TLS binding (`native-tls`, used only
 for HTTPS endpoints, by `aporia agent` and `aporia investigate`), `rustix` on Unix (ending a command's
-process group without `unsafe`) and the handful of crates `cargo` fetches for them, there is no
+process group without `unsafe`), `libc` on Linux (the seccomp and Landlock system calls, in the one
+crate that may use `unsafe`) and the handful of crates `cargo` fetches for them, there is no
 dependency, and no service to configure. From `software/`:
 
 ```sh
