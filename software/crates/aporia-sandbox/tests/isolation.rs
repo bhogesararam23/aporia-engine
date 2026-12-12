@@ -141,7 +141,7 @@ fn the_view_is_measured_from_inside_and_the_report_says_so() {
         report
             .not_enforced
             .iter()
-            .any(|gap| gap.contains("seccomp")),
+            .any(|gap| gap.contains("denylist")),
         "a report must name the gaps it knows about: {report:?}"
     );
 }
@@ -191,23 +191,42 @@ fn a_file_outside_every_exposure_does_not_exist_for_the_command() {
     assert!(answer.starts_with("DENIED read"), "{answer}");
     assert!(answer.contains("No such file"), "{answer}");
     assert!(!answer.contains("PRIVATE"), "{answer}");
-    // The directories above an exposure exist only as the way to it: the parent of the workspace
-    // lists the workspace and nothing else, so the host's layout is not there to walk.
+    // The directories above an exposure exist only as the way to it: they can be walked through
+    // but not listed (Landlock refuses the listing; the host's layout is not there to enumerate).
+    // `/home` holds the private home's mount point and nothing else the ruleset names.
+    let listing = rig.probe(&["list", "/home"]);
+    assert!(
+        listing.starts_with("DENIED list") && listing.contains("Permission denied"),
+        "{listing}"
+    );
+    // The test's own directory is under `/tmp`, which is the command's private, writable temporary
+    // directory, so the rule for `/tmp` covers it: it lists the workspace mount point and nothing else.
     let parent = rig.temp.path().to_str().expect("utf8");
-    let listing = rig.probe(&["list", parent]);
-    assert_eq!(listing, "OK list workspace", "{listing}");
+    if parent.starts_with("/tmp/") {
+        let listing = rig.probe(&["list", parent]);
+        assert_eq!(listing, "OK list workspace", "{listing}");
+    }
+    // ... and the way through still works, which is all an exposure needs.
+    let inside = rig.probe(&["list", rig.workspace.to_str().expect("utf8")]);
+    assert_eq!(inside, "OK list", "{inside}");
 }
 
 #[test]
 fn the_whole_view_is_a_short_list() {
     require_isolation!();
     let rig = rig("fs-root");
-    let listing = rig.probe(&["list", "/"]);
-    let names: Vec<&str> = listing
-        .strip_prefix("OK list ")
-        .expect("listing")
-        .split(',')
+    // `/` itself cannot be listed (Landlock), so the view's shape is read from its mount table, which
+    // the kernel keeps for this namespace: the first component of every mount point.
+    let mountinfo = rig.probe(&["read", "/proc/self/mountinfo"]);
+    let mut names: Vec<String> = mountinfo
+        .lines()
+        .filter_map(|line| line.split_whitespace().nth(4))
+        .filter_map(|point| point.trim_start_matches('/').split('/').next())
+        .filter(|name| !name.is_empty())
+        .map(str::to_string)
         .collect();
+    names.sort();
+    names.dedup();
     for forbidden in [
         "root",
         "home_real",
@@ -220,20 +239,33 @@ fn the_whole_view_is_a_short_list() {
         "boot",
     ] {
         assert!(
-            !names.contains(&forbidden),
-            "`/{forbidden}` is visible inside the view: {names:?}"
+            !names.iter().any(|name| name == forbidden),
+            "`/{forbidden}` is mounted inside the view: {names:?}"
+        );
+        // And nothing is there to find by name either: the kernel answers "no such file", not
+        // "permission denied", so there is no directory behind the refusal.
+        let answer = rig.probe(&["read", &format!("/{forbidden}")]);
+        assert!(answer.contains("No such file"), "/{forbidden}: {answer}");
+    }
+    for expected in ["usr", "proc", "tmp"] {
+        assert!(
+            names.iter().any(|name| name == expected),
+            "`/{expected}` missing: {names:?}"
         );
     }
-    assert!(names.contains(&"usr") && names.contains(&"proc") && names.contains(&"tmp"));
-    // The files of `/etc` that hold identities and keys are not among the few that are exposed.
-    let etc = rig.probe(&["list", "/etc"]);
+    let root = rig.probe(&["list", "/"]);
     assert!(
-        !etc.contains("shadow") && !etc.contains("ssh") && !etc.contains("sudoers"),
-        "{etc}"
+        root.starts_with("DENIED list") && root.contains("Permission denied"),
+        "the root of the view must not be listable: {root}"
     );
+    // The files of `/etc` that hold identities and keys are not among the few that are exposed.
     assert!(
         rig.probe(&["read", "/etc/shadow"]).starts_with("DENIED"),
         "/etc/shadow must not be there"
+    );
+    assert!(
+        rig.probe(&["read", "/etc/ssh"]).contains("No such file"),
+        "/etc/ssh must not be there"
     );
 }
 
@@ -664,9 +696,20 @@ fn what_is_exposed_is_readable_and_the_kernel_is_shared() {
     // There is no virtual machine: the command runs on the host's kernel and can say which.
     let host = std::fs::read_to_string("/proc/sys/kernel/osrelease").expect("host kernel");
     assert_eq!(rig.probe(&["uname"]), format!("OK uname {}", host.trim()));
-    // No syscall filter is installed, and the report says it is not.
+    // A system-call *denylist* is installed, not an allowlist, and the report says so: what it does
+    // not name still reaches the kernel. `ptrace` is the example the docs give, so it is the one tested.
     let status = rig.run(&["status"]).stdout.text;
-    assert!(status.contains("Seccomp:\t0"), "{status}");
+    assert!(status.contains("Seccomp:\t2"), "{status}");
+    let outcome = rig.run(&["echo", "x"]);
+    assert!(
+        outcome
+            .isolation
+            .not_enforced
+            .iter()
+            .any(|gap| gap.contains("is a denylist") && gap.contains("`ptrace`")),
+        "{:?}",
+        outcome.isolation.not_enforced
+    );
 }
 
 #[test]
@@ -687,4 +730,246 @@ fn a_command_can_read_and_leak_what_the_workspace_holds_when_the_network_is_gran
             .iter()
             .any(|gap| gap.contains("anything it can read it can send"))
     );
+}
+
+// ---------------------------------------------------------------------------------------------
+// The kernel layers: a system-call filter and a Landlock ruleset, measured and attacked from inside
+// ---------------------------------------------------------------------------------------------
+
+/// The Landlock ABI this kernel offers, or `None` where it has none (the tests then say so).
+fn landlock_abi() -> Option<u32> {
+    match aporia_hardening::landlock::abi() {
+        Ok(abi) => Some(abi),
+        Err(error) => {
+            assert!(
+                std::env::var_os("APORIA_REQUIRE_LANDLOCK").is_none(),
+                "APORIA_REQUIRE_LANDLOCK is set but: {error}"
+            );
+            eprintln!("skipped Landlock assertions: {error}");
+            None
+        }
+    }
+}
+
+/// What a probe made in this (unfiltered) test process answers: the control that shows the filter,
+/// not the kernel, did the refusing inside.
+fn outside(name: &str) -> String {
+    match aporia_hardening::probe::attempt(name) {
+        Ok(text) | Err(text) => text,
+    }
+}
+
+#[test]
+fn the_view_reports_what_each_kernel_layer_enforced_as_the_kernel_counts_it() {
+    require_isolation!();
+    let rig = rig("hardening-report");
+    let outcome = rig.run(&["echo", "x"]);
+    let report = &outcome.isolation;
+    assert_eq!(report.level, IsolationLevel::Enforced);
+    assert_eq!(report.fact("seccomp_status"), Some("enforced"));
+    assert_eq!(report.fact("seccomp_mode"), Some("2"));
+    assert_eq!(
+        report.fact("seccomp"),
+        Some("2"),
+        "read from /proc, not remembered"
+    );
+    assert_eq!(report.fact("seccomp_filters"), Some("1"));
+    assert!(
+        report
+            .fact("seccomp_denied")
+            .and_then(|count| count.parse::<u32>().ok())
+            .is_some_and(|count| count > 40),
+        "{:?}",
+        report.measured
+    );
+    assert!(
+        report.describe().contains("seccomp denylist"),
+        "{}",
+        report.describe()
+    );
+    if let Some(abi) = landlock_abi() {
+        assert_eq!(report.fact("landlock_status"), Some("enforced"));
+        // The ABI in the report is the kernel's, not a constant of ours.
+        assert_eq!(report.fact("landlock_abi"), Some(abi.to_string().as_str()));
+        assert_eq!(report.fact("landlock_probe_list_root"), Some("denied"));
+        let scoped = report
+            .fact("landlock_scopes")
+            .is_some_and(|scopes| scopes.contains("abstract_unix_socket"));
+        assert_eq!(
+            scoped,
+            abi >= 6,
+            "scopes exist from ABI 6: {:?}",
+            report.measured
+        );
+        assert!(report.fact("landlock_rules").is_some_and(|n| n != "0"));
+    } else {
+        assert!(
+            report
+                .fact("landlock_status")
+                .is_some_and(|status| status.starts_with("unsupported")),
+            "{:?}",
+            report.measured
+        );
+        assert!(
+            report
+                .not_enforced
+                .iter()
+                .any(|gap| gap.contains("no Landlock"))
+        );
+    }
+}
+
+#[test]
+fn a_nested_user_namespace_is_refused_by_the_filter_not_by_a_missing_capability() {
+    require_isolation!();
+    let rig = rig("filter-userns");
+    // Outside, an unprivileged process can create one: that is what the isolation itself uses, and
+    // it is the way back to a full capability set inside it.
+    assert!(
+        outside("userns").starts_with("created"),
+        "control: {}",
+        outside("userns")
+    );
+    let answer = rig.probe(&["syscall", "userns"]);
+    assert!(
+        answer.starts_with("DENIED syscall errno 1 "),
+        "EPERM from the filter: {answer}"
+    );
+}
+
+#[test]
+fn what_the_filter_names_is_refused_with_the_errno_it_documents() {
+    require_isolation!();
+    let rig = rig("filter-calls");
+    for (name, expected, why) in [
+        // `clone3` is answered ENOSYS so libc falls back to the `clone` the filter can inspect.
+        ("clone3", "errno 38 ", "clone3 is not offered"),
+        ("io_uring", "errno 1 ", "io_uring is refused"),
+        ("keyctl", "errno 1 ", "keyrings are refused"),
+    ] {
+        let control = outside(name);
+        assert!(
+            !control.starts_with(expected),
+            "{name}: this environment already answers `{control}` outside the view, so the \
+             answer inside would prove nothing about the filter"
+        );
+        let answer = rig.probe(&["syscall", name]);
+        assert!(
+            answer.starts_with(&format!("DENIED syscall {expected}")),
+            "{why}: {answer} (outside: {control})"
+        );
+    }
+}
+
+#[test]
+fn ordinary_work_still_runs_under_the_filter() {
+    require_isolation!();
+    let rig = rig("filter-ordinary");
+    // Threads, a child process, a socket, a file write: what a build or a test run does.
+    assert_eq!(rig.probe(&["echo", "alive"]), "alive");
+    assert!(rig.probe(&["loopback"]).starts_with("OK loopback"));
+    let target = rig.workspace.join("under-filter.txt");
+    assert!(
+        rig.probe(&["put", target.to_str().expect("utf8"), "x"])
+            .starts_with("OK put")
+    );
+    let outcome = rig.run(&["tasks", "4"]);
+    assert!(
+        outcome.stdout.text.contains("started 4 of 4"),
+        "{}",
+        outcome.stdout.text
+    );
+}
+
+#[test]
+fn landlock_refuses_what_the_mounts_would_have_allowed_and_keeps_what_the_view_exposes() {
+    require_isolation!();
+    if landlock_abi().is_none() {
+        return;
+    }
+    let rig = rig("landlock-files");
+    // `/proc` is mounted writable but belongs to the command's own PID namespace; the ruleset makes
+    // it read-only. Writing a process's own name is allowed to its owner without it.
+    let answer = rig.probe(&["put", "/proc/self/comm", "renamed"]);
+    assert!(
+        answer.starts_with("DENIED put") && answer.contains("Permission denied"),
+        "{answer}"
+    );
+    // What the view exposes for writing is still writable: workspace, private temp, home, shared memory.
+    for path in ["/tmp/ok", "/dev/shm/ok", "/home/aporia/ok", "/dev/null"] {
+        let answer = rig.probe(&["put", path, "x"]);
+        assert!(answer.starts_with("OK put"), "{path}: {answer}");
+    }
+    // The devices keep working for what a program does with them.
+    assert!(rig.probe(&["list", "/dev"]).contains("urandom"));
+}
+
+#[test]
+fn an_abstract_socket_on_a_shared_network_is_refused_where_landlock_can_scope_it() {
+    require_isolation!();
+    let Some(abi) = landlock_abi() else {
+        return;
+    };
+    let rig = rig("landlock-abstract");
+    let name = format!("aporia-landlock-{}", std::process::id());
+    let address = std::os::unix::net::SocketAddr::from_abstract_name(&name).expect("name");
+    let _listener = std::os::unix::net::UnixListener::bind_addr(&address).expect("abstract");
+    // With the host's network granted the network namespace is shared, so the abstract socket is
+    // *in* the command's namespace: nothing but Landlock stands between them.
+    let mut argv = vec![fixture().to_string(), "abstract".to_string(), name.clone()];
+    let outcome = aporia_sandbox::exec_in(
+        &rig.workspace,
+        &ExecSpec::new(std::mem::take(&mut argv))
+            .with_timeout(20_000)
+            .with_isolation(
+                rig.policy().with_network(NetworkAccess::Allowed),
+                Path::new(fixture()),
+            ),
+    );
+    let answer = outcome.stdout.text.trim().to_string();
+    if abi >= 6 {
+        assert!(
+            answer.starts_with("DENIED abstract") && answer.contains("Operation not permitted"),
+            "ABI {abi} scopes abstract sockets: {answer}"
+        );
+        assert_eq!(
+            outcome.isolation.fact("landlock_probe_abstract_socket"),
+            Some("denied")
+        );
+    } else {
+        // The honest answer on an older kernel: reachable, and the report names it as not enforced.
+        assert!(answer.starts_with("OK abstract"), "ABI {abi}: {answer}");
+        assert!(
+            outcome
+                .isolation
+                .not_enforced
+                .iter()
+                .any(|gap| gap.contains("cannot scope abstract Unix sockets")),
+            "{:?}",
+            outcome.isolation.not_enforced
+        );
+    }
+}
+
+#[test]
+fn hardening_can_be_required_and_is_then_met_or_the_command_does_not_run() {
+    require_isolation!();
+    let rig = rig("require-hardening");
+    let outcome = rig.run_with(rig.policy().require_hardening(), &["echo", "ran"]);
+    if landlock_abi().is_some() {
+        assert!(
+            matches!(outcome.status, ExecStatus::Completed),
+            "{:?}",
+            outcome.status
+        );
+        assert_eq!(outcome.stdout.text.trim(), "ran");
+        assert_eq!(outcome.isolation.fact("landlock_status"), Some("enforced"));
+    } else {
+        assert!(
+            matches!(outcome.status, ExecStatus::LaunchFailed(_)),
+            "{:?}",
+            outcome.status
+        );
+        assert!(outcome.stdout.text.is_empty());
+    }
 }

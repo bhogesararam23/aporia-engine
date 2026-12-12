@@ -127,6 +127,7 @@ dependencies = [
 name = "aporia-sandbox"
 version = "0.1.0"
 dependencies = [
+ "aporia-hardening",
  "aporia-store",
  "rustix",
 ]
