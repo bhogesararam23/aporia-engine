@@ -451,8 +451,8 @@ pub fn exec_in_with_cancel(
         isolated,
         isolation,
     } = plan;
-    let mut child = match spawn(directory, spec, &argv, isolated.as_ref()) {
-        Ok(child) => child,
+    let (mut child, tree) = match spawn(directory, spec, &argv, isolated.as_ref()) {
+        Ok(started) => started,
         Err(reason) => {
             let mut outcome = failure(reason, started, true, limits);
             outcome.isolation = isolation;
@@ -474,7 +474,7 @@ pub fn exec_in_with_cancel(
     // whose first launch is delayed by a policy verdict could report a 5-second child as having
     // no timeout at all, because the launch itself had already spent the budget.
     let deadline = spawned + Duration::from_millis(spec.timeout_ms.max(1));
-    let ended = wait_for(&mut child, deadline, cancel);
+    let ended = wait_for(&mut child, &tree, deadline, cancel);
     let (exit_status, status) = match ended {
         WaitEnd::Exited(status) => (Some(status), ExecStatus::Completed),
         WaitEnd::TimedOut => (None, ExecStatus::Timeout),
@@ -550,6 +550,7 @@ pub fn exec_in_with_cancel(
         return outcome;
     }
 
+    tree.describe_into(&mut limits, &spec.limits);
     ExecOutcome {
         status,
         exit_code,
@@ -787,6 +788,7 @@ fn plan_command(directory: &Path, spec: &ExecSpec) -> Result<Plan, Box<Refusal>>
 /// The macOS view: a Seatbelt profile for this command, probed before the command is allowed to run.
 /// Everything that can go wrong is an `Err` the caller turns into a refusal or, by permission, a
 /// degraded run: a missing `sandbox-exec`, a profile the system rejects, a probe that found a hole.
+#[allow(clippy::too_many_lines)] // one linear sequence: profile, probe, argv
 fn plan_seatbelt(
     directory: &Path,
     spec: &ExecSpec,
@@ -909,8 +911,13 @@ fn isolation_unavailable(
 ) -> Option<String> {
     if !cfg!(any(target_os = "linux", target_os = "macos")) {
         return Some(format!(
-            "filesystem and network isolation is implemented on Linux (namespaces, Landlock, seccomp) and macOS (Seatbelt) only, and this is {}",
-            std::env::consts::OS
+            "filesystem and network isolation is implemented on Linux (namespaces, Landlock, seccomp) and macOS (Seatbelt) only, and this is {}{}",
+            std::env::consts::OS,
+            if cfg!(windows) {
+                "; a job object bounds and ends the command's process tree but restricts neither files nor network, and AppContainer is not implemented"
+            } else {
+                ""
+            }
         ));
     }
     let Some(launcher) = spec.launcher.as_deref() else {
@@ -948,6 +955,14 @@ fn effective_command(spec: &ExecSpec) -> (Vec<String>, LimitReport) {
     if !spec.limits.any() {
         return (spec.argv.clone(), LimitReport::unlimited());
     }
+    if cfg!(windows) {
+        // No launcher is involved: the host places the command in a job object as it starts it, and
+        // the report is completed from what the kernel says about that job once the command ran.
+        return (
+            spec.argv.clone(),
+            LimitReport::not_applied(&spec.limits, "the job object was not read back"),
+        );
+    }
     let Some(launcher) = spec.launcher.as_deref() else {
         return (
             spec.argv.clone(),
@@ -983,7 +998,7 @@ fn spawn(
     spec: &ExecSpec,
     argv: &[String],
     isolated: Option<&Isolated>,
-) -> Result<Child, String> {
+) -> Result<(Child, Tree), String> {
     let mut command = Command::new(&argv[0]);
     command
         .args(&argv[1..])
@@ -1023,9 +1038,98 @@ fn spawn(
         use std::os::unix::process::CommandExt;
         command.process_group(0);
     }
-    command
+    #[cfg(windows)]
+    {
+        spawn_in_job(&mut command, spec)
+    }
+    #[cfg(not(windows))]
+    {
+        command
+            .spawn()
+            .map(|child| (child, Tree::default()))
+            .map_err(|error| format!("cannot start `{}`: {error}", spec.argv[0]))
+    }
+}
+
+/// Start the command suspended, put it in a job object, and only then let it run, so that it and
+/// everything it starts are in the job from its first instruction. Not being able to do that is a
+/// refusal: a tree that cannot be ended is not something to run.
+#[cfg(windows)]
+fn spawn_in_job(command: &mut Command, spec: &ExecSpec) -> Result<(Child, Tree), String> {
+    use aporia_hardening::job::{Job, JobLimits};
+    use std::os::windows::process::CommandExt;
+    const CREATE_SUSPENDED: u32 = 0x0000_0004;
+    let job = Job::create(&JobLimits {
+        memory_bytes: spec.limits.memory_bytes,
+        active_processes: spec
+            .limits
+            .tasks
+            .map(|tasks| u32::try_from(tasks.min(MAX_TREE_TASKS)).unwrap_or(u32::MAX)),
+        cpu_seconds: spec.limits.cpu_seconds,
+    })
+    .map_err(|error| {
+        format!(
+            "cannot create the job object for `{}`: {error}",
+            spec.argv[0]
+        )
+    })?;
+    command.creation_flags(CREATE_SUSPENDED);
+    let mut child = command
         .spawn()
-        .map_err(|error| format!("cannot start `{}`: {error}", spec.argv[0]))
+        .map_err(|error| format!("cannot start `{}`: {error}", spec.argv[0]))?;
+    if let Err(error) = job.assign_and_resume(&child) {
+        let _ = child.kill();
+        let _ = child.wait();
+        return Err(format!(
+            "cannot place `{}` in its job object, so its process tree could not be ended: {error}",
+            spec.argv[0]
+        ));
+    }
+    Ok((child, Tree { job: Some(job) }))
+}
+
+/// What ends a command's descendants: a process group on Unix (the child leads one), a job object on
+/// Windows (the child and everything it starts are in one).
+#[derive(Default)]
+struct Tree {
+    #[cfg(windows)]
+    job: Option<aporia_hardening::job::Job>,
+}
+
+impl Tree {
+    /// Kill everything the child started that is still running. Best effort: the usual case is that
+    /// there is nothing left, which is not an error.
+    #[cfg_attr(not(windows), allow(clippy::unused_self))]
+    fn end_descendants(&self, child: &Child) {
+        #[cfg(unix)]
+        {
+            use rustix::process::{Pid, Signal, kill_process_group};
+            if let Some(group) = i32::try_from(child.id()).ok().and_then(Pid::from_raw) {
+                let _ = kill_process_group(group, Signal::KILL);
+            }
+        }
+        #[cfg(windows)]
+        {
+            let _ = child;
+            if let Some(job) = &self.job {
+                job.terminate();
+            }
+        }
+        #[cfg(not(any(unix, windows)))]
+        let _ = child;
+    }
+
+    /// Say what the job did and what it did not, in the limit report. Only a job reads back from the
+    /// kernel; elsewhere the launcher's own report stands.
+    #[cfg_attr(not(windows), allow(clippy::unused_self))]
+    fn describe_into(&self, report: &mut LimitReport, requested: &ResourceLimits) {
+        #[cfg(windows)]
+        if let Some(job) = &self.job {
+            report.note_job(&job.readback(), requested);
+        }
+        #[cfg(not(windows))]
+        let _ = (report, requested);
+    }
 }
 
 enum WaitEnd {
@@ -1035,28 +1139,33 @@ enum WaitEnd {
     Failed(String),
 }
 
-fn wait_for(child: &mut Child, deadline: Instant, cancel: Option<&AtomicBool>) -> WaitEnd {
+fn wait_for(
+    child: &mut Child,
+    tree: &Tree,
+    deadline: Instant,
+    cancel: Option<&AtomicBool>,
+) -> WaitEnd {
     loop {
         if cancel.is_some_and(|flag| flag.load(Ordering::SeqCst)) {
-            end_tree(child);
+            end_tree(child, tree);
             return WaitEnd::Cancelled;
         }
         match child.try_wait() {
             Ok(Some(status)) => {
                 // The child is gone; anything it left running is not part of the result and would
                 // go on writing into the workspace after the tool result is recorded.
-                end_descendants(child);
+                tree.end_descendants(child);
                 return WaitEnd::Exited(status);
             }
             Ok(None) => {
                 if Instant::now() >= deadline {
-                    end_tree(child);
+                    end_tree(child, tree);
                     return WaitEnd::TimedOut;
                 }
                 thread::sleep(Duration::from_millis(5));
             }
             Err(error) => {
-                end_tree(child);
+                end_tree(child, tree);
                 return WaitEnd::Failed(format!("cannot wait for the child: {error}"));
             }
         }
@@ -1064,34 +1173,11 @@ fn wait_for(child: &mut Child, deadline: Instant, cancel: Option<&AtomicBool>) -
 }
 
 /// End the child and everything it started, and reap the child.
-fn end_tree(child: &mut Child) {
-    end_descendants(child);
+fn end_tree(child: &mut Child, tree: &Tree) {
+    tree.end_descendants(child);
     let _ = child.kill();
     let _ = child.wait();
 }
-
-/// Kill the process group the child leads (Unix), or its process tree (Windows). Best effort: the
-/// group may already be empty, which is the usual case and not an error.
-#[cfg(unix)]
-fn end_descendants(child: &Child) {
-    use rustix::process::{Pid, Signal, kill_process_group};
-    if let Some(group) = i32::try_from(child.id()).ok().and_then(Pid::from_raw) {
-        let _ = kill_process_group(group, Signal::KILL);
-    }
-}
-
-#[cfg(windows)]
-fn end_descendants(child: &Child) {
-    // `taskkill /T` walks the tree; there is no safe-Rust job-object API in `std`.
-    let _ = Command::new("taskkill")
-        .args(["/T", "/F", "/PID", &child.id().to_string()])
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status();
-}
-
-#[cfg(not(any(unix, windows)))]
-fn end_descendants(_child: &Child) {}
 
 fn finish_capture(
     stdout_state: &Arc<Mutex<CaptureState>>,

@@ -78,7 +78,13 @@ impl Rig {
 fn the_view_is_measured_by_a_probe_under_the_profile_and_reported_per_protection() {
     let rig = rig("measured");
     let outcome = rig.run_with(rig.policy(), &["echo", "inside"]);
-    assert_eq!(outcome.stdout.text.trim(), "inside", "{:?} {}", outcome.status, outcome.stderr.text);
+    assert_eq!(
+        outcome.stdout.text.trim(),
+        "inside",
+        "{:?} {}",
+        outcome.status,
+        outcome.stderr.text
+    );
     let report = &outcome.isolation;
     assert_eq!(report.level, IsolationLevel::Enforced, "{report:?}");
     assert_eq!(report.fact("platform"), Some("macos"));
@@ -91,7 +97,12 @@ fn the_view_is_measured_by_a_probe_under_the_profile_and_reported_per_protection
         ("seatbelt_probe_loopback", "denied"),
         ("seatbelt_probe_descriptors", "0"),
     ] {
-        assert_eq!(report.fact(key), Some(expected), "{key}: {:?}", report.measured);
+        assert_eq!(
+            report.fact(key),
+            Some(expected),
+            "{key}: {:?}",
+            report.measured
+        );
     }
     let state = |name: &str| {
         report
@@ -119,7 +130,10 @@ fn a_file_outside_every_exposure_cannot_be_read_written_or_listed() {
     assert!(!read.contains("host secret"));
     let put = rig.probe(&["put", &secret, "planted"]);
     assert!(put.starts_with("DENIED put"), "{put}");
-    assert_eq!(std::fs::read_to_string(&secret).expect("read back"), "host secret");
+    assert_eq!(
+        std::fs::read_to_string(&secret).expect("read back"),
+        "host secret"
+    );
     let listing = rig.probe(&["list", &rig.temp.path().to_string_lossy()]);
     assert!(listing.starts_with("DENIED list"), "{listing}");
     // The control: the workspace is writable, and the write is the host's file.
@@ -136,12 +150,22 @@ fn the_network_is_refused_including_the_hosts_loopback_unless_it_was_granted() {
     let refused = rig.probe(&["connect", &address]);
     assert!(refused.starts_with("DENIED connect"), "{refused}");
     listener.set_nonblocking(true).expect("nonblocking");
-    assert!(listener.accept().is_err(), "the command reached the host's loopback");
+    assert!(
+        listener.accept().is_err(),
+        "the command reached the host's loopback"
+    );
     let own = rig.probe(&["loopback"]);
     assert!(own.starts_with("DENIED loopback"), "{own}");
     // A grant is the host's network, reported as degraded protection, and reachable.
-    let granted = rig.run_with(rig.policy().with_network(NetworkAccess::Allowed), &["connect", &address]);
-    assert!(granted.stdout.text.starts_with("OK connect"), "{}", granted.stdout.text);
+    let granted = rig.run_with(
+        rig.policy().with_network(NetworkAccess::Allowed),
+        &["connect", &address],
+    );
+    assert!(
+        granted.stdout.text.starts_with("OK connect"),
+        "{}",
+        granted.stdout.text
+    );
     let network = granted
         .isolation
         .protections
@@ -161,7 +185,10 @@ fn a_descriptor_the_host_left_open_does_not_reach_the_command() {
     // The fixture's `fds` probe lists /proc on Linux; here the launcher's own count is the measure.
     let outcome = rig.run_with(rig.policy(), &["echo", "x"]);
     drop(file);
-    assert_eq!(outcome.isolation.fact("seatbelt_probe_descriptors"), Some("0"));
+    assert_eq!(
+        outcome.isolation.fact("seatbelt_probe_descriptors"),
+        Some("0")
+    );
 }
 
 #[test]
@@ -169,8 +196,16 @@ fn what_the_profile_does_not_hide_is_stated_in_the_report() {
     let rig = rig("limits");
     let outcome = rig.run_with(rig.policy(), &["echo", "x"]);
     let gaps = outcome.isolation.not_enforced.join("\n");
-    for needle in ["deprecated", "no PID namespace", "no system-call filter", "per process"] {
-        assert!(gaps.contains(needle), "the report does not say `{needle}`:\n{gaps}");
+    for needle in [
+        "deprecated",
+        "no PID namespace",
+        "no system-call filter",
+        "per process",
+    ] {
+        assert!(
+            gaps.contains(needle),
+            "the report does not say `{needle}`:\n{gaps}"
+        );
     }
 }
 
@@ -180,8 +215,12 @@ fn a_view_that_cannot_be_built_refuses_the_command_unless_degradation_was_allowe
     // A working directory outside every exposure is refused before anything runs.
     let outcome = aporia_sandbox::exec_in(
         &std::env::temp_dir(),
-        &ExecSpec::new(vec![fixture().to_string(), "echo".to_string(), "x".to_string()])
-            .with_isolation(rig.policy(), Path::new(fixture())),
+        &ExecSpec::new(vec![
+            fixture().to_string(),
+            "echo".to_string(),
+            "x".to_string(),
+        ])
+        .with_isolation(rig.policy(), Path::new(fixture())),
     );
     assert!(outcome.stdout.text.is_empty(), "{}", outcome.stdout.text);
     assert_eq!(outcome.isolation.level, IsolationLevel::Refused);

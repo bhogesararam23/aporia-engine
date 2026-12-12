@@ -405,7 +405,11 @@ fn a_program_the_model_runs_cannot_read_host_files_or_reach_the_host_network() {
         return;
     }
     // The Linux view has no such path at all (ENOENT); the Seatbelt profile refuses it (EPERM).
-    let missing = if cfg!(target_os = "linux") { "ENOENT" } else { "EPERM" };
+    let missing = if cfg!(target_os = "linux") {
+        "ENOENT"
+    } else {
+        "EPERM"
+    };
     if !node_available() {
         eprintln!("skipped: this machine has no node interpreter");
         return;

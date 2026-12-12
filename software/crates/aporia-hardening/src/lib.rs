@@ -36,6 +36,8 @@
 pub mod allowlist;
 #[cfg(unix)]
 pub mod descriptors;
+#[cfg(windows)]
+pub mod job;
 #[cfg(target_os = "linux")]
 pub mod landlock;
 #[cfg(target_os = "linux")]

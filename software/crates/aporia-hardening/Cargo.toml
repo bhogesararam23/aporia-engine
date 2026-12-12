@@ -6,11 +6,23 @@ rust-version.workspace = true
 license.workspace = true
 authors.workspace = true
 repository.workspace = true
-description = "Kernel hardening for the sandbox launcher: a seccomp denylist and a Landlock ruleset, the only code in the workspace that needs `unsafe`."
+description = "Platform hardening for the sandbox launcher (a seccomp filter and a Landlock ruleset on Linux, a job object on Windows, closing inherited descriptors on Unix), the only code in the workspace that needs `unsafe`."
 
 # libc is already in the build (rustix's dependency on some targets); this crate adds no new package.
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
+
+# Windows job objects (`src/job.rs`): a process tree that ends together and is bounded together. The
+# bindings are already in the build (rustix, tempfile and std's own dependencies bring `windows-sys`);
+# this names the few features the job code uses.
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_System_Diagnostics_ToolHelp",
+    "Win32_System_JobObjects",
+    "Win32_System_Threading",
+] }
 
 # This crate cannot inherit `[workspace.lints]`: that table carries `unsafe_code = "forbid"`, which a
 # crate cannot relax, and `seccomp(2)`, `landlock_*(2)` and `prctl(2)` have no safe wrapper in `std` or

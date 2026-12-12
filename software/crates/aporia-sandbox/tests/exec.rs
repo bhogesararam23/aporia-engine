@@ -3,7 +3,9 @@
 //! hand over credentials by default.
 
 use aporia_sandbox::{ExecSpec, ExecStatus, Sandbox, is_sensitive_env};
-use std::path::{Path, PathBuf};
+#[cfg(target_os = "linux")]
+use std::path::Path;
+use std::path::PathBuf;
 use std::sync::atomic::Ordering;
 
 mod common;

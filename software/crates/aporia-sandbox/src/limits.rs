@@ -20,9 +20,7 @@
 //! | one file's size | `RLIMIT_FSIZE` | `SIGXFSZ`, or the write fails |
 //! | open files | `RLIMIT_NOFILE` | `open` fails |
 
-use std::path::Path;
-#[cfg(unix)]
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 /// The limits to request for one command. `None` means "not limited here".
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -61,14 +59,28 @@ impl ResourceLimits {
     #[must_use]
     pub fn standard(timeout_ms: u64) -> Self {
         Self {
-            cpu_seconds: Some(timeout_ms.div_ceil(1000).max(1).saturating_add(1)),
-            memory_bytes: if cfg!(target_os = "linux") {
+            // A job's CPU limit is summed over the whole tree, so a parallel build would reach a
+            // limit of timeout+1 seconds long before its wall-clock deadline; on Windows the
+            // deadline is the CPU bound.
+            cpu_seconds: if cfg!(windows) {
+                None
+            } else {
+                Some(timeout_ms.div_ceil(1000).max(1).saturating_add(1))
+            },
+            memory_bytes: if cfg!(any(target_os = "linux", windows)) {
                 Some(physical_memory().map_or(8 * GIB, |bytes| (bytes / 2).clamp(GIB, 16 * GIB)))
             } else {
                 None
             },
-            tasks: current_tasks().map(|now| now.saturating_add(1024)),
-            file_bytes: Some(4 * GIB),
+            // A job counts the processes of its own tree, not of the user, so no baseline is needed.
+            tasks: if cfg!(windows) {
+                Some(1024)
+            } else {
+                current_tasks().map(|now| now.saturating_add(1024))
+            },
+            // No file-size or descriptor limit exists for a Windows process, so none is requested
+            // there and the report does not list one as if it were.
+            file_bytes: if cfg!(windows) { None } else { Some(4 * GIB) },
             open_files: None,
         }
     }
@@ -128,6 +140,52 @@ impl LimitReport {
             requested: owned(limits),
             applied: true,
             notes,
+        }
+    }
+
+    /// What the job object that bounded this command's tree enforced, as the kernel reported it.
+    /// Only the three limits a job can carry are enforced; any other that was requested says so.
+    #[cfg(windows)]
+    pub(crate) fn note_job(
+        &mut self,
+        back: &aporia_hardening::job::JobReadback,
+        requested: &ResourceLimits,
+    ) {
+        let enforced = |asked: Option<u64>, got: u64| asked.is_none_or(|_| got != 0);
+        let memory = enforced(requested.memory_bytes, back.memory_limit);
+        let tasks = enforced(requested.tasks, u64::from(back.active_process_limit));
+        let cpu = enforced(requested.cpu_seconds, back.cpu_limit_seconds);
+        let mut unsupported = Vec::new();
+        if requested.file_bytes.is_some() {
+            unsupported.push("file_bytes");
+        }
+        if requested.open_files.is_some() {
+            unsupported.push("open_files");
+        }
+        self.applied = back.kill_on_close
+            && !back.breakaway_allowed
+            && memory
+            && tasks
+            && cpu
+            && unsupported.is_empty()
+            && !self.requested.is_empty();
+        self.notes.clear();
+        self.notes.push(format!(
+            "windows job object, read back from the kernel: kill_on_close={} breakaway={} memory_limit={} active_process_limit={} cpu_limit_seconds={} peak_memory={} processes_started={} processes_still_active={}; limits apply to the whole tree",
+            back.kill_on_close,
+            back.breakaway_allowed,
+            back.memory_limit,
+            back.active_process_limit,
+            back.cpu_limit_seconds,
+            back.peak_memory,
+            back.total_processes,
+            back.active_processes,
+        ));
+        if !unsupported.is_empty() {
+            self.notes.push(format!(
+                "not enforced on Windows: {}",
+                unsupported.join(", ")
+            ));
         }
     }
 
