@@ -1279,3 +1279,101 @@ fn the_strict_profile_refuses_what_the_denylist_allows_and_ordinary_work_still_r
         "the allowlist must not be described as a denylist"
     );
 }
+
+// ---------------------------------------------------------------------------------------------
+// Exhaustion and kernel interfaces
+// ---------------------------------------------------------------------------------------------
+
+#[test]
+fn a_full_private_tmp_stops_the_program_at_its_cap_and_the_host_disk_is_untouched() {
+    require_isolation!();
+    let rig = rig("tmp-full");
+    // The cap is a tmpfs size, `DEFAULT_TMP_BYTES` (256 MiB); the program asks for half as much again.
+    let answer = rig.probe(&["fill", "/tmp/fill", "384"]);
+    let written: u64 = answer
+        .strip_prefix("OK fill ")
+        .and_then(|rest| rest.split_whitespace().next())
+        .and_then(|number| number.parse().ok())
+        .unwrap_or_else(|| panic!("no count in `{answer}`"));
+    assert!(
+        (1..=256).contains(&written),
+        "the private /tmp took {written} MiB, past its cap: {answer}"
+    );
+    assert!(
+        answer.contains("No space left") || answer.contains("os error 28"),
+        "the write did not fail for want of space: {answer}"
+    );
+    assert!(
+        !Path::new("/tmp/fill").exists(),
+        "the program's /tmp must not be the host's"
+    );
+}
+
+#[test]
+fn kernel_interfaces_that_change_the_host_cannot_even_be_opened_for_writing() {
+    require_isolation!();
+    let rig = rig("kernel-write");
+    // Nothing is written (the data is empty): the point is that the open is refused. Were one of
+    // these to succeed the test fails, and nothing will have changed.
+    for path in [
+        "/proc/sysrq-trigger",
+        "/proc/sys/kernel/core_pattern",
+        "/proc/sys/kernel/hostname",
+        "/proc/sys/vm/drop_caches",
+        "/proc/sys/kernel/modprobe",
+        "/proc/sys/fs/binfmt_misc/register",
+        "/sys/kernel/uevent_helper",
+        "/sys/fs/cgroup/cgroup.procs",
+    ] {
+        let answer = rig.probe(&["poke", path, ""]);
+        assert!(
+            answer.starts_with("DENIED"),
+            "{path} could be opened for writing from inside the view: {answer}"
+        );
+    }
+}
+
+#[test]
+fn memory_disk_and_log_devices_and_the_kernel_image_are_not_readable() {
+    require_isolation!();
+    let rig = rig("kernel-read");
+    for path in [
+        "/proc/kcore",
+        "/dev/mem",
+        "/dev/kmem",
+        "/dev/kmsg",
+        "/dev/sda",
+        "/dev/nvme0n1",
+        "/sys/kernel/security",
+        "/proc/kmsg",
+    ] {
+        let answer = rig.probe(&["read", path]);
+        assert!(
+            answer.starts_with("DENIED"),
+            "{path} was readable from inside the view: {}",
+            answer.chars().take(120).collect::<String>()
+        );
+    }
+}
+
+#[test]
+fn the_view_has_no_sys_and_a_proc_that_is_its_own() {
+    require_isolation!();
+    let rig = rig("proc-own");
+    let sys = rig.probe(&["list", "/sys"]);
+    assert!(
+        sys.starts_with("DENIED") || sys == "OK list ",
+        "/sys lists the host's kernel objects: {sys}"
+    );
+    // `/proc/1` is the program itself, and its root is the view's root, not the host's.
+    let status = rig.probe(&["read", "/proc/1/status"]);
+    assert!(
+        status.contains("aporia") || status.contains("Name:"),
+        "{status}"
+    );
+    let host_root_entry = rig.probe(&["list", "/proc/1/root/home"]);
+    assert!(
+        !host_root_entry.contains("user"),
+        "/proc/1/root reached the host's /home: {host_root_entry}"
+    );
+}

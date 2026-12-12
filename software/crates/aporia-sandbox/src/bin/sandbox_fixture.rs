@@ -72,7 +72,7 @@ fn main() {
         Some(
             "read" | "put" | "list" | "connect" | "udp" | "unix" | "kill" | "pids" | "mount"
             | "chroot" | "sethostname" | "detach" | "uname" | "status" | "loopback" | "abstract"
-            | "syscall" | "fds" | "link" | "rename" | "truncate" | "mkdir",
+            | "syscall" | "fds" | "link" | "rename" | "truncate" | "mkdir" | "fill" | "poke",
         ) => probe(&args),
         _ => {
             eprintln!(
@@ -206,6 +206,41 @@ fn probe(args: &[String]) {
         "put" => report(
             "put",
             std::fs::write(arg(1), arg(2))
+                .map(|()| String::new())
+                .map_err(|error| error.to_string()),
+        ),
+        // Write 1 MiB chunks into a new file until `arg(2)` MiB are written or the write fails, and say
+        // how many made it and why it stopped: what a full private `/tmp` looks like to a program.
+        "fill" => {
+            use std::io::Write;
+            let wanted: usize = arg(2).parse().unwrap_or(0);
+            let chunk = vec![7_u8; 1 << 20];
+            let mut written = 0_usize;
+            let mut stopped = "reached the target".to_string();
+            match std::fs::File::create(arg(1)) {
+                Ok(mut file) => {
+                    while written < wanted {
+                        if let Err(error) = file.write_all(&chunk).and_then(|()| file.flush()) {
+                            stopped = error.to_string();
+                            break;
+                        }
+                        written += 1;
+                    }
+                }
+                Err(error) => stopped = error.to_string(),
+            }
+            println!("OK fill {written} MiB: {stopped}");
+        }
+        // Open a path for writing without creating it, the way a program tries a kernel interface.
+        "poke" => report(
+            "poke",
+            std::fs::OpenOptions::new()
+                .write(true)
+                .open(arg(1))
+                .and_then(|mut file| {
+                    use std::io::Write;
+                    file.write_all(arg(2).as_bytes())
+                })
                 .map(|()| String::new())
                 .map_err(|error| error.to_string()),
         ),
