@@ -4,6 +4,7 @@
 
 use aporia_hardening::landlock::{self, Grant, Rules};
 use aporia_hardening::{Error, probe, seccomp};
+use std::fmt::Write as _;
 use std::io::Write as _;
 use std::path::Path;
 use std::process::Command;
@@ -35,6 +36,7 @@ fn in_child(mode: &str, extra: &[&str]) -> String {
 /// skips it; the parent passes `--include-ignored`.
 #[test]
 #[ignore = "entered only as a child of the tests below"]
+#[allow(clippy::too_many_lines)]
 fn child_entry() {
     let Ok(mode) = std::env::var("APORIA_HARDENING_CHILD") else {
         return;
@@ -60,6 +62,27 @@ fn child_entry() {
                 String::from_utf8_lossy(&echoed.stdout).trim()
             )
             .unwrap();
+        }
+        // The cost of the filter on the cheapest call there is, in nanoseconds per call, for the
+        // profile in `APORIA_HARDENING_PROFILE` (`none` for no filter). `getppid` is the first entry
+        // of nothing in particular: the allowlist's worst case is a call near the end of its list.
+        "cost" => {
+            set_no_new_privs();
+            let profile = std::env::var("APORIA_HARDENING_PROFILE").unwrap_or_default();
+            if profile != "none" {
+                seccomp::Program::for_profile(seccomp::Profile::parse(&profile).expect("profile"))
+                    .expect("table")
+                    .apply()
+                    .expect("apply");
+            }
+            let calls = 500_000_u32;
+            let started = std::time::Instant::now();
+            for _ in 0..calls {
+                // SAFETY: `getppid` takes no arguments and cannot fail.
+                std::hint::black_box(unsafe { libc::syscall(libc::SYS_getppid) });
+            }
+            let nanos = started.elapsed().as_nanos() / u128::from(calls);
+            writeln!(out, "ns_per_call={nanos}").unwrap();
         }
         "unfiltered" => {
             for name in ["userns", "clone3", "io_uring", "keyctl"] {
@@ -210,4 +233,32 @@ fn landlock_confines_a_process_to_its_rules_and_reports_what_it_enforced() {
         "the write outside must not have happened"
     );
     let _ = std::fs::remove_dir_all(&root);
+}
+
+/// What a filter costs per system call, measured and printed so the documentation can quote a number
+/// that was seen. The bound is deliberately loose (a shared CI runner is noisy): it exists to catch a
+/// filter that became a hundred times slower, not to rank profiles.
+#[test]
+fn the_filters_cost_per_call_is_measured() {
+    let mut report = String::new();
+    let mut costs = std::collections::HashMap::new();
+    for profile in ["none", "denylist", "allowlist"] {
+        let output = Command::new(std::env::current_exe().expect("exe"))
+            .args(["--exact", "child_entry", "--nocapture", "--include-ignored"])
+            .env("APORIA_HARDENING_CHILD", "cost")
+            .env("APORIA_HARDENING_PROFILE", profile)
+            .output()
+            .expect("child runs");
+        let text = String::from_utf8_lossy(&output.stdout).to_string();
+        assert!(output.status.success(), "{profile}: {text}");
+        let nanos: u128 = text
+            .lines()
+            .find_map(|line| line.strip_prefix("ns_per_call="))
+            .and_then(|n| n.trim().parse().ok())
+            .expect("a number");
+        let _ = write!(report, "{profile}={nanos}ns ");
+        costs.insert(profile, nanos);
+    }
+    eprintln!("getppid cost per call: {report}");
+    assert!(costs["allowlist"] < costs["none"] * 50 + 20_000, "{report}");
 }

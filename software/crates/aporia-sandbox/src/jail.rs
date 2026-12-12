@@ -67,6 +67,7 @@ pub(crate) struct IsolationArgs {
     pub require_hardening: bool,
     /// Use at most this Landlock ABI (`Some(0)`: none), to measure what an older kernel would do.
     pub landlock_abi_cap: Option<u32>,
+    pub seccomp: crate::isolation::SeccompProfile,
 }
 
 /// The files of `/etc` a dynamically linked program, a name lookup and a time-zone conversion need.

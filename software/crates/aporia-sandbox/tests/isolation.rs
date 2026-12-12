@@ -12,6 +12,7 @@
 #![cfg(target_os = "linux")]
 
 use aporia_sandbox::ProtectionState::{Enforced, Unsupported};
+use aporia_sandbox::SeccompProfile;
 use aporia_sandbox::exposure::system_directories;
 use aporia_sandbox::{
     ExecOutcome, ExecSpec, ExecStatus, IsolationLevel, IsolationMode, IsolationPolicy,
@@ -1221,4 +1222,60 @@ fn a_kernel_without_landlock_is_reported_unsupported_and_refused_when_required()
         refused.status
     );
     assert!(refused.stdout.text.is_empty());
+}
+
+// ---------------------------------------------------------------------------------------------
+// The strict system-call profile
+// ---------------------------------------------------------------------------------------------
+
+/// What the allowlist changes, measured against the same call under the default denylist: the
+/// calls it does not list answer ENOSYS, the ones the denylist names are still refused, and ordinary
+/// work (files, threads, a loopback server, a child process) is unaffected.
+#[test]
+fn the_strict_profile_refuses_what_the_denylist_allows_and_ordinary_work_still_runs() {
+    require_isolation!();
+    let rig = rig("strict");
+    let strict = || rig.policy().with_seccomp(SeccompProfile::Allowlist);
+    let run = |policy: IsolationPolicy, args: &[&str]| {
+        rig.run_with(policy, args).stdout.text.trim().to_string()
+    };
+
+    // `personality` and `ptrace` are not named by the denylist and so work under it...
+    for probe in ["personality", "ptrace"] {
+        let under_denylist = run(rig.policy(), &["syscall", probe]);
+        assert!(
+            !under_denylist.contains("errno 38"),
+            "{probe} is reachable under the denylist: {under_denylist}"
+        );
+        // ...and are answered ENOSYS (38) by the allowlist.
+        let under_allowlist = run(strict(), &["syscall", probe]);
+        assert!(
+            under_allowlist.starts_with("DENIED") && under_allowlist.contains("errno 38"),
+            "{probe} under the allowlist: {under_allowlist}"
+        );
+    }
+    // The denylist's own entries stay refused, and a nested user namespace in particular.
+    let userns = run(strict(), &["syscall", "userns"]);
+    assert!(userns.starts_with("DENIED"), "{userns}");
+    // Ordinary work.
+    assert_eq!(run(strict(), &["echo", "fine"]), "fine");
+    assert!(run(strict(), &["loopback"]).starts_with("OK loopback"));
+    let outcome = rig.run_with(strict(), &["echo", "x"]);
+    let report = &outcome.isolation;
+    assert_eq!(report.fact("seccomp_profile"), Some("allowlist"));
+    assert!(
+        report
+            .not_enforced
+            .iter()
+            .any(|gap| gap.contains("default-deny allowlist")),
+        "{:?}",
+        report.not_enforced
+    );
+    assert!(
+        report
+            .not_enforced
+            .iter()
+            .all(|gap| !gap.contains("is a denylist")),
+        "the allowlist must not be described as a denylist"
+    );
 }

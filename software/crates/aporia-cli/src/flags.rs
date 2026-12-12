@@ -8,7 +8,7 @@
 use aporia_agent::ProviderSpec;
 use aporia_agent::isolation::IsolationConfig;
 use aporia_agent::provider::ModelProvider;
-use aporia_sandbox::{IsolationMode, NetworkAccess, check_exposure};
+use aporia_sandbox::{IsolationMode, NetworkAccess, SeccompProfile, check_exposure};
 use std::path::PathBuf;
 
 pub const DEFAULT_WORKDIR: &str = ".aporia/investigations";
@@ -176,6 +176,7 @@ pub struct StartFlags {
     allow_network: bool,
     allow_degraded: bool,
     require_hardening: bool,
+    seccomp: SeccompProfile,
     expose_ro: Vec<PathBuf>,
 }
 
@@ -209,6 +210,7 @@ impl StartFlags {
             allow_network: false,
             allow_degraded: false,
             require_hardening: false,
+            seccomp: SeccompProfile::Denylist,
             expose_ro: Vec::new(),
         }
     }
@@ -231,6 +233,9 @@ impl StartFlags {
             "--allow-network" => self.allow_network = true,
             "--allow-degraded-sandbox" => self.allow_degraded = true,
             "--require-hardening" => self.require_hardening = true,
+            "--seccomp-profile" => {
+                self.seccomp = SeccompProfile::parse(&cursor.value("--seccomp-profile")?)?;
+            }
             "--expose-ro" => self
                 .expose_ro
                 .push(PathBuf::from(cursor.value("--expose-ro")?)),
@@ -311,6 +316,7 @@ impl StartFlags {
             },
             expose_read_only,
             require_hardening: self.require_hardening,
+            seccomp: self.seccomp,
         };
         Ok(Start {
             project,

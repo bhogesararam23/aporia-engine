@@ -29,6 +29,11 @@
 //! ([`Error::Unsupported`]: no Landlock in this kernel, an architecture the filter has no table for)
 //! or **would not** ([`Error::Failed`]); the caller records the first and refuses on the second.
 
+#[cfg(all(
+    target_os = "linux",
+    any(target_arch = "x86_64", target_arch = "aarch64")
+))]
+pub mod allowlist;
 #[cfg(unix)]
 pub mod descriptors;
 #[cfg(target_os = "linux")]

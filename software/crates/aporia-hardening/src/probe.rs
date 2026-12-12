@@ -93,6 +93,29 @@ pub fn attempt(name: &str) -> Result<String, String> {
                 Err(errno_text())
             }
         }
+        // Asking for the current personality (0xffffffff): the kernel answers with it; the strict
+        // profile does not list `personality` and answers ENOSYS.
+        "personality" => {
+            // SAFETY: `personality(0xffffffff)` queries and sets nothing, and takes no pointer.
+            let result = unsafe { libc::syscall(libc::SYS_personality, 0xffff_ffff_u64) };
+            if result >= 0 {
+                Ok(format!("personality {result}"))
+            } else {
+                Err(errno_text())
+            }
+        }
+        // `ptrace` on a process that is not ours: the kernel answers ESRCH or EPERM by its own rules,
+        // the strict profile answers ENOSYS before it looks.
+        "ptrace" => {
+            // SAFETY: PTRACE_PEEKDATA of pid 1 reads through a kernel-checked address, and the
+            // result of a failed call is only an errno; no pointer of ours is involved.
+            let result = unsafe { libc::syscall(libc::SYS_ptrace, 2_i64, 1_i64, 0_i64, 0_i64) };
+            if result >= 0 {
+                Ok(format!("ptrace returned {result}"))
+            } else {
+                Err(errno_text())
+            }
+        }
         other => Err(format!("no probe named `{other}`")),
     }
 }

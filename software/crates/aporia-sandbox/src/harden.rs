@@ -193,8 +193,16 @@ fn apply_landlock(
 }
 
 /// Install the denylist, then read the kernel's own count of what is installed.
-fn apply_seccomp(require: bool, facts: &mut Vec<(String, String)>) -> Result<(), String> {
-    let program = match seccomp::Program::denylist() {
+fn apply_seccomp(
+    profile: crate::isolation::SeccompProfile,
+    require: bool,
+    facts: &mut Vec<(String, String)>,
+) -> Result<(), String> {
+    let kind = match profile {
+        crate::isolation::SeccompProfile::Denylist => seccomp::Profile::Denylist,
+        crate::isolation::SeccompProfile::Allowlist => seccomp::Profile::Allowlist,
+    };
+    let program = match seccomp::Program::for_profile(kind) {
         Ok(program) => program,
         Err(error) => return settle(Err(error), "seccomp", require, facts).map(|_| ()),
     };
@@ -202,8 +210,10 @@ fn apply_seccomp(require: bool, facts: &mut Vec<(String, String)>) -> Result<(),
         return Ok(());
     }
     fact(facts, "seccomp_status", "enforced");
-    fact(facts, "seccomp_profile", "denylist");
-    fact(facts, "seccomp_denied", program.denied().len().to_string());
+    fact(facts, "seccomp_profile", program.profile().as_str());
+    // For a denylist the number of calls refused; for an allowlist the number allowed.
+    fact(facts, "seccomp_named", program.named().len().to_string());
+    fact(facts, "seccomp_denied", program.named().len().to_string());
     let (mode, filters) = seccomp::installed();
     fact(facts, "seccomp_filters", filters);
     fact(facts, "seccomp_mode", mode);
@@ -215,7 +225,7 @@ fn apply_seccomp(require: bool, facts: &mut Vec<(String, String)>) -> Result<(),
 pub(crate) fn apply(isolation: &IsolationArgs, require: bool) -> Result<Hardening, String> {
     let mut facts = Vec::new();
     apply_landlock(isolation, require, &mut facts)?;
-    apply_seccomp(require, &mut facts)?;
+    apply_seccomp(isolation.seccomp, require, &mut facts)?;
     Ok(Hardening { facts })
 }
 

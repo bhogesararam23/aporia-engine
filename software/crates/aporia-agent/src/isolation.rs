@@ -22,7 +22,8 @@
 use crate::json;
 use aporia_sandbox::exposure::{system_directories, toolchain};
 use aporia_sandbox::{
-    DEFAULT_TMP_BYTES, IsolationMode, IsolationPolicy, NetworkAccess, check_exposure,
+    DEFAULT_TMP_BYTES, IsolationMode, IsolationPolicy, NetworkAccess, SeccompProfile,
+    check_exposure,
 };
 use aporia_store::Json;
 use std::path::{Path, PathBuf};
@@ -40,6 +41,9 @@ pub struct IsolationConfig {
     /// filter (`--require-hardening`). Off by default: a layer the kernel lacks is reported as
     /// `unsupported` on every command instead.
     pub require_hardening: bool,
+    /// The system-call filter programs run under: the denylist, or (`--seccomp-profile allowlist`)
+    /// the default-deny list of calls ordinary builds were measured to use.
+    pub seccomp: SeccompProfile,
 }
 
 impl Default for IsolationConfig {
@@ -49,6 +53,7 @@ impl Default for IsolationConfig {
             network: NetworkAccess::Denied,
             expose_read_only: Vec::new(),
             require_hardening: false,
+            seccomp: SeccompProfile::Denylist,
         }
     }
 }
@@ -82,6 +87,7 @@ impl IsolationConfig {
                 ),
             ),
             ("require_hardening", Json::Bool(self.require_hardening)),
+            ("seccomp_profile", Json::text(self.seccomp.as_str())),
         ])
     }
 
@@ -96,7 +102,13 @@ impl IsolationConfig {
             .ok_or_else(|| "the isolation record is not an object".to_string())?;
         json::only(
             fields,
-            &["mode", "network", "expose_read_only", "require_hardening"],
+            &[
+                "mode",
+                "network",
+                "expose_read_only",
+                "require_hardening",
+                "seccomp_profile",
+            ],
         )?;
         let mode = match json::string(fields, "mode")? {
             "enforce" => IsolationMode::Enforce,
@@ -119,11 +131,16 @@ impl IsolationConfig {
                 .as_bool()
                 .ok_or_else(|| "`require_hardening` is not true or false".to_string())?,
         };
+        let seccomp = match json::optional_string(fields, "seccomp_profile")? {
+            None => SeccompProfile::Denylist,
+            Some(name) => SeccompProfile::parse(name)?,
+        };
         Ok(Self {
             mode,
             network,
             expose_read_only,
             require_hardening,
+            seccomp,
         })
     }
 
@@ -143,6 +160,9 @@ impl IsolationConfig {
         });
         if self.require_hardening {
             text.push_str("; Landlock and seccomp required");
+        }
+        if self.seccomp == SeccompProfile::Allowlist {
+            text.push_str("; strict system-call allowlist");
         }
         if !self.expose_read_only.is_empty() {
             text.push_str("; read-only exposures: ");
@@ -211,6 +231,7 @@ impl IsolationSettings {
         if self.config.require_hardening {
             policy = policy.require_hardening();
         }
+        policy = policy.with_seccomp(self.config.seccomp);
         policy.tmp_bytes = DEFAULT_TMP_BYTES;
         for directory in system_directories() {
             policy = policy.expose_read_only(&directory);
@@ -285,12 +306,14 @@ mod tests {
             network: NetworkAccess::Allowed,
             expose_read_only: vec![PathBuf::from("/opt/cache")],
             require_hardening: true,
+            seccomp: SeccompProfile::Allowlist,
         };
         let restored = IsolationConfig::from_json(Some(&config.to_json())).expect("parse");
         assert_eq!(restored, config);
         assert!(config.describe().contains("DEGRADED"));
         assert!(config.describe().contains("ALLOWED"));
         assert!(config.describe().contains("Landlock and seccomp required"));
+        assert!(config.describe().contains("strict system-call allowlist"));
     }
 
     #[test]

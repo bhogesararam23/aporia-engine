@@ -214,7 +214,7 @@ pub fn from_measured(measured: &[(String, String)], network_granted: bool) -> Ve
             format!(
                 "{} profile, {} calls named, kernel mode {} with {} filters",
                 facts.get("seccomp_profile"),
-                facts.get("seccomp_denied"),
+                facts.get("seccomp_named"),
                 facts.get("seccomp_mode"),
                 facts.get("seccomp_filters")
             ),

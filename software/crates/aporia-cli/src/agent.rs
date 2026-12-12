@@ -28,7 +28,7 @@ fn usage() -> &'static str {
     "usage: aporia agent <project-dir> --objective TEXT --provider PROVIDER\n\
      \x20   [--model NAME] [--api-key-env VAR] [--ca-file FILE] [--workdir DIR]\n\
      \x20   [--allow-exec PROGRAM]... [--allow-write] [--private-home]\n\
-     \x20   [--allow-network] [--allow-degraded-sandbox] [--require-hardening] [--expose-ro DIR]...\n\
+     \x20   [--allow-network] [--allow-degraded-sandbox] [--require-hardening] [--seccomp-profile denylist|allowlist] [--expose-ro DIR]...\n\
      \x20   [--max-turns N] [--max-tool-calls N] [--timeout MS] [--provider-timeout MS]\n\
      \x20   [--batch]\n\
      \x20 open an interactive investigation. The agent inspects the project, proposes a plan, and\n\
@@ -45,7 +45,9 @@ fn usage() -> &'static str {
      \x20 program is NOT run, unless you start with --allow-degraded-sandbox, which runs it with\n\
      \x20 resource limits only and says so on every result. --require-hardening additionally refuses\n\
      \x20 to run a program unless the kernel applied both its Landlock ruleset and its seccomp\n\
-     \x20 filter (otherwise a missing layer is reported as `unsupported`). Linux only; a resume\n\
+     \x20 filter (otherwise a missing layer is reported as `unsupported`). --seccomp-profile allowlist\n\
+     \x20 swaps the default filter (a denylist) for a default-deny list of the calls ordinary\n\
+     \x20 builds were measured to use; a tool that needs another call fails. Linux only; a resume\n\
      \x20 keeps the choices.\n\
      \x20 aporia agent list [--workdir DIR]\n\
      \x20   list the investigations this work directory holds\n\

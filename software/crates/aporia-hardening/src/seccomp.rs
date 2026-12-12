@@ -112,11 +112,43 @@ impl Call {
     }
 }
 
-/// A filter and the names of what it refuses.
+/// Which kind of filter a [`Program`] is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Profile {
+    /// Refuse a named list; allow everything else. The default: ordinary builds survive any kernel.
+    Denylist,
+    /// Allow a named list; answer `ENOSYS` to everything else. Strict, and opt-in: a tool that needs
+    /// a call the list lacks fails, which is the point and the cost.
+    Allowlist,
+}
+
+impl Profile {
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Denylist => "denylist",
+            Self::Allowlist => "allowlist",
+        }
+    }
+
+    /// Read a profile from its name.
+    pub fn parse(name: &str) -> Result<Self, String> {
+        match name {
+            "denylist" => Ok(Self::Denylist),
+            "allowlist" => Ok(Self::Allowlist),
+            other => Err(format!(
+                "unknown seccomp profile `{other}` (denylist or allowlist)"
+            )),
+        }
+    }
+}
+
+/// A filter and the names of what it refuses (or, for an allowlist, what it allows).
 #[derive(Clone, Debug)]
 pub struct Program {
     instructions: Vec<Instruction>,
     denied: Vec<&'static str>,
+    profile: Profile,
 }
 
 /// The architecture this build can write a filter for, as the kernel names it; `None` elsewhere.
@@ -275,7 +307,85 @@ impl Program {
         Ok(Self {
             instructions: insns,
             denied,
+            profile: Profile::Denylist,
         })
+    }
+
+    /// The build for `profile`.
+    pub fn for_profile(profile: Profile) -> Result<Self, Error> {
+        match profile {
+            Profile::Denylist => Self::denylist(),
+            Profile::Allowlist => Self::allowlist(),
+        }
+    }
+
+    /// The default-deny filter: the architecture checks, the `CLONE_NEWUSER` rule, then one
+    /// `JEQ`/`RET ALLOW` pair per allowed call, then `ENOSYS`. Pairs rather than one long chain of
+    /// forward jumps because a classic-BPF conditional jump reaches only 255 instructions ahead and
+    /// the list is longer than that.
+    pub fn allowlist() -> Result<Self, Error> {
+        #[cfg(all(
+            any(target_arch = "x86_64", target_arch = "aarch64"),
+            target_endian = "little"
+        ))]
+        {
+            let Some(arch) = NATIVE else {
+                return Err(Error::Unsupported("no system-call table".into()));
+            };
+            let calls = crate::allowlist::names();
+            let mut insns: Vec<Instruction> = Vec::new();
+            let mut push = |code, jt, jf, k| insns.push(Instruction { code, jt, jf, k });
+            push(LD_W_ABS, 0, 0, OFFSET_ARCH);
+            push(JEQ_K, 1, 0, arch);
+            push(RET_K, 0, 0, RET_KILL_PROCESS);
+            push(LD_W_ABS, 0, 0, OFFSET_NR);
+            #[cfg(target_arch = "x86_64")]
+            {
+                push(JGE_K, 0, 1, X32_SYSCALL_BIT);
+                push(RET_K, 0, 0, RET_KILL_PROCESS);
+            }
+            // clone: a nested user namespace is refused, a thread or process is allowed.
+            push(JEQ_K, 0, 4, libc::SYS_clone as u32);
+            push(LD_W_ABS, 0, 0, OFFSET_ARG0_LOW);
+            push(JSET_K, 1, 0, CLONE_NEWUSER);
+            push(RET_K, 0, 0, RET_ALLOW);
+            push(RET_K, 0, 0, RET_ERRNO | EPERM);
+            // clone3 cannot be inspected: libc falls back to clone when it is told ENOSYS.
+            push(JEQ_K, 0, 1, libc::SYS_clone3 as u32);
+            push(RET_K, 0, 0, RET_ERRNO | ENOSYS);
+            for (_, nr) in &calls {
+                push(JEQ_K, 0, 1, *nr as u32);
+                push(RET_K, 0, 0, RET_ALLOW);
+            }
+            push(RET_K, 0, 0, RET_ERRNO | ENOSYS);
+            let mut denied: Vec<&'static str> = calls.iter().map(|(name, _)| *name).collect();
+            denied.push("clone (without CLONE_NEWUSER)");
+            Ok(Self {
+                instructions: insns,
+                denied,
+                profile: Profile::Allowlist,
+            })
+        }
+        #[cfg(not(all(
+            any(target_arch = "x86_64", target_arch = "aarch64"),
+            target_endian = "little"
+        )))]
+        Err(Error::Unsupported(format!(
+            "no system-call table for target architecture `{}`",
+            std::env::consts::ARCH
+        )))
+    }
+
+    #[must_use]
+    pub fn profile(&self) -> Profile {
+        self.profile
+    }
+
+    /// For an allowlist, the calls it allows by name (the same data as [`Program::denied`] holds for
+    /// a denylist).
+    #[must_use]
+    pub fn named(&self) -> &[&'static str] {
+        &self.denied
     }
 
     #[must_use]

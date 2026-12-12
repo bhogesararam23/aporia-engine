@@ -66,6 +66,13 @@ jobs:
           # The same for the Landlock layer: a runner kernel without it must fail, not skip.
           echo "APORIA_REQUIRE_LANDLOCK=1" >> "$GITHUB_ENV"
       - run: cargo build --workspace --all-targets --release
+      # The three project demonstrations (Python, Node, Rust) again, under the strict default-deny
+      # system-call filter with hardening required: the measurement that ordinary tools survive it.
+      - name: demonstrations under the strict seccomp allowlist
+        if: runner.os == 'Linux'
+        run: cargo test --release -p aporia-cli --test agent_demo --test agent_demo_node --test agent_demo_rust
+        env:
+          APORIA_TEST_SECCOMP: allowlist
       # Release is the profile the project documents and measures in. `--no-fail-fast` so one red
       # test does not hide the others behind it.
       - run: cargo test --workspace --release --no-fail-fast

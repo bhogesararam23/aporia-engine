@@ -41,7 +41,7 @@ pub use exec::{
 };
 pub use isolation::{
     DEFAULT_TMP_BYTES, IsolationLevel, IsolationMode, IsolationPolicy, IsolationReport,
-    NetworkAccess, SANDBOX_HOME, SANDBOX_TMP, check_exposure,
+    NetworkAccess, SANDBOX_HOME, SANDBOX_TMP, SeccompProfile, check_exposure,
 };
 pub use limits::{LAUNCHER_ARG, LimitReport, ResourceLimits, is_launcher, run_launcher};
 pub use path::PathError;

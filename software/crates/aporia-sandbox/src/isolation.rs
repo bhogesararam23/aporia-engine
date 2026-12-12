@@ -95,6 +95,37 @@ pub struct IsolationPolicy {
     /// kernel would enforce; it can only weaken the ruleset, so it is never set by the agent, and
     /// the report names it (`landlock_abi_cap`) whenever it is.
     pub landlock_abi_cap: Option<u32>,
+    /// `Denylist` (the default) refuses a named list of calls; `Allowlist` refuses every call not
+    /// named as one an ordinary build, test or script uses, with `ENOSYS`.
+    pub seccomp: SeccompProfile,
+}
+
+/// Which system-call filter a command gets (see `aporia_hardening::seccomp`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SeccompProfile {
+    Denylist,
+    Allowlist,
+}
+
+impl SeccompProfile {
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Denylist => "denylist",
+            Self::Allowlist => "allowlist",
+        }
+    }
+
+    /// Read a profile from its name.
+    pub fn parse(name: &str) -> Result<Self, String> {
+        match name {
+            "denylist" => Ok(Self::Denylist),
+            "allowlist" => Ok(Self::Allowlist),
+            other => Err(format!(
+                "unknown seccomp profile `{other}` (denylist or allowlist)"
+            )),
+        }
+    }
 }
 
 impl IsolationPolicy {
@@ -112,7 +143,15 @@ impl IsolationPolicy {
             env: Vec::new(),
             require_hardening: false,
             landlock_abi_cap: None,
+            seccomp: SeccompProfile::Denylist,
         }
+    }
+
+    /// Use the default-deny system-call filter instead of the denylist.
+    #[must_use]
+    pub fn with_seccomp(mut self, profile: SeccompProfile) -> Self {
+        self.seccomp = profile;
+        self
     }
 
     /// Emulate a kernel with at most Landlock ABI `cap` (0: no Landlock).
@@ -279,7 +318,12 @@ impl IsolationReport {
         };
         let mut not_enforced = Vec::new();
         // What the kernel layers did, stated from what the launcher measured and nothing else.
-        if fact("seccomp_status") == "enforced" {
+        if fact("seccomp_status") == "enforced" && fact("seccomp_profile") == "allowlist" {
+            not_enforced.push(format!(
+                "the system-call filter is a default-deny allowlist of {} calls: every other call answers ENOSYS, but the calls it allows (`ioctl`, `socket`, `mmap`, `futex`, ...) still reach their kernel code, so a vulnerability in one of those is a possible escape",
+                fact("seccomp_named")
+            ));
+        } else if fact("seccomp_status") == "enforced" {
             not_enforced.push(format!(
                 "the system-call filter is a denylist of {} calls (mounting, namespaces, bpf, io_uring, keyrings, module loading, cross-process memory, ...), not an allowlist: every call it does not name, `ptrace` and the socket interface among them, reaches the kernel, so a vulnerability in one of those is a possible escape",
                 fact("seccomp_denied")

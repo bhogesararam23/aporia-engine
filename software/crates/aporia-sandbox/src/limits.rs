@@ -317,6 +317,12 @@ pub(crate) fn launcher_argv(
         if request.policy.require_hardening {
             line.push("--require-hardening".to_string());
         }
+        if request.policy.seccomp != crate::isolation::SeccompProfile::Denylist {
+            line.extend([
+                "--seccomp".to_string(),
+                request.policy.seccomp.as_str().to_string(),
+            ]);
+        }
         if let Some(cap) = request.policy.landlock_abi_cap {
             line.extend(["--landlock-abi-cap".to_string(), cap.to_string()]);
         }
@@ -397,6 +403,7 @@ fn parse_launch_args(args: &[String]) -> Result<LaunchArgs, String> {
         report: PathBuf::new(),
         require_hardening: false,
         landlock_abi_cap: None,
+        seccomp: crate::isolation::SeccompProfile::Denylist,
     };
     let mut index = 0;
     while index < options.len() {
@@ -440,6 +447,8 @@ fn parse_launch_args(args: &[String]) -> Result<LaunchArgs, String> {
                 "allow" => iso.network_denied = false,
                 other => return Err(format!("`--net` takes deny or allow, not `{other}`")),
             },
+            #[cfg(target_os = "linux")]
+            "--seccomp" => iso.seccomp = crate::isolation::SeccompProfile::parse(value)?,
             #[cfg(target_os = "linux")]
             "--landlock-abi-cap" => {
                 iso.landlock_abi_cap = Some(
