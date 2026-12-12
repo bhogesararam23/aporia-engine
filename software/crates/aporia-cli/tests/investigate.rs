@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
 mod common;
-use common::{Temp, isolation_flags};
+use common::{Temp, instrument_flags};
 
 const OBJECTIVE: &str = "Determine where this model's declared r >= 0 rule stops holding, using the existing instrument, and leave a replayable record.";
 
@@ -44,7 +44,7 @@ fn run_demo(workdir: &Path, approve: bool) -> Output {
         .arg("120000")
         // On Linux the instrument runs inside the enforced view; elsewhere this is the explicit,
         // recorded permission to run it unisolated.
-        .args(isolation_flags());
+        .args(instrument_flags());
     if approve {
         command.arg("--approve");
     }
@@ -95,7 +95,7 @@ fn the_real_corpus_project_completes_and_leaves_a_verifiable_record() {
     assert!(report.contains("scripted"), "{report}");
     assert!(report.contains("No model was consulted"), "{report}");
     assert!(report.contains("Finding 1"), "{report}");
-    if common::view_expected() {
+    if common::instrument_view_expected() {
         assert!(
             report.contains("- isolation: isolation enforced ("),
             "the instrument ran inside the measured view and the report says so: {report}"

@@ -40,23 +40,27 @@ nothing is claimed for a platform that did not.
 | private view (user, mount, PID, IPC, UTS, net namespaces; read-only root; capabilities dropped) | enforced, tested natively | enforced, tested natively | n/a | n/a |
 | Landlock ruleset, ABI negotiated 1–7 | enforced where the kernel has it, tested at every ceiling on one kernel | same | n/a | n/a |
 | seccomp | denylist (default) and measured allowlist | same, x32 killed, other architectures `unsupported` | n/a | n/a |
-| closing inherited descriptors | enforced, measured from inside | same | same code path, tested natively | n/a |
+| closing inherited descriptors | enforced, measured from inside | same | same code path, tested natively | handle list of the three standard handles, measured from inside, tested natively |
 | per-tree memory and task limits | cgroup v2 where delegated (CI delegates one); else per-process `setrlimit` | same | per-process `setrlimit` | job object, tested natively |
 | process-tree teardown | PID namespace + `cgroup.kill` | same | process group only | job object, tested natively |
-| filesystem and network boundary | enforced | enforced | Seatbelt profile, probed before each command, tested natively | **none**: refused unless `--allow-degraded-sandbox` |
+| filesystem and network boundary | enforced | enforced | Seatbelt profile, probed before each command, tested natively | AppContainer with per-path grants, probed from inside before each command, tested natively, strict mode only: cargo was measured to fail inside it (NUL device), so the degraded mode runs unboxed |
 
 Done in this milestone (#86, #120): the four-state report (`enforced`, `unsupported`, `degraded`,
 `refused`) per protection in every result and in the journal; Landlock ABI negotiation; the seccomp
 allowlist; a defect found by test (descriptors the host left open reached the program); cgroup v2; the
-macOS Seatbelt view; the Windows job object; adversarial tests for exhaustion, kernel interfaces, nested
+macOS Seatbelt view; the Windows job object; the Windows AppContainer view (first slice, #122); adversarial tests for exhaustion, kernel interfaces, nested
 namespaces, mounts, `/proc`, sockets, detached processes and inherited descriptors.
 
 Open, in order of value:
 
-1. **Windows filesystem and network boundary.** An AppContainer (or a restricted token with an integrity
-   level) plus ACLs on the workspace and the toolchain, started with `CreateProcessAsUser`, with adversarial
-   tests on the Windows runner. Until it exists Windows is refused by default; the job object does not
-   change that.
+1. **Windows boundary, the rest.** The AppContainer view exists and is measured on the Windows runner
+   (`aporia-sandbox/tests/appcontainer.rs`). Still open: make real toolchains run inside it (cargo fails
+   to start rustc because the NUL device is refused to the container, and the Node.js demonstration fails
+   too; a design that keeps the boundary and the NUL device, such as a restricted token with an integrity
+   level, has to be measured) so the Python, Node.js and Rust demonstrations run enforced instead of
+   through the degraded mode, which on Windows now skips the container; measure a network grant that actually connects; a cleanup
+   of access entries a killed host leaves behind; adversarial tests beyond the probe (named pipes, the
+   registry, child processes that break out of the container); other Windows versions.
 2. **Older kernels, really.** Landlock is tested at every ABI ceiling on the one kernel the test runs on,
    which is the same code with a lower number and not an older kernel. A kernel without Landlock, below
    5.13, needs a VM in CI (qemu or a microVM). Until then those rows are untested and said to be.

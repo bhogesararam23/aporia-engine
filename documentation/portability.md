@@ -83,7 +83,7 @@ in `software/benchmarks/results/README.md` rather than being explained away.
   other ([reproducibility.md](reproducibility.md#replay)). Replay's semantics are therefore stated as: **bit-exact on the
   platform that produced the archive**; cross-platform equality is an open question, and the answer will
   be a measurement, not a relaxation of the check.
-- **Execution isolation is Linux and macOS; Windows has a job object only.** The Linux private view (user, mount, PID, IPC, UTS and network
+- **Execution isolation is Linux, macOS and (first slice) Windows.** The Linux private view (user, mount, PID, IPC, UTS and network
   namespaces, capabilities dropped, read-only toolchain) needs a Linux kernel with unprivileged user
   namespaces; CI lifts Ubuntu 24.04's AppArmor restriction on them and sets `APORIA_REQUIRE_ISOLATION=1`
   so that a runner that cannot isolate fails the sandbox tests instead of skipping them. The Landlock and
@@ -92,10 +92,21 @@ in `software/benchmarks/results/README.md` rather than being explained away.
   written for x86-64 and aarch64 (the CI matrix runs both: `ubuntu-latest` and `ubuntu-24.04-arm`); x32 is
   killed and any other architecture is `unsupported`, never given another architecture's table. macOS
   builds a Seatbelt profile and probes it before each command (`sandbox-exec`, run natively on
-  `macos-latest`). Windows has **no** filesystem or network boundary: the agent refuses to run a program
-  there unless `--allow-degraded-sandbox` is given, and the demonstrations pass that flag; what Windows
-  does have is a job object (kill on close, no breakaway, tree-wide memory and process limits, UI
-  restrictions), tested on `windows-latest`. AppContainer is not implemented, so nothing here claims it.
+  `macos-latest`). Windows builds an **AppContainer** for each command: a profile whose package SID is
+  granted access, path by path, to exactly the exposures (the host's access lists are edited for the
+  command's lifetime and restored when it ends), no network capability, and a launcher that starts the
+  command with only its three standard handles; everything runs in a job object (kill on close, no
+  breakaway, tree-wide memory and process limits, UI restrictions). Before the command runs, the
+  launcher starts itself in the same container and tries to read and write outside the view, list the real
+  profile directory, reach a non-loopback address and the host's loopback, and use a handle the host
+  left inheritable; a container that fails its own probe refuses the command. This is tested natively on
+  `windows-latest` (`aporia-sandbox/tests/appcontainer.rs`, and as its own CI job). What is **not**
+  done on Windows: the container is built only in the strict mode. A first run on `windows-latest` found
+  that `cargo` could not start `rustc` inside it ("failed to open NUL device for child stdin: Access is
+  denied"), and the Node.js demonstration failed as well, so with `--allow-degraded-sandbox` a Windows
+  command runs unboxed, as before, and the record says why; the demonstrations pass that flag. The
+  `internetClient` network grant is reported `degraded` and has not been measured to reach a network, and
+  nothing is claimed about Windows versions other than the runner's.
   A cgroup v2 limit on the process tree needs a delegated subtree, which the Linux runners do not have by
   default; CI creates one for an unprivileged test user and sets `APORIA_REQUIRE_CGROUP=1`.
 - **Process teardown.** A command the agent starts leads a process group of its own on Unix, and a

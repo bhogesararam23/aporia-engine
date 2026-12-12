@@ -9,6 +9,20 @@ those are read later, possibly by another build.
 
 ### Changed behaviour you can see
 
+- **Windows: an AppContainer filesystem and network boundary, probed from inside (#86, #122).** Each
+  command on Windows now gets an AppContainer profile granted only the exposed paths (the host's access lists
+  are edited for the command's lifetime and restored afterwards), no network capability (loopback
+  included), and a launcher that passes it only its three standard handles; the job object stays around
+  it. Before the command runs the launcher starts itself in the container and tries to read and write
+  outside the view, list the real profile directory, reach a non-loopback address and the host's loopback,
+  and use a leaked handle; a container that fails its own probe refuses the command, or runs it
+  `degraded` by permission. Seven protections are reported per command: `appcontainer_token`,
+  `appcontainer_filesystem`, `appcontainer_network`, `inherited_handles`, `job_limits`,
+  `process_tree_kill`, `environment`. Measured natively on `windows-latest`. **Limit found by that
+  measurement:** a program that opens the NUL device for a child's input (cargo starting rustc) is refused
+  inside the container, so the container is built only in the strict mode; with
+  `--allow-degraded-sandbox` a Windows command runs unboxed, as before, and the record says why. The
+  Python, Node.js and Rust demonstrations still pass that flag on Windows.
 - **Every command's isolation is reported protection by protection, as `enforced`, `unsupported`,
   `degraded` or `refused` (#86).** The structured result gained `protections`, an array of
   `{name, state, detail}` (eleven names on Linux, six on macOS, one per mechanism: namespaces, mounts,
@@ -280,7 +294,9 @@ Changes within a schema, with the reader's treatment of records that predate the
   `platform`, `landlock_abi_cap`, `landlock_probe_proc_write`, `landlock_probe_tmp_write`,
   `seccomp_profile`, `seccomp_named`, `inherited_descriptors`, `rlimits_applied`, `cgroup_status`
   (with `cgroup_path`, `cgroup_memory_max`, `cgroup_pids_max`, `cgroup_oom_kills`,
-  `cgroup_pids_limit_hits`, `cgroup_memory_peak`, `cgroup_membership`) and, on macOS, `seatbelt_*`. The
+  `cgroup_pids_limit_hits`, `cgroup_memory_peak`, `cgroup_membership`) and, on macOS, `seatbelt_*` and, on
+  Windows, `platform=windows`, `appcontainer_status`, `appcontainer_package_sid`, `appcontainer_grants` and
+  `appcontainer_probe_*`. The
   recorded session isolation config gained optional `require_hardening` and `seccomp_profile`; a
   record without them resumes with `false` and `denylist`, which is what it was run under. The limits
   note of a Windows command gained the job object's read-back.

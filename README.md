@@ -158,12 +158,12 @@ software/crates/
                     digest per file, path containment, argv-only execution, timeouts, output caps, a
                     scrubbed environment and, on Linux, a measured private view (read-only toolchain,
                     private home, no network, a seccomp filter, a Landlock ruleset and, where
-                    delegated, a cgroup), on macOS a probed Seatbelt profile, and on Windows a job
-                    object; each reports per protection whether it was enforced, unsupported,
+                    delegated, a cgroup), on macOS a probed Seatbelt profile, and on Windows a probed
+                    AppContainer inside a job object; each reports per protection whether it was enforced, unsupported,
                     degraded or refused, and the view fails closed where it cannot be built
   aporia-hardening  the platform calls the sandbox needs that have no safe wrapper: on Linux a seccomp
                     system-call filter (denylist, and a measured allowlist) and a Landlock ruleset, on
-                    Unix closing inherited descriptors, on Windows a job object. The one crate in the
+                    Unix closing inherited descriptors, on Windows an AppContainer profile with per-path access grants and a job object. The one crate in the
                     workspace allowed `unsafe` (each use has a safety argument), and it depends only on
                     `libc` and `windows-sys`; the rest of the workspace still forbids it
   aporia-agent      the application layer: inspect, plan validation and evidence grounding, the

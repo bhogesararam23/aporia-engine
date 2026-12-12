@@ -381,9 +381,14 @@ What the workbench does not claim, in the same spirit. Its contract is
   `ProgramData`), and credential-shaped names are refused even when the model asks for them; a secret under
   an unrecognised name in the parent environment is a name-policy question, not a boundary.
   macOS has a Seatbelt view that is probed before each command, shares the host's PID space and has no
-  private `/tmp`; Windows has a job object (tree teardown and tree-wide memory and process limits) and **no**
-  filesystem or network boundary, so it is refused unless `--allow-degraded-sandbox`; AppContainer is not
-  implemented. Every Landlock ABI from 1 to 7 is tested by capping the ruleset
+  private `/tmp`; Windows has an AppContainer (access granted per path to the container's package SID, no
+  network capability, probed from inside before each command) inside a job object (tree teardown and
+  tree-wide memory and process limits). The container is a boundary over ordinary access lists on a shared
+  kernel: names and attributes of files outside the view may still be visible, access is granted by editing
+  the host's DACLs temporarily (a host killed mid-command leaves an access entry for a profile that is
+  gone), and a program that opens the NUL device for a child's input (cargo starting rustc) is refused inside
+  it (measured), so the container is built only in the strict mode: `--allow-degraded-sandbox` on Windows
+  runs the command unboxed and the record says why. Every Landlock ABI from 1 to 7 is tested by capping the ruleset
   (`landlock_abi_cap`) on the one kernel the test runs on; that is the same code with a lowered ceiling,
   not an older kernel, and a kernel older than 5.13 has not been run at all.
 - **Dependencies must be vendored or pre-fetched.** `CARGO_HOME` and the user's package caches are not

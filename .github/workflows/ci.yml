@@ -105,6 +105,25 @@ jobs:
         run: |
           sudo /usr/bin/log show --last 30m --style compact --predicate 'sender == "Sandbox" OR eventMessage CONTAINS "deny("' 2>&1 | grep -E "deny\(" | sed -E 's/^[^ ]+ [^ ]+ +//' | sort | uniq -c | sort -rn | head -120 || true
 
+  # The Windows boundary on its own, so that its result is visible minutes after a push and not behind
+  # the whole workspace's tests. The same tests run again in `test (windows-latest, release)`.
+  windows-boundary:
+    name: Windows AppContainer boundary
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: software
+      # One test at a time, then all at once: the two are different measurements, because the view
+      # edits host access lists and starts a container per command, which must also work in parallel.
+      - name: the boundary, one test at a time
+        run: cargo test --release -p aporia-sandbox -p aporia-hardening --test appcontainer --test job --no-fail-fast -- --nocapture --test-threads=1
+      - name: the boundary, in parallel
+        if: always()
+        run: cargo test --release -p aporia-sandbox --test appcontainer --no-fail-fast -- --nocapture
+
   test-debug:
     name: test (ubuntu-latest, debug)
     runs-on: ubuntu-latest

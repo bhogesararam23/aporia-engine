@@ -72,7 +72,8 @@ fn main() {
         Some(
             "read" | "put" | "list" | "connect" | "udp" | "unix" | "kill" | "pids" | "mount"
             | "chroot" | "sethostname" | "detach" | "uname" | "status" | "loopback" | "abstract"
-            | "syscall" | "fds" | "link" | "rename" | "truncate" | "mkdir" | "fill" | "poke",
+            | "syscall" | "fds" | "link" | "rename" | "truncate" | "mkdir" | "fill" | "poke"
+            | "appcontainer" | "nulchild",
         ) => probe(&args),
         _ => {
             eprintln!(
@@ -197,6 +198,31 @@ fn probe(args: &[String]) {
         Err(error) => println!("DENIED {what} {error}"),
     };
     match arg(0) {
+        // Whether this process's own token says it is in an AppContainer (Windows).
+        "appcontainer" => {
+            #[cfg(windows)]
+            report(
+                "appcontainer",
+                Ok(aporia_hardening::appcontainer::is_app_container().to_string()),
+            );
+            #[cfg(not(windows))]
+            report("appcontainer", Err("not Windows".to_string()));
+        }
+        // Start a child of this program with its standard input on the NUL device, as cargo does for
+        // rustc: what a toolchain needs from the view that an AppContainer was measured to refuse.
+        "nulchild" => report(
+            "nulchild",
+            std::env::current_exe()
+                .map_err(|error| error.to_string())
+                .and_then(|exe| {
+                    std::process::Command::new(exe)
+                        .args(["echo", "child"])
+                        .stdin(std::process::Stdio::null())
+                        .output()
+                        .map_err(|error| error.to_string())
+                })
+                .map(|output| String::from_utf8_lossy(&output.stdout).trim().to_string()),
+        ),
         "read" => report(
             "read",
             std::fs::read_to_string(arg(1))

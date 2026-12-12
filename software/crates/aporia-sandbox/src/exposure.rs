@@ -30,6 +30,33 @@ pub fn system_directories() -> Vec<PathBuf> {
     .collect()
 }
 
+/// Directories every unprivileged process can already read on this platform, which a view must not
+/// touch. On Unix they are the exposed system directories. On Windows they are the system root and
+/// the Program Files directories, whose ACLs already allow `ALL APPLICATION PACKAGES` to read and
+/// execute, and which are owned by `TrustedInstaller`: granting anything there would rewrite the ACL
+/// of the whole operating system, and is not needed.
+#[must_use]
+pub fn readable_system_directories() -> Vec<PathBuf> {
+    if cfg!(windows) {
+        let mut found: Vec<PathBuf> = [
+            "SystemRoot",
+            "ProgramFiles",
+            "ProgramFiles(x86)",
+            "ProgramW6432",
+        ]
+        .iter()
+        .filter_map(std::env::var_os)
+        .map(PathBuf::from)
+        .filter(|path| path.is_dir())
+        .collect();
+        found.sort();
+        found.dedup();
+        found
+    } else {
+        system_directories()
+    }
+}
+
 /// A derived set of read-only exposures, the environment that goes with them, and what was left out.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Toolchain {
@@ -49,7 +76,7 @@ pub fn toolchain(
     rustup_home: Option<&Path>,
 ) -> Toolchain {
     let mut out = Toolchain::default();
-    let system = system_directories();
+    let system = readable_system_directories();
     let add = |out: &mut Toolchain, path: PathBuf| {
         if out.read_only.contains(&path) {
             return;
@@ -65,8 +92,7 @@ pub fn toolchain(
         .or(default_cargo)
         .map(|dir| dir.join("bin"));
     let mut rustup_proxy_dirs: Vec<PathBuf> = Vec::new();
-    for entry in path_var.split(':').filter(|entry| !entry.is_empty()) {
-        let entry = PathBuf::from(entry);
+    for entry in std::env::split_paths(path_var).filter(|entry| !entry.as_os_str().is_empty()) {
         let entry_dir = entry.clone();
         if !entry.is_absolute() || !entry.is_dir() {
             continue;
@@ -89,7 +115,10 @@ pub fn toolchain(
         };
         // Remembered for the rustup check below: where the proxy sits is where it was found on `PATH`,
         // not where its prefix was exposed (`/opt/homebrew/bin` is exposed as `/opt/homebrew`).
-        if entry_dir.join("rustup").is_file() || entry_dir.join("cargo").is_file() {
+        if ["rustup", "cargo", "rustup.exe", "cargo.exe"]
+            .iter()
+            .any(|name| entry_dir.join(name).is_file())
+        {
             rustup_proxy_dirs.push(entry_dir);
         }
         add(&mut out, exposed);

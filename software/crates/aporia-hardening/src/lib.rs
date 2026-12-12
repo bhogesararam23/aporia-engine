@@ -34,6 +34,8 @@
     any(target_arch = "x86_64", target_arch = "aarch64")
 ))]
 pub mod allowlist;
+#[cfg(windows)]
+pub mod appcontainer;
 #[cfg(unix)]
 pub mod descriptors;
 #[cfg(windows)]

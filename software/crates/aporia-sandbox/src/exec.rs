@@ -672,8 +672,21 @@ struct Isolated {
     /// directories the Seatbelt profile makes writable on macOS.
     home: String,
     tmp: String,
+    /// The Windows container and the access granted to it. Declared before the scratch directory so
+    /// that the grants are revoked, and the profile deleted, before the directory they name goes.
+    #[cfg(windows)]
+    _view: Option<WindowsView>,
     // Held so the directory outlives the command and is removed after the report is read.
     _scratch: ScratchDir,
+}
+
+/// What the Windows view holds while its command runs: the access it granted, and the container it
+/// granted it to. Fields drop in order, so the grants are revoked before the profile is deleted.
+#[cfg(windows)]
+#[derive(Debug)]
+struct WindowsView {
+    _grants: Vec<aporia_hardening::appcontainer::Grant>,
+    _container: aporia_hardening::appcontainer::Container,
 }
 
 /// The command line to run, and what is known about its limits and its view.
@@ -705,6 +718,12 @@ fn plan_command(directory: &Path, spec: &ExecSpec) -> Result<Plan, Box<Refusal>>
     let mut seatbelt = None;
     if reason.is_none() && cfg!(target_os = "macos") {
         match plan_seatbelt(directory, spec, policy) {
+            Ok(plan) => seatbelt = Some(plan),
+            Err(why) => reason = Some(why),
+        }
+    }
+    if reason.is_none() && cfg!(windows) {
+        match plan_windows_view(directory, spec, policy) {
             Ok(plan) => seatbelt = Some(plan),
             Err(why) => reason = Some(why),
         }
@@ -779,6 +798,8 @@ fn plan_command(directory: &Path, spec: &ExecSpec) -> Result<Plan, Box<Refusal>>
             cgroup,
             home: SANDBOX_HOME.to_string(),
             tmp: SANDBOX_TMP.to_string(),
+            #[cfg(windows)]
+            _view: None,
             _scratch: scratch,
         }),
         isolation: IsolationReport::refused("the command did not start"),
@@ -896,9 +917,305 @@ fn plan_seatbelt(
             cgroup: Err("cgroups are a Linux mechanism".to_string()),
             home: home.to_string_lossy().to_string(),
             tmp: tmp.to_string_lossy().to_string(),
+            #[cfg(windows)]
+            _view: None,
             _scratch: scratch,
         }),
         isolation: IsolationReport::refused("the command did not start"),
+    })
+}
+
+/// Whether the Windows view is built for this request. Measured on a Windows runner: a program that
+/// opens the NUL device for a child's standard input, as cargo does when it starts rustc, is refused
+/// inside an `AppContainer` ("Access is denied"). Until the toolchains work under it, a caller who has said
+/// degraded is acceptable gets the command unboxed, as before, and the record says so and why; the
+/// strict default builds the container.
+fn plan_windows_view(
+    directory: &Path,
+    spec: &ExecSpec,
+    policy: &IsolationPolicy,
+) -> Result<Plan, String> {
+    if policy.mode == IsolationMode::AllowDegraded {
+        return Err(
+            "on Windows the AppContainer is used only in the strict mode, because toolchains that open the NUL device for a child (cargo starting rustc) are refused inside it"
+                .to_string(),
+        );
+    }
+    plan_appcontainer(directory, spec, policy)
+}
+
+/// The Windows view: an `AppContainer` that is granted exactly the exposures, probed from inside
+/// before the command is allowed to run. Like the macOS view, everything that can go wrong is an
+/// `Err` the caller turns into a refusal or, by permission, a degraded run.
+#[cfg(windows)]
+#[allow(clippy::too_many_lines)] // one linear sequence: container, grants, probe, argv
+fn plan_appcontainer(
+    directory: &Path,
+    spec: &ExecSpec,
+    policy: &IsolationPolicy,
+) -> Result<Plan, String> {
+    use aporia_hardening::appcontainer::{Access, Container, grant, make_inheritable};
+    use std::sync::atomic::AtomicU64;
+    static COUNTER: AtomicU64 = AtomicU64::new(0);
+    let launcher = spec
+        .launcher
+        .as_deref()
+        .expect("isolation_unavailable checked the launcher");
+    let scratch = ScratchDir::create(&policy.scratch)?;
+    let tmp = scratch.0.join("tmp");
+    let home = policy
+        .home
+        .clone()
+        .unwrap_or_else(|| scratch.0.join("home"));
+    for dir in [&tmp, &home] {
+        std::fs::create_dir_all(dir)
+            .map_err(|error| format!("cannot create {}: {error}", dir.display()))?;
+    }
+    let canary = scratch.0.join("canary");
+    std::fs::write(&canary, b"outside the view")
+        .map_err(|error| format!("cannot write the probe's canary: {error}"))?;
+    // A handle the host holds open and inheritable: a contained command must not receive it.
+    let marker = format!("aporia-handle-{}", COUNTER.fetch_add(1, Ordering::Relaxed));
+    let leak_path = scratch.0.join("leak");
+    std::fs::write(&leak_path, marker.as_bytes())
+        .map_err(|error| format!("cannot write the probe's handle file: {error}"))?;
+    let leak = std::fs::File::open(&leak_path)
+        .map_err(|error| format!("cannot open the probe's handle file: {error}"))?;
+    make_inheritable(&leak)?;
+    let handle = {
+        use std::os::windows::io::AsRawHandle;
+        leak.as_raw_handle() as usize
+    };
+
+    let container = Container::create(&format!(
+        "aporia.{}.{}",
+        std::process::id(),
+        COUNTER.fetch_add(1, Ordering::Relaxed)
+    ))?;
+    let system = crate::exposure::readable_system_directories();
+    let in_system = |path: &Path| system.iter().any(|dir| path.starts_with(dir));
+    let mut grants = Vec::new();
+    let mut wanted: Vec<(PathBuf, Access)> = Vec::new();
+    for path in &policy.read_only {
+        wanted.push((path.clone(), Access::Read));
+    }
+    for path in policy.read_write.iter().chain([&tmp, &home]) {
+        if in_system(path) {
+            return Err(format!(
+                "{} is read-write in the view but inside a system directory, which is never granted",
+                path.display()
+            ));
+        }
+        wanted.push((path.clone(), Access::ReadWrite));
+    }
+    wanted.push((launcher.to_path_buf(), Access::Read));
+    for (path, access) in wanted {
+        if in_system(&path) || !path.exists() {
+            continue;
+        }
+        grants.push(grant(&path, container.sid(), access)?);
+    }
+
+    let network = matches!(policy.network, NetworkAccess::Allowed);
+    let net_args: Vec<String> = if network {
+        vec!["--net".to_string(), "allow".to_string()]
+    } else {
+        Vec::new()
+    };
+    let contained = |command: &[String]| {
+        let mut line = vec![
+            launcher.to_string_lossy().to_string(),
+            crate::limits::LAUNCHER_ARG.to_string(),
+            "--appcontainer".to_string(),
+            "--sid".to_string(),
+            container.sid().to_string(),
+        ];
+        line.extend(net_args.iter().cloned());
+        line.extend([
+            "--cwd".to_string(),
+            directory.to_string_lossy().to_string(),
+            "--".to_string(),
+        ]);
+        line.extend(command.iter().cloned());
+        line
+    };
+
+    // The probe: the launcher itself, in the container, trying what the command must not be able to do.
+    let real_home = std::env::var("USERPROFILE").unwrap_or_default();
+    let listener = std::net::TcpListener::bind("127.0.0.1:0")
+        .map_err(|error| format!("cannot open the loopback probe listener: {error}"))?;
+    let port = listener.local_addr().map_or(0, |address| address.port());
+    let run_contained_probe = |command: Vec<String>| -> Result<std::process::Output, String> {
+        let probe = contained(&command);
+        let mut process = Command::new(&probe[0]);
+        process
+            .args(&probe[1..])
+            .env_clear()
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        for name in ["SystemRoot", "windir"] {
+            if let Some(value) = std::env::var_os(name) {
+                process.env(name, value);
+            }
+        }
+        for name in ["USERPROFILE", "LOCALAPPDATA", "APPDATA"] {
+            process.env(name, &home);
+        }
+        output_within(process, Duration::from_secs(60))
+            .map_err(|error| format!("cannot run the AppContainer probe: {error}"))
+    };
+    let launcher_text = launcher.to_string_lossy().to_string();
+    let output = run_contained_probe(vec![
+        launcher_text.clone(),
+        crate::limits::LAUNCHER_ARG.to_string(),
+        "--appcontainer-probe".to_string(),
+        canary.to_string_lossy().to_string(),
+        real_home,
+        directory.to_string_lossy().to_string(),
+        if network { "net" } else { "nonet" }.to_string(),
+        port.to_string(),
+    ])?;
+    drop(listener);
+    if !output.status.success() {
+        return Err(format!(
+            "the AppContainer could not be entered (exit {}): {} {}",
+            output
+                .status
+                .code()
+                .map_or("none".to_string(), |code| format!("{code} / {code:#x}")),
+            String::from_utf8_lossy(&output.stderr).trim(),
+            String::from_utf8_lossy(&output.stdout).trim()
+        ));
+    }
+    // The handle check is a command of its own: if the launcher did not pass the handle on, using the
+    // value kills the process with STATUS_INVALID_HANDLE, and that exit is the answer, not a failure.
+    let handles = run_contained_probe(vec![
+        launcher_text,
+        crate::limits::LAUNCHER_ARG.to_string(),
+        "--appcontainer-handle-probe".to_string(),
+        handle.to_string(),
+        marker,
+    ])?;
+    drop(leak);
+    let handle_answer = {
+        const STATUS_INVALID_HANDLE: i32 = -1_073_741_816;
+        let text = String::from_utf8_lossy(&handles.stdout).into_owned();
+        if text.contains("appcontainer_probe_handles=LEAKED") {
+            "LEAKED"
+        } else if text.contains("appcontainer_probe_handles=0")
+            || handles.status.code() == Some(STATUS_INVALID_HANDLE)
+        {
+            "0"
+        } else {
+            "unmeasured"
+        }
+    };
+    let mut measured: Vec<(String, String)> = String::from_utf8_lossy(&output.stdout)
+        .lines()
+        .filter_map(|line| line.split_once('='))
+        .map(|(key, value)| (key.trim().to_string(), value.trim().to_string()))
+        .collect();
+    measured.push((
+        "appcontainer_probe_handles".to_string(),
+        handle_answer.to_string(),
+    ));
+    crate::appcontainer::verify(&measured, network)?;
+    for (key, value) in [
+        ("platform", "windows".to_string()),
+        ("appcontainer_status", "enforced".to_string()),
+        ("appcontainer_package_sid", container.sid().to_string()),
+        ("appcontainer_grants", grants.len().to_string()),
+        ("rlimits_applied", spec.limits.entries_count().to_string()),
+    ] {
+        measured.push((key.to_string(), value));
+    }
+    let report = scratch.0.join("report");
+    let text = measured
+        .iter()
+        .map(|(key, value)| format!("{key}={value}"))
+        .collect::<Vec<_>>()
+        .join("\n");
+    std::fs::write(&report, text).map_err(|error| format!("cannot write the report: {error}"))?;
+    let argv = contained(&spec.argv);
+    let limits = if spec.limits.any() {
+        LimitReport::not_applied(&spec.limits, "the job object was not read back")
+    } else {
+        LimitReport::unlimited()
+    };
+    Ok(Plan {
+        argv,
+        limits,
+        isolated: Some(Isolated {
+            network: policy.network,
+            report,
+            env: policy.env.clone(),
+            cgroup: Err("cgroups are a Linux mechanism".to_string()),
+            home: home.to_string_lossy().to_string(),
+            tmp: tmp.to_string_lossy().to_string(),
+            _view: Some(WindowsView {
+                _grants: grants,
+                _container: container,
+            }),
+            _scratch: scratch,
+        }),
+        isolation: IsolationReport::refused("the command did not start"),
+    })
+}
+
+#[cfg(not(windows))]
+fn plan_appcontainer(
+    _directory: &Path,
+    _spec: &ExecSpec,
+    _policy: &IsolationPolicy,
+) -> Result<Plan, String> {
+    Err("AppContainer is a Windows mechanism".to_string())
+}
+
+/// Run a command to completion, ending it if it takes longer than `limit`.
+#[cfg(windows)]
+fn output_within(mut command: Command, limit: Duration) -> std::io::Result<std::process::Output> {
+    let mut child = command.spawn()?;
+    let read = |pipe: Option<Box<dyn Read + Send>>| {
+        thread::spawn(move || {
+            let mut bytes = Vec::new();
+            if let Some(mut pipe) = pipe {
+                let _ = pipe.read_to_end(&mut bytes);
+            }
+            bytes
+        })
+    };
+    let stdout = read(
+        child
+            .stdout
+            .take()
+            .map(|p| Box::new(p) as Box<dyn Read + Send>),
+    );
+    let stderr = read(
+        child
+            .stderr
+            .take()
+            .map(|p| Box::new(p) as Box<dyn Read + Send>),
+    );
+    let deadline = Instant::now() + limit;
+    let status = loop {
+        if let Some(status) = child.try_wait()? {
+            break status;
+        }
+        if Instant::now() >= deadline {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::TimedOut,
+                format!("it did not finish within {} seconds", limit.as_secs()),
+            ));
+        }
+        thread::sleep(Duration::from_millis(20));
+    };
+    Ok(std::process::Output {
+        status,
+        stdout: stdout.join().unwrap_or_default(),
+        stderr: stderr.join().unwrap_or_default(),
     })
 }
 
@@ -909,15 +1226,10 @@ fn isolation_unavailable(
     spec: &ExecSpec,
     policy: &IsolationPolicy,
 ) -> Option<String> {
-    if !cfg!(any(target_os = "linux", target_os = "macos")) {
+    if !cfg!(any(target_os = "linux", target_os = "macos", windows)) {
         return Some(format!(
-            "filesystem and network isolation is implemented on Linux (namespaces, Landlock, seccomp) and macOS (Seatbelt) only, and this is {}{}",
-            std::env::consts::OS,
-            if cfg!(windows) {
-                "; a job object bounds and ends the command's process tree but restricts neither files nor network, and AppContainer is not implemented"
-            } else {
-                ""
-            }
+            "filesystem and network isolation is implemented on Linux (namespaces, Landlock, seccomp), macOS (Seatbelt) and Windows (AppContainer) only, and this is {}",
+            std::env::consts::OS
         ));
     }
     let Some(launcher) = spec.launcher.as_deref() else {
@@ -1025,6 +1337,14 @@ fn spawn(
         // Where the view puts them, whatever the host's `HOME` was or the command asked for.
         if let Some(isolated) = isolated {
             command.env("HOME", &isolated.home);
+            if cfg!(windows) {
+                // Windows builds an AppContainer process's package temp directory under
+                // %LOCALAPPDATA% and refuses to start one (error 203) when it is not set. Point
+                // all three at the private home, so nothing of the real profile is named.
+                for name in ["USERPROFILE", "LOCALAPPDATA", "APPDATA"] {
+                    command.env(name, &isolated.home);
+                }
+            }
             for name in ["TMPDIR", "TEMP", "TMP"] {
                 command.env(name, &isolated.tmp);
             }

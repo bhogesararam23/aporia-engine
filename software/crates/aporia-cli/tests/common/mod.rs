@@ -72,6 +72,32 @@ pub fn view_expected() -> bool {
         && std::env::var_os("APORIA_TEST_DEGRADED").is_none()
 }
 
+/// Whether the instrument the sandbox's own binary runs (it is the launcher, so it needs no toolchain
+/// exposed) is expected inside an enforced view: everywhere there is a view, Windows included.
+pub fn instrument_view_expected() -> bool {
+    cfg!(any(target_os = "linux", target_os = "macos", windows))
+        && std::env::var_os("APORIA_TEST_DEGRADED").is_none()
+}
+
+/// The flags for an instrument that is the sandbox's own binary: the strict mode wherever a view is
+/// expected (Windows included, where the degraded mode deliberately skips the container), and the
+/// explicit permission to run unisolated only where none is.
+pub fn instrument_flags() -> Vec<String> {
+    if instrument_view_expected() {
+        if strict_seccomp() && !cfg!(windows) {
+            vec![
+                "--seccomp-profile".to_string(),
+                "allowlist".to_string(),
+                "--require-hardening".to_string(),
+            ]
+        } else {
+            Vec::new()
+        }
+    } else {
+        vec!["--allow-degraded-sandbox".to_string()]
+    }
+}
+
 /// Whether the strict filter was asked for by the environment.
 pub fn strict_seccomp() -> bool {
     std::env::var("APORIA_TEST_SECCOMP").is_ok_and(|value| value == "allowlist")
