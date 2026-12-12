@@ -101,11 +101,12 @@ in `software/benchmarks/results/README.md` rather than being explained away.
   profile directory, reach a non-loopback address and the host's loopback, and use a handle the host
   left inheritable; a container that fails its own probe refuses the command. This is tested natively on
   `windows-latest` (`aporia-sandbox/tests/appcontainer.rs`, and as its own CI job). What is **not**
-  done on Windows: the Python, Node.js and Rust demonstrations still run with
-  `--allow-degraded-sandbox` because the toolchain exposures (cargo, rustup, interpreters under the
-  runner's tool cache) are not yet granted and tested; the `internetClient` network grant is reported
-  `degraded` and has not been measured to reach a network; and nothing is claimed about Windows
-  versions other than the runner's.
+  done on Windows: the container is built only in the strict mode. A first run on `windows-latest` found
+  that `cargo` could not start `rustc` inside it ("failed to open NUL device for child stdin: Access is
+  denied"), and the Node.js demonstration failed as well, so with `--allow-degraded-sandbox` a Windows
+  command runs unboxed, as before, and the record says why; the demonstrations pass that flag. The
+  `internetClient` network grant is reported `degraded` and has not been measured to reach a network, and
+  nothing is claimed about Windows versions other than the runner's.
   A cgroup v2 limit on the process tree needs a delegated subtree, which the Linux runners do not have by
   default; CI creates one for an unprivileged test user and sets `APORIA_REQUIRE_CGROUP=1`.
 - **Process teardown.** A command the agent starts leads a process group of its own on Unix, and a

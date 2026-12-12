@@ -43,7 +43,7 @@ nothing is claimed for a platform that did not.
 | closing inherited descriptors | enforced, measured from inside | same | same code path, tested natively | handle list of the three standard handles, measured from inside, tested natively |
 | per-tree memory and task limits | cgroup v2 where delegated (CI delegates one); else per-process `setrlimit` | same | per-process `setrlimit` | job object, tested natively |
 | process-tree teardown | PID namespace + `cgroup.kill` | same | process group only | job object, tested natively |
-| filesystem and network boundary | enforced | enforced | Seatbelt profile, probed before each command, tested natively | AppContainer with per-path grants, probed from inside before each command, tested natively; toolchain exposures for the demonstrations not done |
+| filesystem and network boundary | enforced | enforced | Seatbelt profile, probed before each command, tested natively | AppContainer with per-path grants, probed from inside before each command, tested natively, strict mode only: cargo was measured to fail inside it (NUL device), so the degraded mode runs unboxed |
 
 Done in this milestone (#86, #120): the four-state report (`enforced`, `unsupported`, `degraded`,
 `refused`) per protection in every result and in the journal; Landlock ABI negotiation; the seccomp
@@ -54,9 +54,11 @@ namespaces, mounts, `/proc`, sockets, detached processes and inherited descripto
 Open, in order of value:
 
 1. **Windows boundary, the rest.** The AppContainer view exists and is measured on the Windows runner
-   (`aporia-sandbox/tests/appcontainer.rs`). Still open: expose and test the toolchains (cargo/rustup,
-   interpreters under the runner's tool cache) so the Python, Node.js and Rust demonstrations run enforced
-   instead of with `--allow-degraded-sandbox`; measure a network grant that actually connects; a cleanup
+   (`aporia-sandbox/tests/appcontainer.rs`). Still open: make real toolchains run inside it (cargo fails
+   to start rustc because the NUL device is refused to the container, and the Node.js demonstration fails
+   too; a design that keeps the boundary and the NUL device, such as a restricted token with an integrity
+   level, has to be measured) so the Python, Node.js and Rust demonstrations run enforced instead of
+   through the degraded mode, which on Windows now skips the container; measure a network grant that actually connects; a cleanup
    of access entries a killed host leaves behind; adversarial tests beyond the probe (named pipes, the
    registry, child processes that break out of the container); other Windows versions.
 2. **Older kernels, really.** Landlock is tested at every ABI ceiling on the one kernel the test runs on,

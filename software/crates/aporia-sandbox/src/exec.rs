@@ -723,7 +723,7 @@ fn plan_command(directory: &Path, spec: &ExecSpec) -> Result<Plan, Box<Refusal>>
         }
     }
     if reason.is_none() && cfg!(windows) {
-        match plan_appcontainer(directory, spec, policy) {
+        match plan_windows_view(directory, spec, policy) {
             Ok(plan) => seatbelt = Some(plan),
             Err(why) => reason = Some(why),
         }
@@ -923,6 +923,25 @@ fn plan_seatbelt(
         }),
         isolation: IsolationReport::refused("the command did not start"),
     })
+}
+
+/// Whether the Windows view is built for this request. Measured on a Windows runner: a program that
+/// opens the NUL device for a child's standard input, as cargo does when it starts rustc, is refused
+/// inside an `AppContainer` ("Access is denied"). Until the toolchains work under it, a caller who has said
+/// degraded is acceptable gets the command unboxed, as before, and the record says so and why; the
+/// strict default builds the container.
+fn plan_windows_view(
+    directory: &Path,
+    spec: &ExecSpec,
+    policy: &IsolationPolicy,
+) -> Result<Plan, String> {
+    if policy.mode == IsolationMode::AllowDegraded {
+        return Err(
+            "on Windows the AppContainer is used only in the strict mode, because toolchains that open the NUL device for a child (cargo starting rustc) are refused inside it"
+                .to_string(),
+        );
+    }
+    plan_appcontainer(directory, spec, policy)
 }
 
 /// The Windows view: an `AppContainer` that is granted exactly the exposures, probed from inside

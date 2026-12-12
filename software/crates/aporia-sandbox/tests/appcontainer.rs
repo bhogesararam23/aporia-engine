@@ -295,3 +295,33 @@ fn a_view_that_cannot_be_built_refuses_the_command_and_runs_nothing() {
     assert_eq!(degraded.stdout.text.trim(), "ran", "{degraded:?}");
     assert_eq!(degraded.isolation.level, IsolationLevel::Degraded);
 }
+
+#[test]
+fn a_child_whose_input_is_the_nul_device_is_refused_which_is_why_cargo_does_not_run_here() {
+    // Measured, and stated in the documentation as a limit of this first slice: cargo starts rustc with
+    // its standard input on NUL, and inside the container that open is refused. If this ever starts to
+    // pass, the limitation text and the Windows degraded-mode rule need revisiting, so it is asserted.
+    let rig = rig("nul");
+    let said = rig.probe(&["nulchild"]);
+    assert!(said.starts_with("DENIED nulchild"), "{said}");
+    assert!(said.to_lowercase().contains("access is denied"), "{said}");
+}
+
+#[test]
+fn the_degraded_mode_on_windows_runs_unboxed_and_says_why() {
+    let rig = rig("degraded-mode");
+    let mut policy = rig.policy();
+    policy.mode = IsolationMode::AllowDegraded;
+    let outcome = rig.run_with(policy, &["appcontainer"]);
+    assert_eq!(
+        outcome.stdout.text.trim(),
+        "OK appcontainer false",
+        "{outcome:?}"
+    );
+    assert_eq!(outcome.isolation.level, IsolationLevel::Degraded);
+    assert!(
+        outcome.isolation.describe().contains("strict mode"),
+        "{}",
+        outcome.isolation.describe()
+    );
+}

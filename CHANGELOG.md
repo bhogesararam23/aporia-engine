@@ -18,9 +18,11 @@ those are read later, possibly by another build.
   and use a leaked handle; a container that fails its own probe refuses the command, or runs it
   `degraded` by permission. Seven protections are reported per command: `appcontainer_token`,
   `appcontainer_filesystem`, `appcontainer_network`, `inherited_handles`, `job_limits`,
-  `process_tree_kill`, `environment`. Measured natively on `windows-latest`; the Python, Node.js and Rust
-  demonstrations are not yet run under it on Windows (toolchain exposures are not done), so they still
-  pass `--allow-degraded-sandbox` there.
+  `process_tree_kill`, `environment`. Measured natively on `windows-latest`. **Limit found by that
+  measurement:** a program that opens the NUL device for a child's input (cargo starting rustc) is refused
+  inside the container, so the container is built only in the strict mode; with
+  `--allow-degraded-sandbox` a Windows command runs unboxed, as before, and the record says why. The
+  Python, Node.js and Rust demonstrations still pass that flag on Windows.
 - **Every command's isolation is reported protection by protection, as `enforced`, `unsupported`,
   `degraded` or `refused` (#86).** The structured result gained `protections`, an array of
   `{name, state, detail}` (eleven names on Linux, six on macOS, one per mechanism: namespaces, mounts,

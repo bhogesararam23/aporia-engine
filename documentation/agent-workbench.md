@@ -339,8 +339,8 @@ false one:
 - **The Windows view is an AppContainer, first slice.** It denies reads and writes outside the exposures,
   the real profile directory and all network (loopback included) as measured from inside before each
   command; it is a boundary of access lists on a shared kernel, with no system-call filter and no private
-  root. Toolchain exposures for the Python, Node.js and Rust demonstrations are not done on Windows, so
-  those still need `--allow-degraded-sandbox`. See "Windows" below.
+  root. The container is built only in the strict mode: with `--allow-degraded-sandbox` a Windows command
+  runs unboxed (and says why), because `cargo` was measured to fail inside it. See "Windows" below.
 - **The macOS view is a profile, not a namespace.** Seatbelt (`sandbox-exec`, which Apple has marked
   deprecated for years and still ships) denies by default and allows the paths and the network the policy
   names, and the launcher probes it before the command runs. A profile cannot give the program a private
@@ -482,10 +482,12 @@ Windows equivalent and are reported as not enforced if asked for.
 
 What is not claimed: names and attributes of files outside the view may be visible where an ancestor's
 access list lets them through; there is no system-call filter, no PID namespace and no private root;
-Windows versions other than the CI runner's have not been run; the Python, Node.js and Rust demonstrations
-have not been run under this view (their toolchains are not yet exposed there), so they still run with
-`--allow-degraded-sandbox`; and the `internetClient` grant has been tested only as a report, not as a
-connection that succeeds.
+Windows versions other than the CI runner's have not been run; **a program that opens the NUL device for
+a child's standard input is refused inside the container** ("Access is denied": measured, and pinned by a
+test), which is what cargo does to start rustc, and the Node.js demonstration failed under it too, so the
+three demonstrations are not run under this view and the container is built only in the strict mode
+(`--allow-degraded-sandbox` runs the command unboxed and the record says why); and the `internetClient`
+grant has been tested only as a report, not as a connection that succeeds.
 
 ## The demonstrations
 
