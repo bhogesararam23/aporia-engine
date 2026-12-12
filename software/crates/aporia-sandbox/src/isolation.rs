@@ -380,6 +380,8 @@ pub fn check_exposure(path: &Path, home: Option<&Path>) -> Result<(), String> {
 mod tests {
     use super::*;
 
+    // Unix paths: the view they describe exists only where such paths do.
+    #[cfg(unix)]
     #[test]
     fn exposures_refuse_the_root_the_home_and_credential_directories() {
         let home = Path::new("/home/ada");

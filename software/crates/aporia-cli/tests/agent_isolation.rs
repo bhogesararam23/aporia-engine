@@ -41,14 +41,16 @@ fn an_exposure_that_would_defeat_the_view_is_refused_before_anything_starts() {
     let workdir = Temp::new("work");
     let fake_home = Temp::new("home");
     std::fs::create_dir_all(fake_home.path().join(".ssh")).expect("ssh");
-    for (exposure, why) in [
-        ("/".to_string(), "root"),
-        (
-            fake_home.path().join(".ssh").display().to_string(),
-            "credentials",
-        ),
-        ("/nonexistent-aporia-cache".to_string(), "a missing path"),
-    ] {
+    let mut cases = vec![(
+        fake_home.path().join(".ssh").display().to_string(),
+        "credentials",
+    )];
+    // `/` is the filesystem root only on Unix, which is also the only place a view is built.
+    if cfg!(unix) {
+        cases.push(("/".to_string(), "root"));
+    }
+    cases.push(("/nonexistent-aporia-cache".to_string(), "a missing path"));
+    for (exposure, why) in cases {
         let mut flags = base_flags(workdir.path());
         flags.extend(["--expose-ro".to_string(), exposure]);
         let ran = aporia(&flags);

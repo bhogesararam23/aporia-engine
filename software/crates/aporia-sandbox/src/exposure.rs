@@ -108,6 +108,8 @@ pub fn toolchain(
 mod tests {
     use super::*;
 
+    // Unix paths: the view they describe exists only where such paths do.
+    #[cfg(unix)]
     #[test]
     fn a_path_entry_under_a_conventional_prefix_exposes_the_prefix_not_its_parent() {
         let temp = std::env::temp_dir().join(format!("aporia-exposure-{}", std::process::id()));
@@ -123,6 +125,8 @@ mod tests {
         std::fs::remove_dir_all(&temp).ok();
     }
 
+    // Unix paths: the view they describe exists only where such paths do.
+    #[cfg(unix)]
     #[test]
     fn the_cargo_home_is_never_exposed_and_the_rustup_home_is_when_cargo_is_on_the_path() {
         let temp = std::env::temp_dir().join(format!("aporia-exposure-rs-{}", std::process::id()));
