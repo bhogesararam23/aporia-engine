@@ -10,6 +10,8 @@
 //! | no sight of, or signal to, the host's processes | PID namespace and a `/proc` that belongs to it |
 //! | no shared memory or message queues with the host | IPC namespace |
 //! | everything it started dies with it | it *is* the PID namespace's init: when it exits, or the launcher is killed, the kernel kills the rest |
+//! | file access restated by the kernel's access check | a Landlock ruleset built from the same paths the mounts expose (`harden.rs`) |
+//! | no mounting, no nested user namespace, no `bpf`, `io_uring`, keyrings, module loading | a seccomp **denylist** (`harden.rs`) |
 //!
 //! The launcher runs in two stages because a user namespace must be entered by a process that has
 //! no other thread, and a PID namespace only applies to the *children* of the process that creates
@@ -19,14 +21,17 @@
 //! never started and the launcher says why in its own words, which is how the host knows the
 //! difference between "the command failed" and "the isolation could not be built".
 //!
-//! Everything here goes through `rustix`'s safe wrappers. The workspace forbids `unsafe`, and this
-//! module does not weaken that.
+//! Everything here goes through `rustix`'s safe wrappers. This crate forbids `unsafe`. The two kernel
+//! layers applied last, which have no safe wrapper, live in the `aporia-hardening` crate, the one
+//! place in the workspace that may use it.
 //!
-//! What this is not, said once so the code does not have to repeat it: it is not a system-call
-//! filter, so a flaw in the kernel's unprivileged interface is outside what it blocks; and it is
-//! enforced by the kernel the host is running, so a kernel that refuses user namespaces (a hardened
-//! distribution, a container with the default seccomp profile) refuses the sandbox too, and the
-//! caller must fail closed or accept a degraded run explicitly.
+//! What this is not, said once so the code does not have to repeat it: the system-call filter is a
+//! **denylist**, so a flaw in a call it does not name is outside what it blocks; Landlock and the
+//! filter exist only where the kernel has them, and where it does not the report says so (or, for a
+//! caller that requires them, the command does not run); and everything is enforced by the kernel the
+//! host is running, so a kernel that refuses user namespaces (a hardened distribution, a container
+//! with the default seccomp profile) refuses the sandbox too, and the caller must fail closed or
+//! accept a degraded run explicitly.
 
 use crate::limits::{LAUNCHER_FAILURE, LAUNCHER_PREFIX, LaunchArgs, apply_limits};
 use rustix::fs::{StatVfsMountFlags, statvfs};
@@ -58,12 +63,14 @@ pub(crate) struct IsolationArgs {
     pub tmp_bytes: u64,
     pub cwd: PathBuf,
     pub report: PathBuf,
+    /// Refuse to start the command when a hardening layer is unavailable (see `crate::harden`).
+    pub require_hardening: bool,
 }
 
 /// The files of `/etc` a dynamically linked program, a name lookup and a time-zone conversion need.
 /// Nothing that holds a secret is on the list: `shadow`, `ssh`, `ssl/private`, `sudoers` and
 /// `hostname`-style identifiers are not here.
-const ETC_FILES: [&str; 9] = [
+pub(crate) const ETC_FILES: [&str; 9] = [
     "/etc/ld.so.cache",
     "/etc/ld.so.conf",
     "/etc/ld.so.conf.d",
@@ -77,7 +84,7 @@ const ETC_FILES: [&str; 9] = [
 
 /// The device nodes a program legitimately uses. `/dev/tty` is absent on purpose: the command has
 /// no controlling terminal.
-const DEVICES: [&str; 5] = [
+pub(crate) const DEVICES: [&str; 5] = [
     "/dev/null",
     "/dev/zero",
     "/dev/full",
@@ -213,8 +220,16 @@ fn stage_two(parsed: &LaunchArgs, isolation: &IsolationArgs) -> i32 {
     if let Err(message) = drop_privileges() {
         return fail(&message);
     }
-    let measured = measure();
-    if let Err(message) = verify(&measured, isolation) {
+    // Last, because both layers are irreversible and everything above needed what they take away.
+    let hardening = match crate::harden::apply(isolation, isolation.require_hardening) {
+        Ok(hardening) => hardening,
+        Err(message) => return fail(&message),
+    };
+    let mut measured = measure();
+    measured.extend(hardening.facts);
+    if let Err(message) =
+        verify(&measured, isolation).and_then(|()| crate::harden::verify(&measured))
+    {
         return fail(&format!(
             "the finished view failed its own check: {message}"
         ));

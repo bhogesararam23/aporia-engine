@@ -71,7 +71,8 @@ fn main() {
         Some("spin" | "alloc" | "write" | "tasks" | "limits") => misbehave(&args),
         Some(
             "read" | "put" | "list" | "connect" | "udp" | "unix" | "kill" | "pids" | "mount"
-            | "chroot" | "sethostname" | "detach" | "uname" | "status" | "loopback" | "abstract",
+            | "chroot" | "sethostname" | "detach" | "uname" | "status" | "loopback" | "abstract"
+            | "syscall",
         ) => probe(&args),
         _ => {
             eprintln!(
@@ -263,6 +264,7 @@ fn probe(args: &[String]) {
                 .map_err(|error| error.to_string()),
         ),
         "abstract" => report("abstract", abstract_connect(arg(1))),
+        "syscall" => report("syscall", syscall_attempt(arg(1))),
         "uname" => {
             println!(
                 "OK uname {}",
@@ -279,6 +281,17 @@ fn probe(args: &[String]) {
         }
         _ => unreachable!("main routes only the probes above"),
     }
+}
+
+/// One call whose unfiltered answer differs from the filtered one (`aporia_hardening::probe`).
+#[cfg(target_os = "linux")]
+fn syscall_attempt(name: &str) -> Result<String, String> {
+    aporia_hardening::probe::attempt(name)
+}
+
+#[cfg(not(target_os = "linux"))]
+fn syscall_attempt(_name: &str) -> Result<String, String> {
+    Err("not a Linux probe".to_string())
 }
 
 #[cfg(target_os = "linux")]

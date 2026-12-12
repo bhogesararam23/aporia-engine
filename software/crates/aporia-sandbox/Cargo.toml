@@ -25,6 +25,9 @@ rustix = { version = "1", default-features = false, features = ["std", "process"
 # it is *formally* unsafe (`CLONE_FILES`/`CLONE_FS` can break a multithreaded program's assumptions);
 # the launcher calls it only with namespace flags, from a process that has not started a thread.
 [target.'cfg(target_os = "linux")'.dependencies]
+# The two kernel layers applied last (`src/harden.rs`): a seccomp filter and a Landlock ruleset. They
+# need `unsafe`, so they live in their own small crate and this one keeps forbidding it.
+aporia-hardening = { path = "../aporia-hardening" }
 rustix = { version = "1", default-features = false, features = ["std", "process", "thread", "mount", "fs", "net", "system"] }
 
 # The child used by `tests/exec.rs` to observe a real process, a real timeout and a real output cap.

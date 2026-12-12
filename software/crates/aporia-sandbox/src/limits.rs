@@ -314,6 +314,9 @@ pub(crate) fn launcher_argv(
             }
             .to_string(),
         );
+        if request.policy.require_hardening {
+            line.push("--require-hardening".to_string());
+        }
         line.extend(["--scratch".to_string(), path(request.scratch)]);
         line.extend(["--report".to_string(), path(request.report)]);
         line.extend(["--cwd".to_string(), path(request.cwd)]);
@@ -389,6 +392,7 @@ fn parse_launch_args(args: &[String]) -> Result<LaunchArgs, String> {
         tmp_bytes: crate::isolation::DEFAULT_TMP_BYTES,
         cwd: PathBuf::from("/"),
         report: PathBuf::new(),
+        require_hardening: false,
     };
     let mut index = 0;
     while index < options.len() {
@@ -401,6 +405,12 @@ fn parse_launch_args(args: &[String]) -> Result<LaunchArgs, String> {
             }
             "--isolate" => {
                 isolate = true;
+                index += 1;
+                continue;
+            }
+            #[cfg(target_os = "linux")]
+            "--require-hardening" => {
+                iso.require_hardening = true;
                 index += 1;
                 continue;
             }
