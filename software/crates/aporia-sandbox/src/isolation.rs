@@ -86,6 +86,10 @@ pub struct IsolationPolicy {
     /// Variables that only mean something inside the view (`RUSTUP_HOME` pointing at an exposed
     /// toolchain). They are set on the command after the inherited environment is built.
     pub env: Vec<(String, String)>,
+    /// Refuse to run the command if this kernel or architecture cannot apply the Landlock ruleset
+    /// or the seccomp filter. Off by default: the view is enforced either way, and a layer the
+    /// kernel lacks is listed in [`IsolationReport::not_enforced`] instead of hidden.
+    pub require_hardening: bool,
 }
 
 impl IsolationPolicy {
@@ -101,7 +105,15 @@ impl IsolationPolicy {
             scratch,
             tmp_bytes: DEFAULT_TMP_BYTES,
             env: Vec::new(),
+            require_hardening: false,
         }
+    }
+
+    /// Refuse to run a command unless both kernel layers (Landlock and seccomp) were applied.
+    #[must_use]
+    pub fn require_hardening(mut self) -> Self {
+        self.require_hardening = true;
+        self
     }
 
     #[must_use]
@@ -239,12 +251,49 @@ impl IsolationReport {
     /// A measured, enforced view. `network` is what the policy granted.
     #[must_use]
     pub fn enforced(measured: Vec<(String, String)>, network: NetworkAccess) -> Self {
-        let mut not_enforced = vec![
-            "no system-call filter (seccomp): the whole kernel interface an unprivileged process can reach is reachable, so a kernel vulnerability is a possible escape".to_string(),
+        let fact = |name: &str| {
+            measured
+                .iter()
+                .find(|(key, _)| key == name)
+                .map_or("", |(_, value)| value.as_str())
+        };
+        let mut not_enforced = Vec::new();
+        // What the kernel layers did, stated from what the launcher measured and nothing else.
+        if fact("seccomp_status") == "enforced" {
+            not_enforced.push(format!(
+                "the system-call filter is a denylist of {} calls (mounting, namespaces, bpf, io_uring, keyrings, module loading, cross-process memory, ...), not an allowlist: every call it does not name, `ptrace` and the socket interface among them, reaches the kernel, so a vulnerability in one of those is a possible escape",
+                fact("seccomp_denied")
+            ));
+        } else {
+            not_enforced.push(format!(
+                "no system-call filter (seccomp): {}; the whole kernel interface an unprivileged process can reach is reachable, so a kernel vulnerability is a possible escape",
+                match fact("seccomp_status") {
+                    "" => "the launcher did not report one",
+                    other => other,
+                }
+            ));
+        }
+        if fact("landlock_status") == "enforced" {
+            if !fact("landlock_scopes").contains("abstract_unix_socket") {
+                not_enforced.push(format!(
+                    "this kernel's Landlock (ABI {}) cannot scope abstract Unix sockets or signals (that needs ABI 6): with the host's network granted, an abstract socket a host process listens on is reachable",
+                    fact("landlock_abi")
+                ));
+            }
+        } else {
+            not_enforced.push(format!(
+                "no Landlock ruleset: {}; the mount view is the only filesystem boundary",
+                match fact("landlock_status") {
+                    "" => "the launcher did not report one",
+                    other => other,
+                }
+            ));
+        }
+        not_enforced.extend([
             "CPU time and memory are limited per process, not per process tree (no cgroup)".to_string(),
             "everything under a read-only exposure is readable, including the toolchain's own files".to_string(),
             "the workspace and the private home are writable, and what a command writes there persists for the commands after it".to_string(),
-        ];
+        ]);
         match network {
             NetworkAccess::Denied => not_enforced.push(
                 "network denied by an empty network namespace; a path through an already-open descriptor or a shared filesystem socket is outside what this blocks (none is exposed)".to_string(),
@@ -294,7 +343,7 @@ impl IsolationReport {
     pub fn describe(&self) -> String {
         match self.level {
             IsolationLevel::Enforced => format!(
-                "isolation enforced (private root; network {}; {} mounts; {})",
+                "isolation enforced (private root; network {}; {} mounts; {}; {}; {})",
                 match self.fact("network_interfaces") {
                     Some("lo") => "denied".to_string(),
                     Some(other) => format!("INTERFACES {other}"),
@@ -304,6 +353,14 @@ impl IsolationReport {
                 match self.fact("no_new_privs") {
                     Some("1") => "no new privileges",
                     _ => "privileges NOT locked",
+                },
+                match self.fact("seccomp_status") {
+                    Some("enforced") => "seccomp denylist".to_string(),
+                    _ => "NO seccomp".to_string(),
+                },
+                match (self.fact("landlock_status"), self.fact("landlock_abi")) {
+                    (Some("enforced"), Some(abi)) => format!("landlock abi {abi}"),
+                    _ => "NO landlock".to_string(),
                 },
             ),
             IsolationLevel::Degraded => format!(
@@ -418,13 +475,58 @@ mod tests {
             vec![("network_interfaces".to_string(), "lo".to_string())],
             NetworkAccess::Denied,
         );
+        // Nothing measured, nothing claimed: both kernel layers are listed as absent.
         assert!(
             report
                 .not_enforced
                 .iter()
-                .any(|gap| gap.contains("seccomp"))
+                .any(|gap| gap.contains("no system-call filter"))
+        );
+        assert!(
+            report
+                .not_enforced
+                .iter()
+                .any(|gap| gap.contains("no Landlock"))
         );
         assert!(report.describe().contains("network denied"));
+        assert!(report.describe().contains("NO seccomp"));
+        // What was measured is what is claimed, and the denylist's own limit is still named.
+        let hardened = IsolationReport::enforced(
+            vec![
+                ("seccomp_status".to_string(), "enforced".to_string()),
+                ("seccomp_denied".to_string(), "47".to_string()),
+                ("landlock_status".to_string(), "enforced".to_string()),
+                ("landlock_abi".to_string(), "7".to_string()),
+                (
+                    "landlock_scopes".to_string(),
+                    "abstract_unix_socket,signal".to_string(),
+                ),
+            ],
+            NetworkAccess::Denied,
+        );
+        assert!(
+            hardened
+                .not_enforced
+                .iter()
+                .any(|gap| gap.contains("denylist of 47 calls"))
+        );
+        assert!(
+            !hardened
+                .not_enforced
+                .iter()
+                .any(|gap| gap.contains("no Landlock") || gap.contains("cannot scope"))
+        );
+        assert!(hardened.describe().contains("seccomp denylist"));
+        assert!(hardened.describe().contains("landlock abi 7"));
+        let older = IsolationReport::enforced(
+            vec![
+                ("landlock_status".to_string(), "enforced".to_string()),
+                ("landlock_abi".to_string(), "4".to_string()),
+                ("landlock_scopes".to_string(), String::new()),
+            ],
+            NetworkAccess::Allowed,
+        );
+        assert!(older.not_enforced.iter().any(|gap| gap.contains("ABI 4")));
         let allowed = IsolationReport::enforced(Vec::new(), NetworkAccess::Allowed);
         assert!(
             allowed

@@ -1,0 +1,36 @@
+[package]
+name = "aporia-hardening"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "Kernel hardening for the sandbox launcher: a seccomp denylist and a Landlock ruleset, the only code in the workspace that needs `unsafe`."
+
+# libc is already in the build (rustix's dependency on some targets); this crate adds no new package.
+[target.'cfg(target_os = "linux")'.dependencies]
+libc = "0.2"
+
+# This crate cannot inherit `[workspace.lints]`: that table carries `unsafe_code = "forbid"`, which a
+# crate cannot relax, and `seccomp(2)`, `landlock_*(2)` and `prctl(2)` have no safe wrapper in `std` or
+# in `rustix`. Every `unsafe` block in the workspace is therefore in this crate, each with a SAFETY
+# comment, and `undocumented_unsafe_blocks` is denied so a new one cannot be added without one.
+# The clippy half of the workspace table is repeated here on purpose; keep the two in step.
+[lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+missing_debug_implementations = "warn"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+undocumented_unsafe_blocks = "deny"
+cast_possible_truncation = "allow"
+cast_precision_loss = "allow"
+cast_sign_loss = "allow"
+cast_lossless = "allow"
+module_name_repetitions = "allow"
+must_use_candidate = "allow"
+missing_errors_doc = "allow"
+missing_panics_doc = "allow"
+wildcard_imports = "allow"

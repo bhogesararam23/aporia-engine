@@ -24,8 +24,8 @@ record do more than the approved plan allows:
 
 [`documentation/limitations.md`](documentation/limitations.md) and the sandbox section of
 [`documentation/agent-workbench.md`](documentation/agent-workbench.md) say what the sandbox is **not**
-(on Linux it is a user-namespace view over a shared kernel with no `seccomp` or Landlock filter, and
-elsewhere there is none unless `--allow-degraded-sandbox` is given; an approved interpreter outside the
+(on Linux it is a user-namespace view over a shared kernel, with a seccomp **denylist** and a Landlock
+ruleset where the kernel has them, and elsewhere there is none unless `--allow-degraded-sandbox` is given; an approved interpreter outside the
 view is arbitrary code execution as the user).
 Behaviour those pages already state is a known limit, not a vulnerability, though a clearer way to
 say it is always welcome as an ordinary issue.
