@@ -75,21 +75,26 @@ jobs:
         run: cargo test --release -p aporia-cli --test agent_demo --test agent_demo_node --test agent_demo_rust
         env:
           APORIA_TEST_SECCOMP: allowlist
-      # A process tree bounded by a cgroup v2 needs a cgroup the user may write. A runner has none
-      # delegated, so this step makes one (an empty subtree of the root with memory and pids enabled) and
-      # runs the cgroup tests as root inside it: the kernel's own OOM and fork counters are what the
-      # tests read, and APORIA_REQUIRE_CGROUP turns "no cgroup here" into a failure.
+      # A process tree bounded by a cgroup v2 needs a cgroup the user may write, and a runner delegates
+      # none. This step makes one the way systemd does for a user service: an empty subtree with memory
+      # and pids enabled, owned by the runner, with the runner's own shell moved into a child of it as
+      # root (an unprivileged process may only move within a subtree it owns, so it cannot be the one
+      # to move in). The tests then run unprivileged, creating their leaves beside that child, and read
+      # the kernel's own OOM and fork counters. APORIA_REQUIRE_CGROUP turns "no cgroup here" into a failure.
       - name: cgroup v2 limits on a delegated subtree
         if: runner.os == 'Linux'
         run: |
           set -eu
           test -f /sys/fs/cgroup/cgroup.controllers
-          sudo mkdir -p /sys/fs/cgroup/aporia-ci
+          sudo mkdir -p /sys/fs/cgroup/aporia-ci/host
           sudo sh -c 'echo "+memory +pids" > /sys/fs/cgroup/cgroup.subtree_control' || true
           sudo sh -c 'echo "+memory +pids" > /sys/fs/cgroup/aporia-ci/cgroup.subtree_control'
+          sudo chown -R "$(id -u):$(id -g)" /sys/fs/cgroup/aporia-ci
           cat /sys/fs/cgroup/aporia-ci/cgroup.controllers
           bin=$(cargo test --release -p aporia-sandbox --test cgroup --no-run --message-format=json | jq -r 'select(.executable != null and .target.name == "cgroup") | .executable')
-          sudo env APORIA_CGROUP_BASE=/sys/fs/cgroup/aporia-ci APORIA_REQUIRE_CGROUP=1 APORIA_REQUIRE_ISOLATION=1 "$bin" --nocapture
+          sudo sh -c "echo $$ > /sys/fs/cgroup/aporia-ci/host/cgroup.procs"
+          cat /proc/self/cgroup
+          APORIA_CGROUP_BASE=/sys/fs/cgroup/aporia-ci APORIA_REQUIRE_CGROUP=1 APORIA_REQUIRE_ISOLATION=1 "$bin" --nocapture
       # Release is the profile the project documents and measures in. `--no-fail-fast` so one red
       # test does not hide the others behind it.
       - run: cargo test --workspace --release --no-fail-fast
