@@ -52,6 +52,15 @@ those are read later, possibly by another build.
   does and what it does not. AppContainer is not implemented. The default limits there leave out the ones
   a job cannot carry (`file_bytes`, `open_files`) and the summed CPU limit that would stop a parallel
   build before its deadline.
+- **A Rust project's toolchain is found wherever the `cargo` and `rustup` proxies are installed (#86).** The
+  rustup home was exposed only when `cargo` sat in the cargo home's own `bin`; a package manager's prefix
+  (Homebrew's, on the macOS runner) got a private `HOME` with no toolchain and tried to download one. Found by
+  running the Rust demonstration natively on macOS; the sandbox now exposes the rustup home when a proxy is
+  found in any exposed `PATH` directory.
+- **Adversarial tests added for exhaustion and the kernel's interfaces:** a full private `/tmp` stops at its
+  cap; sysrq, `core_pattern`, `drop_caches`, `modprobe`, `binfmt_misc`, `uevent_helper` and the cgroup root
+  cannot be opened for writing; `/dev/mem`, `/proc/kcore` and the kernel log cannot be read; `/sys` is absent
+  and `/proc/1/root` is the view's root.
 - **CI** runs the suite on `ubuntu-24.04-arm` as well (aarch64), runs the three demonstrations under the
   allowlist, and runs the cgroup tests as an unprivileged user on a delegated subtree.
 - **The Linux view now also carries a Landlock ruleset and a seccomp system-call filter, both measured from

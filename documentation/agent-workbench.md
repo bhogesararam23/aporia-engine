@@ -440,7 +440,12 @@ Before the command, `sandbox-exec` runs the launcher's own probe under that prof
 home directory, writing outside the workspace, and connecting to a loopback listener the host opened.
 `seatbelt_filesystem` and `seatbelt_network` are `enforced` only if every attempt was refused and the
 allowed ones worked; a profile `sandbox-exec` rejects, or a probe that gets through, is a refusal.
-This has been type-checked everywhere and is exercised natively only on the macOS CI runner.
+A program that links (`cargo test` on the Rust demonstration) also needs the system compiler shims, so
+the profile reads the command-line tools and the selected Xcode bundle (found from `DEVELOPER_DIR` or the
+link `xcode-select` writes, read-only), one preference file for the Xcode licence check, and may create
+`xcrun`'s own cache file in the per-user temporary directory; these were found by running the Rust demonstration
+on the macOS runner and are the one write outside the view that the profile allows. The profile and its probe,
+and the Python, Node.js and Rust demonstrations inside it, run natively on the macOS CI runner.
 
 ### Windows: a job object, and an honest `degraded`
 
