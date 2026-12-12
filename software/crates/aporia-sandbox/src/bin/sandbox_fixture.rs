@@ -72,7 +72,7 @@ fn main() {
         Some(
             "read" | "put" | "list" | "connect" | "udp" | "unix" | "kill" | "pids" | "mount"
             | "chroot" | "sethostname" | "detach" | "uname" | "status" | "loopback" | "abstract"
-            | "syscall",
+            | "syscall" | "fds",
         ) => probe(&args),
         _ => {
             eprintln!(
@@ -265,6 +265,13 @@ fn probe(args: &[String]) {
         ),
         "abstract" => report("abstract", abstract_connect(arg(1))),
         "syscall" => report("syscall", syscall_attempt(arg(1))),
+        // Every descriptor above 2 this process holds, by number: what it inherited, not what it opened.
+        "fds" => {
+            let open: Vec<u32> = (3..1024_u32)
+                .filter(|fd| std::fs::read_link(format!("/proc/self/fd/{fd}")).is_ok())
+                .collect();
+            println!("OK fds {open:?}");
+        }
         "uname" => {
             println!(
                 "OK uname {}",

@@ -9,7 +9,7 @@ repository.workspace = true
 description = "Kernel hardening for the sandbox launcher: a seccomp denylist and a Landlock ruleset, the only code in the workspace that needs `unsafe`."
 
 # libc is already in the build (rustix's dependency on some targets); this crate adds no new package.
-[target.'cfg(target_os = "linux")'.dependencies]
+[target.'cfg(unix)'.dependencies]
 libc = "0.2"
 
 # This crate cannot inherit `[workspace.lints]`: that table carries `unsafe_code = "forbid"`, which a

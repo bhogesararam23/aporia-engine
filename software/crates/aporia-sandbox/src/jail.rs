@@ -197,6 +197,8 @@ fn stage_two(parsed: &LaunchArgs, isolation: &IsolationArgs) -> i32 {
     if let Err(error) = set_parent_process_death_signal(Some(Signal::KILL)) {
         return fail(&format!("cannot arm the parent-death signal: {error}"));
     }
+    // Counted before this process opens anything of its own: whatever is open now was inherited.
+    let inherited = aporia_hardening::descriptors::open_beyond_stdio().len();
     let mut report = match fs::File::create(&isolation.report) {
         Ok(file) => file,
         Err(error) => {
@@ -226,6 +228,7 @@ fn stage_two(parsed: &LaunchArgs, isolation: &IsolationArgs) -> i32 {
         Err(message) => return fail(&message),
     };
     let mut measured = measure();
+    measured.push(("inherited_descriptors".to_string(), inherited.to_string()));
     measured.extend(hardening.facts);
     if let Err(message) =
         verify(&measured, isolation).and_then(|()| crate::harden::verify(&measured))
@@ -655,6 +658,12 @@ fn verify(measured: &[(String, String)], isolation: &IsolationArgs) -> Result<()
     }
     if get("no_new_privs") != "1" {
         return Err("no_new_privs is not set".to_string());
+    }
+    if get("inherited_descriptors") != "0" {
+        return Err(format!(
+            "{} descriptors inherited from the host were still open",
+            get("inherited_descriptors")
+        ));
     }
     if get("root_filesystem") != "tmpfs" || get("root_read_only") != "true" {
         return Err(format!(

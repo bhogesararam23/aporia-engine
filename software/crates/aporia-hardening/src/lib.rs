@@ -7,6 +7,7 @@
 //!   the agent is meant to run). It removes the calls whose only use to a build or a test is as
 //!   kernel attack surface or as a way back out of the view: creating a nested user namespace, the
 //!   mount API, `bpf`, `io_uring`, `perf_event_open`, keyrings, module loading and a few more.
+//! * [`descriptors`]: closing what the host process left open, which no path check can refuse.
 //! * [`landlock`]: a filesystem ruleset that mirrors the view's mounts, so that even a command that
 //!   somehow got behind a mount boundary can touch only what the policy named, plus (where the
 //!   kernel is new enough) scopes that stop it connecting to abstract Unix sockets or signalling
@@ -28,6 +29,8 @@
 //! ([`Error::Unsupported`]: no Landlock in this kernel, an architecture the filter has no table for)
 //! or **would not** ([`Error::Failed`]); the caller records the first and refuses on the second.
 
+#[cfg(unix)]
+pub mod descriptors;
 #[cfg(target_os = "linux")]
 pub mod landlock;
 #[cfg(target_os = "linux")]

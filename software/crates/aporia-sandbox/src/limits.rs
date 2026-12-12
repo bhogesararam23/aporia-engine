@@ -518,6 +518,9 @@ fn launch(args: &[String]) -> i32 {
         LAUNCHER_FAILURE
     }
 
+    // First, before anything is opened or parsed: a descriptor the host left open is a way to a file
+    // that no path check sees (see `aporia_hardening::descriptors`).
+    aporia_hardening::descriptors::close_inherited();
     let parsed = match parse_launch_args(args) {
         Ok(parsed) => parsed,
         Err(message) => return refuse(&message),

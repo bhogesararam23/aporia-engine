@@ -973,3 +973,28 @@ fn hardening_can_be_required_and_is_then_met_or_the_command_does_not_run() {
         assert!(outcome.stdout.text.is_empty());
     }
 }
+
+// ---------------------------------------------------------------------------------------------
+// Descriptors the host process happened to hold
+// ---------------------------------------------------------------------------------------------
+
+/// A descriptor the host did not mean to hand over is a path to a file the view hides: reading it
+/// needs no `open`, so neither the mounts nor Landlock can refuse it. The launcher must not pass one on.
+#[test]
+fn a_descriptor_the_host_left_open_does_not_reach_the_command() {
+    require_isolation!();
+    let rig = rig("inherited-fd");
+    let secret = rig.temp.path().join("secret-outside-the-view");
+    std::fs::write(&secret, "host secret").expect("secret");
+    let file = std::fs::File::open(&secret).expect("open");
+    // `std` opens everything close-on-exec; a shell's `exec 9<file`, or a C library, does not.
+    rustix::io::fcntl_setfd(&file, rustix::io::FdFlags::empty()).expect("clear close-on-exec");
+    let held = std::os::fd::AsRawFd::as_raw_fd(&file);
+    assert!(held > 2);
+    let line = rig.probe(&["fds"]);
+    drop(file);
+    assert_eq!(
+        line, "OK fds []",
+        "the command inherited descriptor {held} from the host: {line}"
+    );
+}
