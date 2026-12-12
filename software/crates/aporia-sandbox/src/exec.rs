@@ -1050,6 +1050,9 @@ fn plan_appcontainer(
             command.env(name, value);
         }
     }
+    for name in ["USERPROFILE", "LOCALAPPDATA", "APPDATA"] {
+        command.env(name, &home);
+    }
     let output = output_within(command, Duration::from_secs(60))
         .map_err(|error| format!("cannot run the AppContainer probe: {error}"))?;
     drop(listener);
@@ -1283,7 +1286,12 @@ fn spawn(
         if let Some(isolated) = isolated {
             command.env("HOME", &isolated.home);
             if cfg!(windows) {
-                command.env("USERPROFILE", &isolated.home);
+                // Windows builds an AppContainer process's package temp directory under
+                // %LOCALAPPDATA% and refuses to start one (error 203) when it is not set. Point
+                // all three at the private home, so nothing of the real profile is named.
+                for name in ["USERPROFILE", "LOCALAPPDATA", "APPDATA"] {
+                    command.env(name, &isolated.home);
+                }
             }
             for name in ["TMPDIR", "TEMP", "TMP"] {
                 command.env(name, &isolated.tmp);
