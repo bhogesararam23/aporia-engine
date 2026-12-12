@@ -93,6 +93,7 @@ pub fn command(flags: &[String], out: &mut dyn Write, err: &mut dyn Write) -> Ex
         total_timeout_ms: start.timeout_ms,
         workdir: start.workdir,
         instrument,
+        isolation: start.isolation.clone(),
     };
     match run(config, out) {
         Ok(report) => {

@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 mod common;
-use common::Temp;
+use common::{Temp, aporia, assert_programs_were_isolated, isolation_flags};
 
 fn demo_project() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -53,7 +53,7 @@ fn the_demonstration_runs_a_complete_project_workflow() {
     let transcript_path = workdir.path().join("transcript.json");
     std::fs::write(&transcript_path, transcript_for(python)).expect("transcript");
 
-    let flags: Vec<String> = vec![
+    let mut flags: Vec<String> = vec![
         project.display().to_string(),
         "--objective".to_string(),
         "find out why the integration estimate is wrong, fix it, and check the fix".to_string(),
@@ -66,16 +66,18 @@ fn the_demonstration_runs_a_complete_project_workflow() {
         workdir.path().join("investigations").display().to_string(),
         "--batch".to_string(),
     ];
+    flags.extend(isolation_flags());
+    flags.insert(0, "agent".to_string());
 
-    let mut out: Vec<u8> = Vec::new();
-    let mut err: Vec<u8> = Vec::new();
-    let exit = agent::command(&flags, &mut out, &mut err);
+    // The real binary: the program runs through its launcher, in the isolated view.
+    let ran = aporia(&flags);
     assert_eq!(
-        exit,
-        Exit::Suspicious,
+        ran.code,
+        Some(Exit::Suspicious.code()),
         "the investigation should finish with a critical finding; stderr: {}",
-        String::from_utf8_lossy(&err)
+        ran.stderr
     );
+    let out = ran.stdout.into_bytes();
 
     // The approval showed the plan: a person must be able to see what they are approving.
     let conversation = String::from_utf8_lossy(&out);
@@ -117,11 +119,17 @@ fn assert_record(root: &Path, project: &Path) {
     );
     assert!(journal.contains("\"kind\":\"delivery\""), "{journal}");
 
-    // The experiment really ran, twice: the program's output is in the record.
+    // The experiment really ran, twice, inside the isolated view: the measurement before the fix
+    // and the measurement after it are both in the record, and they are different numbers.
     assert!(
-        journal.contains("observed_order") || journal.contains("estimate"),
-        "the experiment's output is not in the record: {journal}"
+        journal.contains("-0.4895833333333333"),
+        "the defective measurement is not in the record: {journal}"
     );
+    assert!(
+        journal.contains("0.010416666666666685"),
+        "the fixed measurement is not in the record: {journal}"
+    );
+    assert_programs_were_isolated(&journal);
 
     // The fix really landed in the workspace, and the original project is untouched.
     assert!(

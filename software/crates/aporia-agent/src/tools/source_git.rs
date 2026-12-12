@@ -93,6 +93,10 @@ impl Tool for SourceGit {
         let spec = ExecSpec::new(argv)
             .with_timeout(GIT_TIMEOUT_MS)
             .with_output_limit(OUTPUT_LIMIT as u64);
+        // `git` reads a configuration the project controls (`core.fsmonitor`, `diff.external`), so it
+        // is the one host-run command that executes something the project chose. It runs in the same
+        // kind of view as everything else: the source read-only, nothing writable, no network.
+        let spec = context.isolate(crate::isolation::Role::SourceRead, spec)?;
         let outcome = exec_in(context.source(), &spec);
         match outcome.status {
             ExecStatus::LaunchFailed(reason) => Err(ToolFailure::new(

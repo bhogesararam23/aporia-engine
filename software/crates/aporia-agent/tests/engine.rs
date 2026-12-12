@@ -64,6 +64,7 @@ fn engine_for(
         workdir: workdir.0.clone(),
         instrument: std::env::current_exe().expect("exe"),
         private_home: false,
+        isolation: aporia_agent::isolation::IsolationConfig::degraded(),
     };
     Engine::start(
         config,
@@ -196,6 +197,7 @@ fn a_refusal_ends_the_investigation_without_running_anything() {
         workdir: workdir.0.clone(),
         instrument: std::env::current_exe().expect("exe"),
         private_home: false,
+        isolation: aporia_agent::isolation::IsolationConfig::degraded(),
     };
     let mut engine =
         Engine::start(config, Box::new(aporia_agent::engine::DenyAll), registry()).expect("engine");
@@ -277,6 +279,7 @@ fn pausing_engine_with(
         workdir: workdir.0.clone(),
         instrument: std::env::current_exe().expect("exe"),
         private_home,
+        isolation: aporia_agent::isolation::IsolationConfig::degraded(),
     };
     Engine::start(config, Box::new(Pause), registry()).expect("engine")
 }
@@ -724,6 +727,7 @@ fn a_nearly_spent_budget_tells_the_model_to_converge_once() {
         workdir: workdir.0.clone(),
         instrument: std::env::current_exe().expect("exe"),
         private_home: false,
+        isolation: aporia_agent::isolation::IsolationConfig::degraded(),
     };
     let mut engine = Engine::start(
         config,
@@ -834,6 +838,10 @@ fn the_plan_approval_shows_what_a_child_program_will_inherit() {
         );
     }
     assert!(detail.contains("\"home\": \"yours\""), "{detail}");
+    assert!(
+        detail.contains("\"isolation\": \"isolation DEGRADED BY PERMISSION"),
+        "the approval says how programs will be confined: {detail}"
+    );
     assert!(journal.contains("\"private_home\":false"), "{journal}");
 }
 

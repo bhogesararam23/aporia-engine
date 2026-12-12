@@ -6,7 +6,9 @@
 //! defaults.
 
 use aporia_agent::ProviderSpec;
+use aporia_agent::isolation::IsolationConfig;
 use aporia_agent::provider::ModelProvider;
+use aporia_sandbox::{IsolationMode, NetworkAccess, check_exposure};
 use std::path::PathBuf;
 
 pub const DEFAULT_WORKDIR: &str = ".aporia/investigations";
@@ -159,7 +161,8 @@ pub struct Defaults {
 }
 
 /// The flags every investigation-starting command takes: the project, the objective, the provider,
-/// the working directory, the programs that may run and the three budgets.
+/// the working directory, the programs that may run, the three budgets and what those programs may
+/// see and reach.
 #[derive(Debug)]
 pub struct StartFlags {
     project: Option<PathBuf>,
@@ -170,6 +173,9 @@ pub struct StartFlags {
     max_turns: usize,
     max_tool_calls: usize,
     timeout_ms: u64,
+    allow_network: bool,
+    allow_degraded: bool,
+    expose_ro: Vec<PathBuf>,
 }
 
 /// What [`StartFlags::finish`] hands back: every field checked.
@@ -183,6 +189,8 @@ pub struct Start {
     pub max_turns: usize,
     pub max_tool_calls: usize,
     pub timeout_ms: u64,
+    /// What the programs the command starts may see and reach; recorded with the investigation.
+    pub isolation: IsolationConfig,
 }
 
 impl StartFlags {
@@ -197,6 +205,9 @@ impl StartFlags {
             max_turns: defaults.max_turns,
             max_tool_calls: defaults.max_tool_calls,
             timeout_ms: defaults.timeout_ms,
+            allow_network: false,
+            allow_degraded: false,
+            expose_ro: Vec::new(),
         }
     }
 
@@ -215,6 +226,11 @@ impl StartFlags {
             "--max-turns" => self.max_turns = cursor.number("--max-turns")?,
             "--max-tool-calls" => self.max_tool_calls = cursor.number("--max-tool-calls")?,
             "--timeout" => self.timeout_ms = cursor.number("--timeout")?,
+            "--allow-network" => self.allow_network = true,
+            "--allow-degraded-sandbox" => self.allow_degraded = true,
+            "--expose-ro" => self
+                .expose_ro
+                .push(PathBuf::from(cursor.value("--expose-ro")?)),
             _ => return Ok(false),
         }
         Ok(true)
@@ -259,6 +275,33 @@ impl StartFlags {
         if !self.allow_exec.iter().all(|program| bare_program(program)) {
             return Err("--allow-exec takes a bare program name".to_string());
         }
+        let mut expose_read_only = Vec::new();
+        let home = std::env::var_os("HOME").map(PathBuf::from);
+        for path in &self.expose_ro {
+            // Resolved first: a link named like a cache that points into `~/.ssh` is checked as
+            // what it is, and the record names the path the command will actually see.
+            let resolved = path
+                .canonicalize()
+                .map_err(|error| format!("--expose-ro {}: {error}", path.display()))?;
+            check_exposure(&resolved, home.as_deref())
+                .map_err(|reason| format!("--expose-ro {}: {reason}", path.display()))?;
+            if !expose_read_only.contains(&resolved) {
+                expose_read_only.push(resolved);
+            }
+        }
+        let isolation = IsolationConfig {
+            mode: if self.allow_degraded {
+                IsolationMode::AllowDegraded
+            } else {
+                IsolationMode::Enforce
+            },
+            network: if self.allow_network {
+                NetworkAccess::Allowed
+            } else {
+                NetworkAccess::Denied
+            },
+            expose_read_only,
+        };
         Ok(Start {
             project,
             objective,
@@ -268,6 +311,7 @@ impl StartFlags {
             max_turns: self.max_turns,
             max_tool_calls: self.max_tool_calls,
             timeout_ms: self.timeout_ms,
+            isolation,
         })
     }
 }

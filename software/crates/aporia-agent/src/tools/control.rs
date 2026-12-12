@@ -316,7 +316,7 @@ fn check_cycles(tasks: &[PlannedTask]) -> Result<(), ToolFailure> {
 /// is what the engine approves -- with two proposals waiting, the decision must name the one it
 /// is about, never "the first undecided".
 /// What the person is shown with a plan: the plan, and what a program it runs will inherit.
-fn approval_detail(version: u64, proposal: &Proposal, private_home: bool) -> Json {
+fn approval_detail(version: u64, proposal: &Proposal, private_home: bool, isolation: &str) -> Json {
     Json::object(vec![
         ("version", Json::count(version)),
         ("plan", proposal.to_json()),
@@ -336,6 +336,7 @@ fn approval_detail(version: u64, proposal: &Proposal, private_home: bool) -> Jso
                     "home",
                     Json::text(if private_home { "private" } else { "yours" }),
                 ),
+                ("isolation", Json::text(isolation)),
             ]),
         ),
     ])
@@ -432,7 +433,12 @@ impl Tool for ProposePlan {
         let request = ApprovalRequest {
             kind: ApprovalKind::Plan,
             title: format!("approve plan version {version}"),
-            detail: approval_detail(version, &proposal, private_home),
+            detail: approval_detail(
+                version,
+                &proposal,
+                private_home,
+                &session.isolation_summary(),
+            ),
         };
         session.request_approval(request);
         Ok(ToolOutput::text(format!(
@@ -517,7 +523,12 @@ impl Tool for RevisePlan {
         session.request_approval(ApprovalRequest {
             kind,
             title,
-            detail: approval_detail(version, &proposal, private_home),
+            detail: approval_detail(
+                version,
+                &proposal,
+                private_home,
+                &session.isolation_summary(),
+            ),
         });
         Ok(ToolOutput::text(format!(
             "plan version {version} was recorded; it is waiting for approval"

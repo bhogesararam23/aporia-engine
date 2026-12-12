@@ -65,7 +65,14 @@ fn an_instrument_run_records_the_archive_it_wrote() {
     let (_temp, sandbox) = sandbox();
     let task = instrument("archives/T1");
 
-    let result = execute("R1", &task, &sandbox, Path::new(&fixture()), "workspace");
+    let result = execute(
+        "R1",
+        &task,
+        &sandbox,
+        Path::new(&fixture()),
+        "workspace",
+        None,
+    );
 
     assert_eq!(result.status, "completed", "{result:?}");
     assert_eq!(result.exit_code, Some(0));
@@ -84,7 +91,14 @@ fn a_nonzero_exit_is_recorded_as_an_observation() {
     let (_temp, sandbox) = sandbox();
     let task = exec(vec![fixture(), "fail".to_string(), "7".to_string()], 5_000);
 
-    let result = execute("R1", &task, &sandbox, Path::new(&fixture()), "workspace");
+    let result = execute(
+        "R1",
+        &task,
+        &sandbox,
+        Path::new(&fixture()),
+        "workspace",
+        None,
+    );
 
     assert_eq!(result.status, "completed", "{result:?}");
     assert_eq!(result.exit_code, Some(7));
@@ -101,6 +115,7 @@ fn a_missing_instrument_is_a_launch_failure_with_a_reason() {
         &sandbox,
         Path::new("definitely-not-the-instrument"),
         "workspace",
+        None,
     );
 
     assert_eq!(result.status, "launch_failed", "{result:?}");
@@ -116,7 +131,14 @@ fn a_timeout_is_reported_as_a_timeout() {
         50,
     );
 
-    let result = execute("R1", &task, &sandbox, Path::new(&fixture()), "workspace");
+    let result = execute(
+        "R1",
+        &task,
+        &sandbox,
+        Path::new(&fixture()),
+        "workspace",
+        None,
+    );
 
     assert_eq!(result.status, "timeout", "{result:?}");
     assert_eq!(result.exit_code, None);
@@ -134,7 +156,14 @@ fn the_result_serialises_the_stream_identity_for_the_record() {
         vec![fixture(), "echo".to_string(), "hello".to_string()],
         5_000,
     );
-    let result = execute("R1", &task, &sandbox, Path::new(&fixture()), "workspace");
+    let result = execute(
+        "R1",
+        &task,
+        &sandbox,
+        Path::new(&fixture()),
+        "workspace",
+        None,
+    );
 
     let json = result.to_json();
     let Json::Obj(fields) = json else {
@@ -218,7 +247,14 @@ fn a_first_slice_command_sees_only_the_minimal_environment() {
     // child that inherited everything the name policy lets through would show them.
     let (_temp, sandbox) = sandbox();
     let task = exec(vec![fixture(), "env".to_string()], 5_000);
-    let result = execute("R1", &task, &sandbox, Path::new(&fixture()), "workspace");
+    let result = execute(
+        "R1",
+        &task,
+        &sandbox,
+        Path::new(&fixture()),
+        "workspace",
+        None,
+    );
     let allowed = aporia_sandbox::minimal_environment();
     for name in visible_names(&result) {
         assert!(
@@ -232,7 +268,14 @@ fn a_first_slice_command_sees_only_the_minimal_environment() {
 fn a_first_slice_instrument_run_sees_only_the_minimal_environment() {
     let (_temp, sandbox) = sandbox();
     let task = instrument("archives/T1");
-    let result = execute("R1", &task, &sandbox, Path::new(&fixture()), "workspace");
+    let result = execute(
+        "R1",
+        &task,
+        &sandbox,
+        Path::new(&fixture()),
+        "workspace",
+        None,
+    );
     assert_eq!(result.status, "completed", "{result:?}");
     let allowed = aporia_sandbox::minimal_environment();
     let seen: Vec<&str> = result

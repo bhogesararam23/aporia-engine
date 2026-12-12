@@ -28,6 +28,7 @@ fn usage() -> &'static str {
     "usage: aporia agent <project-dir> --objective TEXT --provider PROVIDER\n\
      \x20   [--model NAME] [--api-key-env VAR] [--ca-file FILE] [--workdir DIR]\n\
      \x20   [--allow-exec PROGRAM]... [--allow-write] [--private-home]\n\
+     \x20   [--allow-network] [--allow-degraded-sandbox] [--expose-ro DIR]...\n\
      \x20   [--max-turns N] [--max-tool-calls N] [--timeout MS] [--provider-timeout MS]\n\
      \x20   [--batch]\n\
      \x20 open an interactive investigation. The agent inspects the project, proposes a plan, and\n\
@@ -37,6 +38,12 @@ fn usage() -> &'static str {
      \x20 an extra PEM root certificate to trust). --private-home runs approved programs with an\n\
      \x20 empty HOME inside the investigation instead of yours (some toolchains then cannot find\n\
      \x20 their configuration); a resume keeps the choice.\n\
+     \x20 Programs run in a private view: the workspace is writable, the system and toolchain\n\
+     \x20 directories are read-only, and nothing else of the machine is visible; there is no\n\
+     \x20 network. --allow-network gives project programs the host's network; --expose-ro DIR makes\n\
+     \x20 one more directory readable (a dependency cache). If this machine cannot build the view the\n\
+     \x20 program is NOT run, unless you start with --allow-degraded-sandbox, which runs it with\n\
+     \x20 resource limits only and says so on every result. Linux only; a resume keeps the choices.\n\
      \x20 aporia agent list [--workdir DIR]\n\
      \x20   list the investigations this work directory holds\n\
      \x20 aporia agent resume <investigation-dir> --provider PROVIDER [--model NAME] [--batch]\n\
@@ -141,6 +148,7 @@ pub fn command(flags: &[String], out: &mut dyn Write, err: &mut dyn Write) -> Ex
         allow_exec: start.allow_exec,
         allow_write: args.allow_write,
         private_home: args.private_home,
+        isolation: start.isolation.clone(),
         max_turns: start.max_turns,
         max_tool_calls: start.max_tool_calls,
         total_timeout_ms: start.timeout_ms,

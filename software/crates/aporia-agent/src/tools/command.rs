@@ -148,6 +148,7 @@ impl Tool for RunCommand {
             spec = spec.with_env("HOME", &home.to_string_lossy());
         }
 
+        let spec = context.isolate(crate::isolation::Role::Project, spec)?;
         let outcome = exec_in_with_cancel(&working_directory, &spec, Some(context.cancel_flag()));
         let mut data = Json::object(vec![
             ("argv", Json::Arr(argv.iter().map(Json::text).collect())),
@@ -161,6 +162,7 @@ impl Tool for RunCommand {
             ("stdout_bytes", Json::count(outcome.stdout.bytes)),
             ("stderr_bytes", Json::count(outcome.stderr.bytes)),
             ("limits", limits_json(&outcome.limits)),
+            ("isolation", outcome.isolation.to_json()),
         ]);
 
         match outcome.status {
@@ -188,6 +190,7 @@ impl Tool for RunCommand {
                     // The journal keeps a result's text and not its data, so this line is how the
                     // persisted record names the limits the command ran under.
                     let _ = writeln!(text, "limits: {}", outcome.limits.describe());
+                    let _ = writeln!(text, "isolation: {}", outcome.isolation.describe());
                     if !outcome.stdout.text.is_empty() {
                         let _ = writeln!(text, "stdout:\n{}", outcome.stdout.text.trim_end());
                     }
@@ -222,11 +225,20 @@ impl Tool for RunCommand {
                 if outcome.limit_hit().is_some() || !outcome.limits.applied {
                     let _ = write!(message, " [limits: {}]", outcome.limits.describe());
                 }
+                // An isolation that was anything less than enforced is said where the failure is
+                // read, so a command that failed *because* it could not see a file is explainable.
+                if outcome.isolation.level != aporia_sandbox::IsolationLevel::Enforced {
+                    let _ = write!(message, " [isolation: {}]", outcome.isolation.describe());
+                }
                 Err(ToolFailure::new(ErrorClass::Execution, message).with_data(data))
             }
             ExecStatus::LaunchFailed(reason) => Err(ToolFailure::new(
                 ErrorClass::Execution,
-                format!("`{}` could not be started: {reason}", argv.join(" ")),
+                format!(
+                    "`{}` could not be started: {reason} [isolation: {}]",
+                    argv.join(" "),
+                    outcome.isolation.describe()
+                ),
             )
             .with_data(data)),
             ExecStatus::Timeout => Err(ToolFailure::new(

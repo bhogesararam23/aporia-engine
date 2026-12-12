@@ -193,6 +193,8 @@ pub struct RunConfig {
     pub total_timeout_ms: u64,
     pub workdir: PathBuf,
     pub instrument: PathBuf,
+    /// How approved programs are confined; the default refuses to run unisolated.
+    pub isolation: crate::isolation::IsolationConfig,
 }
 
 impl std::fmt::Debug for RunConfig {
@@ -208,6 +210,7 @@ impl std::fmt::Debug for RunConfig {
             .field("total_timeout_ms", &self.total_timeout_ms)
             .field("workdir", &self.workdir)
             .field("instrument", &self.instrument)
+            .field("isolation", &self.isolation.describe())
             .finish()
     }
 }
@@ -253,6 +256,7 @@ struct Session<'a> {
     deadline: Instant,
     started: String,
     known: BTreeSet<String>,
+    isolation: crate::isolation::IsolationSettings,
 }
 
 impl<'a> Session<'a> {
@@ -283,6 +287,8 @@ impl<'a> Session<'a> {
             .map(|fact| fact.id.clone())
             .collect();
         let deadline = Instant::now() + Duration::from_millis(config.total_timeout_ms.max(1));
+        let isolation =
+            crate::isolation::IsolationSettings::new(config.isolation.clone(), record.root());
         Ok(Self {
             config,
             record,
@@ -308,6 +314,7 @@ impl<'a> Session<'a> {
             deadline,
             started,
             known,
+            isolation,
         })
     }
 
@@ -464,6 +471,7 @@ impl<'a> Session<'a> {
                     &self.sandbox,
                     &self.config.instrument,
                     "workspace",
+                    Some(&self.isolation),
                 )
             };
             self.journal("task.completed", result.to_json())?;
@@ -908,6 +916,7 @@ fn begin_record(
             ("max_tool_calls", Json::count(config.max_tool_calls as u64)),
             ("total_timeout_ms", Json::count(config.total_timeout_ms)),
             ("started", Json::text(started)),
+            ("isolation", config.isolation.to_json()),
         ]),
     )?;
     record.write_json("inspection.json", &inspection.to_json())?;

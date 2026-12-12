@@ -3,13 +3,12 @@
 //! experiment measures it, the fix lands in the workspace, the project's own tests run, and the
 //! before/after numbers are in the record. Nothing here is simulated except the provider.
 
-use aporia_cli::agent;
 use aporia_cli::run::Exit;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
 mod common;
-use common::Temp;
+use common::{Temp, aporia, assert_programs_were_isolated, isolation_flags};
 
 fn demo_project() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -38,7 +37,8 @@ fn the_node_pipeline_workflow_runs_end_to_end() {
     let workdir = Temp::new("work");
     let transcript = project.join("transcript.json");
 
-    let flags: Vec<String> = vec![
+    let mut flags: Vec<String> = vec![
+        "agent".to_string(),
         project.display().to_string(),
         "--objective".to_string(),
         "find out why the variance is wrong, fix the estimator, and check the fix".to_string(),
@@ -51,14 +51,13 @@ fn the_node_pipeline_workflow_runs_end_to_end() {
         workdir.path().join("investigations").display().to_string(),
         "--batch".to_string(),
     ];
-    let mut out: Vec<u8> = Vec::new();
-    let mut err: Vec<u8> = Vec::new();
-    let exit = agent::command(&flags, &mut out, &mut err);
+    flags.extend(isolation_flags());
+    let ran = aporia(&flags);
     assert_eq!(
-        exit,
-        Exit::Suspicious,
+        ran.code,
+        Some(Exit::Suspicious.code()),
         "the investigation should finish with a critical finding; stderr: {}",
-        String::from_utf8_lossy(&err)
+        ran.stderr
     );
 
     let records: Vec<PathBuf> = std::fs::read_dir(workdir.path().join("investigations"))
@@ -93,8 +92,9 @@ fn the_node_pipeline_workflow_runs_end_to_end() {
         journal.contains("variance_error\\\": 0"),
         "the fixed measurement is not in the record"
     );
-    // The project's own tests ran and passed inside the sandbox.
+    // The project's own tests ran and passed inside the sandbox, in the isolated view.
     assert!(journal.contains("pass 2"), "the project tests did not run");
+    assert_programs_were_isolated(&journal);
 
     // The fix landed in the workspace; the original project is untouched.
     let fixed = std::fs::read_to_string(root.join("workspace/pipeline.js")).expect("workspace");

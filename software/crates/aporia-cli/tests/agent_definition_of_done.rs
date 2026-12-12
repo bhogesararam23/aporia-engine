@@ -40,6 +40,7 @@ fn interrupt_six_turns(project: &Path, workdir: &Path, t1: &Path) -> PathBuf {
         .arg("--provider")
         .arg(format!("scripted:{}", t1.display()))
         .args(["--allow-exec", "node", "--allow-write"])
+        .args(common::isolation_flags())
         .arg("--workdir")
         .arg(workdir)
         .stdin(Stdio::piped())

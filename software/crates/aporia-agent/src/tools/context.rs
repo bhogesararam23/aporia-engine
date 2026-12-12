@@ -7,8 +7,9 @@
 //! and returns `Denied` when the scope does not cover them.
 
 use super::result::{ErrorClass, ToolFailure};
+use crate::isolation::{IsolationSettings, Role};
 use crate::scope::{Risk, Scope};
-use aporia_sandbox::Sandbox;
+use aporia_sandbox::{ExecSpec, Sandbox};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -35,6 +36,11 @@ pub trait Session {
         false
     }
 
+    /// How programs the session runs are confined, in a sentence a person approving a plan reads.
+    fn isolation_summary(&self) -> String {
+        "no isolation requested".to_string()
+    }
+
     /// Record the closing delivery. Returns whether the investigation may finish.
     fn deliver(&mut self, delivery: crate::orchestrator::Delivery) -> bool;
 
@@ -54,6 +60,7 @@ pub struct ToolContext<'a> {
     cancel: &'a AtomicBool,
     session: Option<&'a mut dyn Session>,
     private_home: Option<PathBuf>,
+    isolation: Option<IsolationSettings>,
 }
 
 impl std::fmt::Debug for ToolContext<'_> {
@@ -83,7 +90,33 @@ impl<'a> ToolContext<'a> {
             cancel,
             session: None,
             private_home: None,
+            isolation: None,
         }
+    }
+
+    /// Run every program this context starts inside the view these settings describe. Without it a
+    /// program runs as it always did, and its outcome says `not_requested`; the engine always sets it.
+    #[must_use]
+    pub fn with_isolation(mut self, settings: IsolationSettings) -> Self {
+        self.isolation = Some(settings);
+        self
+    }
+
+    /// Put `spec` inside the view for `role`, or leave it alone when this context has none. A view
+    /// that cannot even be described (the record directory is gone) is a refusal, not a fallback.
+    pub fn isolate(&self, role: Role, spec: ExecSpec) -> Result<ExecSpec, ToolFailure> {
+        let Some(settings) = &self.isolation else {
+            return Ok(spec);
+        };
+        let policy = settings
+            .policy(role, self.sandbox.root(), self.source, self.instrument)
+            .map_err(|reason| {
+                ToolFailure::new(
+                    ErrorClass::Unsupported,
+                    format!("the execution view could not be prepared: {reason}"),
+                )
+            })?;
+        Ok(spec.with_isolation(policy, self.instrument))
     }
 
     /// Give the programs this context runs an empty `HOME` at `directory` instead of the user's.
