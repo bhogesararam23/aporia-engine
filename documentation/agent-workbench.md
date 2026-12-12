@@ -406,7 +406,8 @@ missing from the table or if a call the table lists is one the denylist already 
 table answers `ENOSYS`, so a program that probes for a newer one (`clone3`, `io_uring_setup`, …) falls
 back as it would on an old kernel, instead of being killed. The table has 215 calls on aarch64 and 251
 on x86-64 (36 legacy calls that aarch64 never had), and the three demonstrations (Python, Node.js and a
-Rust crate) run to completion under it in CI. Its cost is measured too: a trivial call goes from 82 ns
+Rust crate) run to completion under it in CI on x86-64 and on aarch64. (The `strace` measurement was made on
+x86-64; on aarch64 the same workflows are run under the filter and pass, but nothing was traced there.) Its cost is measured too: a trivial call goes from 82 ns
 unfiltered to about 100 ns under either filter on the machine the test ran on. It is a measurement of
 what the toolchains this project uses call, not a proof that no other program will; a program that needs
 a call outside it fails with `ENOSYS`, and the answer is to say so, not to widen it silently.

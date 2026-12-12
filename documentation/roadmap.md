@@ -1,0 +1,103 @@
+# Roadmap
+
+This is the one roadmap. It is kept in the repository so that what it says can be checked against the code
+in the same commit; the tracking issue (#89) points here and carries no plan of its own. A box is ticked
+only when its tests and gates pass, and a claim names the evidence.
+
+The work is four workstreams that do not substitute for one another. Progress in one says nothing about the
+others: a sandbox that is stronger does not make a model run better, and a better ladder does not make a
+sandbox safer. The product charter ([product-charter.md](product-charter.md)) and the historical research
+records are unchanged by this file.
+
+## 1. Product: the agent a person can actually use
+
+Charter §10 asks for an agent that inspects a project, finds what it does not know, proposes experiments,
+asks permission, runs them, changes the project, shows before and after, and leaves a record that can be
+checked. The scripted harness drives that whole chain through the real binary on three demonstration
+projects (Python, Node.js and a Rust crate), and through interruption, resume, refusal, export and an
+integrity check of the record (`software/crates/aporia-cli/tests/agent_*.rs`).
+
+- [x] inspect → gaps → plan → approve or deny → run → change → re-measure → backlog → report, scripted
+- [x] failed, contradictory and timed-out experiments stay in the record and do not end the investigation
+- [x] a reverted change leaves nothing to export; an authorised export round-trips through `git`
+- [x] interruption and resume; a corrupt journal is a named refusal; a record altered afterwards is an
+      integrity failure and not printed as verified
+- [x] provider through an HTTPS proxy (#84), a ranked backlog (#114), a Rust demonstration (#117)
+- [ ] **a real model driving it (#87).** No endpoint or credential exists in the environments this work was
+      done in, so tool calling against a real model is **unverified**, and the scripted harness is not
+      evidence of it. Next concrete step: run the three demonstrations against one OpenAI-compatible
+      endpoint, keep the transcripts as test fixtures, and record which prompts the model needed.
+- [ ] ask-before-network for a project that needs to fetch dependencies (today: all or nothing for the
+      session, or a pre-fetched cache with `--expose-ro`)
+
+## 2. Execution security: what a program the model starts can and cannot do
+
+State, per mechanism and platform. "Tested natively" means a CI job on that operating system ran the test;
+nothing is claimed for a platform that did not.
+
+| mechanism | Linux x86-64 | Linux aarch64 | macOS | Windows |
+|---|---|---|---|---|
+| private view (user, mount, PID, IPC, UTS, net namespaces; read-only root; capabilities dropped) | enforced, tested natively | enforced, tested natively | n/a | n/a |
+| Landlock ruleset, ABI negotiated 1–7 | enforced where the kernel has it, tested at every ceiling on one kernel | same | n/a | n/a |
+| seccomp | denylist (default) and measured allowlist | same, x32 killed, other architectures `unsupported` | n/a | n/a |
+| closing inherited descriptors | enforced, measured from inside | same | same code path, tested natively | n/a |
+| per-tree memory and task limits | cgroup v2 where delegated (CI delegates one); else per-process `setrlimit` | same | per-process `setrlimit` | job object, tested natively |
+| process-tree teardown | PID namespace + `cgroup.kill` | same | process group only | job object, tested natively |
+| filesystem and network boundary | enforced | enforced | Seatbelt profile, probed before each command, tested natively | **none**: refused unless `--allow-degraded-sandbox` |
+
+Done in this milestone (#86, #120): the four-state report (`enforced`, `unsupported`, `degraded`,
+`refused`) per protection in every result and in the journal; Landlock ABI negotiation; the seccomp
+allowlist; a defect found by test (descriptors the host left open reached the program); cgroup v2; the
+macOS Seatbelt view; the Windows job object; adversarial tests for exhaustion, kernel interfaces, nested
+namespaces, mounts, `/proc`, sockets, detached processes and inherited descriptors.
+
+Open, in order of value:
+
+1. **Windows filesystem and network boundary.** An AppContainer (or a restricted token with an integrity
+   level) plus ACLs on the workspace and the toolchain, started with `CreateProcessAsUser`, with adversarial
+   tests on the Windows runner. Until it exists Windows is refused by default; the job object does not
+   change that.
+2. **Older kernels, really.** Landlock is tested at every ABI ceiling on the one kernel the test runs on,
+   which is the same code with a lower number and not an older kernel. A kernel without Landlock, below
+   5.13, needs a VM in CI (qemu or a microVM). Until then those rows are untested and said to be.
+3. **The allowlist, measured on aarch64.** The system calls were traced on x86-64; aarch64 is the same list
+   minus the legacy calls, verified by running the toolchains under the filter, not by tracing there.
+   Trace there, add Go, Java and Ruby toolchains if the product is to support them, and re-derive the table.
+4. **macOS without a deprecated command.** `sandbox-exec` is deprecated by Apple. A direct `sandbox_init`
+   would remove the dependency on it and still needs the one `unsafe` crate. The view also shares the
+   host's PID space and `/tmp`.
+5. **Network, per host.** `--allow-network` hands over the host's network. A filtering proxy with an
+   allow-list would make "this build may fetch from crates.io and nowhere else" expressible.
+6. **A stronger backend for the people who need one.** The kernel is shared in every view. A microVM or a
+   user-space kernel backend, selectable, with the same four-state report.
+
+## 3. Portability: where the numbers and the tools are known to work
+
+CI runs the whole suite natively on Linux x86-64, Linux aarch64, macOS (Apple silicon) and Windows, plus
+Linux at the minimum supported Rust (1.88), the documentation build, the corpus gate and an every-commit-
+builds check. [portability.md](portability.md) says what each tier does and does not establish.
+
+- [x] native linker workflow on Windows (#118), proxy (#84), the verifier on every grid (#107)
+- [x] a Rust project's toolchain found when it is installed by a package manager and not in the cargo home
+      (found on the macOS runner)
+- [ ] reproducing the published measurements on a second platform is still an open question and is not
+      implied by the tests passing there
+- [ ] musl, FreeBSD and Windows on ARM are not built in CI and are not claimed
+
+## 4. Science: what the instrument can claim
+
+Nothing here is a code defect, and none of it moved in this milestone.
+
+- ablate the *fusion machinery* (calibration, correlation discounting), which E2 did not (E3/E4)
+- the definition of `TRUSTED` is unresolved after E1.3b, E1.4 and E1.5; the next pre-registration should
+  target the mechanism question E1.5 could not compute
+- no ladder has ever used an external program: the adapter is tested, not measured
+- resolution: regions narrower than a depth-12 leaf are unreachable by construction (3 of 9 geometry
+  entries); decide between a finer policy and per-region reporting before more corpus is added
+
+## Repository
+
+- [x] CI, dependabot configuration, documentation build, corpus gate and `bench verify`/`audit` (#85, #108)
+- [ ] branch protection on `main`, private vulnerability reporting and Dependabot security updates are
+      repository settings. They need the owner (or a token that may write settings); see the end of the
+      pull request that introduced this file for what was attempted.

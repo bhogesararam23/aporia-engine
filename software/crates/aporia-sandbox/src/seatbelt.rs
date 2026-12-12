@@ -151,8 +151,15 @@ pub fn profile(spec: &Spec) -> String {
     // does not read) and stops with an error when it cannot create it. That is the one write outside
     // the view the profile allows, and only to a file with that tool's own name.
     out.push_str(
-        "(allow file-write* (regex #\"^/private/var/folders/[^/]+/[^/]+/T/xcrun_db[^/]*$\"))\n",
+        "(allow file-read* file-write* (regex #\"^/private/var/folders/[^/]+/[^/]+/T/xcrun_db[^/]*$\"))\n",
     );
+    // `xcrun` also checks that the Xcode license was agreed to, which is a machine-wide preference.
+    // Reading that one domain and its file lets the system's own compiler shims run; no other
+    // preference is readable.
+    out.push_str(
+        "(allow file-read* (literal \"/Library/Preferences/com.apple.dt.Xcode.plist\"))\n",
+    );
+    out.push_str("(allow user-preference-read (preference-domain \"com.apple.dt.Xcode\"))\n");
     for device in DEVICES {
         let _ = writeln!(
             out,

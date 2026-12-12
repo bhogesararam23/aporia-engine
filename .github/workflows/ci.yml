@@ -98,6 +98,12 @@ jobs:
       # Release is the profile the project documents and measures in. `--no-fail-fast` so one red
       # test does not hide the others behind it.
       - run: cargo test --workspace --release --no-fail-fast
+      # The Seatbelt view is written without a Mac to hand, so when it refuses something a toolchain
+      # needs, the system's own record of what it denied is the evidence to fix it from.
+      - name: what the macOS sandbox denied
+        if: failure() && runner.os == 'macOS'
+        run: |
+          sudo /usr/bin/log show --last 30m --style compact --predicate 'sender == "Sandbox" OR eventMessage CONTAINS "deny("' 2>&1 | grep -E "deny\(" | sed -E 's/^[^ ]+ [^ ]+ +//' | sort | uniq -c | sort -rn | head -120 || true
 
   test-debug:
     name: test (ubuntu-latest, debug)
@@ -161,7 +167,7 @@ jobs:
       # The instrument's ground truth, checked as the guides say (`--grid 40`) and on the other grids
       # that used to disagree with it (#80, #107): the verdict must not depend on where a grid point lands.
       - run: |
-          for grid in 33 40 41 51 64 79 101; do
+          for grid in 20 33 40 41 51 64 79 101 130; do
             ./target/release/aporia bench verify --grid "$grid"
           done
       - run: ./target/release/aporia bench audit

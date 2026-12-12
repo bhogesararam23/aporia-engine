@@ -14,6 +14,7 @@ it carries an explicit implementation-status table so the two are never confused
 | [architecture.md](architecture.md) | how a model becomes a Trust Atlas: A-IR, execution, the five evidence channels, calibration and fusion, the atlas and its labelling policy, the adaptive search, minimisation — and the application layer that calls the instrument |
 | [adapter-protocol.md](adapter-protocol.md) | the contract an external program has to satisfy — one JSON object per line each way, and what every kind of failure means |
 | [reproducibility.md](reproducibility.md) | the archive as an artifact: what it holds, why each field earns its place, integrity versus reproduction, what `compare` will say, how a measurement is named |
+| [roadmap.md](roadmap.md) | the one roadmap: four workstreams (product, execution security, portability, science), what each platform's boundary enforces and where that was tested, and what is next, in order |
 | [portability.md](portability.md) | which platforms have been measured and which are only expected, prerequisites, and the transcendental-function caveat on cross-platform replay |
 | [developer-guide.md](developer-guide.md) | how to change this software: layout, crate edges, gates, adding a DSL construct, an evidence channel, a corpus entry or an external program, recording an experiment, commit style |
 | [prior-work.md](prior-work.md) | where APORIA sits in the published literature: the nearest work on evidence, search and output, which of its own claims that removed, and which citations were resolved to a primary record |
