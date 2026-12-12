@@ -95,7 +95,10 @@ which is why `scripts/test.sh` re-links rather than merely sleeping. None of tha
 machine-specific scaffolding around a machine-specific policy, and the portable gates are the four
 commands above.
 
-Lints live in `software/Cargo.toml` under `[workspace.lints]`: `unsafe_code = "forbid"`, clippy
+Lints live in `software/Cargo.toml` under `[workspace.lints]`: `unsafe_code = "forbid"` (with one exception: `aporia-hardening`, the Linux seccomp and Landlock crate, does
+not inherit the workspace table because a forbid cannot be relaxed per crate; it denies
+`unsafe_op_in_unsafe_fn` and `clippy::undocumented_unsafe_blocks` instead, so every `unsafe` block carries a
+safety argument), clippy
 `all` + `pedantic` at warn, with a short list of rules allowed, each with its reason beside it in that file:
 this is index-heavy numeric code and rules such as `cast_*` fire on the shape of the domain rather than on
 mistakes. CI uses current stable clippy, so a lint a newer clippy adds fails there before it surprises a

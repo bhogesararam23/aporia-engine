@@ -214,8 +214,10 @@ kernel, not requested of the program.
 Every program the agent starts for the project (`run_command`, the `instrument_run` tool and the first
 slice's tasks) and the `git` commands the host runs on your source are started through the launcher (the
 `aporia` binary's own hidden `__sandbox-launch` mode), which builds a private view with unprivileged
-user, mount, PID, IPC, UTS and (unless granted) network namespaces, entirely from the workspace's
-`forbid(unsafe_code)` code (`rustix`'s safe wrappers; no `unshare`, `bwrap` or other helper binary):
+user, mount, PID, IPC, UTS and (unless granted) network namespaces, from `forbid(unsafe_code)` code
+(`rustix`'s safe wrappers; no `unshare`, `bwrap` or other helper binary). The two kernel layers applied
+last, a Landlock ruleset and a seccomp filter, need raw system calls and live in `aporia-hardening`, the
+one crate in the workspace that may use `unsafe`:
 
 | | what the program has |
 |---|---|
@@ -226,9 +228,11 @@ user, mount, PID, IPC, UTS and (unless granted) network namespaces, entirely fro
 | `/tmp`, `TMPDIR` | a private `tmpfs`, 256 MiB, gone when the command ends |
 | `/dev` | `null`, `zero`, `full`, `random`, `urandom`, `/dev/fd` and the standard descriptors, a private `/dev/shm`; no devices |
 | `/etc` | only `passwd`, `group`, `nsswitch.conf`, `localtime`, the dynamic-linker cache and the CA bundle (and `resolv.conf`/`hosts` when the network is granted) |
-| `/proc` | the new PID namespace's: the program is process 1 of its own tree and sees no host process |
+| `/proc` | the new PID namespace's: the program is process 1 of its own tree and sees no host process; **read-only** (Landlock) |
 | network | **none** (a network namespace with only loopback up) unless the session was started with `--allow-network` |
 | privilege | every capability dropped (bounding, ambient, effective, permitted), `no_new_privs` set |
+| file access | a Landlock ruleset with the same paths the mounts expose and the same access; the directories above them can be walked through, not listed. Where the kernel has ABI 6, abstract Unix sockets and signals outside the program's own domain are out of reach, and the report says which ABI was in force |
+| system calls | a seccomp **denylist**: mounting and the new mount API, `setns`, nested user namespaces (`unshare` and `clone` with `CLONE_NEWUSER`; `clone3` answers `ENOSYS`), `bpf`, `perf_event_open`, `userfaultfd`, `io_uring`, keyrings, module loading, `kexec`, cross-process memory access, clock and hostname changes. A foreign or x32 ABI kills the process |
 
 Nothing else of the machine is in the view: not `~/.ssh`, `~/.aws`, `~/.cargo`, other projects, the
 investigation records, the source project, `/root`, `/var`, `/run` or host sockets. `CARGO_HOME` is never
@@ -272,8 +276,9 @@ A record written before this feature (no `isolation` field) resumes under the st
 - `--allow-network` gives *project programs* the host's network. It is all or nothing for the session
   (it is not per command or per host), it is recorded in `session.started`, the plan approval says so, and
   the model cannot widen it. With a network the program can send anything it can read to anywhere, and
-  because the network namespace is then shared, it can also reach services listening on loopback and
-  abstract Unix sockets of the host. The instrument and `git` roles never receive it.
+  because the network namespace is then shared, it can also reach services listening on loopback of the
+  host, and, on a kernel whose Landlock is older than ABI 6, abstract Unix sockets of the host (from ABI 6
+  the ruleset refuses them, and the report records which case applied). The instrument and `git` roles never receive it.
 - `--expose-ro DIR` makes one more directory readable at its own path (a dependency cache). It is
   canonicalised and checked against the credential list above.
 - `--allow-degraded-sandbox` as described.
@@ -285,11 +290,20 @@ A record written before this feature (no `isolation` field) resumes under the st
 The record says this too (`not_enforced`), because a claim of isolation that omits its limits is a
 false one:
 
-- **The kernel is shared.** There is no `seccomp` filter and no Landlock ruleset: a program can issue
-  any system call the kernel allows an unprivileged process in its own namespaces, so a kernel
-  vulnerability reachable that way is an escape. User namespaces are themselves a recurring source of such
-  bugs, which is why some hosts disable them. Doing `seccomp` or Landlock needs raw system calls this
-  workspace's `forbid(unsafe_code)` rules out without a dependency; that is the next boundary to close.
+- **The kernel is shared, and the system-call filter is a denylist.** The filter refuses the calls above
+  and allows every call it does not name, among them `ptrace` and the whole socket interface, so a kernel
+  vulnerability reachable through any of those is still an escape. It is a denylist because an allowlist
+  that a real toolchain (`cargo`, `node`, `python`) survives is a separate, measured piece of work, not
+  a guess. User namespaces are themselves a recurring source of kernel bugs, which is why some hosts
+  disable them, and the filter blocks a command from creating a further one.
+- **Both kernel layers depend on the kernel having them.** Landlock needs Linux 5.13 and a kernel built
+  with it (its ABI, 1 to 7 at the time of writing, decides which rights are enforced: abstract-socket and
+  signal scoping need ABI 6); the seccomp filter is written for x86-64 and aarch64. Where one is absent
+  the report says `unsupported: <why>` and lists it here, and the command still runs, because the view
+  around it is still enforced; `IsolationPolicy::require_hardening()` makes the absence a refusal. A layer
+  that is present and fails to apply is always a refusal.
+- **Landlock does not filter the network.** Network rights (ABI 4) are not handled: loopback inside the view
+  and the host's network when it is granted are decided by the namespace, not by Landlock.
 - **Exposed paths are readable.** The system and toolchain directories and anything in `--expose-ro` can
   be read, and a toolchain directory on `PATH` that happens to hold a secret exposes it. The workspace is
   writable and the private home persists, so a program can leave anything there for the next command.

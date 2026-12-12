@@ -281,7 +281,7 @@ them; its own limits are in the next section, and the first slice keeps working 
   `--allow-degraded-sandbox`, and then every result says `DEGRADED`. On top of the view, and alone where
   it is degraded, are the kernel resource limits (CPU time, memory, tasks, one file's size), applied by the
   launcher and recorded per command. What the view does **not** do is listed in the workbench section
-  below: no `seccomp` or Landlock (the kernel is shared), no per-tree accounting (that needs cgroups), no
+  below: a seccomp denylist and a Landlock ruleset, not an allowlist or a virtual machine (the kernel is shared), no per-tree accounting (that needs cgroups), no
   protection from a toolchain directory that holds a secret, and a granted network is the host's.
 
 - **Off Linux, or degraded, a timeout or cancellation ends the process group, not every descendant.**
@@ -363,13 +363,16 @@ What the workbench does not claim, in the same spirit. Its contract is
 
 - **The sandbox is a Linux user-namespace view, not a virtual machine, and elsewhere it is absent.**
   The program runs as the user's own uid inside user, mount, PID, IPC, UTS and network namespaces with every
-  capability dropped. The kernel is shared: there is no `seccomp` filter and no Landlock ruleset, so a kernel
-  bug reachable by an unprivileged process is an escape, and a host that disables unprivileged user
+  capability dropped. The kernel is shared: a seccomp **denylist** and a Landlock ruleset narrow what it
+  will do for the program, but every system call the denylist does not name (`ptrace` and the socket
+  interface among them) still reaches it, so a kernel bug there is an escape; where the kernel lacks
+  Landlock or the filter, the report says so and the command runs without it unless the caller required it.
+  A host that disables unprivileged user
   namespaces gets no view at all (the command is then refused, never run unisolated, unless
   `--allow-degraded-sandbox`). The paths exposed read-only are readable, and anything the program writes to
   the workspace or the private home persists for the next command. `--allow-network` is all or nothing for
-  the session and hands the program the host's network, including loopback services and abstract Unix
-  sockets; there is no per-host filtering. The environment is still a name policy plus a short allowlist
+  the session and hands the program the host's network, including loopback services (and abstract Unix
+  sockets, on a kernel whose Landlock is older than ABI 6); there is no per-host filtering. The environment is still a name policy plus a short allowlist
   (`PATH`, `HOME`, `LANG`, `LC_ALL`, `TMPDIR`, `TEMP`, `TMP`, `SYSTEMROOT`, `COMSPEC`, and on Windows
   `ProgramData`), and credential-shaped names are refused even when the model asks for them; a secret under
   an unrecognised name in the parent environment is a name-policy question, not a boundary.

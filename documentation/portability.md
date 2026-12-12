@@ -86,7 +86,9 @@ in `software/benchmarks/results/README.md` rather than being explained away.
 - **Execution isolation is Linux-only.** The private view (user, mount, PID, IPC, UTS and network
   namespaces, capabilities dropped, read-only toolchain) needs a Linux kernel with unprivileged user
   namespaces; CI lifts Ubuntu 24.04's AppArmor restriction on them and sets `APORIA_REQUIRE_ISOLATION=1`
-  so that a runner that cannot isolate fails the sandbox tests instead of skipping them. macOS and Windows
+  so that a runner that cannot isolate fails the sandbox tests instead of skipping them. The Landlock and
+  seccomp layers are applied on top where the kernel has them; `APORIA_REQUIRE_LANDLOCK=1` makes a kernel
+  without Landlock fail those tests too, and is set in CI only where the runner's kernel was checked to have it. macOS and Windows
   have no enforced view: the agent refuses to run a program there unless `--allow-degraded-sandbox` is
   given, and the demonstrations pass that flag. Seatbelt (macOS) and AppContainer/job objects (Windows)
   are the intended mechanisms and are not implemented, so nothing here claims them.

@@ -256,7 +256,11 @@ HTTPS provider on the same wire code, using the platform TLS library through `na
 only for HTTPS. `aporia agent` and `aporia investigate` open their provider through one `ProviderSpec`.
 `aporia-sandbox` names one more dependency, on Unix only: `rustix`, the safe wrapper for ending a process
 group (the workspace forbids `unsafe`). It is a new crate in a Linux build; on macOS it was already there
-through `native-tls`'s own dependencies.
+through `native-tls`'s own dependencies. On Linux it also names `aporia-hardening`, a workspace crate that
+depends only on `libc` and holds the seccomp filter and the Landlock ruleset. It is the only crate allowed
+`unsafe`, because the two system calls have no safe wrapper in `rustix`; its denylist is data with a
+reference interpreter, so what it refuses is tested without a kernel, and the kernel tests apply it in a
+child process.
 
 `aporia-cli` adds `investigate` and `investigate report` and keeps its existing role: words, permissions
 and exit statuses. The plan is printed and refused unless `--approve` is given or stdin is a terminal.
