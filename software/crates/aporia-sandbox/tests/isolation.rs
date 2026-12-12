@@ -11,6 +11,7 @@
 //! cannot isolate fails the build instead of passing it without testing anything.
 #![cfg(target_os = "linux")]
 
+use aporia_sandbox::ProtectionState::{Enforced, Unsupported};
 use aporia_sandbox::exposure::system_directories;
 use aporia_sandbox::{
     ExecOutcome, ExecSpec, ExecStatus, IsolationLevel, IsolationMode, IsolationPolicy,
@@ -1016,7 +1017,6 @@ fn every_protection_has_one_state_and_the_json_carries_them() {
             .map(|p| p.state)
             .expect(name)
     };
-    use aporia_sandbox::ProtectionState::{Enforced, Unsupported};
     for name in [
         "namespaces",
         "private_filesystem",
@@ -1046,4 +1046,179 @@ fn every_protection_has_one_state_and_the_json_carries_them() {
         "{}",
         report.describe()
     );
+}
+
+// ---------------------------------------------------------------------------------------------
+// Landlock across ABI versions, emulated by capping what the ruleset handles
+// ---------------------------------------------------------------------------------------------
+//
+// Only the kernel this runs on exists here, so an older one is emulated: the ruleset is built for
+// at most ABI `n`, which is what a kernel of that version would let it ask for. What this cannot show
+// is any other behaviour that kernel has; the report says `landlock_abi_cap` so that a record made
+// this way cannot be mistaken for one made on an old kernel.
+
+fn handled(outcome: &ExecOutcome) -> u64 {
+    let text = outcome
+        .isolation
+        .fact("landlock_handled_fs")
+        .unwrap_or("0x0");
+    u64::from_str_radix(text.trim_start_matches("0x"), 16).expect("hex mask")
+}
+
+#[test]
+fn each_landlock_abi_handles_exactly_the_rights_it_defines_and_the_view_still_works() {
+    require_isolation!();
+    let Some(kernel) = landlock_abi() else {
+        return;
+    };
+    for abi in 1..=kernel.min(7) {
+        let rig = rig(&format!("landlock-cap-{abi}"));
+        let outcome = rig.run_with(rig.policy().with_landlock_abi_cap(abi), &["echo", "ok"]);
+        assert_eq!(
+            outcome.stdout.text.trim(),
+            "ok",
+            "ABI {abi}: {:?}",
+            outcome.status
+        );
+        let report = &outcome.isolation;
+        assert_eq!(
+            report.fact("landlock_status"),
+            Some("enforced"),
+            "ABI {abi}"
+        );
+        assert_eq!(report.fact("landlock_abi"), Some(abi.to_string().as_str()));
+        assert_eq!(
+            report.fact("landlock_abi_cap"),
+            Some(abi.to_string().as_str())
+        );
+        let mask = handled(&outcome);
+        assert_eq!(mask & (1 << 13) != 0, abi >= 2, "REFER at ABI {abi}");
+        assert_eq!(mask & (1 << 14) != 0, abi >= 3, "TRUNCATE at ABI {abi}");
+        assert_eq!(mask & (1 << 15) != 0, abi >= 5, "IOCTL_DEV at ABI {abi}");
+        assert_eq!(
+            mask & 0x1fff,
+            0x1fff,
+            "the thirteen ABI 1 rights at ABI {abi}"
+        );
+        let scopes = report.fact("landlock_scopes").unwrap_or("");
+        assert_eq!(
+            scopes.contains("abstract_unix_socket"),
+            abi >= 6,
+            "ABI {abi}"
+        );
+        // Whatever the ABI, the ruleset is checked from inside and the answers agree.
+        assert_eq!(report.fact("landlock_probe_list_root"), Some("denied"));
+        assert_eq!(report.fact("landlock_probe_proc_write"), Some("denied"));
+        assert_eq!(report.fact("landlock_probe_tmp_write"), Some("allowed"));
+        if abi < 6 {
+            assert!(
+                report
+                    .not_enforced
+                    .iter()
+                    .any(|gap| gap.contains(&format!("ABI {abi}"))),
+                "ABI {abi} must name what it cannot scope: {:?}",
+                report.not_enforced
+            );
+        }
+    }
+}
+
+/// The one behaviour of ABI 1 that reaches ordinary work: a hard link or rename *between*
+/// directories is refused until a ruleset can handle `REFER`. Cargo hard-links build products into
+/// `target/debug`, and falls back to copying when it cannot.
+#[test]
+fn moving_a_file_between_directories_needs_abi_two() {
+    require_isolation!();
+    let Some(kernel) = landlock_abi() else {
+        return;
+    };
+    for abi in [1, 2].into_iter().filter(|abi| *abi <= kernel) {
+        let rig = rig(&format!("landlock-refer-{abi}"));
+        std::fs::create_dir_all(rig.workspace.join("a")).expect("a");
+        std::fs::create_dir_all(rig.workspace.join("b")).expect("b");
+        std::fs::write(rig.workspace.join("a/file"), "x").expect("file");
+        let workspace = rig.workspace.to_string_lossy().to_string();
+        let run = |args: &[&str]| {
+            let outcome = rig.run_with(rig.policy().with_landlock_abi_cap(abi), args);
+            outcome.stdout.text.trim().to_string()
+        };
+        let link = run(&[
+            "link",
+            &format!("{workspace}/a/file"),
+            &format!("{workspace}/b/file"),
+        ]);
+        let rename = run(&[
+            "rename",
+            &format!("{workspace}/a/file"),
+            &format!("{workspace}/b/moved"),
+        ]);
+        let within = run(&[
+            "rename",
+            &format!("{workspace}/a/file"),
+            &format!("{workspace}/a/renamed"),
+        ]);
+        if abi == 1 {
+            assert!(
+                link.starts_with("DENIED"),
+                "ABI 1 link across directories: {link}"
+            );
+            assert!(
+                rename.starts_with("DENIED"),
+                "ABI 1 rename across directories: {rename}"
+            );
+        } else {
+            assert!(link.starts_with("OK"), "ABI 2 link: {link}");
+            assert!(rename.starts_with("OK"), "ABI 2 rename: {rename}");
+        }
+        // Inside one directory it works either way, so ordinary editing is not what ABI 1 breaks.
+        if abi == 1 {
+            assert!(
+                within.starts_with("OK"),
+                "rename within a directory at ABI 1: {within}"
+            );
+        }
+    }
+}
+
+/// A kernel with no Landlock: the command still runs inside the rest of the view, the report says
+/// `unsupported` and why, the protection list agrees, and a caller that requires the layer is refused.
+#[test]
+fn a_kernel_without_landlock_is_reported_unsupported_and_refused_when_required() {
+    require_isolation!();
+    let rig = rig("landlock-none");
+    let outcome = rig.run_with(rig.policy().with_landlock_abi_cap(0), &["echo", "ran"]);
+    assert_eq!(outcome.stdout.text.trim(), "ran", "{:?}", outcome.status);
+    let report = &outcome.isolation;
+    assert!(
+        report
+            .fact("landlock_status")
+            .is_some_and(|status| status.starts_with("unsupported:")),
+        "{:?}",
+        report.measured
+    );
+    let landlock = report
+        .protections
+        .iter()
+        .find(|p| p.name == "landlock")
+        .expect("landlock protection");
+    assert_eq!(landlock.state, Unsupported, "{landlock:?}");
+    assert!(
+        report
+            .not_enforced
+            .iter()
+            .any(|gap| gap.contains("no Landlock"))
+    );
+    // The view's mounts still hold: nothing outside the exposures exists.
+    assert_eq!(report.fact("root_filesystem"), Some("tmpfs"));
+
+    let refused = rig.run_with(
+        rig.policy().with_landlock_abi_cap(0).require_hardening(),
+        &["echo", "must-not-run"],
+    );
+    assert!(
+        matches!(refused.status, ExecStatus::LaunchFailed(_)),
+        "{:?}",
+        refused.status
+    );
+    assert!(refused.stdout.text.is_empty());
 }

@@ -317,6 +317,9 @@ pub(crate) fn launcher_argv(
         if request.policy.require_hardening {
             line.push("--require-hardening".to_string());
         }
+        if let Some(cap) = request.policy.landlock_abi_cap {
+            line.extend(["--landlock-abi-cap".to_string(), cap.to_string()]);
+        }
         line.extend(["--scratch".to_string(), path(request.scratch)]);
         line.extend(["--report".to_string(), path(request.report)]);
         line.extend(["--cwd".to_string(), path(request.cwd)]);
@@ -393,6 +396,7 @@ fn parse_launch_args(args: &[String]) -> Result<LaunchArgs, String> {
         cwd: PathBuf::from("/"),
         report: PathBuf::new(),
         require_hardening: false,
+        landlock_abi_cap: None,
     };
     let mut index = 0;
     while index < options.len() {
@@ -436,6 +440,14 @@ fn parse_launch_args(args: &[String]) -> Result<LaunchArgs, String> {
                 "allow" => iso.network_denied = false,
                 other => return Err(format!("`--net` takes deny or allow, not `{other}`")),
             },
+            #[cfg(target_os = "linux")]
+            "--landlock-abi-cap" => {
+                iso.landlock_abi_cap = Some(
+                    value
+                        .parse::<u32>()
+                        .map_err(|_| format!("`{flag}` needs a number"))?,
+                );
+            }
             #[cfg(target_os = "linux")]
             "--scratch" => iso.scratch = PathBuf::from(value),
             #[cfg(target_os = "linux")]

@@ -115,6 +115,30 @@ pub struct Applied {
 
 /// The kernel's Landlock ABI version.
 pub fn abi() -> Result<u32, Error> {
+    kernel_abi()
+}
+
+/// The ABI to use: what the kernel offers, lowered to `cap` when the caller asks for less.
+///
+/// A cap emulates an older kernel from a newer one. It is faithful for what a *ruleset* can do,
+/// because Landlock's own contract is that a right the ruleset does not handle is not restricted and
+/// a scope it does not request is not applied, which is exactly what an older kernel's ruleset
+/// looks like. It is not faithful for the kernel's other behaviour at that version, and it is
+/// reported (`landlock_abi_cap`) so no record can mistake it for a real old kernel.
+/// `Some(0)` emulates a kernel without Landlock at all.
+pub fn negotiate(cap: Option<u32>) -> Result<u32, Error> {
+    let kernel = kernel_abi()?;
+    match cap {
+        None => Ok(kernel),
+        Some(0) => Err(Error::Unsupported(
+            "Landlock was capped at ABI 0 by the caller (emulating a kernel without it)"
+                .to_string(),
+        )),
+        Some(cap) => Ok(kernel.min(cap)),
+    }
+}
+
+fn kernel_abi() -> Result<u32, Error> {
     // SAFETY: with a null attribute, size 0 and the VERSION flag, `landlock_create_ruleset` only
     // returns a version number and dereferences nothing.
     let result = unsafe {
@@ -190,7 +214,12 @@ fn attr_size(abi: u32) -> usize {
 ///
 /// `no_new_privs` must already be set (the launcher does that first); the kernel refuses otherwise.
 pub fn apply(rules: &Rules) -> Result<Applied, Error> {
-    let abi = abi()?;
+    apply_capped(rules, None)
+}
+
+/// [`apply`], using at most ABI `cap` (see [`negotiate`]).
+pub fn apply_capped(rules: &Rules, cap: Option<u32>) -> Result<Applied, Error> {
+    let abi = negotiate(cap)?;
     let handled = handled_fs(abi);
     let scoped = scopes(abi);
     let attr = RulesetAttr {

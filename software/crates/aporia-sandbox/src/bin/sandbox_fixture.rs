@@ -72,7 +72,7 @@ fn main() {
         Some(
             "read" | "put" | "list" | "connect" | "udp" | "unix" | "kill" | "pids" | "mount"
             | "chroot" | "sethostname" | "detach" | "uname" | "status" | "loopback" | "abstract"
-            | "syscall" | "fds",
+            | "syscall" | "fds" | "link" | "rename" | "truncate" | "mkdir",
         ) => probe(&args),
         _ => {
             eprintln!(
@@ -265,6 +265,33 @@ fn probe(args: &[String]) {
         ),
         "abstract" => report("abstract", abstract_connect(arg(1))),
         "syscall" => report("syscall", syscall_attempt(arg(1))),
+        "link" => report(
+            "link",
+            std::fs::hard_link(arg(1), arg(2))
+                .map(|()| String::new())
+                .map_err(|error| error.to_string()),
+        ),
+        "rename" => report(
+            "rename",
+            std::fs::rename(arg(1), arg(2))
+                .map(|()| String::new())
+                .map_err(|error| error.to_string()),
+        ),
+        "truncate" => report(
+            "truncate",
+            std::fs::OpenOptions::new()
+                .write(true)
+                .open(arg(1))
+                .and_then(|file| file.set_len(0))
+                .map(|()| String::new())
+                .map_err(|error| error.to_string()),
+        ),
+        "mkdir" => report(
+            "mkdir",
+            std::fs::create_dir(arg(1))
+                .map(|()| String::new())
+                .map_err(|error| error.to_string()),
+        ),
         // Every descriptor above 2 this process holds, by number: what it inherited, not what it opened.
         "fds" => {
             let open: Vec<u32> = (3..1024_u32)

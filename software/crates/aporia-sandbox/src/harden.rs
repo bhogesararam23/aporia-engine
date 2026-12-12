@@ -101,8 +101,8 @@ fn settle(
 
 /// The probe listener exists *before* the restriction, so that it is outside the domain the
 /// restriction creates. Only worth making when this kernel can scope abstract sockets.
-fn probe_listener() -> Result<Option<(UnixListener, SocketAddr)>, String> {
-    if !landlock::abi().is_ok_and(|abi| abi >= 6) {
+fn probe_listener(cap: Option<u32>) -> Result<Option<(UnixListener, SocketAddr)>, String> {
+    if !landlock::negotiate(cap).is_ok_and(|abi| abi >= 6) {
         return Ok(None);
     }
     let name = unique_name()?;
@@ -119,8 +119,11 @@ fn apply_landlock(
     require: bool,
     facts: &mut Vec<(String, String)>,
 ) -> Result<(), String> {
-    let listener = probe_listener()?;
-    let result = landlock::apply(&rules(isolation));
+    let listener = probe_listener(isolation.landlock_abi_cap)?;
+    if let Some(cap) = isolation.landlock_abi_cap {
+        fact(facts, "landlock_abi_cap", cap.to_string());
+    }
+    let result = landlock::apply_capped(&rules(isolation), isolation.landlock_abi_cap);
     let applied = match &result {
         Ok(applied) => Some(applied.clone()),
         Err(_) => None,
@@ -156,6 +159,25 @@ fn apply_landlock(
         Err(_) => "failed",
     };
     fact(facts, "landlock_probe_list_root", listing);
+    // `/proc` is exposed read-only, and the PID namespace's own `/proc` is writable to its owner
+    // without a ruleset (`oom_score_adj`, `comm`). Opening one for writing must now be refused.
+    let proc_write = match std::fs::OpenOptions::new()
+        .write(true)
+        .open("/proc/self/comm")
+    {
+        Ok(_) => "ALLOWED",
+        Err(error) if error.kind() == std::io::ErrorKind::PermissionDenied => "denied",
+        Err(_) => "failed",
+    };
+    fact(facts, "landlock_probe_proc_write", proc_write);
+    // The ruleset must not have taken the command's own private paths away.
+    let tmp_write = {
+        let path = Path::new(crate::isolation::SANDBOX_TMP).join(".aporia-probe");
+        let result = std::fs::write(&path, b"x");
+        let _ = std::fs::remove_file(&path);
+        if result.is_ok() { "allowed" } else { "DENIED" }
+    };
+    fact(facts, "landlock_probe_tmp_write", tmp_write);
     let abstract_socket = match &listener {
         Some((_, address)) if applied.scopes.contains(&"abstract_unix_socket") => {
             match UnixStream::connect_addr(address) {
@@ -211,6 +233,17 @@ pub(crate) fn verify(measured: &[(String, String)]) -> Result<(), String> {
                 "Landlock reports itself enforced but listing / gave `{}`",
                 get("landlock_probe_list_root")
             ));
+        }
+        if get("landlock_probe_proc_write") != "denied" {
+            return Err(format!(
+                "Landlock reports itself enforced but opening /proc/self/comm for writing gave `{}`",
+                get("landlock_probe_proc_write")
+            ));
+        }
+        if get("landlock_probe_tmp_write") != "allowed" {
+            return Err(
+                "the Landlock ruleset took away the command's own temporary directory".to_string(),
+            );
         }
         if !matches!(
             get("landlock_probe_abstract_socket"),

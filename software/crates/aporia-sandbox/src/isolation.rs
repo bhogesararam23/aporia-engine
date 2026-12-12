@@ -91,6 +91,10 @@ pub struct IsolationPolicy {
     /// or the seccomp filter. Off by default: the view is enforced either way, and a layer the
     /// kernel lacks is listed in [`IsolationReport::not_enforced`] instead of hidden.
     pub require_hardening: bool,
+    /// Use at most this Landlock ABI (`Some(0)`: none). A diagnostic for measuring what an older
+    /// kernel would enforce; it can only weaken the ruleset, so it is never set by the agent, and
+    /// the report names it (`landlock_abi_cap`) whenever it is.
+    pub landlock_abi_cap: Option<u32>,
 }
 
 impl IsolationPolicy {
@@ -107,7 +111,15 @@ impl IsolationPolicy {
             tmp_bytes: DEFAULT_TMP_BYTES,
             env: Vec::new(),
             require_hardening: false,
+            landlock_abi_cap: None,
         }
+    }
+
+    /// Emulate a kernel with at most Landlock ABI `cap` (0: no Landlock).
+    #[must_use]
+    pub fn with_landlock_abi_cap(mut self, cap: u32) -> Self {
+        self.landlock_abi_cap = Some(cap);
+        self
     }
 
     /// Refuse to run a command unless both kernel layers (Landlock and seccomp) were applied.

@@ -106,6 +106,8 @@ impl Facts<'_> {
 /// The protections of a view the launcher built and measured. `network_granted` is the policy's
 /// explicit grant of the host's network.
 #[must_use]
+// One protection per block; splitting it would only move the blocks apart.
+#[allow(clippy::too_many_lines)]
 pub fn from_measured(measured: &[(String, String)], network_granted: bool) -> Vec<Protection> {
     use ProtectionState::{Degraded, Enforced, Unsupported};
     let facts = Facts(measured);
