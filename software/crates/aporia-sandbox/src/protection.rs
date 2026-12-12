@@ -530,7 +530,7 @@ mod tests {
         );
         assert!(refused.iter().all(|p| p.state == ProtectionState::Refused));
         assert!(
-            summary(&refused).contains("11 refused"),
+            summary(&refused).contains(&format!("{} refused", names_here().len())),
             "{}",
             summary(&refused)
         );
