@@ -292,7 +292,7 @@ fn the_documented_gate_holds_on_every_grid_the_guides_name() {
     // (`8s/(2+s) = 4` at `s = 2`) was read as "does not violate" while the rule `vout < 4` fails on
     // equality. The grids below are the ones that used to disagree.
     let entries = corpus::load(&corpus_root()).expect("the corpus loads");
-    for per_axis in [33, 40, 41, 64] {
+    for per_axis in [33, 40, 41, 51, 64, 79, 101] {
         let problems = corpus::verify(&entries, per_axis);
         assert!(
             problems.is_empty(),
@@ -303,6 +303,47 @@ fn the_documented_gate_holds_on_every_grid_the_guides_name() {
                 .collect::<Vec<_>>()
         );
     }
+}
+
+#[test]
+fn the_verdict_does_not_depend_on_where_the_grid_lands_on_a_declared_edge() {
+    // #107: on grids 51 and 101 a lattice point lands exactly on the closed edge of
+    // `granular/semantic_step` (`duty = 0.58`, where `response >= 0.71` still holds) and of the
+    // two band entries beside it, and the verifier called the declaration wrong. The same
+    // declarations are right on every grid that does not land on an edge, so the edge is what is
+    // treated differently -- not the declarations and not the corpus.
+    let entries = corpus::load(&corpus_root()).expect("the corpus loads");
+    // 20..=60 is every grid a person is likely to pick; 79 and 101 are the ones #107 named. Wider
+    // costs minutes, and `bench verify` was swept over 20..=130 by hand for this change.
+    for per_axis in (20..=60).chain([79, 101]) {
+        let problems = corpus::verify(&entries, per_axis);
+        assert!(
+            problems.is_empty(),
+            "grid {per_axis}: {:?}",
+            problems
+                .iter()
+                .map(|p| format!("{}: {}", p.entry, p.detail))
+                .collect::<Vec<_>>()
+        );
+    }
+}
+
+#[test]
+fn the_edge_allowance_does_not_excuse_a_declaration_that_is_wrong_inside() {
+    // The allowance covers a point exactly on a face with a failing neighbour. A box stretched
+    // 0.08 past the true edge puts non-violating points in its interior, and the verifier must
+    // still say so on the very grid (51) where the exact edge is excused.
+    let mut e = entry("granular/semantic_step");
+    let region = &mut e.truth.regions[0];
+    region.axes[0].1[0] = 0.50;
+    let problems = corpus::verify(&[e], 51);
+    assert!(
+        problems
+            .iter()
+            .any(|p| p.detail.contains("does not violate")),
+        "{:?}",
+        problems.iter().map(|p| &p.detail).collect::<Vec<_>>()
+    );
 }
 
 #[test]

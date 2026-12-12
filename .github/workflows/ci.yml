@@ -126,9 +126,9 @@ jobs:
           workspaces: software
       - run: cargo build --release -p aporia-cli
       # The instrument's ground truth, checked as the guides say (`--grid 40`) and on the other grids
-      # that used to disagree with it (#80): the verdict must not depend on where a grid point lands.
+      # that used to disagree with it (#80, #107): the verdict must not depend on where a grid point lands.
       - run: |
-          for grid in 33 40 41 64; do
+          for grid in 33 40 41 51 64 79 101; do
             ./target/release/aporia bench verify --grid "$grid"
           done
       - run: ./target/release/aporia bench audit
