@@ -27,8 +27,11 @@ integrity check of the record (`software/crates/aporia-cli/tests/agent_*.rs`).
       done in, so tool calling against a real model is **unverified**, and the scripted harness is not
       evidence of it. Next concrete step: run the three demonstrations against one OpenAI-compatible
       endpoint, keep the transcripts as test fixtures, and record which prompts the model needed.
-- [ ] ask-before-network for a project that needs to fetch dependencies (today: all or nothing for the
-      session, or a pre-fetched cache with `--expose-ro`)
+- [x] ask-before-network (`aporia agent --ask-network`): a plan asks for the host's network in its scope, a
+      person approves it with the rest, and a revision that newly asks is put to them again. Tested through
+      the real binary (granted when asked, denied when not asked, refused beyond the ceiling). What it does
+      not do is narrow the network: the grant is still the host's whole network (see §2, "Network, per
+      host").
 
 ## 2. Execution security: what a program the model starts can and cannot do
 
