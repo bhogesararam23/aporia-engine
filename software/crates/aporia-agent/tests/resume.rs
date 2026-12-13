@@ -402,6 +402,55 @@ fn findings_experiments_changes_and_scope_survive_a_resume() {
 }
 
 #[test]
+fn an_approved_network_request_survives_a_resume_and_the_ceiling_is_read_back() {
+    let source = project("src-net");
+    let workdir = Temp::new("work-net");
+    let plan = call(
+        "call-plan",
+        "propose_plan",
+        r#"{"objective":"find out whether the rule is biased","gaps":[{"id":"G1","title":"no measurement of the bias","priority":"high","why":"the bias is unmeasured","condition":"an error estimate exists but no study","evidence":["F1"]}],"tasks":[{"id":"T1","title":"read the notes","question":"what does the project say?","gap_ids":["G1"],"depends_on":[],"method":"read the file","expected_evidence":"the notes","success_criteria":"the notes are read","estimated_cost":"a second","risk":"none"}],"scope":{"allow_exec":[],"allow_write":false,"allow_network":true,"max_turns":8,"max_tool_calls":16,"timeout_ms":60000},"success_criteria":"the bias is characterised"}"#,
+    );
+    let mut asking = config(
+        &source,
+        &workdir,
+        vec![
+            ModelResponse::calls(vec![plan]),
+            ModelResponse::calls(vec![call(
+                "call-finding",
+                "record_finding",
+                r#"{"kind":"observation","severity":"high","text":"the notes mention a possible bias","evidence":["F1"],"uncertainty":"the magnitude is unknown"}"#,
+            )]),
+            ModelResponse::calls(vec![finish_call()]),
+        ],
+        false,
+    );
+    asking.isolation.ask_network = true;
+    let mut engine = Engine::start(asking, Box::new(AutoApprove), registry()).expect("engine");
+    // The plan is proposed, then approved at the start of the next turn, which records a finding.
+    for _ in 0..2 {
+        engine.step().expect("step");
+    }
+    let root = record_dir(&workdir);
+    drop(engine);
+
+    let mut resumed = resume_with(&root, vec![ModelResponse::calls(vec![finish_call()])]);
+    let scope = resumed
+        .investigation()
+        .scope
+        .clone()
+        .expect("the approved scope");
+    assert!(
+        scope.allow_network,
+        "the approved request for the network was lost by the resume"
+    );
+    assert!(
+        journal_text(&root).contains("\"ask_network\":true"),
+        "the ceiling is recorded, so a resume reads it back instead of guessing"
+    );
+    assert_eq!(run_to_end(&mut resumed), Outcome::Completed);
+}
+
+#[test]
 fn a_pending_approval_survives_a_resume() {
     let source = project("src5");
     let workdir = Temp::new("work5");
