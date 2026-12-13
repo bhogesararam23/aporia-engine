@@ -1,5 +1,5 @@
-//! Robustness: the parsers that read what a model or a provider sends may refuse anything, and may
-//! panic on nothing.
+//! Robustness: the parsers that read what a model or a provider sends, and the records the agent writes,
+//! may refuse anything and may panic on nothing.
 //!
 //! JSON, the plan and finding a model proposes, a provider's answer, and the `--provider` and base-URL
 //! text are all untrusted. Each is fed mutations of a valid example (truncation, deletion, duplication,
@@ -8,7 +8,9 @@
 use aporia_agent::ProviderSpec;
 use aporia_agent::plan::{parse_finding, parse_plan};
 use aporia_agent::provider::wire::{decode_response, parse_base};
+use aporia_agent::record::{RecordDir, read_checkpoint, verify_record};
 use aporia_store::Json;
+use aporia_store::digest::sha256_hex;
 use std::collections::BTreeSet;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
@@ -182,4 +184,81 @@ fn specs_and_urls() {
         let _ = ProviderSpec::parse(t);
         let _ = parse_base(t);
     });
+}
+
+fn finished_record(root: &std::path::Path) -> std::path::PathBuf {
+    let mut record = RecordDir::create(root).expect("record");
+    for index in 0..4 {
+        record
+            .journal_mut()
+            .append(
+                "investigation.step",
+                Json::object(vec![
+                    ("index", Json::count(index)),
+                    (
+                        "note",
+                        Json::text("a line of text, with \"quotes\" and \u{e9}"),
+                    ),
+                ]),
+            )
+            .expect("append");
+    }
+    record.write_text("sandbox.json", "{}").expect("sandbox");
+    let (head, events) = {
+        let journal = record.journal_mut();
+        (journal.head().to_string(), journal.events())
+    };
+    let manifest = Json::object(vec![
+        ("schema", Json::count(1)),
+        ("outcome", Json::text("completed")),
+        ("provider", Json::text("scripted transcript (in memory)")),
+        (
+            "journal",
+            Json::object(vec![
+                ("events", Json::count(events)),
+                ("head", Json::text(head)),
+            ]),
+        ),
+        ("sandbox_sha256", Json::text(sha256_hex(b"{}"))),
+    ]);
+    record.finish(&manifest).expect("finish");
+    record.root().to_path_buf()
+}
+
+#[test]
+fn a_damaged_record_is_refused_and_never_panics_a_reader() {
+    let work = std::env::temp_dir().join(format!("aporia-record-robust-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&work);
+    std::fs::create_dir_all(&work).expect("work");
+    let pristine = finished_record(&work.join("pristine"));
+    let names = ["journal.jsonl", "manifest.json", "sandbox.json"];
+    let mut rng = Rng(0xdead_beef_cafe_f00d);
+    let mut bad = Vec::new();
+    for round in 0..3_000 {
+        let dir = work.join(format!("r{}", round % 4));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("dir");
+        for entry in std::fs::read_dir(&pristine).expect("read").flatten() {
+            if entry.path().is_file() {
+                std::fs::copy(entry.path(), dir.join(entry.file_name())).expect("copy");
+            }
+        }
+        let name = names[rng.below(names.len())];
+        let target = dir.join(name);
+        let text = std::fs::read_to_string(&target).expect("read");
+        std::fs::write(&target, mutate(&mut rng, &text)).expect("write");
+        let outcome = catch_unwind(AssertUnwindSafe(|| {
+            let _ = verify_record(&dir);
+            let _ = aporia_agent::verify_journal(&dir.join("journal.jsonl"));
+            let _ = read_checkpoint(&dir);
+        }));
+        if outcome.is_err() {
+            bad.push(name);
+            if bad.len() >= 3 {
+                break;
+            }
+        }
+    }
+    let _ = std::fs::remove_dir_all(&work);
+    assert!(bad.is_empty(), "a reader panicked on a damaged {bad:?}");
 }

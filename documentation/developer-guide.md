@@ -71,8 +71,12 @@ Those four are the real gates and they are portable. CI (`.github/workflows/ci.y
 macOS, Windows and Linux aarch64, the debug suite on Linux, `cargo check` on the declared minimum (keep it and
 `rust-version` in step), `cargo doc --workspace --no-deps` with `-D warnings` (a broken documentation link fails),
 the corpus gate (`aporia bench verify` on grids 20, 33, 40, 41, 51, 64, 79, 101 and 130, and `bench audit`), and on pull requests
-`scripts/verify-commits.sh` over the branch. Dependabot proposes cargo and workflow-action updates weekly
-(`.github/dependabot.yml`). It calls `cargo` directly, and it runs no ladder, so green means "builds and passes", not "a published number reproduces".
+`scripts/verify-commits.sh` over the branch, a dedicated `Windows AppContainer boundary` job that runs the
+Windows boundary tests alone (so their result is visible in minutes, not behind the whole Windows run), and a
+type-check of musl, FreeBSD and Windows on ARM64 (`type-checks (musl, FreeBSD, Windows on ARM)`: a check,
+not a test, and not a claim that anything works there). A separate workflow (`.github/workflows/audit.yml`)
+runs `cargo audit --deny warnings` when the lockfile changes and every Monday. Dependabot proposes cargo
+and workflow-action updates weekly (`.github/dependabot.yml`). It calls `cargo` directly, and it runs no ladder, so green means "builds and passes", not "a published number reproduces".
 The scripts in `software/scripts/` are wrappers that add things `cargo` cannot do alone:
 
 | script | what it adds |
@@ -81,6 +85,18 @@ The scripts in `software/scripts/` are wrappers that add things `cargo` cannot d
 | `scripts/test.sh` | runs the release suite and, when Smart App Control refuses a freshly linked binary, forces a genuine re-link and retries with the reason printed |
 | `scripts/clippy.sh` | the clippy gate on a machine where `cargo-clippy.exe` is refused: sets `RUSTC_WORKSPACE_WRAPPER` to the allowed `clippy-driver` and re-enters `cargo check` |
 | `scripts/verify-commits.sh` | exports each commit's own tree and builds it, because the test suite runs against the working tree and an uncommitted file can hide a broken commit |
+
+### Robustness tests
+
+Every reader of untrusted input has a deterministic mutation test: the compiler front end
+(`aporia-dsl/tests/robustness.rs`), the JSON, plan, finding, provider-answer and provider-spec parsers and the
+agent's records (`aporia-agent/tests/robustness.rs`), the archive readers (`aporia-store/tests/robustness.rs`)
+and the whole command line (`aporia-cli/tests/robustness_cli.rs`). Each mutates valid input (truncation,
+deletion, duplication, awkward characters and numbers) from a fixed seed, so a failure reproduces and the
+run is the same everywhere, and each may refuse anything and may panic on nothing. The committed counts are
+small enough for the ordinary run; the numbers behind them were far larger (the front end took 1.5 million
+inputs, the command line 20 000: `APORIA_FUZZ_ITERS=20000 cargo test --release -p aporia-cli --test
+robustness_cli`). Add a reader of untrusted input, add its test.
 
 ### Testing the sandbox
 
