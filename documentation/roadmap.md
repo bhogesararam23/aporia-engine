@@ -90,7 +90,13 @@ builds check. [portability.md](portability.md) says what each tier does and does
       (found on the macOS runner)
 - [ ] reproducing the published measurements on a second platform is still an open question and is not
       implied by the tests passing there
-- [ ] musl, FreeBSD and Windows on ARM are not built in CI and are not claimed
+- [x] musl (x86-64 and aarch64), FreeBSD (x86-64) and Windows on ARM64 are **type-checked** in CI (#126 found
+      and fixed a compile break on aarch64 musl): every crate except `aporia-agent` and `aporia-cli` on musl
+      and FreeBSD, the whole workspace on Windows ARM64. That is a check, not a test, and **none of them is
+      claimed to work**.
+- [ ] a full build on musl or FreeBSD: the HTTPS provider uses `native-tls`, which needs the target's
+      OpenSSL. Either a vendored OpenSSL or a different TLS backend is a packaging decision for the owner;
+      until then those two crates are not built there.
 
 ## 4. Science: what the instrument can claim
 

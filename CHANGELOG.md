@@ -23,6 +23,11 @@ those are read later, possibly by another build.
   inside the container, so the container is built only in the strict mode; with
   `--allow-degraded-sandbox` a Windows command runs unboxed, as before, and the record says why. The
   Python, Node.js and Rust demonstrations still pass that flag on Windows.
+- **`aporia-hardening` compiles for aarch64 musl, and musl, FreeBSD and Windows ARM64 are type-checked in CI
+  (#126).** `libc` has no `SYS_kexec_file_load` there, so the crate did not build; the call number is now
+  supplied (294) where it is missing and a test on the aarch64 runner checks it against `libc` elsewhere.
+  The new job is a type-check only: nothing is claimed to work on those targets, and `aporia-agent` and
+  `aporia-cli` are not built on musl or FreeBSD because `native-tls` needs the target's OpenSSL.
 - **`aporia agent --ask-network`: the plan asks for the network and a person decides.** A plan may set
   `scope.allow_network` when the project needs the host's network (to fetch dependencies, say). It is
   granted to the plan's programs only if the session was started with `--ask-network` (a ceiling that
