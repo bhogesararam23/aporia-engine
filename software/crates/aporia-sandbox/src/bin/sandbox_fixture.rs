@@ -249,8 +249,11 @@ fn probe(args: &[String]) {
             std::env::current_exe()
                 .map_err(|error| error.to_string())
                 .and_then(|exe| {
+                    // `output()` would put the child's input on NUL, which is the limit being
+                    // measured elsewhere; inherit it so this measures only what the child may touch.
                     std::process::Command::new(exe)
                         .args(&args[1..])
+                        .stdin(std::process::Stdio::inherit())
                         .output()
                         .map_err(|error| error.to_string())
                 })
