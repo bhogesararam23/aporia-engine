@@ -23,12 +23,17 @@ those are read later, possibly by another build.
   inside the container, so the container is built only in the strict mode; with
   `--allow-degraded-sandbox` a Windows command runs unboxed, as before, and the record says why. The
   Python, Node.js and Rust demonstrations still pass that flag on Windows.
+- **Windows commands start faster.** The probe that runs inside the container before each command no longer
+  waits three seconds for each network question: a refusal is immediate or silent and a reachable
+  listener answers in milliseconds. Measured on the Windows runner by the same boundary tests: 17 commands
+  took 56 s one at a time before and 13.7 s after (17 s and 5.4 s in parallel). Nothing about what is
+  checked changed.
 - **A weekly RustSec advisory check (`.github/workflows/audit.yml`).** `cargo audit --deny warnings` runs
   when the lockfile changes and every Monday, in its own workflow so the schedule does not re-run the build
   matrix. It found nothing when added (51 dependencies, 1641 advisories). Dependabot keeps versions moving;
   this is what notices an advisory against one nobody touched.
 - **`aporia-hardening` compiles for aarch64 musl, and musl, FreeBSD and Windows ARM64 are type-checked in CI
-  (#126).** `libc` has no `SYS_kexec_file_load` there, so the crate did not build; the call number is now
+  (#126; the DSL lexer no longer panics on a backslash before a multi-byte character, #124).** `libc` has no `SYS_kexec_file_load` there, so the crate did not build; the call number is now
   supplied (294) where it is missing and a test on the aarch64 runner checks it against `libc` elsewhere.
   The new job is a type-check only: nothing is claimed to work on those targets, and `aporia-agent` and
   `aporia-cli` are not built on musl or FreeBSD because `native-tls` needs the target's OpenSSL.
