@@ -687,6 +687,8 @@ struct Isolated {
 struct WindowsView {
     _grants: Vec<aporia_hardening::appcontainer::Grant>,
     _container: aporia_hardening::appcontainer::Container,
+    // Last: the journal is removed only after everything it lists has been revoked.
+    _journal: crate::appcontainer::journal::Journal,
 }
 
 /// The command line to run, and what is known about its limits and its view.
@@ -987,11 +989,20 @@ fn plan_appcontainer(
         leak.as_raw_handle() as usize
     };
 
-    let container = Container::create(&format!(
+    // Whatever a host that died mid-command left granted is revoked before this view adds its own.
+    crate::appcontainer::journal::sweep();
+    let container_name = format!(
         "aporia.{}.{}",
         std::process::id(),
         COUNTER.fetch_add(1, Ordering::Relaxed)
-    ))?;
+    );
+    let container = Container::create(&container_name)?;
+    let mut journal = crate::appcontainer::journal::Journal::create(
+        std::process::id(),
+        &container_name,
+        container.sid(),
+    )
+    .map_err(|error| format!("cannot write the access journal: {error}"))?;
     let system = crate::exposure::readable_system_directories();
     let in_system = |path: &Path| system.iter().any(|dir| path.starts_with(dir));
     let mut grants = Vec::new();
@@ -1013,6 +1024,9 @@ fn plan_appcontainer(
         if in_system(&path) || !path.exists() {
             continue;
         }
+        journal
+            .record(&path)
+            .map_err(|error| format!("cannot write the access journal: {error}"))?;
         grants.push(grant(&path, container.sid(), access)?);
     }
 
@@ -1156,6 +1170,7 @@ fn plan_appcontainer(
             _view: Some(WindowsView {
                 _grants: grants,
                 _container: container,
+                _journal: journal,
             }),
             _scratch: scratch,
         }),

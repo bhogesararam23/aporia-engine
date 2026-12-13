@@ -280,6 +280,110 @@ fn run(_sid: &str, _cwd: &std::path::Path, _network: bool, _command: &[String]) 
     crate::limits::LAUNCHER_FAILURE
 }
 
+/// What lets the next command clean up after a host that died mid-command.
+///
+/// Access is granted by editing the host's access lists and is revoked when the command's view is
+/// dropped; a host killed in between never gets there, and the entry then names a package SID whose
+/// profile is gone. So each view writes a journal (the container's name and SID, then every path it
+/// is about to grant) *before* it grants, and deletes it after everything is revoked. The next view
+/// sweeps the journals of processes that are no longer running: it revokes each recorded entry and
+/// deletes the profile. A journal whose process id is running is left alone, including one whose id
+/// has been reused, which only delays the cleanup.
+#[cfg(windows)]
+pub mod journal {
+    use std::io::Write as _;
+    use std::path::{Path, PathBuf};
+
+    /// Where the journals are kept: the user's own temporary directory, so one user's sweep never
+    /// touches another's paths.
+    #[must_use]
+    pub fn directory() -> PathBuf {
+        std::env::temp_dir().join("aporia-acl-journal")
+    }
+
+    /// One view's record of what it has granted. Removing it is the last thing a view does.
+    #[derive(Debug)]
+    pub struct Journal {
+        path: PathBuf,
+        file: std::fs::File,
+    }
+
+    impl Journal {
+        /// Start a journal for the container `name` / `sid`, owned by process `pid`.
+        ///
+        /// # Errors
+        /// The I/O error when the journal cannot be written; a view without one is refused, because
+        /// an unrecorded grant is exactly what cannot be cleaned up.
+        pub fn create(pid: u32, name: &str, sid: &str) -> std::io::Result<Self> {
+            let dir = directory();
+            std::fs::create_dir_all(&dir)?;
+            let path = dir.join(format!("{pid}-{name}.journal"));
+            let mut file = std::fs::File::create(&path)?;
+            writeln!(file, "{pid}\t{name}\t{sid}")?;
+            file.sync_all()?;
+            Ok(Self { path, file })
+        }
+
+        /// Record that `path` is about to be granted. Written and flushed before the grant.
+        ///
+        /// # Errors
+        /// The I/O error when the line cannot be written.
+        pub fn record(&mut self, path: &Path) -> std::io::Result<()> {
+            writeln!(self.file, "{}", path.display())?;
+            self.file.sync_all()
+        }
+
+        /// The journal file, for tests.
+        #[must_use]
+        pub fn path(&self) -> &Path {
+            &self.path
+        }
+    }
+
+    impl Drop for Journal {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_file(&self.path);
+        }
+    }
+
+    /// Revoke what dead hosts left behind and delete their profiles. Returns how many journals were
+    /// cleaned. Best effort by design: a journal that cannot be cleaned stays for the next sweep.
+    pub fn sweep() -> usize {
+        let Ok(entries) = std::fs::read_dir(directory()) else {
+            return 0;
+        };
+        let mut cleaned = 0;
+        for entry in entries.filter_map(Result::ok) {
+            let path = entry.path();
+            if path.extension().and_then(|e| e.to_str()) != Some("journal") {
+                continue;
+            }
+            let Ok(text) = std::fs::read_to_string(&path) else {
+                continue;
+            };
+            let mut lines = text.lines();
+            let head: Vec<&str> = lines.next().unwrap_or("").split('\t').collect();
+            let [pid, name, sid] = head.as_slice() else {
+                continue;
+            };
+            let Ok(pid) = pid.parse::<u32>() else {
+                continue;
+            };
+            if pid == std::process::id() || aporia_hardening::appcontainer::process_is_alive(pid) {
+                continue;
+            }
+            for line in lines.filter(|line| !line.is_empty()) {
+                let _ = aporia_hardening::appcontainer::revoke(Path::new(line), sid);
+            }
+            aporia_hardening::appcontainer::delete_profile(name);
+            if std::fs::remove_file(&path).is_ok() {
+                cleaned += 1;
+            }
+        }
+        cleaned
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

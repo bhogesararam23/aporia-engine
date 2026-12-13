@@ -325,3 +325,102 @@ fn the_degraded_mode_on_windows_runs_unboxed_and_says_why() {
         outcome.isolation.describe()
     );
 }
+
+#[test]
+fn a_child_of_the_command_is_inside_the_same_view() {
+    let rig = rig("child");
+    let child_read = rig.probe(&["child", "read", &rig.outside.to_string_lossy()]);
+    assert!(child_read.contains("DENIED read"), "{child_read}");
+    assert!(
+        !child_read.contains("secret outside the view"),
+        "{child_read}"
+    );
+    let target = rig.workspace.join("written-by-the-child.txt");
+    let child_put = rig.probe(&["child", "put", &target.to_string_lossy(), "child"]);
+    assert!(child_put.contains("OK put"), "{child_put}");
+    assert_eq!(std::fs::read_to_string(&target).expect("written"), "child");
+}
+
+#[test]
+fn how_the_nul_device_answers_is_reported_for_the_record() {
+    // Diagnostic evidence, not a verdict: the limitation above is stated for the one way a toolchain
+    // opens NUL, and this prints every way this program can name it, so the record of a CI run shows
+    // whether any other spelling is open.
+    let rig = rig("nulvariants");
+    let said = rig.probe(&["nulvariants"]);
+    println!("{said}");
+    assert!(said.starts_with("OK nulvariants"), "{said}");
+    for name in ["NUL r=", "NUL w="] {
+        assert!(said.contains(name), "{said}");
+    }
+}
+
+#[test]
+fn a_granted_network_reaches_what_the_host_can_reach() {
+    // The only measurement of the internetClient capability: where the host itself can open a
+    // connection to a public address, a container granted the network can too, and the same container
+    // without the grant (tested above) cannot. Where the host has no route, there is nothing to compare.
+    let address: std::net::SocketAddr = "1.1.1.1:443".parse().expect("address");
+    if std::net::TcpStream::connect_timeout(&address, Duration::from_secs(5)).is_err() {
+        eprintln!("skipped: this host cannot reach {address} itself");
+        return;
+    }
+    let rig = rig("granted-reach");
+    let outcome = rig.run_with(
+        rig.policy().with_network(NetworkAccess::Allowed),
+        &["connect", "1.1.1.1:443"],
+    );
+    assert!(
+        outcome.stdout.text.starts_with("OK connect"),
+        "{} {:?}",
+        outcome.stdout.text,
+        outcome.stderr.text
+    );
+    assert_eq!(outcome.isolation.level, IsolationLevel::Enforced);
+}
+
+#[test]
+fn what_a_killed_host_left_granted_is_revoked_by_the_next_command() {
+    use aporia_hardening::appcontainer::{Access, Container, grant};
+    use aporia_sandbox::appcontainer::journal::Journal;
+    let rig = rig("swept");
+    let stale_dir = rig.temp.path().join("stale");
+    std::fs::create_dir_all(&stale_dir).expect("stale dir");
+    // A process that has ended, whose id stands for the host that died.
+    let mut dead = std::process::Command::new(fixture())
+        .args(["echo", "x"])
+        .stdout(std::process::Stdio::null())
+        .spawn()
+        .expect("spawn");
+    let dead_pid = dead.id();
+    dead.wait().expect("wait");
+    // What the dead host had done: a profile, a grant it never revoked, and its journal.
+    let name = format!("aporia.stale.{dead_pid}");
+    let container = Container::create(&name).expect("profile");
+    let sid = container.sid().to_string();
+    let mut journal = Journal::create(dead_pid, &name, &sid).expect("journal");
+    journal.record(&stale_dir).expect("record");
+    std::mem::forget(grant(&stale_dir, &sid, Access::ReadWrite).expect("grant"));
+    std::mem::forget(container);
+    std::mem::forget(journal);
+    let listing = |path: &Path| {
+        let out = std::process::Command::new("icacls")
+            .arg(path)
+            .output()
+            .expect("icacls");
+        String::from_utf8_lossy(&out.stdout).into_owned()
+    };
+    assert!(
+        listing(&stale_dir).contains("S-1-15-2-") || listing(&stale_dir).contains(&name),
+        "the stale grant was not made: {}",
+        listing(&stale_dir)
+    );
+    // Any later command sweeps it.
+    let outcome = rig.run_with(rig.policy(), &["echo", "after"]);
+    assert_eq!(outcome.stdout.text.trim(), "after", "{outcome:?}");
+    let after = listing(&stale_dir);
+    assert!(
+        !after.contains("S-1-15-2-") && !after.contains(&name),
+        "the dead host's access entry is still there: {after}"
+    );
+}

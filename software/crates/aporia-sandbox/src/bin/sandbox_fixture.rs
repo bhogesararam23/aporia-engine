@@ -73,7 +73,7 @@ fn main() {
             "read" | "put" | "list" | "connect" | "udp" | "unix" | "kill" | "pids" | "mount"
             | "chroot" | "sethostname" | "detach" | "uname" | "status" | "loopback" | "abstract"
             | "syscall" | "fds" | "link" | "rename" | "truncate" | "mkdir" | "fill" | "poke"
-            | "appcontainer" | "nulchild",
+            | "appcontainer" | "nulchild" | "nulvariants" | "child",
         ) => probe(&args),
         _ => {
             eprintln!(
@@ -218,6 +218,39 @@ fn probe(args: &[String]) {
                     std::process::Command::new(exe)
                         .args(["echo", "child"])
                         .stdin(std::process::Stdio::null())
+                        .output()
+                        .map_err(|error| error.to_string())
+                })
+                .map(|output| String::from_utf8_lossy(&output.stdout).trim().to_string()),
+        ),
+        // Every way this program can name the NUL device, opened for reading and for writing, and what
+        // the system said: the evidence for what a toolchain can and cannot do inside the view.
+        "nulvariants" => {
+            let mut said = Vec::new();
+            for name in ["NUL", r"\\.\NUL", r"\\?\NUL"] {
+                for (mode, read, write) in [("r", true, false), ("w", false, true)] {
+                    let result = std::fs::OpenOptions::new()
+                        .read(read)
+                        .write(write)
+                        .open(name);
+                    said.push(format!(
+                        "{name} {mode}={}",
+                        result
+                            .map_or_else(|error| format!("denied({error})"), |_| "ok".to_string())
+                    ));
+                }
+            }
+            report("nulvariants", Ok(said.join("; ")));
+        }
+        // Run this same program as a child (standard input inherited, so no NUL is opened) with the
+        // rest of the arguments, and say what it printed: a descendant is inside the same view.
+        "child" => report(
+            "child",
+            std::env::current_exe()
+                .map_err(|error| error.to_string())
+                .and_then(|exe| {
+                    std::process::Command::new(exe)
+                        .args(&args[1..])
                         .output()
                         .map_err(|error| error.to_string())
                 })

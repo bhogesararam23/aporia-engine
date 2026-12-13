@@ -352,6 +352,48 @@ pub struct Grant {
     is_directory: bool,
 }
 
+/// Remove the entry for the container named by `sid` from `path`'s DACL. This is what a [`Grant`]
+/// does when it is dropped, for a grant whose host died before it could: the entry names a package SID
+/// that no longer has a profile.
+///
+/// # Errors
+/// The Windows error text when the SID or the ACL cannot be used.
+pub fn revoke(path: &Path, sid: &str) -> Result<(), String> {
+    let parsed = Sid::parse(sid)?;
+    change_entry(path, &parsed, REVOKE_ACCESS, 0, path.is_dir())
+}
+
+/// Delete the profile called `name`, if there is one. Deleting one that is gone is not an error.
+pub fn delete_profile(name: &str) {
+    let wide_name = wide(OsStr::new(name));
+    // SAFETY: the name is NUL-terminated; failing to delete a profile that is gone is harmless.
+    unsafe { DeleteAppContainerProfile(wide_name.as_ptr()) };
+}
+
+/// Whether a process with this id is running now. An id that cannot be opened for query is treated as
+/// running, because the cautious answer to "may I clean up after it?" is no.
+#[must_use]
+pub fn process_is_alive(pid: u32) -> bool {
+    use windows_sys::Win32::Foundation::STILL_ACTIVE;
+    use windows_sys::Win32::System::Threading::{OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION};
+    // SAFETY: a plain query open; a null handle means the process is gone or closed to us.
+    let handle = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid) };
+    if handle.is_null() {
+        // Access denied means it exists; invalid parameter means it does not.
+        return std::io::Error::last_os_error().raw_os_error()
+            != Some(
+                i32::try_from(windows_sys::Win32::Foundation::ERROR_INVALID_PARAMETER)
+                    .unwrap_or(87),
+            );
+    }
+    let mut code = 0_u32;
+    // SAFETY: `handle` is open; `code` is a live out value.
+    let ok = unsafe { GetExitCodeProcess(handle, &raw mut code) };
+    // SAFETY: closed once.
+    unsafe { CloseHandle(handle) };
+    ok == FALSE || code == STILL_ACTIVE.cast_unsigned()
+}
+
 /// Allow the container named by `sid` to use `path` as `access` says.
 pub fn grant(path: &Path, sid: &str, access: Access) -> Result<Grant, String> {
     let is_directory = path.is_dir();
