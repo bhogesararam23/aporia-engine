@@ -105,8 +105,12 @@ in `software/benchmarks/results/README.md` rather than being explained away.
   that `cargo` could not start `rustc` inside it ("failed to open NUL device for child stdin: Access is
   denied"), and the Node.js demonstration failed as well, so with `--allow-degraded-sandbox` a Windows
   command runs unboxed, as before, and the record says why; the demonstrations pass that flag. The
-  `internetClient` network grant is reported `degraded` and has not been measured to reach a network, and
-  nothing is claimed about Windows versions other than the runner's.
+  `internetClient` grant is reported `degraded` and was measured to work: a container granted the
+  network connected to a public address the host itself could reach, and one without it could not.
+  Every spelling of the NUL device (`NUL`, `\\.\NUL`, `\\?\NUL`), for reading and for writing, is refused
+  inside the container. A host killed mid-command leaves access entries, which the next command
+  of the same user revokes from a journal. Nothing is claimed about Windows versions other than the
+  runner's.
   A cgroup v2 limit on the process tree needs a delegated subtree, which the Linux runners do not have by
   default; CI creates one for an unprivileged test user and sets `APORIA_REQUIRE_CGROUP=1`.
 - **Process teardown.** A command the agent starts leads a process group of its own on Unix, and a

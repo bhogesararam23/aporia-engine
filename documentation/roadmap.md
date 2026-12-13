@@ -58,9 +58,10 @@ Open, in order of value:
    to start rustc because the NUL device is refused to the container, and the Node.js demonstration fails
    too; a design that keeps the boundary and the NUL device, such as a restricted token with an integrity
    level, has to be measured) so the Python, Node.js and Rust demonstrations run enforced instead of
-   through the degraded mode, which on Windows now skips the container; measure a network grant that actually connects; a cleanup
-   of access entries a killed host leaves behind; adversarial tests beyond the probe (named pipes, the
-   registry, child processes that break out of the container); other Windows versions.
+   through the degraded mode, which on Windows now skips the container; adversarial tests beyond the probe
+   (named pipes and the registry; a child of the command was measured to be inside the same view); other
+   Windows versions. Done since the first slice: the network grant is measured to connect, and the access
+   a killed host leaves is swept by the next command.
 2. **Older kernels, really.** Landlock is tested at every ABI ceiling on the one kernel the test runs on,
    which is the same code with a lower number and not an older kernel. A kernel without Landlock, below
    5.13, needs a VM in CI (qemu or a microVM). Until then those rows are untested and said to be.

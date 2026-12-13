@@ -456,8 +456,11 @@ execute, read-write ones also write and delete), to the view's private home and 
 the launcher; `C:\Windows` and Program Files are readable already by `ALL APPLICATION PACKAGES` and are
 never edited. The grants are made under a machine-wide mutex, inherit down directories, and are revoked
 when the command's outcome has been read (a test lists the access list afterwards and finds no package
-SID); a host killed in between leaves a stale entry for a profile that no longer exists, and that is a
-stated limit. The container holds **no capability**, so it has no network at all, the host's loopback
+SID). Before each grant the view writes a journal (the container's name and SID, then the path) in the
+user's temporary directory, and removes it after everything is revoked; the next command by the same user
+revokes what the journals of ended processes list and deletes their profiles (tested by granting as a
+process that then ended, and finding the entry gone after the next command). Until one runs, a host killed
+mid-command leaves its entries, which is a stated limit. The container holds **no capability**, so it has no network at all, the host's loopback
 included; `--allow-network` adds the `internetClient` capability and the report says `degraded`.
 
 The launcher (the same binary as on the other platforms) is what starts the command: it calls
@@ -484,10 +487,13 @@ What is not claimed: names and attributes of files outside the view may be visib
 access list lets them through; there is no system-call filter, no PID namespace and no private root;
 Windows versions other than the CI runner's have not been run; **a program that opens the NUL device for
 a child's standard input is refused inside the container** ("Access is denied": measured, and pinned by a
-test), which is what cargo does to start rustc, and the Node.js demonstration failed under it too, so the
+test, for every spelling of the device and for both reading and writing), which is what cargo does to
+start rustc, and the Node.js demonstration failed under it too, so the
 three demonstrations are not run under this view and the container is built only in the strict mode
-(`--allow-degraded-sandbox` runs the command unboxed and the record says why); and the `internetClient`
-grant has been tested only as a report, not as a connection that succeeds.
+(`--allow-degraded-sandbox` runs the command unboxed and the record says why). The `internetClient`
+grant is measured: a container granted the network connected to a public address that the host itself
+could reach (compared with the host, so a runner without a route skips rather than passes), and the same
+container without the grant could not reach even the host's loopback.
 
 ## The demonstrations
 
