@@ -133,6 +133,19 @@ fn only_journal(workdir: &Path) -> String {
     std::fs::read_to_string(record.join("journal.jsonl")).expect("journal")
 }
 
+/// Whether any command in the journal reports its network protection as `degraded`, which is how the
+/// summary line says "the host's network, by an explicit grant" on every platform (`degraded (network)`
+/// on Linux, `degraded (seatbelt_network, ...)` on macOS). A denied network is `enforced`, so it never
+/// appears in that list.
+fn network_was_granted(journal: &str) -> bool {
+    journal.match_indices("degraded (").any(|(at, _)| {
+        let rest = &journal[at + "degraded (".len()..];
+        rest.split(')')
+            .next()
+            .is_some_and(|names| names.contains("network"))
+    })
+}
+
 fn node_available() -> bool {
     Command::new("node")
         .arg("--version")
@@ -163,7 +176,7 @@ fn ask_network_grants_nothing_to_a_plan_that_does_not_ask() {
             "the view was still built"
         );
         assert!(
-            journal.contains("network denied"),
+            !network_was_granted(&journal),
             "a plan that did not ask for the network must not get it"
         );
     }
@@ -199,8 +212,8 @@ fn ask_network_grants_the_network_when_the_approved_plan_asks_for_it() {
             "the view was still built"
         );
         assert!(
-            !journal.contains("network denied"),
-            "the approved plan asked for the network, so a result must not claim it was denied"
+            network_was_granted(&journal),
+            "the approved plan asked for the network, so the results must say it was granted"
         );
     }
 }
