@@ -308,11 +308,14 @@ impl Lexer<'_> {
                         Some(b'"') => value.push('"'),
                         Some(b'\\') => value.push('\\'),
                         _ => {
+                            // The escaped character may be multi-byte; stepping one byte would leave
+                            // `pos` inside it and the next slice would panic (#124).
+                            let width = self.char_at(at).map_or(1, char::len_utf8);
                             self.error(
-                                Span::new(at as u32, (at + 1) as u32),
+                                Span::new(at as u32, (at + width) as u32),
                                 "unknown escape in a string: only backslash-n, backslash-t, backslash-quote and backslash-backslash are recognised",
                             );
-                            self.pos += 1;
+                            self.pos += width;
                             continue;
                         }
                     }
@@ -574,6 +577,27 @@ mod tests {
         let mut d = Diagnostics::new();
         assert!(lex(&src, &mut d).is_none());
         assert_eq!(d.error_count(), 3, "{:?}", d.items);
+    }
+
+    #[test]
+    fn an_unknown_escape_before_a_multibyte_character_is_an_error_not_a_panic() {
+        // #124: the lexer stepped one byte past the backslash and left `pos` inside the character.
+        for text in [
+            "\"\\\u{e9}\"\n",
+            "\"\\\u{1d518}x\"\n",
+            "\"\\\u{feff}",
+            "\"\\\u{65e5}\u{672c}\"\n",
+        ] {
+            let src = Source::new("t.ap", text);
+            let mut d = Diagnostics::new();
+            assert!(lex(&src, &mut d).is_none(), "{text:?}");
+            assert!(d.error_count() >= 1, "{text:?}: {:?}", d.items);
+            assert!(
+                d.items.iter().any(|i| i.message.contains("unknown escape")),
+                "{text:?}: {:?}",
+                d.items
+            );
+        }
     }
 
     #[test]
