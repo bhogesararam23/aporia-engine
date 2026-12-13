@@ -35,6 +35,23 @@ const NATIVE_ARCH: u32 = 0xC000_003E;
 #[cfg(target_arch = "aarch64")]
 const NATIVE_ARCH: u32 = 0xC000_00B7;
 
+/// `kexec_file_load`. The `libc` crate defines it for every target this filter is written for except
+/// aarch64 with musl, where the name is missing (#126). It is a kernel ABI number, and aarch64 uses the
+/// generic table, where it is 294; on glibc aarch64, where `libc` does have it, a test checks that this
+/// value agrees. Dropping the entry would be a hole in the denylist, so the number is supplied instead.
+#[cfg(all(
+    any(target_arch = "x86_64", target_arch = "aarch64"),
+    target_endian = "little",
+    all(target_arch = "aarch64", target_env = "musl")
+))]
+const SYS_KEXEC_FILE_LOAD: i64 = 294;
+#[cfg(all(
+    any(target_arch = "x86_64", target_arch = "aarch64"),
+    target_endian = "little",
+    not(all(target_arch = "aarch64", target_env = "musl"))
+))]
+const SYS_KEXEC_FILE_LOAD: i64 = libc::SYS_kexec_file_load;
+
 /// The x32 ABI sets this bit in the system-call number.
 #[cfg(target_arch = "x86_64")]
 const X32_SYSCALL_BIT: u32 = 0x4000_0000;
@@ -194,7 +211,7 @@ fn denied_calls() -> Vec<(&'static str, i64)> {
         ("finit_module", libc::SYS_finit_module),
         ("delete_module", libc::SYS_delete_module),
         ("kexec_load", libc::SYS_kexec_load),
-        ("kexec_file_load", libc::SYS_kexec_file_load),
+        ("kexec_file_load", SYS_KEXEC_FILE_LOAD),
         ("reboot", libc::SYS_reboot),
         ("swapon", libc::SYS_swapon),
         ("swapoff", libc::SYS_swapoff),
@@ -492,4 +509,14 @@ pub fn installed() -> (String, String) {
             .map_or_else(|| "unknown".to_string(), |rest| rest.trim().to_string())
     };
     (field("Seccomp:"), field("Seccomp_filters:"))
+}
+
+#[cfg(all(test, target_arch = "aarch64", target_env = "gnu"))]
+mod tests {
+    #[test]
+    fn the_kexec_file_load_number_supplied_for_musl_is_the_kernels() {
+        // musl's `libc` bindings lack the name (#126), so `SYS_KEXEC_FILE_LOAD` is written out for it;
+        // glibc's have it, and the two must agree. Runs on the aarch64 CI runner.
+        assert_eq!(libc::SYS_kexec_file_load, 294);
+    }
 }
