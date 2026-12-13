@@ -24,7 +24,7 @@ impl Rng {
 }
 
 fn mutate(rng: &mut Rng, bytes: &mut Vec<u8>) {
-    for _ in 0..1 + rng.below(4) {
+    for _ in 0..=rng.below(4) {
         if bytes.is_empty() {
             bytes.push(0);
         }
@@ -45,7 +45,7 @@ fn mutate(rng: &mut Rng, bytes: &mut Vec<u8>) {
             3 => bytes[at] ^= 1 << rng.below(8),
             _ => {
                 bytes[at] =
-                    [b'{', b'}', b'"', b'\\', b'0', b'9', b'-', b'e', 0xff, 0x00][rng.below(10)]
+                    [b'{', b'}', b'"', b'\\', b'0', b'9', b'-', b'e', 0xff, 0x00][rng.below(10)];
             }
         }
     }

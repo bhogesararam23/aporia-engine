@@ -163,6 +163,34 @@ pub struct Defaults {
     pub can_ask_network: bool,
 }
 
+/// What the network flags said so far. Both flags is a contradiction that is reported once the whole
+/// command line has been read, whichever came first.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum NetworkFlag {
+    Unset,
+    /// `--allow-network`: every program, from the start.
+    Allow,
+    /// `--ask-network`: only if the approved plan asks.
+    Ask,
+    Both,
+}
+
+impl NetworkFlag {
+    fn with_allow(self) -> Self {
+        match self {
+            Self::Unset | Self::Allow => Self::Allow,
+            Self::Ask | Self::Both => Self::Both,
+        }
+    }
+
+    fn with_ask(self) -> Self {
+        match self {
+            Self::Unset | Self::Ask => Self::Ask,
+            Self::Allow | Self::Both => Self::Both,
+        }
+    }
+}
+
 /// The flags every investigation-starting command takes: the project, the objective, the provider,
 /// the working directory, the programs that may run, the three budgets and what those programs may
 /// see and reach.
@@ -176,8 +204,7 @@ pub struct StartFlags {
     max_turns: usize,
     max_tool_calls: usize,
     timeout_ms: u64,
-    allow_network: bool,
-    ask_network: bool,
+    network: NetworkFlag,
     can_ask_network: bool,
     allow_degraded: bool,
     require_hardening: bool,
@@ -212,8 +239,7 @@ impl StartFlags {
             max_turns: defaults.max_turns,
             max_tool_calls: defaults.max_tool_calls,
             timeout_ms: defaults.timeout_ms,
-            allow_network: false,
-            ask_network: false,
+            network: NetworkFlag::Unset,
             can_ask_network: defaults.can_ask_network,
             allow_degraded: false,
             require_hardening: false,
@@ -237,7 +263,7 @@ impl StartFlags {
             "--max-turns" => self.max_turns = cursor.number("--max-turns")?,
             "--max-tool-calls" => self.max_tool_calls = cursor.number("--max-tool-calls")?,
             "--timeout" => self.timeout_ms = cursor.number("--timeout")?,
-            "--allow-network" => self.allow_network = true,
+            "--allow-network" => self.network = self.network.with_allow(),
             "--ask-network" => {
                 if !self.can_ask_network {
                     return Err(
@@ -245,7 +271,7 @@ impl StartFlags {
                             .to_string(),
                     );
                 }
-                self.ask_network = true;
+                self.network = self.network.with_ask();
             }
             "--allow-degraded-sandbox" => self.allow_degraded = true,
             "--require-hardening" => self.require_hardening = true,
@@ -299,7 +325,7 @@ impl StartFlags {
         if !self.allow_exec.iter().all(|program| bare_program(program)) {
             return Err("--allow-exec takes a bare program name".to_string());
         }
-        if self.allow_network && self.ask_network {
+        if self.network == NetworkFlag::Both {
             return Err(
                 "--allow-network and --ask-network contradict each other: one gives the network to every program, the other only if the approved plan asks for it"
                     .to_string(),
@@ -331,12 +357,12 @@ impl StartFlags {
             } else {
                 IsolationMode::Enforce
             },
-            network: if self.allow_network {
+            network: if self.network == NetworkFlag::Allow {
                 NetworkAccess::Allowed
             } else {
                 NetworkAccess::Denied
             },
-            ask_network: self.ask_network,
+            ask_network: self.network == NetworkFlag::Ask,
             expose_read_only,
             require_hardening: self.require_hardening,
             seccomp: self.seccomp,

@@ -91,7 +91,7 @@ const ALPHABET: &[&str] = &[
 ];
 fn mutate(rng: &mut Rng, base: &str) -> String {
     let mut chars: Vec<char> = base.chars().collect();
-    for _ in 0..1 + rng.below(6) {
+    for _ in 0..=rng.below(6) {
         if chars.is_empty() {
             chars.extend("x".chars());
         }
@@ -107,7 +107,7 @@ fn mutate(rng: &mut Rng, base: &str) -> String {
             2 => {
                 let end = (at + 1 + rng.below(20)).min(chars.len());
                 let dup: Vec<char> = chars[at..end].to_vec();
-                for _ in 0..1 + rng.below(40) {
+                for _ in 0..=rng.below(40) {
                     for (i, c) in dup.iter().enumerate() {
                         chars.insert(at + i, *c);
                     }
@@ -146,7 +146,7 @@ fn the_front_end_answers_every_mangled_input_without_panicking() {
         }
     }
     assert!(!seeds.is_empty());
-    let mut rng = Rng(0x9e3779b97f4a7c15);
+    let mut rng = Rng(0x9e37_79b9_7f4a_7c15);
     let mut panics = Vec::new();
     for i in 0..60_000usize {
         let base = &seeds[i % seeds.len()];
@@ -160,10 +160,8 @@ fn the_front_end_answers_every_mangled_input_without_panicking() {
         let r = catch_unwind(AssertUnwindSafe(|| {
             let src = Source::new("fuzz.ap", input.clone());
             let mut d = Diagnostics::new();
-            if let Some(t) = lex(&src, &mut d) {
-                if let Some(ast) = parse(&t, &mut d) {
-                    let _ = aporia_dsl::lower::lower(&ast);
-                }
+            if let Some(ast) = lex(&src, &mut d).and_then(|t| parse(&t, &mut d)) {
+                let _ = aporia_dsl::lower::lower(&ast);
             }
         }));
         if r.is_err() {
