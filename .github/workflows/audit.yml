@@ -1,0 +1,33 @@
+# Checks the lockfile against the RustSec advisory database. It runs when the lockfile changes and once a
+# week, because an advisory can be published against a dependency nobody touched. A run that finds an
+# advisory (or an unmaintained or yanked crate: `--deny warnings`) fails and says which.
+#
+# It is its own workflow so that the weekly schedule does not re-run the whole build matrix.
+
+name: audit
+
+on:
+  push:
+    branches: [main]
+    paths: ["software/Cargo.lock", "software/Cargo.toml", ".github/workflows/audit.yml"]
+  pull_request:
+    paths: ["software/Cargo.lock", "software/Cargo.toml", ".github/workflows/audit.yml"]
+  schedule:
+    - cron: "17 5 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  advisories:
+    name: dependency advisories
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-audit
+      - run: cargo audit --deny warnings
+        working-directory: software

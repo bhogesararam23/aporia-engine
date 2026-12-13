@@ -23,6 +23,10 @@ those are read later, possibly by another build.
   inside the container, so the container is built only in the strict mode; with
   `--allow-degraded-sandbox` a Windows command runs unboxed, as before, and the record says why. The
   Python, Node.js and Rust demonstrations still pass that flag on Windows.
+- **A weekly RustSec advisory check (`.github/workflows/audit.yml`).** `cargo audit --deny warnings` runs
+  when the lockfile changes and every Monday, in its own workflow so the schedule does not re-run the build
+  matrix. It found nothing when added (51 dependencies, 1641 advisories). Dependabot keeps versions moving;
+  this is what notices an advisory against one nobody touched.
 - **`aporia-hardening` compiles for aarch64 musl, and musl, FreeBSD and Windows ARM64 are type-checked in CI
   (#126).** `libc` has no `SYS_kexec_file_load` there, so the crate did not build; the call number is now
   supplied (294) where it is missing and a test on the aarch64 runner checks it against `libc` elsewhere.
