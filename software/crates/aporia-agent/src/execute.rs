@@ -149,7 +149,9 @@ pub fn execute(
     let spec = match isolation {
         None => spec,
         Some(settings) => match settings
-            .policy(role, sandbox.root(), source, instrument)
+            // `investigate` has no approved scope to read a network request from: only a blanket grant
+            // (`--allow-network`) reaches its programs. `--ask-network` belongs to `agent`.
+            .policy(role, sandbox.root(), source, instrument, None)
             .map(|policy| spec.with_isolation(policy, instrument))
         {
             Ok(spec) => spec,

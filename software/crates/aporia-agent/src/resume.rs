@@ -370,6 +370,7 @@ fn replay_events(text: &str) -> Result<Replay, EngineError> {
                 let mut scope = investigation.scope.clone().unwrap_or_else(|| Scope {
                     allow_exec: Vec::new(),
                     allow_write: false,
+                    allow_network: false,
                     max_turns: limits.max_turns,
                     max_tool_calls: limits.max_tool_calls,
                     timeout_ms: limits.timeout_ms,
@@ -609,6 +610,7 @@ fn opening_messages(started: &Started, inspection: &Inspection) -> Vec<Message> 
         Message::system(crate::prompt::system_v2(
             &started.allow_exec,
             started.allow_write,
+            started.isolation.ask_network,
         )),
         Message::user(crate::prompt::objective_v2(
             &started.objective,

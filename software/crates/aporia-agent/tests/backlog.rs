@@ -36,6 +36,7 @@ impl Session for TestSession {
         ScopeLimits {
             allow_exec: Vec::new(),
             allow_write: false,
+            allow_network: false,
             max_turns: 8,
             max_tool_calls: 16,
             timeout_ms: 60_000,

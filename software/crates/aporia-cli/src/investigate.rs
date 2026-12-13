@@ -193,6 +193,7 @@ fn parse(flags: &[String]) -> Result<Args, String> {
         max_turns: DEFAULT_MAX_TURNS,
         max_tool_calls: DEFAULT_MAX_TOOL_CALLS,
         timeout_ms: DEFAULT_TOTAL_TIMEOUT_MS,
+        can_ask_network: false,
     });
     let mut approve = false;
     let mut cursor = Cursor::new(flags);

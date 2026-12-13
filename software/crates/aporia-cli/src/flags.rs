@@ -158,6 +158,9 @@ pub struct Defaults {
     pub max_turns: usize,
     pub max_tool_calls: usize,
     pub timeout_ms: u64,
+    /// Whether the command can read a network request out of an approved plan (`agent` can;
+    /// `investigate` has no approved scope to read it from, so it refuses `--ask-network`).
+    pub can_ask_network: bool,
 }
 
 /// The flags every investigation-starting command takes: the project, the objective, the provider,
@@ -174,6 +177,8 @@ pub struct StartFlags {
     max_tool_calls: usize,
     timeout_ms: u64,
     allow_network: bool,
+    ask_network: bool,
+    can_ask_network: bool,
     allow_degraded: bool,
     require_hardening: bool,
     seccomp: SeccompProfile,
@@ -208,6 +213,8 @@ impl StartFlags {
             max_tool_calls: defaults.max_tool_calls,
             timeout_ms: defaults.timeout_ms,
             allow_network: false,
+            ask_network: false,
+            can_ask_network: defaults.can_ask_network,
             allow_degraded: false,
             require_hardening: false,
             seccomp: SeccompProfile::Denylist,
@@ -231,6 +238,15 @@ impl StartFlags {
             "--max-tool-calls" => self.max_tool_calls = cursor.number("--max-tool-calls")?,
             "--timeout" => self.timeout_ms = cursor.number("--timeout")?,
             "--allow-network" => self.allow_network = true,
+            "--ask-network" => {
+                if !self.can_ask_network {
+                    return Err(
+                        "--ask-network is a flag of `aporia agent`: this command has no approved plan to read a network request from"
+                            .to_string(),
+                    );
+                }
+                self.ask_network = true;
+            }
             "--allow-degraded-sandbox" => self.allow_degraded = true,
             "--require-hardening" => self.require_hardening = true,
             "--seccomp-profile" => {
@@ -283,6 +299,12 @@ impl StartFlags {
         if !self.allow_exec.iter().all(|program| bare_program(program)) {
             return Err("--allow-exec takes a bare program name".to_string());
         }
+        if self.allow_network && self.ask_network {
+            return Err(
+                "--allow-network and --ask-network contradict each other: one gives the network to every program, the other only if the approved plan asks for it"
+                    .to_string(),
+            );
+        }
         if self.allow_degraded && self.require_hardening {
             return Err(
                 "--require-hardening and --allow-degraded-sandbox contradict each other: one refuses to run without the kernel layers, the other runs without any isolation"
@@ -314,6 +336,7 @@ impl StartFlags {
             } else {
                 NetworkAccess::Denied
             },
+            ask_network: self.ask_network,
             expose_read_only,
             require_hardening: self.require_hardening,
             seccomp: self.seccomp,
@@ -354,6 +377,7 @@ mod tests {
             max_turns: 4,
             max_tool_calls: 8,
             timeout_ms: 1_000,
+            can_ask_network: true,
         });
         let mut cursor = Cursor::new(&flags);
         while let Some(word) = cursor.next_word() {
@@ -375,6 +399,36 @@ mod tests {
             (4, 8, 1_000)
         );
         assert_eq!(parsed.workdir, PathBuf::from(DEFAULT_WORKDIR));
+    }
+
+    #[test]
+    fn asking_for_the_network_is_a_ceiling_that_excludes_the_blanket_grant() {
+        let base = "proj --objective find --provider scripted:t.json";
+        let asking = start(&format!("{base} --ask-network")).unwrap();
+        assert!(asking.isolation.ask_network);
+        // A ceiling grants nothing by itself: the blanket setting stays denied.
+        assert_eq!(asking.isolation.network, NetworkAccess::Denied);
+        assert!(!start(base).unwrap().isolation.ask_network);
+        assert!(
+            start(&format!("{base} --ask-network --allow-network"))
+                .unwrap_err()
+                .contains("contradict")
+        );
+    }
+
+    #[test]
+    fn a_command_with_no_approved_plan_refuses_to_ask_for_the_network() {
+        let mut flags = StartFlags::new(Defaults {
+            max_turns: 4,
+            max_tool_calls: 8,
+            timeout_ms: 1_000,
+            can_ask_network: false,
+        });
+        let words = words("--ask-network");
+        let mut cursor = Cursor::new(&words);
+        let word = cursor.next_word().unwrap();
+        let error = flags.accept(word, &mut cursor).unwrap_err();
+        assert!(error.contains("aporia agent"), "{error}");
     }
 
     #[test]

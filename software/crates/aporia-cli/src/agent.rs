@@ -28,7 +28,7 @@ fn usage() -> &'static str {
     "usage: aporia agent <project-dir> --objective TEXT --provider PROVIDER\n\
      \x20   [--model NAME] [--api-key-env VAR] [--ca-file FILE] [--workdir DIR]\n\
      \x20   [--allow-exec PROGRAM]... [--allow-write] [--private-home]\n\
-     \x20   [--allow-network] [--allow-degraded-sandbox] [--require-hardening] [--seccomp-profile denylist|allowlist] [--expose-ro DIR]...\n\
+     \x20   [--allow-network | --ask-network] [--allow-degraded-sandbox] [--require-hardening] [--seccomp-profile denylist|allowlist] [--expose-ro DIR]...\n\
      \x20   [--max-turns N] [--max-tool-calls N] [--timeout MS] [--provider-timeout MS]\n\
      \x20   [--batch]\n\
      \x20 open an interactive investigation. The agent inspects the project, proposes a plan, and\n\
@@ -40,7 +40,9 @@ fn usage() -> &'static str {
      \x20 their configuration); a resume keeps the choice.\n\
      \x20 Programs run in a private view: the workspace is writable, the system and toolchain\n\
      \x20 directories are read-only, and nothing else of the machine is visible; there is no\n\
-     \x20 network. --allow-network gives project programs the host's network; --expose-ro DIR makes\n\
+     \x20 network. --allow-network gives every project program the host's network; --ask-network gives it\n\
+     \x20 only if the plan you approve asks for it (`scope.allow_network`), so a plan that needs to fetch\n\
+     \x20 dependencies says so and you decide; --expose-ro DIR makes\n\
      \x20 one more directory readable (a dependency cache). If this machine cannot build the view the\n\
      \x20 program is NOT run, unless you start with --allow-degraded-sandbox, which runs it with\n\
      \x20 resource limits only and says so on every result. --require-hardening additionally refuses\n\
@@ -327,10 +329,19 @@ fn render_approval(out: &mut dyn Write, title: &str, detail: &Json) {
         let write = aporia_agent::json::field(scope, "allow_write")
             .and_then(Json::as_bool)
             .unwrap_or(false);
+        let network = aporia_agent::json::field(scope, "allow_network")
+            .and_then(Json::as_bool)
+            .unwrap_or(false);
         let _ = writeln!(
             out,
-            "scope: run [{}], edit workspace: {write}",
-            programs.join(", ")
+            "scope: run [{}], edit workspace: {write}{}",
+            programs.join(", "),
+            // Shown only when asked for, so what a person reads is unchanged for a plan that does not.
+            if network {
+                ", HOST NETWORK for those programs: asked for"
+            } else {
+                ""
+            }
         );
         if let (Some(environment), false) = (child_environment, programs.is_empty()) {
             let names =
@@ -1155,6 +1166,7 @@ fn parse(flags: &[String]) -> Result<Args, String> {
         max_turns: DEFAULT_MAX_TURNS,
         max_tool_calls: DEFAULT_MAX_TOOL_CALLS,
         timeout_ms: DEFAULT_TOTAL_TIMEOUT_MS,
+        can_ask_network: true,
     });
     let mut allow_write = false;
     let mut private_home = false;

@@ -351,6 +351,7 @@ fn parse_scope(fields: &json::Fields) -> Result<ScopeRequest, ToolFailure> {
         &[
             "allow_exec",
             "allow_write",
+            "allow_network",
             "max_turns",
             "max_tool_calls",
             "timeout_ms",
@@ -370,9 +371,20 @@ fn parse_scope(fields: &json::Fields) -> Result<ScopeRequest, ToolFailure> {
                 "field `allow_write` must be a boolean",
             )
         })?;
+    // Optional, and false when absent: a plan that does not mention the network does not ask for it.
+    let allow_network = match json::field(scope, "allow_network") {
+        None => false,
+        Some(value) => value.as_bool().ok_or_else(|| {
+            ToolFailure::new(
+                ErrorClass::InvalidArguments,
+                "field `allow_network` must be a boolean",
+            )
+        })?,
+    };
     Ok(ScopeRequest {
         allow_exec,
         allow_write,
+        allow_network,
         max_turns: json::u64_value(scope, "max_turns").map_err(ToolFailure::from)?,
         max_tool_calls: json::u64_value(scope, "max_tool_calls").map_err(ToolFailure::from)?,
         timeout_ms: json::u64_value(scope, "timeout_ms").map_err(ToolFailure::from)?,

@@ -37,6 +37,7 @@ impl Session for TestSession {
         ScopeLimits {
             allow_exec: Vec::new(),
             allow_write: true,
+            allow_network: false,
             max_turns: 8,
             max_tool_calls: 16,
             timeout_ms: 60_000,
@@ -67,6 +68,7 @@ fn a_write_lands_in_the_workspace_and_the_original_is_untouched() {
     let scope = Scope {
         allow_exec: Vec::new(),
         allow_write: true,
+        allow_network: false,
         max_turns: 8,
         max_tool_calls: 16,
         timeout_ms: 60_000,
@@ -144,6 +146,7 @@ fn a_change_can_be_put_back_and_a_new_file_can_be_removed() {
     let scope = Scope {
         allow_exec: Vec::new(),
         allow_write: true,
+        allow_network: false,
         max_turns: 8,
         max_tool_calls: 16,
         timeout_ms: 60_000,
@@ -229,6 +232,7 @@ fn a_path_that_leaves_the_workspace_is_refused() {
     let scope = Scope {
         allow_exec: Vec::new(),
         allow_write: true,
+        allow_network: false,
         max_turns: 8,
         max_tool_calls: 16,
         timeout_ms: 60_000,
@@ -265,6 +269,7 @@ fn a_write_never_consumes_a_project_file_that_looks_like_its_temporary() {
     let scope = Scope {
         allow_exec: Vec::new(),
         allow_write: true,
+        allow_network: false,
         max_turns: 8,
         max_tool_calls: 16,
         timeout_ms: 60_000,

@@ -50,6 +50,9 @@ pub struct Scope {
     pub allow_exec: Vec<String>,
     /// Whether patch tools may change the sandbox copy.
     pub allow_write: bool,
+    /// Whether the programs this plan runs may use the host's network. Granted per approval, and only
+    /// inside a session started with `--ask-network`; a record from before the field reads `false`.
+    pub allow_network: bool,
     pub max_turns: u64,
     pub max_tool_calls: u64,
     pub timeout_ms: u64,
@@ -64,6 +67,7 @@ impl Scope {
                 Json::Arr(self.allow_exec.iter().map(Json::text).collect()),
             ),
             ("allow_write", Json::Bool(self.allow_write)),
+            ("allow_network", Json::Bool(self.allow_network)),
             ("max_turns", Json::count(self.max_turns)),
             ("max_tool_calls", Json::count(self.max_tool_calls)),
             ("timeout_ms", Json::count(self.timeout_ms)),
@@ -78,6 +82,7 @@ impl Scope {
             &[
                 "allow_exec",
                 "allow_write",
+                "allow_network",
                 "max_turns",
                 "max_tool_calls",
                 "timeout_ms",
@@ -90,9 +95,17 @@ impl Scope {
         let allow_write = json::required(fields, "allow_write")?
             .as_bool()
             .ok_or_else(|| "field `allow_write` must be a boolean".to_string())?;
+        // Optional: a scope recorded before the network could be asked for did not grant it.
+        let allow_network = match json::field(fields, "allow_network") {
+            None => false,
+            Some(value) => value
+                .as_bool()
+                .ok_or_else(|| "field `allow_network` must be a boolean".to_string())?,
+        };
         Ok(Self {
             allow_exec,
             allow_write,
+            allow_network,
             max_turns: json::u64_value(fields, "max_turns")?,
             max_tool_calls: json::u64_value(fields, "max_tool_calls")?,
             timeout_ms: json::u64_value(fields, "timeout_ms")?,
@@ -128,6 +141,12 @@ impl Scope {
                     .to_string(),
             );
         }
+        if self.allow_network && !limits.allow_network {
+            return Err(
+                "the plan asks for the host's network, but this session was not started with --ask-network"
+                    .to_string(),
+            );
+        }
         if self.max_turns > limits.max_turns {
             return Err(format!(
                 "the plan asks for {} turns; the session ceiling is {}",
@@ -155,6 +174,8 @@ impl Scope {
 pub struct ScopeLimits {
     pub allow_exec: Vec<String>,
     pub allow_write: bool,
+    /// Whether a plan may ask for the host's network (`--ask-network`).
+    pub allow_network: bool,
     pub max_turns: u64,
     pub max_tool_calls: u64,
     pub timeout_ms: u64,
@@ -165,6 +186,7 @@ pub struct ScopeLimits {
 pub enum Expansion {
     Executable(String),
     WriteAccess,
+    NetworkAccess,
     Turns { from: u64, to: u64 },
     ToolCalls { from: u64, to: u64 },
     WallClock { from: u64, to: u64 },
@@ -176,6 +198,7 @@ impl Expansion {
         match self {
             Self::Executable(program) => format!("run a new program: {program}"),
             Self::WriteAccess => "edit files in the workspace".to_string(),
+            Self::NetworkAccess => "let programs use the host's network".to_string(),
             Self::Turns { from, to } => format!("raise the turn budget from {from} to {to}"),
             Self::ToolCalls { from, to } => {
                 format!("raise the tool-call budget from {from} to {to}")
@@ -199,6 +222,9 @@ pub fn expansions(old: &Scope, new: &Scope) -> Vec<Expansion> {
     }
     if new.allow_write && !old.allow_write {
         out.push(Expansion::WriteAccess);
+    }
+    if new.allow_network && !old.allow_network {
+        out.push(Expansion::NetworkAccess);
     }
     if new.max_turns > old.max_turns {
         out.push(Expansion::Turns {
@@ -300,6 +326,7 @@ mod tests {
         Scope {
             allow_exec: vec!["python".to_string()],
             allow_write: false,
+            allow_network: false,
             max_turns: 16,
             max_tool_calls: 64,
             timeout_ms: 300_000,
@@ -310,6 +337,7 @@ mod tests {
         ScopeLimits {
             allow_exec: vec!["python".to_string(), "python3".to_string()],
             allow_write: true,
+            allow_network: false,
             max_turns: 32,
             max_tool_calls: 128,
             timeout_ms: 600_000,
@@ -321,6 +349,55 @@ mod tests {
         let original = scope();
         let parsed = Scope::from_json(&original.to_json()).expect("parse");
         assert_eq!(parsed, original);
+    }
+
+    #[test]
+    fn the_network_is_asked_for_inside_a_ceiling_and_never_beyond_it() {
+        let mut asked = scope();
+        asked.allow_network = true;
+        // The ceiling was not configured with --ask-network: a plan cannot ask for the network.
+        let error = asked.within(&limits()).expect_err("no network ceiling");
+        assert!(error.contains("--ask-network"), "{error}");
+        let mut allowed = limits();
+        allowed.allow_network = true;
+        assert!(asked.within(&allowed).is_ok());
+        // Asking for less than the ceiling is always fine.
+        assert!(scope().within(&allowed).is_ok());
+    }
+
+    #[test]
+    fn a_new_network_request_is_a_scope_expansion_and_giving_it_back_is_not() {
+        let mut with = scope();
+        with.allow_network = true;
+        let grown = expansions(&scope(), &with);
+        assert_eq!(grown, vec![Expansion::NetworkAccess]);
+        assert!(grown[0].describe().contains("network"));
+        assert!(expansions(&with, &scope()).is_empty());
+        assert!(expansions(&with, &with).is_empty());
+    }
+
+    #[test]
+    fn a_scope_recorded_before_the_network_could_be_asked_for_reads_as_not_granting_it() {
+        let old = Json::parse(
+            r#"{"allow_exec":["python"],"allow_write":false,"max_turns":8,"max_tool_calls":16,"timeout_ms":60000}"#,
+        )
+        .expect("json");
+        assert!(!Scope::from_json(&old).expect("old scope").allow_network);
+        let wrong = Json::parse(
+            r#"{"allow_exec":[],"allow_write":false,"allow_network":"yes","max_turns":8,"max_tool_calls":16,"timeout_ms":60000}"#,
+        )
+        .expect("json");
+        assert!(
+            Scope::from_json(&wrong)
+                .expect_err("not a boolean")
+                .contains("allow_network")
+        );
+        let mut granted = scope();
+        granted.allow_network = true;
+        assert_eq!(
+            Scope::from_json(&granted.to_json()).expect("round trip"),
+            granted
+        );
     }
 
     #[test]

@@ -109,7 +109,13 @@ impl<'a> ToolContext<'a> {
             return Ok(spec);
         };
         let policy = settings
-            .policy(role, self.sandbox.root(), self.source, self.instrument)
+            .policy(
+                role,
+                self.sandbox.root(),
+                self.source,
+                self.instrument,
+                self.scope,
+            )
             .map_err(|reason| {
                 ToolFailure::new(
                     ErrorClass::Unsupported,
@@ -251,6 +257,7 @@ mod tests {
         let scope = Scope {
             allow_exec: vec!["python".to_string()],
             allow_write: true,
+            allow_network: false,
             max_turns: 8,
             max_tool_calls: 16,
             timeout_ms: 60_000,
@@ -261,6 +268,7 @@ mod tests {
 
         let closed = Scope {
             allow_write: false,
+            allow_network: false,
             ..scope.clone()
         };
         let no_write = ToolContext::new(&sandbox, &source.0, &instrument, Some(&closed), &cancel);
