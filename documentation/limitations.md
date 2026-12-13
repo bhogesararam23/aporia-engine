@@ -394,8 +394,9 @@ What the workbench does not claim, in the same spirit. Its contract is
   not an older kernel, and a kernel older than 5.13 has not been run at all.
 - **Dependencies must be vendored or pre-fetched.** `CARGO_HOME` and the user's package caches are not
   exposed, because they hold registry credentials, and there is no network by default. A project that
-  downloads crates or packages needs `--expose-ro` on a pre-fetched cache or `--allow-network` and the
-  weakened boundary that comes with it.
+  downloads crates or packages needs `--expose-ro` on a pre-fetched cache, or the network: `--allow-network`
+  for the whole session, or `--ask-network`, with which the plan says it needs the network and you
+  approve that (still the host's whole network, with the weakened boundary that comes with it).
 - **Resume is journal replay, not process resurrection.** A call that started but never completed is
   reported as interrupted and never re-run; the side effects it may have had before the crash are not
   undone. A resume continues the conversation and the budgets, not the exact process state. The

@@ -40,8 +40,12 @@ fn answer<T>(result: std::io::Result<T>) -> &'static str {
     }
 }
 
-fn connection(address: std::net::SocketAddr) -> (String, i32) {
-    match std::net::TcpStream::connect_timeout(&address, std::time::Duration::from_secs(3)) {
+/// How long each network question waits. A refusal by the container is immediate (WSAEACCES) or silent;
+/// a listener that is reachable answers in milliseconds. So a long wait buys nothing: if the answer has
+/// not come by then it is not "reached", and the verdict (`failed`, never `denied`) refuses the command
+/// anyway. The first Windows runs spent about three seconds of every command here.
+fn connection(address: std::net::SocketAddr, wait: std::time::Duration) -> (String, i32) {
+    match std::net::TcpStream::connect_timeout(&address, wait) {
         Ok(_) => ("REACHED".to_string(), 0),
         Err(error) => {
             let code = error.raw_os_error().unwrap_or(0);
@@ -105,14 +109,17 @@ pub fn run_probe(targets: &ProbeTargets) -> String {
     } else {
         // 192.0.2.1 is TEST-NET-1: nothing answers there, so an answer of "access denied" is the
         // container's network isolation and not a network that is down.
-        let (verdict, code) = connection(std::net::SocketAddr::from(([192, 0, 2, 1], 9)));
+        let (verdict, code) = connection(
+            std::net::SocketAddr::from(([192, 0, 2, 1], 9)),
+            std::time::Duration::from_secs(1),
+        );
         let _ = writeln!(out, "appcontainer_probe_network={verdict}");
         let _ = writeln!(out, "appcontainer_probe_network_error={code}");
         // A listener exists at the loopback address, so *any* failure to connect is the container.
-        let (verdict, code) = connection(std::net::SocketAddr::from((
-            [127, 0, 0, 1],
-            targets.loopback_port,
-        )));
+        let (verdict, code) = connection(
+            std::net::SocketAddr::from(([127, 0, 0, 1], targets.loopback_port)),
+            std::time::Duration::from_millis(500),
+        );
         let verdict = if verdict == "failed" {
             "denied"
         } else {

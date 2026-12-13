@@ -207,7 +207,7 @@ fn tool(name: &str, description: &str, parameters: &str) -> ToolSchema {
 /// The model is told what it may do, what it may not do, and what the record is for. It is never
 /// told that a command in prose is a command: it is told that only the tools exist.
 #[must_use]
-pub fn system_v2(allow_exec: &[String], allow_write: bool) -> String {
+pub fn system_v2(allow_exec: &[String], allow_write: bool, ask_network: bool) -> String {
     let exec = if allow_exec.is_empty() {
         "You may not run project programs in this session: no program was permitted. A command \
          you would like to run has to be proposed in the plan and approved."
@@ -223,6 +223,16 @@ pub fn system_v2(allow_exec: &[String], allow_write: bool) -> String {
     } else {
         "A plan may not ask to edit the workspace in this session; only reading and running are \
          available."
+    };
+    // Said only when it is true, so a session that cannot ask keeps the prompt it always had.
+    let write = if ask_network {
+        format!(
+            "{write} Programs run with no network. If the project genuinely needs the host's \
+             network (to fetch dependencies, say), set `allow_network` to true in the plan's scope \
+             and say why in the plan; the person decides, and a plan that does not ask gets none."
+        )
+    } else {
+        write.to_string()
     };
     format!(
         "You are APORIA's investigator, a bounded research and engineering agent. You work in \

@@ -336,6 +336,7 @@ impl Engine {
             Message::system(crate::prompt::system_v2(
                 &config.allow_exec,
                 config.allow_write,
+                config.isolation.ask_network,
             )),
             Message::user(crate::prompt::objective_v2(
                 &config.objective,
@@ -956,6 +957,7 @@ impl Engine {
         ScopeLimits {
             allow_exec: self.config.allow_exec.clone(),
             allow_write: self.config.allow_write,
+            allow_network: self.config.isolation.ask_network,
             max_turns: self.config.max_turns as u64,
             max_tool_calls: self.config.max_tool_calls as u64,
             timeout_ms: self.config.total_timeout_ms,
@@ -1248,6 +1250,7 @@ impl Engine {
             let mut scope = self.scope.clone().unwrap_or_else(|| Scope {
                 allow_exec: Vec::new(),
                 allow_write: false,
+                allow_network: false,
                 max_turns: self.config.max_turns as u64,
                 max_tool_calls: self.config.max_tool_calls as u64,
                 timeout_ms: self.config.total_timeout_ms,

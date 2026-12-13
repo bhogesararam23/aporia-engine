@@ -124,6 +124,29 @@ jobs:
         if: always()
         run: cargo test --release -p aporia-sandbox --test appcontainer --no-fail-fast -- --nocapture
 
+  # Targets nobody runs on yet, type-checked so that a change cannot quietly break them. This is a
+  # check, not a test: nothing here is claimed to *work* on these targets (see the roadmap, section 3).
+  # The two crates with an HTTPS provider (`aporia-agent`, `aporia-cli`) need the target's OpenSSL through
+  # `native-tls` and are only checked where that is available (Windows ARM64 uses the system TLS).
+  portability:
+    name: type-checks (musl, FreeBSD, Windows on ARM)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-unknown-linux-musl,aarch64-unknown-linux-musl,x86_64-unknown-freebsd,aarch64-pc-windows-msvc
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: software
+      - name: musl and FreeBSD, without the OpenSSL-bound crates
+        run: |
+          for target in x86_64-unknown-linux-musl aarch64-unknown-linux-musl x86_64-unknown-freebsd; do
+            cargo check --workspace --exclude aporia-agent --exclude aporia-cli --all-targets --target "$target"
+          done
+      - name: Windows on ARM64, the whole workspace
+        run: cargo check --workspace --all-targets --target aarch64-pc-windows-msvc
+
   test-debug:
     name: test (ubuntu-latest, debug)
     runs-on: ubuntu-latest

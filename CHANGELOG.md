@@ -23,6 +23,27 @@ those are read later, possibly by another build.
   inside the container, so the container is built only in the strict mode; with
   `--allow-degraded-sandbox` a Windows command runs unboxed, as before, and the record says why. The
   Python, Node.js and Rust demonstrations still pass that flag on Windows.
+- **Windows commands start faster.** The probe that runs inside the container before each command no longer
+  waits three seconds for each network question: a refusal is immediate or silent and a reachable
+  listener answers in milliseconds. Measured on the Windows runner by the same boundary tests: 17 commands
+  took 56 s one at a time before and 13.7 s after (17 s and 5.4 s in parallel). Nothing about what is
+  checked changed.
+- **A weekly RustSec advisory check (`.github/workflows/audit.yml`).** `cargo audit --deny warnings` runs
+  when the lockfile changes and every Monday, in its own workflow so the schedule does not re-run the build
+  matrix. It found nothing when added (51 dependencies, 1641 advisories). Dependabot keeps versions moving;
+  this is what notices an advisory against one nobody touched.
+- **`aporia-hardening` compiles for aarch64 musl, and musl, FreeBSD and Windows ARM64 are type-checked in CI
+  (#126; the DSL lexer no longer panics on a backslash before a multi-byte character, #124).** `libc` has no `SYS_kexec_file_load` there, so the crate did not build; the call number is now
+  supplied (294) where it is missing and a test on the aarch64 runner checks it against `libc` elsewhere.
+  The new job is a type-check only: nothing is claimed to work on those targets, and `aporia-agent` and
+  `aporia-cli` are not built on musl or FreeBSD because `native-tls` needs the target's OpenSSL.
+- **`aporia agent --ask-network`: the plan asks for the network and a person decides.** A plan may set
+  `scope.allow_network` when the project needs the host's network (to fetch dependencies, say). It is
+  granted to the plan's programs only if the session was started with `--ask-network` (a ceiling that
+  grants nothing by itself) and the plan is approved; a plan that does not ask gets none, a plan that asks
+  in a session without the flag is refused naming the flag, and a revision that newly asks is a scope
+  expansion put to the person again. `--allow-network` (every program, from the start) is unchanged and
+  excludes it; `investigate` refuses the flag. The grant is still the host's whole network.
 - **Windows: access a killed host left granted is revoked by the next command (#86, #123).** Each view
   journals what it is about to grant (the container's name and SID, then each path) in the user's temporary
   directory and removes the journal after revoking; the next view sweeps the journals of processes that
@@ -296,6 +317,12 @@ Changes within a schema, with the reader's treatment of records that predate the
   archives and the benchmark's are unchanged (#39). `compare` shows it as present on one side only.
 - **Archive verification** — every file in the archive must be listed in the manifest with a matching
   digest, and a file that is present but unlisted is an integrity problem (#28, #29).
+- **Agent `session.started` isolation config and approved scope, network asking** — the recorded isolation
+  config gained `ask_network: true`, written only when `--ask-network` was given (a session that does not
+  ask records exactly the bytes it did before; a record that has both `ask_network` and a blanket
+  `network: allowed` is refused as contradicting itself), and a plan's scope, an approved scope and the
+  recorded proposal gained `allow_network`, optional on read and `false` when absent, so every record
+  written before the flag resumes as it ran.
 - **Agent `session.started` and `investigation.started` events, isolation protections** — the
   `isolation` object a tool result carries gained `protections` (see above) and the measured keys
   `platform`, `landlock_abi_cap`, `landlock_probe_proc_write`, `landlock_probe_tmp_write`,

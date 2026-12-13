@@ -35,6 +35,10 @@ pub struct IsolationConfig {
     pub mode: IsolationMode,
     /// Whether project programs may use the host's network. Denied unless granted here.
     pub network: NetworkAccess,
+    /// `--ask-network`: the host's network is granted to a plan's programs only if the plan asks for it
+    /// and the person approves it with the rest of the scope. The ceiling; it never grants by itself,
+    /// and it is exclusive with a blanket `network: Allowed`.
+    pub ask_network: bool,
     /// Directories beyond the toolchain that project programs may read: a dependency cache.
     pub expose_read_only: Vec<PathBuf>,
     /// Refuse to run a program unless this kernel applied both the Landlock ruleset and the seccomp
@@ -51,6 +55,7 @@ impl Default for IsolationConfig {
         Self {
             mode: IsolationMode::Enforce,
             network: NetworkAccess::Denied,
+            ask_network: false,
             expose_read_only: Vec::new(),
             require_hardening: false,
             seccomp: SeccompProfile::Denylist,
@@ -74,7 +79,7 @@ impl IsolationConfig {
     /// The record's form. Written once, in `session.started`.
     #[must_use]
     pub fn to_json(&self) -> Json {
-        Json::object(vec![
+        let mut fields = vec![
             ("mode", Json::text(self.mode.as_str())),
             ("network", Json::text(self.network.as_str())),
             (
@@ -88,7 +93,13 @@ impl IsolationConfig {
             ),
             ("require_hardening", Json::Bool(self.require_hardening)),
             ("seccomp_profile", Json::text(self.seccomp.as_str())),
-        ])
+        ];
+        // Written only when set, so a session that does not ask for the network records exactly the
+        // bytes it did before the flag existed.
+        if self.ask_network {
+            fields.push(("ask_network", Json::Bool(true)));
+        }
+        Json::object(fields)
     }
 
     /// Read the form back. A record that has none was written before isolation existed; it resumes
@@ -108,6 +119,7 @@ impl IsolationConfig {
                 "expose_read_only",
                 "require_hardening",
                 "seccomp_profile",
+                "ask_network",
             ],
         )?;
         let mode = match json::string(fields, "mode")? {
@@ -135,9 +147,22 @@ impl IsolationConfig {
             None => SeccompProfile::Denylist,
             Some(name) => SeccompProfile::parse(name)?,
         };
+        let ask_network = match json::field(fields, "ask_network") {
+            None => false,
+            Some(value) => value
+                .as_bool()
+                .ok_or_else(|| "`ask_network` is not true or false".to_string())?,
+        };
+        if ask_network && network == NetworkAccess::Allowed {
+            return Err(
+                "`ask_network` and a blanket network grant are exclusive; the record contradicts itself"
+                    .to_string(),
+            );
+        }
         Ok(Self {
             mode,
             network,
+            ask_network,
             expose_read_only,
             require_hardening,
             seccomp,
@@ -154,9 +179,10 @@ impl IsolationConfig {
                     .to_string()
             }
         };
-        text.push_str(match self.network {
-            NetworkAccess::Denied => "; network denied",
-            NetworkAccess::Allowed => "; network ALLOWED for project programs",
+        text.push_str(match (self.network, self.ask_network) {
+            (NetworkAccess::Allowed, _) => "; network ALLOWED for project programs",
+            (NetworkAccess::Denied, true) => "; network only if the approved plan asks for it",
+            (NetworkAccess::Denied, false) => "; network denied",
         });
         if self.require_hardening {
             text.push_str("; Landlock and seccomp required");
@@ -176,6 +202,30 @@ impl IsolationConfig {
             );
         }
         text
+    }
+}
+
+impl IsolationConfig {
+    /// Whether a command of `role` may use the host's network, given the scope a person approved.
+    ///
+    /// The instrument never does. A blanket grant (`--allow-network`) gives it to project programs
+    /// as it always did. `--ask-network` gives it only while the approved scope says so: no approved
+    /// scope, or one that does not ask, is no network, and so is a scope that asks inside a session
+    /// that was not started with the flag (the ceiling is checked again here, so a record that
+    /// contradicts its own configuration cannot grant what the command line did not).
+    #[must_use]
+    pub fn network_for(&self, role: Role, scope: Option<&crate::scope::Scope>) -> NetworkAccess {
+        if role != Role::Project {
+            return NetworkAccess::Denied;
+        }
+        if self.network == NetworkAccess::Allowed {
+            return NetworkAccess::Allowed;
+        }
+        if self.ask_network && scope.is_some_and(|scope| scope.allow_network) {
+            NetworkAccess::Allowed
+        } else {
+            NetworkAccess::Denied
+        }
     }
 }
 
@@ -213,6 +263,7 @@ impl IsolationSettings {
         workspace: &Path,
         source: &Path,
         instrument: &Path,
+        approved: Option<&crate::scope::Scope>,
     ) -> Result<IsolationPolicy, String> {
         let record = self
             .record_root
@@ -245,7 +296,7 @@ impl IsolationSettings {
                 policy = policy
                     .expose_read_write(workspace)
                     .with_home(&private_home)
-                    .with_network(self.config.network);
+                    .with_network(self.config.network_for(role, approved));
                 let path = std::env::var("PATH").unwrap_or_default();
                 let found = toolchain(
                     &path,
@@ -291,6 +342,92 @@ impl IsolationSettings {
 mod tests {
     use super::*;
 
+    fn approved(network: bool) -> crate::scope::Scope {
+        crate::scope::Scope {
+            allow_exec: vec!["node".to_string()],
+            allow_write: false,
+            allow_network: network,
+            max_turns: 4,
+            max_tool_calls: 8,
+            timeout_ms: 1_000,
+        }
+    }
+
+    #[test]
+    fn the_network_a_command_gets_follows_the_flags_and_the_approved_scope() {
+        let denied = IsolationConfig::default();
+        let asking = IsolationConfig {
+            ask_network: true,
+            ..IsolationConfig::default()
+        };
+        let blanket = IsolationConfig {
+            network: NetworkAccess::Allowed,
+            ..IsolationConfig::default()
+        };
+        let (yes, no) = (approved(true), approved(false));
+        // Without either flag nothing grants it, whatever a scope says.
+        assert_eq!(
+            denied.network_for(Role::Project, Some(&yes)),
+            NetworkAccess::Denied
+        );
+        // --ask-network: only an approved scope that asks, never none, never one that does not.
+        assert_eq!(
+            asking.network_for(Role::Project, Some(&yes)),
+            NetworkAccess::Allowed
+        );
+        assert_eq!(
+            asking.network_for(Role::Project, Some(&no)),
+            NetworkAccess::Denied
+        );
+        assert_eq!(
+            asking.network_for(Role::Project, None),
+            NetworkAccess::Denied
+        );
+        // --allow-network: every project program, as before.
+        assert_eq!(
+            blanket.network_for(Role::Project, None),
+            NetworkAccess::Allowed
+        );
+        // The instrument never reaches the network, under any of them.
+        for config in [&denied, &asking, &blanket] {
+            assert_eq!(
+                config.network_for(Role::Instrument, Some(&yes)),
+                NetworkAccess::Denied
+            );
+        }
+    }
+
+    #[test]
+    fn asking_for_the_network_is_recorded_only_when_set_and_cannot_contradict_a_blanket_grant() {
+        // A session that does not ask records the bytes it always did.
+        assert!(
+            !IsolationConfig::default()
+                .to_json()
+                .to_compact()
+                .contains("ask_network")
+        );
+        let asking = IsolationConfig {
+            ask_network: true,
+            ..IsolationConfig::default()
+        };
+        let restored = IsolationConfig::from_json(Some(&asking.to_json())).expect("parse");
+        assert_eq!(restored, asking);
+        assert!(asking.describe().contains("only if the approved plan asks"));
+        assert!(
+            !asking.describe().contains("network denied"),
+            "a session that may be granted the network must not also say it is denied"
+        );
+        let contradiction = Json::parse(
+            r#"{"mode":"enforce","network":"allowed","expose_read_only":[],"ask_network":true}"#,
+        )
+        .expect("json");
+        assert!(
+            IsolationConfig::from_json(Some(&contradiction))
+                .expect_err("contradiction")
+                .contains("exclusive")
+        );
+    }
+
     #[test]
     fn the_default_refuses_to_run_without_isolation_and_denies_the_network() {
         let config = IsolationConfig::default();
@@ -304,6 +441,7 @@ mod tests {
         let config = IsolationConfig {
             mode: IsolationMode::AllowDegraded,
             network: NetworkAccess::Allowed,
+            ask_network: false,
             expose_read_only: vec![PathBuf::from("/opt/cache")],
             require_hardening: true,
             seccomp: SeccompProfile::Allowlist,

@@ -220,6 +220,7 @@ mod tests {
         let scope = Scope {
             allow_exec: Vec::new(),
             allow_write: true,
+            allow_network: false,
             max_turns: 8,
             max_tool_calls: 16,
             timeout_ms: 60_000,

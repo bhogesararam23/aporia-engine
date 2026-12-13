@@ -27,8 +27,11 @@ integrity check of the record (`software/crates/aporia-cli/tests/agent_*.rs`).
       done in, so tool calling against a real model is **unverified**, and the scripted harness is not
       evidence of it. Next concrete step: run the three demonstrations against one OpenAI-compatible
       endpoint, keep the transcripts as test fixtures, and record which prompts the model needed.
-- [ ] ask-before-network for a project that needs to fetch dependencies (today: all or nothing for the
-      session, or a pre-fetched cache with `--expose-ro`)
+- [x] ask-before-network (`aporia agent --ask-network`): a plan asks for the host's network in its scope, a
+      person approves it with the rest, and a revision that newly asks is put to them again. Tested through
+      the real binary (granted when asked, denied when not asked, refused beyond the ceiling). What it does
+      not do is narrow the network: the grant is still the host's whole network (see §2, "Network, per
+      host").
 
 ## 2. Execution security: what a program the model starts can and cannot do
 
@@ -87,7 +90,13 @@ builds check. [portability.md](portability.md) says what each tier does and does
       (found on the macOS runner)
 - [ ] reproducing the published measurements on a second platform is still an open question and is not
       implied by the tests passing there
-- [ ] musl, FreeBSD and Windows on ARM are not built in CI and are not claimed
+- [x] musl (x86-64 and aarch64), FreeBSD (x86-64) and Windows on ARM64 are **type-checked** in CI (#126 found
+      and fixed a compile break on aarch64 musl): every crate except `aporia-agent` and `aporia-cli` on musl
+      and FreeBSD, the whole workspace on Windows ARM64. That is a check, not a test, and **none of them is
+      claimed to work**.
+- [ ] a full build on musl or FreeBSD: the HTTPS provider uses `native-tls`, which needs the target's
+      OpenSSL. Either a vendored OpenSSL or a different TLS backend is a packaging decision for the owner;
+      until then those two crates are not built there.
 
 ## 4. Science: what the instrument can claim
 

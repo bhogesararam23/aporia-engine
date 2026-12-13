@@ -14,7 +14,7 @@ with it in a terminal:
 aporia agent <project-dir> --objective TEXT --provider PROVIDER \
     [--model NAME] [--api-key-env VAR] [--ca-file FILE] [--workdir DIR] \
     [--allow-exec PROGRAM]... [--allow-write] [--private-home] \
-    [--allow-network] [--allow-degraded-sandbox] [--require-hardening] [--seccomp-profile denylist|allowlist] [--expose-ro DIR]... \
+    [--allow-network | --ask-network] [--allow-degraded-sandbox] [--require-hardening] [--seccomp-profile denylist|allowlist] [--expose-ro DIR]... \
     [--max-turns N] [--max-tool-calls N] [--timeout MS] [--provider-timeout MS] [--batch]
 
 aporia agent list [--workdir DIR]
@@ -295,6 +295,15 @@ A record written before this feature (no `isolation` field) resumes under the st
 
 ### Permissions you can grant
 
+- `--ask-network` lets a *plan* ask for the host's network, and a person decide. It is a ceiling, not a
+  grant: nothing reaches the network unless the plan's `scope.allow_network` is true **and** the plan is
+  approved (the approval prompt then says "HOST NETWORK for those programs: asked for"). A plan that does
+  not ask, or a session that was not started with the flag (a plan that asks then is refused, naming
+  the flag), gets none. A revision that newly asks is a scope expansion and is put to the person again;
+  giving it back never needs asking. The flag is for `agent`; `investigate` has no approved scope to read
+  the request from and refuses it, and it excludes `--allow-network`. The grant is still the host's whole
+  network for every program of the plan, with the consequences listed next: what it adds is that the
+  decision is made per plan, in the open, instead of by a flag at the start.
 - `--allow-network` gives *project programs* the host's network. It is all or nothing for the session
   (it is not per command or per host), it is recorded in `session.started`, the plan approval says so, and
   the model cannot widen it. With a network the program can send anything it can read to anywhere, and
