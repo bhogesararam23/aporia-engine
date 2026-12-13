@@ -23,6 +23,13 @@ those are read later, possibly by another build.
   inside the container, so the container is built only in the strict mode; with
   `--allow-degraded-sandbox` a Windows command runs unboxed, as before, and the record says why. The
   Python, Node.js and Rust demonstrations still pass that flag on Windows.
+- **Windows: access a killed host left granted is revoked by the next command (#86, #123).** Each view
+  journals what it is about to grant (the container's name and SID, then each path) in the user's temporary
+  directory and removes the journal after revoking; the next view sweeps the journals of processes that
+  have ended, revoking each entry and deleting the profile. Measured natively, along with: the
+  `internetClient` grant (a container granted the network reached a public address the host could reach),
+  a child of the command being inside the same view, and every spelling of the NUL device being refused
+  for reading and writing inside the container.
 - **Every command's isolation is reported protection by protection, as `enforced`, `unsupported`,
   `degraded` or `refused` (#86).** The structured result gained `protections`, an array of
   `{name, state, detail}` (eleven names on Linux, six on macOS, one per mechanism: namespaces, mounts,

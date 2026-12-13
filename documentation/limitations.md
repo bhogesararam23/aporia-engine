@@ -385,8 +385,9 @@ What the workbench does not claim, in the same spirit. Its contract is
   network capability, probed from inside before each command) inside a job object (tree teardown and
   tree-wide memory and process limits). The container is a boundary over ordinary access lists on a shared
   kernel: names and attributes of files outside the view may still be visible, access is granted by editing
-  the host's DACLs temporarily (a host killed mid-command leaves an access entry for a profile that is
-  gone), and a program that opens the NUL device for a child's input (cargo starting rustc) is refused inside
+  the host's DACLs temporarily (a host killed mid-command leaves access entries for a profile that is
+  gone; the next command by the same user revokes them from a journal in that user's temporary directory,
+  so until one runs they remain), and a program that opens the NUL device for a child's input (cargo starting rustc) is refused inside
   it (measured), so the container is built only in the strict mode: `--allow-degraded-sandbox` on Windows
   runs the command unboxed and the record says why. Every Landlock ABI from 1 to 7 is tested by capping the ruleset
   (`landlock_abi_cap`) on the one kernel the test runs on; that is the same code with a lowered ceiling,
