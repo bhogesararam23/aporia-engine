@@ -420,12 +420,49 @@ fn resolve_file(context: &ToolContext, name: &str) -> Result<PathBuf, ToolFailur
         .resolve(name)
         .map_err(|error| map_path_error(&error, name))?;
     if !path.is_file() {
-        return Err(ToolFailure::new(
-            ErrorClass::NotFound,
-            format!("`{name}` is not a file in the workspace"),
-        ));
+        let mut message = format!("`{name}` is not a file in the workspace");
+        if path.is_dir() {
+            message.push_str(" (it is a directory; list_files shows what is in it)");
+        } else if let Some(better) = suggest_path(context.sandbox().root(), name) {
+            // A model that was handed the project's path on the command line tends to put it in front
+            // of every file name, and without a pointer it repeats the same wrong path until its turns
+            // run out (seen with a real model, #87). Say what the workspace-relative name is.
+            message.push_str(&format!(
+                "; paths are relative to the workspace root. Did you mean `{better}`?"
+            ));
+        } else {
+            message.push_str("; paths are relative to the workspace root (list_files shows them)");
+        }
+        return Err(ToolFailure::new(ErrorClass::NotFound, message));
     }
     Ok(path)
+}
+
+/// The workspace file the model most likely meant by `name`, which names none: the longest workspace
+/// path that `name` ends with (`examples/demo/rule.py` for `rule.py`), or else the only workspace path
+/// that ends with `name` (`src/rule.py` for `rule.py`). `None` when there is no such file or it is
+/// ambiguous, because a wrong suggestion is worse than none.
+fn suggest_path(root: &Path, name: &str) -> Option<String> {
+    let wanted = name.trim().trim_start_matches("./").replace('\\', "/");
+    if wanted.is_empty() {
+        return None;
+    }
+    let (files, _) = walk_files(root, root, 5_000);
+    let mut prefixed: Vec<&String> = files
+        .iter()
+        .filter(|file| wanted.ends_with(&format!("/{file}")))
+        .collect();
+    prefixed.sort_by_key(|file| std::cmp::Reverse(file.len()));
+    if let Some(best) = prefixed.first() {
+        return Some((*best).clone());
+    }
+    let mut suffixed = files
+        .iter()
+        .filter(|file| file.ends_with(&format!("/{wanted}")));
+    match (suffixed.next(), suffixed.next()) {
+        (Some(only), None) => Some(only.clone()),
+        _ => None,
+    }
 }
 
 /// Walk regular files under `directory`, relative to `root`, in sorted order, skipping ignored

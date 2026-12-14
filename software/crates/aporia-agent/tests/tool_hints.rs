@@ -1,0 +1,95 @@
+//! What a model learns from a failed file read: the error names the way out.
+//!
+//! A real model (#87) was handed the project's path on the command line, wrote it in front of every
+//! file name, and repeated the same failing read until its turns were gone, because "is not a file"
+//! gave it nothing to change. The errors now say that paths are relative to the workspace root and, when
+//! there is one clear candidate, which file was meant.
+
+use aporia_agent::provider::ToolCall;
+use aporia_agent::tools::files::register;
+use aporia_agent::tools::{Registry, ToolContext, ToolResult, dispatch};
+use aporia_sandbox::Sandbox;
+use std::fs;
+use std::sync::atomic::AtomicBool;
+
+mod common;
+use common::Temp;
+
+fn read(name: &str, files: &[&str]) -> ToolResult {
+    let source = Temp::new("hint-src");
+    for file in files {
+        let path = source.0.join(file);
+        fs::create_dir_all(path.parent().expect("parent")).expect("dir");
+        fs::write(path, b"x = 1\n").expect("file");
+    }
+    let workspace = Temp::new("hint-ws");
+    let (sandbox, _) = Sandbox::create(&source.0, &workspace.0.join("copy")).expect("sandbox");
+    let instrument = std::env::current_exe().expect("exe");
+    let mut registry = Registry::new();
+    register(&mut registry).expect("register");
+    let cancel = AtomicBool::new(false);
+    let mut context = ToolContext::new(&sandbox, &source.0, &instrument, None, &cancel);
+    dispatch(
+        &registry,
+        &mut context,
+        &ToolCall {
+            id: "call-1".to_string(),
+            name: "read_file".to_string(),
+            arguments: format!("{{\"path\":\"{name}\"}}"),
+        },
+    )
+}
+
+fn failure_text(result: &ToolResult) -> String {
+    format!("{result:?}")
+}
+
+#[test]
+fn the_project_path_in_front_of_a_workspace_file_is_corrected() {
+    let result = read(
+        "examples/agent-demo/rule.py",
+        &["rule.py", "tests/test_rule.py"],
+    );
+    let text = failure_text(&result);
+    assert!(text.contains("not a file in the workspace"), "{text}");
+    assert!(text.contains("relative to the workspace root"), "{text}");
+    assert!(text.contains("Did you mean `rule.py`?"), "{text}");
+}
+
+#[test]
+fn the_longest_matching_workspace_path_is_the_suggestion() {
+    let result = read(
+        "project/tests/test_rule.py",
+        &["rule.py", "tests/test_rule.py", "test_rule.py"],
+    );
+    assert!(failure_text(&result).contains("Did you mean `tests/test_rule.py`?"));
+}
+
+#[test]
+fn a_bare_name_that_is_in_a_subdirectory_is_found_when_it_is_the_only_one() {
+    assert!(
+        failure_text(&read("rule.py", &["src/rule.py"])).contains("Did you mean `src/rule.py`?")
+    );
+    // Two candidates: no guess is better than a wrong one.
+    let ambiguous = failure_text(&read("rule.py", &["a/rule.py", "b/rule.py"]));
+    assert!(!ambiguous.contains("Did you mean"), "{ambiguous}");
+    assert!(
+        ambiguous.contains("relative to the workspace root"),
+        "{ambiguous}"
+    );
+}
+
+#[test]
+fn a_directory_is_said_to_be_one_and_a_missing_file_is_still_just_missing() {
+    let directory = failure_text(&read("tests", &["tests/test_rule.py"]));
+    assert!(directory.contains("is a directory"), "{directory}");
+    let missing = failure_text(&read("nothing.py", &["rule.py"]));
+    assert!(missing.contains("not a file in the workspace"), "{missing}");
+    assert!(!missing.contains("Did you mean"), "{missing}");
+}
+
+#[test]
+fn a_file_that_exists_is_read_without_comment() {
+    let result = read("rule.py", &["rule.py"]);
+    assert!(!failure_text(&result).contains("not a file"), "{result:?}");
+}
