@@ -561,14 +561,12 @@ fn encode_message(message: &super::Message) -> Json {
             fields.push(("content", Json::text(message.content.clone())));
         }
         Role::Assistant if !message.tool_calls.is_empty() => {
-            fields.push((
-                "content",
-                if message.content.is_empty() {
-                    Json::Null
-                } else {
-                    Json::text(message.content.clone())
-                },
-            ));
+            // Always a string. `null` is what the OpenAI specification allows for a message that
+            // only calls tools, but strict OpenAI-compatible servers (llama-cpp-python among them)
+            // validate `content` as a string and refuse the request with a 422 (#128), which stops a
+            // tool-using conversation at its second turn. An empty string says the same and is
+            // accepted everywhere.
+            fields.push(("content", Json::text(message.content.clone())));
             fields.push((
                 "tool_calls",
                 Json::Arr(message.tool_calls.iter().map(encode_call).collect()),
