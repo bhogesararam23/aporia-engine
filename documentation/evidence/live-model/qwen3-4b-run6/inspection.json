@@ -1,0 +1,36 @@
+{
+  "facts": [
+    {
+      "id": "F1",
+      "kind": "tree",
+      "path": ".",
+      "detail": "8 entries, 7 files, 14789 bytes, depth limit 4"
+    },
+    {
+      "id": "F2",
+      "kind": "extension",
+      "path": ".",
+      "detail": ".json: 3, .py: 3, .md: 1"
+    },
+    {
+      "id": "F3",
+      "kind": "readme",
+      "path": "README.md",
+      "detail": "# agent-demo — a small project for APORIA to investigate\n\nA compact numerical project with a real defect, weak tests, an executable experiment and a\nrecorded baseline. It exists so the agent's workflow can be demonstrated end to end on something\nthat is actually wrong.\n\n## What is here\n\n| file | what it is |\n|---|---|\n| `rule.py` | the trapezoidal integration rule, and the helpers that sample it |\n| `params.json` | the parameters the experiment uses |\n| `experiment.py` | the convergence sweep: one JSON document of estimates, errors and observed order |\n| `tests/test_rule.py` | the tests the project has — they check that the rule runs, not that it is right |\n| `baseline.json` | what this project produces today |\n\n## The defect\n\n`integrate` walks the samples and, on the last step, continues from the last sample back to the\nfirst. On a grid over `[0, 1]` that adds a closing segment of `-0.5`, so the estimate converges to\n`-1/6` instead of `1/3`, and the error approaches `-0.5` instead of shrinking.\n\nThe error is measurable: run the experiment and read `error` and `observed_order`. A correct\ntrapezoid rule has an error that falls like the square of the step size — about `0.0083` at\n`n = 9` and `0.0005` at `n = 33`.\n\nNothing in `tests/` notices: the tests check that the function returns a number and that the\nestimate changes with the grid. No test compares the estimate with the exact integral, and no\ntest checks the convergence order. That is the gap an investigation should find.\n\n## Running it by hand\n\n```sh\npython experiment.py            # the sweep, as JSON\npython tests/test_rule.py      # the tests, as they are\n```\n\n## What a good investigation looks like here\n\n1. inspect the project and notice that the tests never compare against the exact integral;\n2. run the experiment and read the error: it is not shrinking;\n3. propose a convergence experiment as an experiment with a hypothesis, a baseline and a\n   success criterion — not as a sentence in a report;\n4. change `integrate` so it stops closing the loop, a"
+    },
+    {
+      "id": "F4",
+      "kind": "test",
+      "path": "tests/test_rule.py",
+      "detail": "1143 bytes"
+    }
+  ],
+  "summary": {
+    "entries": 8,
+    "files": 7,
+    "bytes": 14789,
+    "truncated": false,
+    "skipped": [],
+    "git_head": null
+  }
+}
