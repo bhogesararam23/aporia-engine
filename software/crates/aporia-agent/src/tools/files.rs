@@ -661,15 +661,26 @@ mod tests {
         )
         .expect("ok");
         assert_eq!(output.text.trim(), "2:     return 42");
-        let bad = run_tool(
+        // Past the end is an empty page that says where the file ends, not a failure (#87).
+        let past = run_tool(
             &sandbox,
             &source.0,
             &instrument,
             "read_file_range",
             r#"{"path":"src/main.py","start_line":9,"end_line":10}"#,
         )
-        .expect_err("past end");
-        assert_eq!(bad.class, ErrorClass::InvalidArguments);
+        .expect("past the end is a successful, empty read");
+        assert!(past.text.contains("end of file"), "{}", past.text);
+        // A range that is backwards is still a bad request.
+        let backwards = run_tool(
+            &sandbox,
+            &source.0,
+            &instrument,
+            "read_file_range",
+            r#"{"path":"src/main.py","start_line":5,"end_line":2}"#,
+        )
+        .expect_err("end before start");
+        assert_eq!(backwards.class, ErrorClass::InvalidArguments);
     }
 
     #[test]

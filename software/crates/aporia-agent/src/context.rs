@@ -52,12 +52,111 @@ pub fn prune(messages: &mut [Message], limit: usize) -> usize {
     elided
 }
 
+/// How many consecutive turns of calls to one tool, and nothing else, before the host says so.
+pub const STALL_TURNS: usize = 6;
+
+/// The prefix of the note, which is also how the note is recognised in the conversation.
+pub const STALL_PREFIX: &str = "Progress notice:";
+
+/// A note for a model that has called the same tool, and only that tool, on each of its last
+/// [`STALL_TURNS`] turns, or `None`.
+///
+/// A real model (#87) paged through a file to its end and went on asking for the next range for the rest
+/// of its budget, whatever each answer said. Each such call is valid and each answer is true, so no
+/// per-call check can notice; the pattern is across turns. This is a pure function of the messages, so a
+/// resume, which rebuilds the messages from the journal, reaches the same verdict. The note is sent once
+/// per stretch: a note already among the messages since the stretch began suppresses it.
+#[must_use]
+pub fn stalled_note(messages: &[Message]) -> Option<String> {
+    let turns: Vec<(usize, &Message)> = messages
+        .iter()
+        .enumerate()
+        .filter(|(_, m)| m.role == Role::Assistant && !m.tool_calls.is_empty())
+        .collect();
+    let recent = turns.get(turns.len().checked_sub(STALL_TURNS)?..)?;
+    let mut names = recent
+        .iter()
+        .flat_map(|(_, m)| m.tool_calls.iter().map(|call| call.name.as_str()));
+    let first = names.next()?;
+    if !names.all(|name| name == first) {
+        return None;
+    }
+    let stretch_began = recent.first()?.0;
+    let already_said = messages[stretch_began..]
+        .iter()
+        .any(|m| m.role == Role::User && m.content.starts_with(STALL_PREFIX));
+    if already_said {
+        return None;
+    }
+    Some(format!(
+        "{STALL_PREFIX} your last {STALL_TURNS} turns all called `{first}`. Calling it again will not teach \
+         you more: use what it already returned, or use a different tool. If no plan has been approved \
+         yet, call `propose_plan` now with what you have found."
+    ))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     fn tool(id: &str, bytes: usize) -> Message {
         Message::tool(id, "x".repeat(bytes))
+    }
+
+    fn turn(name: &str, n: usize) -> [Message; 2] {
+        let id = format!("call-{name}-{n}");
+        [
+            Message::assistant(
+                "",
+                vec![crate::provider::ToolCall {
+                    id: id.clone(),
+                    name: name.to_string(),
+                    arguments: "{}".to_string(),
+                }],
+            ),
+            Message::tool(id, "ok"),
+        ]
+    }
+
+    fn conversation(names: &[&str]) -> Vec<Message> {
+        let mut messages = vec![Message::system("rules"), Message::user("objective")];
+        for (n, name) in names.iter().enumerate() {
+            messages.extend(turn(name, n));
+        }
+        messages
+    }
+
+    #[test]
+    fn six_turns_of_one_tool_are_noticed_and_fewer_or_mixed_are_not() {
+        let same = conversation(&["read_file_range"; STALL_TURNS]);
+        let note = stalled_note(&same).expect("a stalled model is told");
+        assert!(note.starts_with(STALL_PREFIX), "{note}");
+        assert!(note.contains("`read_file_range`"), "{note}");
+        assert!(note.contains("propose_plan"), "{note}");
+        // One turn short, or one different tool among them, is not a stall.
+        assert!(stalled_note(&conversation(&["read_file_range"; STALL_TURNS - 1])).is_none());
+        let mut mixed = vec!["read_file_range"; STALL_TURNS];
+        mixed[STALL_TURNS / 2] = "list_files";
+        assert!(stalled_note(&conversation(&mixed)).is_none());
+    }
+
+    #[test]
+    fn the_note_is_sent_once_per_stretch_and_again_only_after_a_new_one() {
+        let mut messages = conversation(&["read_file_range"; STALL_TURNS]);
+        messages.push(Message::user(stalled_note(&messages).expect("first")));
+        assert!(stalled_note(&messages).is_none(), "said once, not again");
+        // The model carries on regardless for another full stretch: it is told again.
+        for n in 0..STALL_TURNS {
+            messages.extend(turn("read_file_range", 100 + n));
+        }
+        assert!(
+            stalled_note(&messages).is_some(),
+            "a second stretch is a second note"
+        );
+        // A turn of anything else ends a stretch.
+        let mut broken = conversation(&["read_file_range"; STALL_TURNS]);
+        broken.extend(turn("list_files", 99));
+        assert!(stalled_note(&broken).is_none());
     }
 
     #[test]

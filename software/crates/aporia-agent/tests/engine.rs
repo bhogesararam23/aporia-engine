@@ -787,6 +787,44 @@ fn a_path_that_was_missing_and_is_then_found_is_read_normally() {
 }
 
 #[test]
+fn a_model_that_calls_one_tool_turn_after_turn_is_told_to_use_what_it_has() {
+    // #87: a real model paged past the end of a file and carried on asking, each call valid and each
+    // answer true, so no per-call check could see it. The host notices the pattern across turns.
+    let source = project();
+    let workdir = Temp::new("work-stall");
+    let mut responses: Vec<ModelResponse> = (0..7)
+        .map(|n| {
+            ModelResponse::calls(vec![call(
+                &format!("read-{n}"),
+                "read_file_range",
+                &format!(
+                    r#"{{"path":"notes.md","start_line":{},"end_line":{}}}"#,
+                    1 + n,
+                    2 + n
+                ),
+            )])
+        })
+        .collect();
+    responses.push(ModelResponse::calls(vec![call(
+        "call-finish",
+        "finish",
+        r#"{"summary":"stopped paging","next_steps":[],"unresolved":[]}"#,
+    )]));
+    let mut engine = engine_for(&source, &workdir, responses, Vec::new());
+    assert_eq!(run_to_end(&mut engine), Outcome::Completed);
+    let journal = only_journal(&workdir);
+    assert_eq!(
+        journal.matches("Progress notice:").count(),
+        1,
+        "told once for one stretch: {journal}"
+    );
+    assert!(
+        journal.contains("all called `read_file_range`"),
+        "{journal}"
+    );
+}
+
+#[test]
 fn a_nearly_spent_budget_tells_the_model_to_converge_once() {
     let source = project();
     let workdir = Temp::new("work14");

@@ -1006,6 +1006,9 @@ impl Engine {
                 "Budget notice: {remaining_turns} model turns and {remaining_calls} tool calls remain. Converge: record what is established, keep the rest in the backlog, and finish."
             ))?;
         }
+        if let Some(note) = crate::context::stalled_note(&self.messages) {
+            self.host_note(note)?;
+        }
         let tools = self.allowed_tools();
         let names: Vec<String> = tools.iter().map(|tool| tool.name.clone()).collect();
         let event = Event::ModelRequest {
