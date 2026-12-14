@@ -1,5 +1,5 @@
-//! What a model learns from a failed file read: the error names the way out.
-//!
+//! What a model learns from its file reads: a failed read names the way out, and paging past the end is
+//! an empty page, not an error.
 //! A real model (#87) was handed the project's path on the command line, wrote it in front of every
 //! file name, and repeated the same failing read until its turns were gone, because "is not a file"
 //! gave it nothing to change. The errors now say that paths are relative to the workspace root and, when
@@ -92,4 +92,45 @@ fn a_directory_is_said_to_be_one_and_a_missing_file_is_still_just_missing() {
 fn a_file_that_exists_is_read_without_comment() {
     let result = read("rule.py", &["rule.py"]);
     assert!(!failure_text(&result).contains("not a file"), "{result:?}");
+}
+
+#[test]
+fn reading_past_the_end_of_a_file_is_an_empty_page_that_says_where_the_file_ends() {
+    // #87: a real model paged to the end and then asked for the next range nine times, because past the
+    // end was an error it did not understand. Paging expects an empty page.
+    let source = Temp::new("page-src");
+    fs::write(source.0.join("rule.py"), "a = 1\nb = 2\nc = 3\n").expect("file");
+    let workspace = Temp::new("page-ws");
+    let (sandbox, _) = Sandbox::create(&source.0, &workspace.0.join("copy")).expect("sandbox");
+    let instrument = std::env::current_exe().expect("exe");
+    let mut registry = Registry::new();
+    register(&mut registry).expect("register");
+    let cancel = AtomicBool::new(false);
+    let mut context = ToolContext::new(&sandbox, &source.0, &instrument, None, &cancel);
+    let mut ask = |start: u32| {
+        dispatch(
+            &registry,
+            &mut context,
+            &ToolCall {
+                id: "c".to_string(),
+                name: "read_file_range".to_string(),
+                arguments: format!(
+                    "{{\"path\":\"rule.py\",\"start_line\":{start},\"end_line\":{}}}",
+                    start + 9
+                ),
+            },
+        )
+    };
+    let inside = ask(1);
+    assert!(inside.is_ok(), "{inside:?}");
+    assert!(format!("{inside:?}").contains("3: c = 3"));
+    let past = ask(4);
+    assert!(past.is_ok(), "past the end must not be a failure: {past:?}");
+    let text = format!("{past:?}");
+    assert!(text.contains("end of file"), "{text}");
+    assert!(text.contains("has 3 lines"), "{text}");
+    assert!(
+        !text.contains("1: a = 1"),
+        "an empty page contains no lines: {text}"
+    );
 }

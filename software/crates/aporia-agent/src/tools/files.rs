@@ -355,13 +355,17 @@ impl Tool for ReadFileRange {
         })?;
         let text = String::from_utf8_lossy(&bytes);
         let total = text.lines().count() as u64;
-        if start > total.max(1) {
-            return Err(ToolFailure::new(
-                ErrorClass::InvalidArguments,
-                format!("start_line {start} is past the end of `{path}` ({total} lines)"),
-            ));
-        }
         let mut shown = String::new();
+        if start > total.max(1) {
+            // Not a failure. A model that pages through a file keeps asking for the next range until it
+            // gets nothing back; a real one (#87) answered an error here by asking for the range after
+            // it, nine times, to the end of its budget. An empty page that says where the file ends is
+            // what paging expects, and it is the truth.
+            shown = format!(
+                "(end of file: `{path}` has {total} lines, so there is nothing at or after line {start}; \
+                 you have already seen all of it)\n"
+            );
+        }
         for (index, line) in text.lines().enumerate() {
             let number = index as u64 + 1;
             if number >= start && number <= end {
