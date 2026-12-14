@@ -427,9 +427,10 @@ fn resolve_file(context: &ToolContext, name: &str) -> Result<PathBuf, ToolFailur
             // A model that was handed the project's path on the command line tends to put it in front
             // of every file name, and without a pointer it repeats the same wrong path until its turns
             // run out (seen with a real model, #87). Say what the workspace-relative name is.
-            message.push_str(&format!(
+            let _ = write!(
+                message,
                 "; paths are relative to the workspace root. Did you mean `{better}`?"
-            ));
+            );
         } else {
             message.push_str("; paths are relative to the workspace root (list_files shows them)");
         }
