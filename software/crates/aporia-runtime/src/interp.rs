@@ -63,7 +63,7 @@ struct Machine<'a> {
     aborted: bool,
 }
 
-impl Machine<'_> {
+impl<'a> Machine<'a> {
     fn execute(mut self) -> Outcome {
         self.init_slots();
         self.block(0);
@@ -94,42 +94,36 @@ impl Machine<'_> {
     /// are evaluated on demand. Entry-block instructions are pure, which is what makes evaluating
     /// them out of turn safe.
     fn init_slots(&mut self) {
-        let inits: Vec<(usize, Operand)> = self
-            .model
-            .slots
-            .iter()
-            .enumerate()
-            .map(|(i, s)| (i, s.init))
-            .collect();
-        for (slot, init) in inits {
-            let v = self.operand(&init);
+        // `model` is a copy of the reference, not a borrow of `self`, so the slots can be read while
+        // `self` is borrowed mutably to evaluate each initialiser.
+        let model: &'a Model = self.model;
+        for (slot, s) in model.slots.iter().enumerate() {
+            let v = self.operand(&s.init);
             self.slots[slot] = v;
         }
     }
 
     fn block(&mut self, id: BlockId) {
-        let Some(block) = self.model.blocks.get(id as usize) else {
+        // The block's instruction list is read through the model's own reference. Cloning it here,
+        // as this once did, allocated on every execution of every block, which for a loop body means
+        // on every iteration.
+        let model: &'a Model = self.model;
+        let Some(block) = model.blocks.get(id as usize) else {
             return;
         };
-        let instrs = block.instrs.clone();
-        for instr_id in instrs {
+        for &instr_id in &block.instrs {
             self.instr(instr_id);
         }
         self.capture_traces(id);
     }
 
     fn capture_traces(&mut self, id: BlockId) {
-        let scopes: Vec<(usize, Operand)> = self
-            .model
-            .traces
-            .iter()
-            .enumerate()
-            .filter(|(_, t)| t.scope == id)
-            .map(|(i, t)| (i, t.value))
-            .collect();
-        for (i, value) in scopes {
-            let v = self.operand(&value).as_f64();
-            self.traces[i].push(v);
+        let model: &'a Model = self.model;
+        for (i, t) in model.traces.iter().enumerate() {
+            if t.scope == id {
+                let v = self.operand(&t.value).as_f64();
+                self.traces[i].push(v);
+            }
         }
     }
 
@@ -195,8 +189,18 @@ impl Machine<'_> {
                 v
             }
             InstrKind::Call { builtin, args } => {
-                let vals: Vec<f64> = args.iter().map(|a| self.operand(a).as_f64()).collect();
-                let (r, f) = ops::call_f64(*builtin, &vals, self.cfg.fp);
+                // Every builtin takes at most three arguments, so they are gathered on the stack;
+                // a call with more (which the verifier rejects) takes the allocating path it always had.
+                let mut buffer = [0.0_f64; 4];
+                let (r, f) = if args.len() <= buffer.len() {
+                    for (slot, a) in buffer.iter_mut().zip(args) {
+                        *slot = self.operand(a).as_f64();
+                    }
+                    ops::call_f64(*builtin, &buffer[..args.len()], self.cfg.fp)
+                } else {
+                    let vals: Vec<f64> = args.iter().map(|a| self.operand(a).as_f64()).collect();
+                    ops::call_f64(*builtin, &vals, self.cfg.fp)
+                };
                 self.flags = self.flags.merge(f);
                 r.to_value(instr.ty.num)
             }
