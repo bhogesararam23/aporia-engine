@@ -700,6 +700,92 @@ fn a_third_identical_failing_call_is_refused_with_guidance() {
     );
 }
 
+/// The journal text of the only record in `workdir`.
+fn only_journal(workdir: &Temp) -> String {
+    let record = fs::read_dir(workdir.path())
+        .expect("records")
+        .filter_map(Result::ok)
+        .map(|entry| entry.path())
+        .next()
+        .expect("a record");
+    fs::read_to_string(record.join("journal.jsonl")).expect("journal")
+}
+
+#[test]
+fn a_path_reported_missing_twice_is_refused_even_when_the_other_arguments_change() {
+    // Seen with a real model (#87): the same wrong path re-read with a different line range each time,
+    // so no two calls were identical and the exact-repeat guard never fired.
+    let source = project();
+    let workdir = Temp::new("work-missing");
+    let read = |id: &str, start: u32| {
+        ModelResponse::calls(vec![call(
+            id,
+            "read_file_range",
+            &format!(
+                r#"{{"path":"examples/demo/notes.md","start_line":{start},"end_line":{}}}"#,
+                start + 5
+            ),
+        )])
+    };
+    let responses = vec![
+        read("a", 1),
+        read("b", 10),
+        read("c", 20),
+        ModelResponse::calls(vec![call(
+            "call-finish",
+            "finish",
+            r#"{"summary":"gave up on that path","next_steps":[],"unresolved":[]}"#,
+        )]),
+    ];
+    let mut engine = engine_for(&source, &workdir, responses, Vec::new());
+    assert_eq!(run_to_end(&mut engine), Outcome::Completed);
+    let journal = only_journal(&workdir);
+    // The first two were attempted and failed for real; the third was not made.
+    assert_eq!(
+        journal.matches("\"class\":\"not_found\"").count(),
+        3,
+        "{journal}"
+    );
+    assert!(
+        journal.contains("was reported missing 2 times already"),
+        "the per-path guard did not fire: {journal}"
+    );
+    assert!(
+        journal.contains("Did you mean `notes.md`?"),
+        "the first errors still name the file: {journal}"
+    );
+}
+
+#[test]
+fn a_path_that_was_missing_and_is_then_found_is_read_normally() {
+    let source = project();
+    let workdir = Temp::new("work-found");
+    let responses = vec![
+        ModelResponse::calls(vec![call("a", "read_file", r#"{"path":"later.md"}"#)]),
+        ModelResponse::calls(vec![call("b", "read_file", r#"{"path":"later.md"}"#)]),
+        // The model then reads the file that does exist; the guard on `later.md` must not touch it.
+        ModelResponse::calls(vec![call("c", "read_file", r#"{"path":"notes.md"}"#)]),
+        ModelResponse::calls(vec![call(
+            "call-finish",
+            "finish",
+            r#"{"summary":"read the real file","next_steps":[],"unresolved":[]}"#,
+        )]),
+    ];
+    let mut engine = engine_for(&source, &workdir, responses, Vec::new());
+    assert_eq!(run_to_end(&mut engine), Outcome::Completed);
+    let journal = only_journal(&workdir);
+    assert_eq!(
+        journal.matches("\"class\":\"not_found\"").count(),
+        2,
+        "{journal}"
+    );
+    assert!(!journal.contains("was reported missing"), "{journal}");
+    assert!(
+        journal.contains("the rule may be biased"),
+        "the real file was read: {journal}"
+    );
+}
+
 #[test]
 fn a_nearly_spent_budget_tells_the_model_to_converge_once() {
     let source = project();

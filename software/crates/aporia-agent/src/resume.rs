@@ -293,6 +293,16 @@ fn replay_events(text: &str) -> Result<Replay, EngineError> {
                     let signature = format!("{}:{}", requested_call.name, requested_call.arguments);
                     *failed_signatures.entry(signature).or_insert(0) += 1;
                 }
+                // The per-path count, kept exactly as the engine kept it while it ran.
+                if let Some(requested_call) = requested.get(&call)
+                    && let Some(key) = crate::engine::missing_path_key(requested_call)
+                {
+                    if ok {
+                        failed_signatures.remove(&key);
+                    } else if class == Some("not_found") {
+                        *failed_signatures.entry(key).or_insert(0) += 1;
+                    }
+                }
                 invocations.replay_completed(&call, result);
                 let detail = evidence_detail(ok, class, &completion_text);
                 let evidence_id =

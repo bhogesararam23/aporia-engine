@@ -451,6 +451,48 @@ fn an_approved_network_request_survives_a_resume_and_the_ceiling_is_read_back() 
 }
 
 #[test]
+fn the_count_of_a_missing_path_survives_a_resume() {
+    // The guard that refuses a path reported missing twice keeps its count in memory while the engine
+    // runs and rebuilds it from the journal on a resume; the two must agree, or a resumed session
+    // would let a model start the same loop again.
+    let source = project("src-missing");
+    let workdir = Temp::new("work-missing");
+    let read = |id: &str, start: u32| {
+        ModelResponse::calls(vec![call(
+            id,
+            "read_file_range",
+            &format!(
+                r#"{{"path":"nowhere/notes.md","start_line":{start},"end_line":{}}}"#,
+                start + 3
+            ),
+        )])
+    };
+    let mut engine = Engine::start(
+        config(&source, &workdir, vec![read("a", 1), read("b", 5)], false),
+        Box::new(AutoApprove),
+        registry(),
+    )
+    .expect("engine");
+    for _ in 0..2 {
+        engine.step().expect("step");
+    }
+    let root = record_dir(&workdir);
+    drop(engine);
+
+    // Resumed, the model tries the same path again: refused without being attempted.
+    let mut resumed = resume_with(
+        &root,
+        vec![read("c", 9), ModelResponse::calls(vec![finish_call()])],
+    );
+    assert_eq!(run_to_end(&mut resumed), Outcome::Completed);
+    let journal = journal_text(&root);
+    assert!(
+        journal.contains("was reported missing 2 times already"),
+        "the resumed engine forgot the path was missing: {journal}"
+    );
+}
+
+#[test]
 fn a_pending_approval_survives_a_resume() {
     let source = project("src5");
     let workdir = Temp::new("work5");

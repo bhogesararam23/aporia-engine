@@ -1107,6 +1107,7 @@ impl Engine {
                 *self.failed_signatures.entry(signature).or_insert(0) += 1;
             }
         }
+        self.note_path_outcome(call, &outcome);
         if let Some(request) = requested {
             self.raise_approval(request)?;
         }
@@ -1327,6 +1328,28 @@ impl Engine {
         Ok(())
     }
 
+    /// Keep the per-path count of "this path does not exist". A path that was missing and is then read or
+    /// created successfully is no longer missing, so success clears it. `resume` rebuilds the same count
+    /// from the journal, and the two must stay the same rule.
+    fn note_path_outcome(&mut self, call: &ToolCall, outcome: &ToolResult) {
+        let Some(key) = missing_path_key(call) else {
+            return;
+        };
+        match outcome {
+            Ok(_) => {
+                self.failed_signatures.remove(&key);
+            }
+            Err(failure)
+                if failure.class == crate::tools::result::ErrorClass::NotFound
+                    && (self.failed_signatures.len() < 1024
+                        || self.failed_signatures.contains_key(&key)) =>
+            {
+                *self.failed_signatures.entry(key).or_insert(0) += 1;
+            }
+            Err(_) => {}
+        }
+    }
+
     /// Dispatch one call with the session attached.
     fn dispatch(&mut self, call: &ToolCall) -> (ToolResult, bool, Option<ApprovalRequest>) {
         let signature = call_signature(call);
@@ -1338,6 +1361,22 @@ impl Engine {
                     crate::tools::result::ErrorClass::InvalidArguments,
                     format!(
                         "this exact call already failed {count} times; read the recorded failure and change the approach instead of repeating it"
+                    ),
+                )),
+                false,
+                None,
+            );
+        }
+        if let Some(key) = missing_path_key(call)
+            && let Some(count) = self.failed_signatures.get(&key).copied()
+            && count >= MISSING_PATH_LIMIT
+        {
+            let path = key.trim_start_matches("missing-path:");
+            return (
+                Err(crate::tools::ToolFailure::new(
+                    crate::tools::result::ErrorClass::NotFound,
+                    format!(
+                        "`{path}` was reported missing {count} times already, so this attempt was not made. Paths are relative to the workspace root: read the earlier error (it names the file that was probably meant) or call list_files to see what exists"
                     ),
                 )),
                 false,
@@ -1484,6 +1523,19 @@ enum CallOutcome {
 /// no colon, so the pair is unambiguous.
 fn call_signature(call: &ToolCall) -> String {
     format!("{}:{}", call.name, call.arguments)
+}
+
+/// How many times a path may be reported missing before the next attempt at it is refused.
+pub(crate) const MISSING_PATH_LIMIT: u32 = 2;
+
+/// The key under which "this path does not exist" is counted: the call's `path` argument, whatever the
+/// tool and whatever else differs. A real model (#87) re-read the same wrong path with a different line
+/// range each time, so no two calls were identical and the exact-repeat guard never fired; the path is
+/// what repeats.
+pub(crate) fn missing_path_key(call: &ToolCall) -> Option<String> {
+    let value = Json::parse(&call.arguments).ok()?;
+    let path = crate::json::field(crate::json::fields(&value)?, "path")?.as_str()?;
+    Some(format!("missing-path:{}", path.trim()))
 }
 
 /// The program a call asked for, if it named one.
