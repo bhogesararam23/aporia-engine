@@ -185,6 +185,11 @@ pub struct EngineConfig {
     pub private_home: bool,
     /// What the programs this session starts may see and reach. Recorded in `session.started`.
     pub isolation: crate::isolation::IsolationConfig,
+    /// How many bytes of conversation are kept before the oldest tool outputs are elided
+    /// ([`crate::context::CONTEXT_LIMIT`] by default). A local model with a small window needs a smaller
+    /// one: at four bytes to a token the default is about 64 000 tokens. Recorded in `session.started`
+    /// when it is not the default, so a resume prunes exactly as the session did.
+    pub context_limit: usize,
 }
 
 impl std::fmt::Debug for EngineConfig {
@@ -202,6 +207,7 @@ impl std::fmt::Debug for EngineConfig {
             .field("instrument", &self.instrument)
             .field("private_home", &self.private_home)
             .field("isolation", &self.isolation)
+            .field("context_limit", &self.context_limit)
             .finish()
     }
 }
@@ -346,28 +352,31 @@ impl Engine {
             )),
         ];
 
+        let mut started_fields = vec![
+            ("objective", Json::text(&config.objective)),
+            ("source", Json::text(config.source.display().to_string())),
+            ("provider", Json::text(&provider_name)),
+            (
+                "allow_exec",
+                Json::Arr(config.allow_exec.iter().map(Json::text).collect()),
+            ),
+            ("allow_write", Json::Bool(config.allow_write)),
+            ("private_home", Json::Bool(config.private_home)),
+            ("isolation", config.isolation.to_json()),
+            ("max_turns", Json::count(config.max_turns as u64)),
+            ("max_tool_calls", Json::count(config.max_tool_calls as u64)),
+            ("timeout_ms", Json::count(config.total_timeout_ms)),
+            ("facts", Json::count(inspection.facts.len() as u64)),
+            ("started", Json::text(&started)),
+        ];
+        // Written only when it is not the default, so a session that does not set it records the bytes it
+        // always did.
+        if config.context_limit != crate::context::CONTEXT_LIMIT {
+            started_fields.push(("context_limit", Json::count(config.context_limit as u64)));
+        }
         record
             .journal_mut()
-            .append(
-                "session.started",
-                Json::object(vec![
-                    ("objective", Json::text(&config.objective)),
-                    ("source", Json::text(config.source.display().to_string())),
-                    ("provider", Json::text(&provider_name)),
-                    (
-                        "allow_exec",
-                        Json::Arr(config.allow_exec.iter().map(Json::text).collect()),
-                    ),
-                    ("allow_write", Json::Bool(config.allow_write)),
-                    ("private_home", Json::Bool(config.private_home)),
-                    ("isolation", config.isolation.to_json()),
-                    ("max_turns", Json::count(config.max_turns as u64)),
-                    ("max_tool_calls", Json::count(config.max_tool_calls as u64)),
-                    ("timeout_ms", Json::count(config.total_timeout_ms)),
-                    ("facts", Json::count(inspection.facts.len() as u64)),
-                    ("started", Json::text(&started)),
-                ]),
-            )
+            .append("session.started", Json::object(started_fields))
             .map_err(EngineError::Record)?;
 
         let deadline = Instant::now() + Duration::from_millis(config.total_timeout_ms.max(1));
@@ -995,7 +1004,7 @@ impl Engine {
         self.turns += 1;
         // The conversation stays bounded; the journal keeps everything. Pruning is a pure
         // function of the messages, so a resume reconstructs the same bounded transcript.
-        crate::context::prune(&mut self.messages, crate::context::CONTEXT_LIMIT);
+        crate::context::prune(&mut self.messages, self.config.context_limit);
         // Near the end of the budget the model is told to converge, once. An agent that knows
         // it is running out of room should record and finish, not start new work.
         let remaining_turns = self.config.max_turns.saturating_sub(self.turns);

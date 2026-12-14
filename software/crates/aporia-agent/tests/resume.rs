@@ -66,6 +66,7 @@ fn config(
         instrument: std::env::current_exe().expect("exe"),
         private_home: false,
         isolation: aporia_agent::isolation::IsolationConfig::degraded(),
+        context_limit: aporia_agent::context::CONTEXT_LIMIT,
     }
 }
 
@@ -490,6 +491,50 @@ fn the_count_of_a_missing_path_survives_a_resume() {
         journal.contains("was reported missing 2 times already"),
         "the resumed engine forgot the path was missing: {journal}"
     );
+}
+
+#[test]
+fn a_context_limit_is_recorded_only_when_set_and_a_resume_accepts_it() {
+    // A session that leaves the limit alone records the bytes it always did; one that sets it records it,
+    // so the resume prunes the conversation exactly as the session did.
+    let source = project("src-ctx");
+    let plain = Temp::new("work-ctx-plain");
+    let mut engine = Engine::start(
+        config(
+            &source,
+            &plain,
+            vec![ModelResponse::calls(vec![finish_call()])],
+            false,
+        ),
+        Box::new(AutoApprove),
+        registry(),
+    )
+    .expect("engine");
+    let _ = engine.step();
+    drop(engine);
+    assert!(
+        !journal_text(&record_dir(&plain)).contains("context_limit"),
+        "the default must not appear in the record"
+    );
+
+    let small = Temp::new("work-ctx-small");
+    let mut limited = config(
+        &source,
+        &small,
+        vec![
+            ModelResponse::calls(vec![call("c1", "read_file", r#"{"path":"notes.md"}"#)]),
+            ModelResponse::calls(vec![finish_call()]),
+        ],
+        false,
+    );
+    limited.context_limit = 16 * 1024;
+    let mut engine = Engine::start(limited, Box::new(AutoApprove), registry()).expect("engine");
+    let _ = engine.step();
+    let root = record_dir(&small);
+    drop(engine);
+    assert!(journal_text(&root).contains("\"context_limit\":16384"));
+    let mut resumed = resume_with(&root, vec![ModelResponse::calls(vec![finish_call()])]);
+    assert_eq!(run_to_end(&mut resumed), Outcome::Completed);
 }
 
 #[test]

@@ -331,6 +331,7 @@ fn the_key_never_reaches_the_investigation_record() {
         instrument: std::env::current_exe().expect("exe"),
         private_home: false,
         isolation: aporia_agent::isolation::IsolationConfig::degraded(),
+        context_limit: aporia_agent::context::CONTEXT_LIMIT,
     };
     let mut engine = Engine::start(config, Box::new(AutoApprove), registry).expect("engine");
     let outcome = match engine.resume().expect("resume") {

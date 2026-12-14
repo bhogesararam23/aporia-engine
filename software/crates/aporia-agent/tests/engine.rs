@@ -65,6 +65,7 @@ fn engine_for(
         instrument: std::env::current_exe().expect("exe"),
         private_home: false,
         isolation: aporia_agent::isolation::IsolationConfig::degraded(),
+        context_limit: aporia_agent::context::CONTEXT_LIMIT,
     };
     Engine::start(
         config,
@@ -198,6 +199,7 @@ fn a_refusal_ends_the_investigation_without_running_anything() {
         instrument: std::env::current_exe().expect("exe"),
         private_home: false,
         isolation: aporia_agent::isolation::IsolationConfig::degraded(),
+        context_limit: aporia_agent::context::CONTEXT_LIMIT,
     };
     let mut engine =
         Engine::start(config, Box::new(aporia_agent::engine::DenyAll), registry()).expect("engine");
@@ -280,6 +282,7 @@ fn pausing_engine_with(
         instrument: std::env::current_exe().expect("exe"),
         private_home,
         isolation: aporia_agent::isolation::IsolationConfig::degraded(),
+        context_limit: aporia_agent::context::CONTEXT_LIMIT,
     };
     Engine::start(config, Box::new(Pause), registry()).expect("engine")
 }
@@ -920,6 +923,7 @@ fn a_nearly_spent_budget_tells_the_model_to_converge_once() {
         instrument: std::env::current_exe().expect("exe"),
         private_home: false,
         isolation: aporia_agent::isolation::IsolationConfig::degraded(),
+        context_limit: aporia_agent::context::CONTEXT_LIMIT,
     };
     let mut engine = Engine::start(
         config,
