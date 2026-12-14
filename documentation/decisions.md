@@ -133,9 +133,12 @@ withhold that tool until the model makes a different call; an unknown field is r
 the fields the object takes; the prompt does not hand the model the host's project path. None is tuned to
 the 4B model that exposed it.
 
-**What it does not claim.** No run got a plan approved, so #87 stays open, and an accepted finding is not
-a verified claim: the host checks that cited evidence ids exist, not that the finding's quantities appear in
-that evidence (#129, which needs the evidence ledger to keep full outputs, not the first 400 characters).
+**What it does not claim.** No run got a plan approved, so #87 stays open. A finding is checked for the
+evidence ids it cites and, since #129, for quantities that appear in none of that evidence (recorded and
+reported, never a refusal; the full text of each result is held in memory and rebuilt from the journal on a
+resume). The check was first described as catching run 6's "-0.5"; running it over the committed record
+showed that number is in the README the model read, so the description was wrong and is corrected here and in
+`live-model.md`. What the check cannot see is content invented without a number.
 
 ## D9. A parallel walk must return the serial walk's answer (2026-12)
 

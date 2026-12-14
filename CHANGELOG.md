@@ -33,8 +33,15 @@ those are read later, possibly by another build.
   object takes; the objective prompt no longer hands the model the user's project path; and
   `aporia agent --context-limit-kb N` bounds the conversation for a small local window (recorded in
   `session.started` only when set). **No run got a plan approved, so #87 stays open**; the report is
-  `documentation/live-model.md` and the record verifies with `aporia agent report`. #129 records that a
-  finding's quantities are not checked against the evidence it cites.
+  `documentation/live-model.md` and the record verifies with `aporia agent report`.
+- **A finding's quantities are checked against the evidence it cites (#129).** The host keeps the full text
+  of each tool result in memory (the journal has it; a resume rebuilds it; it is not part of
+  `investigation.json`), and `record_finding` compares the finding's significant numbers (a fraction or
+  exponent, a sign, or three or more digits) with the cited evidence and the objective. Any found in none of
+  them is recorded with the finding as `unverified_quantities`, shown in the report as `NOT FOUND IN THE
+  CITED EVIDENCE`, and told to the model once. A flag, not a refusal: a derived number is legitimate. Over
+  the committed real-model record it flags nothing (that model's `-0.5` is in the README it read, which an
+  earlier draft of the live-model report wrongly called invented).
 - **Faster, with the numbers: `bench verify` ×2.0 to ×2.5, the loop-heavy evaluator ×1.2.** The interpreter
   no longer allocates per block execution and the verification lattice is walked on every core with the
   results in index order (`APORIA_THREADS` sets the count; output identical for every count). A digest of
@@ -344,6 +351,9 @@ Changes within a schema, with the reader's treatment of records that predate the
   archives and the benchmark's are unchanged (#39). `compare` shows it as present on one side only.
 - **Archive verification** — every file in the archive must be listed in the manifest with a matching
   digest, and a file that is present but unlisted is an integrity problem (#28, #29).
+- **Agent `finding.recorded` events, `unverified_quantities`** — a finding gained an optional array of the
+  quantities it states that appear in none of the evidence it cites, written only when it is non-empty (a
+  finding with none records the bytes it always did) and read as empty when absent.
 - **Agent `session.started` isolation config and approved scope, network asking** — the recorded isolation
   config gained `ask_network: true`, written only when `--ask-network` was given (a session that does not
   ask records exactly the bytes it did before; a record that has both `ask_network` and a blanket

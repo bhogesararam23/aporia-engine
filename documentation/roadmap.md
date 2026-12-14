@@ -30,8 +30,8 @@ integrity check of the record (`software/crates/aporia-cli/tests/agent_*.rs`).
       (see [live-model.md](live-model.md)). **No run got a plan approved**, so nothing was changed or run
       and the acceptance (a demonstration driven to a verified fix by a live model) is **not met**.
       Next: the same harness (`scripts/live-model.sh`) against a stronger model, then the Node.js and Rust
-      demonstrations, and a check that a finding's quantities appear in the evidence it cites (#129, which
-      needs the evidence ledger to keep full outputs).
+      demonstrations. A finding's quantities are now checked against the evidence it cites (#129, flagged
+      in the record and report); a check for invented *content* without numbers is a research question.
 - [x] ask-before-network (`aporia agent --ask-network`): a plan asks for the host's network in its scope, a
       person approves it with the rest, and a revision that newly asks is put to them again. Tested through
       the real binary (granted when asked, denied when not asked, refused beyond the ceiling). What it does

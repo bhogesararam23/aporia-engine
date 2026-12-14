@@ -29,7 +29,7 @@ Eight runs, each started from what the previous one taught. "Run 6" is committed
 | 2 | The model re-read `examples/agent-demo/rule.py` (the project's path as typed on the command line, put in front of the file name) **16 times**, every one failing, then **recorded two findings describing the file's contents without ever having read it**. | The objective prompt no longer hands the model the host's project path (it prefixed it; the path is also the user's own); a failed read says paths are relative to the workspace and names the file that was probably meant. |
 | 3–4 | It now read the right files, then **paged past the end** of each with ever larger line numbers, to the end of its budget. The exact-repeat guard never fired because the line range changed each time. | A not-found path is counted per path (the third attempt is refused, success clears the count, a resume rebuilds it); reading past the end of a file is an empty page that says where the file ends, not an error. |
 | 5 | Zero failed calls, zero invented findings, still no plan: it kept paging through an "end of file" answer and **ignored two progress notices**. | After six consecutive turns of one tool the host adds a notice; after eight it **withholds that tool** from the next request until the model makes a different call. |
-| 6 | The model **attempted a plan** for the first time (the withheld tool forced a different move), 2 attempts, both refused: it sent `text` where a gap takes `title`, `why` and `condition`. It recorded two findings, one of which matches the demonstration's planted defect (from the README it had searched: the integration "continues from the last sample back to" the start), with a number ("-0.5 per step") that appears in no evidence. | An unknown-field error now **lists the fields the object takes**, so a model can correct itself. |
+| 6 | The model **attempted a plan** for the first time (the withheld tool forced a different move), 2 attempts, both refused: it sent `text` where a gap takes `title`, `why` and `condition`. It recorded two findings, and the first one is **right**: it names the demonstration's planted defect (the README it had read says the rule "adds a closing segment of `-0.5`" that sends the estimate to `-1/6`), including the number, which is in the evidence it cited. (Only "per step" is the model's own gloss.) | An unknown-field error now **lists the fields the object takes**, so a model can correct itself. |
 | 7, 8 | 5 and 6 plan attempts, all refused on schema; the **local server then closed the connection** (a crash in the server, not the agent, which reported "the provider did not answer"). | `--context-limit-kb`, because a 16 000-token local window is smaller than the agent's default conversation (about 64 000 tokens). |
 
 ## What this establishes, and what it does not
@@ -43,9 +43,17 @@ Eight runs, each started from what the previous one taught. "Run 6" is committed
   withheld tool, a useful schema error), with tests and a pure-function design so a resume reaches the same
   verdict.
 - **An accepted finding is not a verified claim.** The host checks that the evidence ids a finding cites
-  exist, not that the finding's words follow from that evidence. Run 6's "-0.5 per step" passed. This is a
-  limit of the grounding check, stated here and in `limitations.md`, and it is the reason "no live-model
-  quality claim is made" stays the wording.
+  exist. It now also flags any *quantity* a finding states that appears in none of the evidence it cites
+  (#129; a flag, not a refusal). Run 6's findings had none to flag, which is itself a result: the check
+  gave no false alarm on a real model's grounded numbers (`tests/grounding_on_a_real_record.rs`), and the
+  same finding with one digit changed is flagged. What no check here catches is *content* the model
+  invents without a number: run 2's findings about a file it never read had none. That is the limit, and it
+  is the reason "no live-model quality claim is made" stays the wording.
+
+  *A correction.* An earlier version of this page, and issue #129, said run 6's "-0.5" was invented. It was
+  not: it is in the README the model read, and the finding is a correct reading of the planted defect. That
+  claim was made from a truncated view of the evidence and not checked; running the new check over the
+  committed record is what showed it.
 
 **Not established:**
 - **No run got a plan approved, so no run changed the project or ran a program.** A 4-billion-parameter
@@ -58,7 +66,7 @@ Eight runs, each started from what the previous one taught. "Run 6" is committed
 
 ## Next
 
-A run with a stronger model (any OpenAI-compatible endpoint: `live-model.sh`), the two other
-demonstration projects, and a check that is not the model's own words: compare a finding's quantities with
-the numbers in the evidence it cites (the "-0.5 per step" case), which would turn a limit of the grounding
-check into a refusal.
+A run with a stronger model (any OpenAI-compatible endpoint: `live-model.sh`), and the two other
+demonstration projects. And a check for the thing the quantity check cannot see: a finding whose *claims*
+about a file are not in what the model read (run 2). That needs a comparison of statements with text, which
+is a research question, not a patch.
