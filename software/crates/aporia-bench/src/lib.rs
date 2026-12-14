@@ -23,6 +23,7 @@ pub mod corpus;
 pub mod e2;
 pub mod harness;
 pub mod metrics;
+pub mod par;
 pub mod predicate;
 pub mod reach;
 pub mod risk;

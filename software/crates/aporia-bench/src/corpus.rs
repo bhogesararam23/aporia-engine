@@ -349,14 +349,15 @@ fn verify_entry(e: &Entry, per_axis: usize) -> Vec<Problem> {
 #[must_use]
 fn grid_states(e: &Entry, model: &Model, per_axis: usize) -> Vec<(Vec<f64>, bool, bool)> {
     let total = per_axis.pow(model.params.len() as u32);
-    let mut out = Vec::with_capacity(total.min(1 << 20));
-    for index in 0..total {
+    // Every point is judged on its own, so the walk is spread over the machine's threads and put back
+    // in index order: the vector is the one a serial loop builds (`par::map_indexed` is tested against
+    // it), and so is every verdict computed from it.
+    crate::par::map_indexed(total, &|index| {
         let x = index_point(model, index, per_axis);
         let inside = e.truth.contains(model, &x);
         let violated = violates(model, &x);
-        out.push((x, inside, violated));
-    }
-    out
+        (x, inside, violated)
+    })
 }
 
 /// What the verification lattice and one entry's declarations said about each other.
