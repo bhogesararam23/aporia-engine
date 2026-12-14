@@ -1,0 +1,15 @@
+{
+  "schema": 1,
+  "id": "inv-1797209955",
+  "phase": "finished",
+  "status": "budget_exhausted",
+  "objective": "find out why the integration estimate is wrong, fix it, and check the fix",
+  "source": "examples/agent-demo",
+  "provider": "openai-compatible http://127.0.0.1:8081/v1/chat/completions model qwen3-4b-q4km.gguf (timeout 600000 ms)",
+  "started": "2026-12-14T00:59:15Z",
+  "updated": "2026-12-14T01:08:46Z",
+  "turns": 30,
+  "calls": 24,
+  "plan_version": 0,
+  "approved_version": 0
+}

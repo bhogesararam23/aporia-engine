@@ -23,15 +23,27 @@ integrity check of the record (`software/crates/aporia-cli/tests/agent_*.rs`).
 - [x] interruption and resume; a corrupt journal is a named refusal; a record altered afterwards is an
       integrity failure and not printed as verified
 - [x] provider through an HTTPS proxy (#84), a ranked backlog (#114), a Rust demonstration (#117)
-- [ ] **a real model driving it (#87).** No endpoint or credential exists in the environments this work was
-      done in, so tool calling against a real model is **unverified**, and the scripted harness is not
-      evidence of it. Next concrete step: run the three demonstrations against one OpenAI-compatible
-      endpoint, keep the transcripts as test fixtures, and record which prompts the model needed.
+- [ ] **a real model driving it (#87), partly done.** The agent has been run against a real model server
+      (Qwen3-4B-Instruct on `llama-cpp-python`, local, CPU): eight runs on the Python demonstration, one
+      committed as a verifiable record. They found a real incompatibility (a strict server refused the
+      second request, #128, fixed) and several behaviours a script cannot show, each now defended against
+      (see [live-model.md](live-model.md)). **No run got a plan approved**, so nothing was changed or run
+      and the acceptance (a demonstration driven to a verified fix by a live model) is **not met**.
+      Next: the same harness (`scripts/live-model.sh`) against a stronger model, then the Node.js and Rust
+      demonstrations. A finding's quantities are now checked against the evidence it cites (#129, flagged
+      in the record and report); a check for invented *content* without numbers is a research question.
 - [x] ask-before-network (`aporia agent --ask-network`): a plan asks for the host's network in its scope, a
       person approves it with the rest, and a revision that newly asks is put to them again. Tested through
       the real binary (granted when asked, denied when not asked, refused beyond the ceiling). What it does
       not do is narrow the network: the grant is still the host's whole network (see §2, "Network, per
       host").
+
+- [x] performance, measured ([performance.md](performance.md)): the interpreter's per-block allocation and
+      a single-threaded grid walk were the levers (loop-heavy evaluator ×1.2, `bench verify` ×2.0 to ×2.5);
+      hand-written assembly was measured against compiler output and has no advantage (0.78× to 1.02×);
+      a compiled evaluator is bounded at 1.8× on `verify` and 1.05× on a campaign and is not built.
+- [x] a C++ external program, with what only native code shows (`software/examples/cpp-solver`): the compiler
+      is part of the arithmetic, a native program can die by signal, a localised program can write `1,25`.
 
 ## 2. Execution security: what a program the model starts can and cannot do
 

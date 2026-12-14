@@ -65,6 +65,7 @@ fn engine_for(
         instrument: std::env::current_exe().expect("exe"),
         private_home: false,
         isolation: aporia_agent::isolation::IsolationConfig::degraded(),
+        context_limit: aporia_agent::context::CONTEXT_LIMIT,
     };
     Engine::start(
         config,
@@ -198,6 +199,7 @@ fn a_refusal_ends_the_investigation_without_running_anything() {
         instrument: std::env::current_exe().expect("exe"),
         private_home: false,
         isolation: aporia_agent::isolation::IsolationConfig::degraded(),
+        context_limit: aporia_agent::context::CONTEXT_LIMIT,
     };
     let mut engine =
         Engine::start(config, Box::new(aporia_agent::engine::DenyAll), registry()).expect("engine");
@@ -280,6 +282,7 @@ fn pausing_engine_with(
         instrument: std::env::current_exe().expect("exe"),
         private_home,
         isolation: aporia_agent::isolation::IsolationConfig::degraded(),
+        context_limit: aporia_agent::context::CONTEXT_LIMIT,
     };
     Engine::start(config, Box::new(Pause), registry()).expect("engine")
 }
@@ -700,6 +703,253 @@ fn a_third_identical_failing_call_is_refused_with_guidance() {
     );
 }
 
+/// The journal text of the only record in `workdir`.
+fn only_journal(workdir: &Temp) -> String {
+    let record = fs::read_dir(workdir.path())
+        .expect("records")
+        .filter_map(Result::ok)
+        .map(|entry| entry.path())
+        .next()
+        .expect("a record");
+    fs::read_to_string(record.join("journal.jsonl")).expect("journal")
+}
+
+#[test]
+fn a_path_reported_missing_twice_is_refused_even_when_the_other_arguments_change() {
+    // Seen with a real model (#87): the same wrong path re-read with a different line range each time,
+    // so no two calls were identical and the exact-repeat guard never fired.
+    let source = project();
+    let workdir = Temp::new("work-missing");
+    let read = |id: &str, start: u32| {
+        ModelResponse::calls(vec![call(
+            id,
+            "read_file_range",
+            &format!(
+                r#"{{"path":"examples/demo/notes.md","start_line":{start},"end_line":{}}}"#,
+                start + 5
+            ),
+        )])
+    };
+    let responses = vec![
+        read("a", 1),
+        read("b", 10),
+        read("c", 20),
+        ModelResponse::calls(vec![call(
+            "call-finish",
+            "finish",
+            r#"{"summary":"gave up on that path","next_steps":[],"unresolved":[]}"#,
+        )]),
+    ];
+    let mut engine = engine_for(&source, &workdir, responses, Vec::new());
+    assert_eq!(run_to_end(&mut engine), Outcome::Completed);
+    let journal = only_journal(&workdir);
+    // The first two were attempted and failed for real; the third was not made.
+    assert_eq!(
+        journal.matches("\"class\":\"not_found\"").count(),
+        3,
+        "{journal}"
+    );
+    assert!(
+        journal.contains("was reported missing 2 times already"),
+        "the per-path guard did not fire: {journal}"
+    );
+    assert!(
+        journal.contains("Did you mean `notes.md`?"),
+        "the first errors still name the file: {journal}"
+    );
+}
+
+#[test]
+fn a_path_that_was_missing_and_is_then_found_is_read_normally() {
+    let source = project();
+    let workdir = Temp::new("work-found");
+    let responses = vec![
+        ModelResponse::calls(vec![call("a", "read_file", r#"{"path":"later.md"}"#)]),
+        ModelResponse::calls(vec![call("b", "read_file", r#"{"path":"later.md"}"#)]),
+        // The model then reads the file that does exist; the guard on `later.md` must not touch it.
+        ModelResponse::calls(vec![call("c", "read_file", r#"{"path":"notes.md"}"#)]),
+        ModelResponse::calls(vec![call(
+            "call-finish",
+            "finish",
+            r#"{"summary":"read the real file","next_steps":[],"unresolved":[]}"#,
+        )]),
+    ];
+    let mut engine = engine_for(&source, &workdir, responses, Vec::new());
+    assert_eq!(run_to_end(&mut engine), Outcome::Completed);
+    let journal = only_journal(&workdir);
+    assert_eq!(
+        journal.matches("\"class\":\"not_found\"").count(),
+        2,
+        "{journal}"
+    );
+    assert!(!journal.contains("was reported missing"), "{journal}");
+    assert!(
+        journal.contains("the rule may be biased"),
+        "the real file was read: {journal}"
+    );
+}
+
+#[test]
+fn a_model_that_calls_one_tool_turn_after_turn_is_told_to_use_what_it_has() {
+    // #87: a real model paged past the end of a file and carried on asking, each call valid and each
+    // answer true, so no per-call check could see it. The host notices the pattern across turns.
+    let source = project();
+    let workdir = Temp::new("work-stall");
+    let mut responses: Vec<ModelResponse> = (0..7)
+        .map(|n| {
+            ModelResponse::calls(vec![call(
+                &format!("read-{n}"),
+                "read_file_range",
+                &format!(
+                    r#"{{"path":"notes.md","start_line":{},"end_line":{}}}"#,
+                    1 + n,
+                    2 + n
+                ),
+            )])
+        })
+        .collect();
+    responses.push(ModelResponse::calls(vec![call(
+        "call-finish",
+        "finish",
+        r#"{"summary":"stopped paging","next_steps":[],"unresolved":[]}"#,
+    )]));
+    let mut engine = engine_for(&source, &workdir, responses, Vec::new());
+    assert_eq!(run_to_end(&mut engine), Outcome::Completed);
+    let journal = only_journal(&workdir);
+    assert_eq!(
+        journal.matches("Progress notice:").count(),
+        1,
+        "told once for one stretch: {journal}"
+    );
+    assert!(
+        journal.contains("all called `read_file_range`"),
+        "{journal}"
+    );
+}
+
+#[test]
+fn a_tool_a_model_will_not_stop_calling_is_withheld_from_its_next_request() {
+    // The notice at six turns is advice; at eight the tool list itself changes. Checked where it matters:
+    // in the tools each recorded model request offered.
+    let source = project();
+    let workdir = Temp::new("work-withheld");
+    let mut responses: Vec<ModelResponse> = (0..9)
+        .map(|n| {
+            ModelResponse::calls(vec![call(
+                &format!("read-{n}"),
+                "read_file_range",
+                &format!(
+                    r#"{{"path":"notes.md","start_line":{},"end_line":{}}}"#,
+                    1 + n,
+                    2 + n
+                ),
+            )])
+        })
+        .collect();
+    // The ninth call is made against a list without the tool, so the model cannot have been offered it;
+    // what it answers then is a different call.
+    responses.push(ModelResponse::calls(vec![call(
+        "call-list",
+        "list_files",
+        "{}",
+    )]));
+    responses.push(ModelResponse::calls(vec![call(
+        "call-finish",
+        "finish",
+        r#"{"summary":"moved on","next_steps":[],"unresolved":[]}"#,
+    )]));
+    let mut engine = engine_for(&source, &workdir, responses, Vec::new());
+    assert_eq!(run_to_end(&mut engine), Outcome::Completed);
+    let journal = only_journal(&workdir);
+    let offered: Vec<Vec<String>> = journal
+        .lines()
+        .filter(|line| line.contains("\"kind\":\"model.request\""))
+        .map(|line| {
+            let event = aporia_store::Json::parse(line).expect("event");
+            event
+                .get("payload")
+                .and_then(|payload| payload.get("tools"))
+                .and_then(aporia_store::Json::as_array)
+                .expect("tools")
+                .iter()
+                .filter_map(|tool| tool.as_str().map(str::to_string))
+                .collect()
+        })
+        .collect();
+    // Requests 1 to 8 offer the tool (the streak is still being counted); the ninth does not.
+    assert!(
+        offered[..8]
+            .iter()
+            .all(|tools| tools.contains(&"read_file_range".to_string()))
+    );
+    assert!(
+        !offered[8].contains(&"read_file_range".to_string()),
+        "the ninth request still offered the tool: {:?}",
+        offered[8]
+    );
+    // Having made a different call, the model is offered it again.
+    assert!(
+        offered[10].contains(&"read_file_range".to_string()),
+        "{:?}",
+        offered[10]
+    );
+}
+
+#[test]
+fn a_finding_whose_numbers_are_in_no_cited_evidence_is_recorded_flagged_and_the_model_is_told() {
+    // #129: a real model wrote "a constant error of -0.5 per step" under real citations that contain no
+    // such number. The finding is kept (a derived number is legitimate) but the quantity is flagged in the
+    // record and the report, and the model is told once.
+    let source = project();
+    let workdir = Temp::new("work-grounding");
+    let responses = vec![
+        ModelResponse::calls(vec![call("r", "read_file", r#"{"path":"notes.md"}"#)]),
+        ModelResponse::calls(vec![call(
+            "f1",
+            "record_finding",
+            r#"{"kind":"observation","severity":"high","text":"the notes show a constant error of -0.5 per step","evidence":["I1"],"uncertainty":"one file"}"#,
+        )]),
+        // A finding with no quantity, and one whose quantity is in the evidence, are not flagged.
+        ModelResponse::calls(vec![call(
+            "f2",
+            "record_finding",
+            r#"{"kind":"observation","severity":"info","text":"the notes say the rule may be biased","evidence":["I1"],"uncertainty":"one file"}"#,
+        )]),
+        ModelResponse::calls(vec![call(
+            "call-finish",
+            "finish",
+            r#"{"summary":"done","next_steps":[],"unresolved":[]}"#,
+        )]),
+    ];
+    let mut engine = engine_for(&source, &workdir, responses, Vec::new());
+    assert_eq!(run_to_end(&mut engine), Outcome::Completed);
+    let journal = only_journal(&workdir);
+    assert!(
+        journal.contains("\"unverified_quantities\":[\"-0.5\"]"),
+        "the flagged quantity is recorded with the finding: {journal}"
+    );
+    assert_eq!(
+        journal.matches("unverified_quantities").count(),
+        1,
+        "only the first finding is flagged: {journal}"
+    );
+    assert!(
+        journal.contains("appear in none of the evidence it cites: -0.5"),
+        "the model is told: {journal}"
+    );
+    let record = fs::read_dir(workdir.path())
+        .expect("records")
+        .filter_map(Result::ok)
+        .map(|entry| entry.path())
+        .next()
+        .expect("a record");
+    let report = fs::read_to_string(record.join("report.md")).expect("report");
+    assert!(
+        report.contains("NOT FOUND IN THE CITED EVIDENCE: -0.5"),
+        "{report}"
+    );
+}
+
 #[test]
 fn a_nearly_spent_budget_tells_the_model_to_converge_once() {
     let source = project();
@@ -728,6 +978,7 @@ fn a_nearly_spent_budget_tells_the_model_to_converge_once() {
         instrument: std::env::current_exe().expect("exe"),
         private_home: false,
         isolation: aporia_agent::isolation::IsolationConfig::degraded(),
+        context_limit: aporia_agent::context::CONTEXT_LIMIT,
     };
     let mut engine = Engine::start(
         config,

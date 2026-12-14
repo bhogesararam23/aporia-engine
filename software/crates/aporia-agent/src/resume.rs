@@ -54,6 +54,8 @@ struct Started {
     private_home: bool,
     /// Absent in a record written before isolation existed: the strict default, not a permission.
     isolation: crate::isolation::IsolationConfig,
+    /// Absent unless the session set it: the default limit.
+    context_limit: usize,
     max_turns: u64,
     max_tool_calls: u64,
     timeout_ms: u64,
@@ -89,6 +91,15 @@ fn parse_started(payload: &Json) -> Result<Started, EngineError> {
             .unwrap_or(false),
         isolation: crate::isolation::IsolationConfig::from_json(json::field(fields, "isolation"))
             .map_err(input)?,
+        context_limit: match json::field(fields, "context_limit") {
+            None => crate::context::CONTEXT_LIMIT,
+            Some(value) => usize::try_from(
+                value
+                    .as_u64()
+                    .ok_or_else(|| input("context_limit is not a count".to_string()))?,
+            )
+            .map_err(|_| input("context_limit is too large".to_string()))?,
+        },
         max_turns: read("max_turns")?,
         max_tool_calls: read("max_tool_calls")?,
         timeout_ms: read("timeout_ms")?,
@@ -293,6 +304,16 @@ fn replay_events(text: &str) -> Result<Replay, EngineError> {
                     let signature = format!("{}:{}", requested_call.name, requested_call.arguments);
                     *failed_signatures.entry(signature).or_insert(0) += 1;
                 }
+                // The per-path count, kept exactly as the engine kept it while it ran.
+                if let Some(requested_call) = requested.get(&call)
+                    && let Some(key) = crate::engine::missing_path_key(requested_call)
+                {
+                    if ok {
+                        failed_signatures.remove(&key);
+                    } else if class == Some("not_found") {
+                        *failed_signatures.entry(key).or_insert(0) += 1;
+                    }
+                }
                 invocations.replay_completed(&call, result);
                 let detail = evidence_detail(ok, class, &completion_text);
                 let evidence_id =
@@ -302,6 +323,9 @@ fn replay_events(text: &str) -> Result<Replay, EngineError> {
                         "the record's evidence ids do not match its journal ({evidence_id} vs {invocation})"
                     )));
                 }
+                // The same full text the running engine kept, so a finding recorded after a resume is
+                // compared with exactly what one recorded before it would have been.
+                investigation.keep_output(&evidence_id, &completion_text);
                 messages.push(Message::tool(
                     &call,
                     format!("[{invocation}] {completion_text}"),
@@ -563,6 +587,7 @@ pub fn resume_session(
         allow_write: started.allow_write,
         private_home: started.private_home,
         isolation: started.isolation.clone(),
+        context_limit: started.context_limit,
         max_turns: usize::try_from(started.max_turns).unwrap_or(usize::MAX),
         max_tool_calls: usize::try_from(started.max_tool_calls).unwrap_or(usize::MAX),
         total_timeout_ms: started.timeout_ms,

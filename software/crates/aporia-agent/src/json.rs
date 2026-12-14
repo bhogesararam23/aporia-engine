@@ -83,7 +83,13 @@ pub fn optional_u64(object: &Fields, key: &str) -> Result<Option<u64>, String> {
 pub fn only(object: &Fields, allowed: &[&str]) -> Result<(), String> {
     for (name, _) in object {
         if !allowed.contains(&name.as_str()) {
-            return Err(format!("unknown field `{name}`"));
+            // Naming the fields that are allowed is what lets a model correct itself: a real one (#87)
+            // sent `text` where a plan's gap takes `title`, `why` and `condition`, and was told only
+            // that `text` was unknown.
+            return Err(format!(
+                "unknown field `{name}`; the fields this object takes are: {}",
+                allowed.join(", ")
+            ));
         }
     }
     Ok(())

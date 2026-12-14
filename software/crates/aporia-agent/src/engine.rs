@@ -185,6 +185,11 @@ pub struct EngineConfig {
     pub private_home: bool,
     /// What the programs this session starts may see and reach. Recorded in `session.started`.
     pub isolation: crate::isolation::IsolationConfig,
+    /// How many bytes of conversation are kept before the oldest tool outputs are elided
+    /// ([`crate::context::CONTEXT_LIMIT`] by default). A local model with a small window needs a smaller
+    /// one: at four bytes to a token the default is about 64 000 tokens. Recorded in `session.started`
+    /// when it is not the default, so a resume prunes exactly as the session did.
+    pub context_limit: usize,
 }
 
 impl std::fmt::Debug for EngineConfig {
@@ -202,6 +207,7 @@ impl std::fmt::Debug for EngineConfig {
             .field("instrument", &self.instrument)
             .field("private_home", &self.private_home)
             .field("isolation", &self.isolation)
+            .field("context_limit", &self.context_limit)
             .finish()
     }
 }
@@ -346,28 +352,31 @@ impl Engine {
             )),
         ];
 
+        let mut started_fields = vec![
+            ("objective", Json::text(&config.objective)),
+            ("source", Json::text(config.source.display().to_string())),
+            ("provider", Json::text(&provider_name)),
+            (
+                "allow_exec",
+                Json::Arr(config.allow_exec.iter().map(Json::text).collect()),
+            ),
+            ("allow_write", Json::Bool(config.allow_write)),
+            ("private_home", Json::Bool(config.private_home)),
+            ("isolation", config.isolation.to_json()),
+            ("max_turns", Json::count(config.max_turns as u64)),
+            ("max_tool_calls", Json::count(config.max_tool_calls as u64)),
+            ("timeout_ms", Json::count(config.total_timeout_ms)),
+            ("facts", Json::count(inspection.facts.len() as u64)),
+            ("started", Json::text(&started)),
+        ];
+        // Written only when it is not the default, so a session that does not set it records the bytes it
+        // always did.
+        if config.context_limit != crate::context::CONTEXT_LIMIT {
+            started_fields.push(("context_limit", Json::count(config.context_limit as u64)));
+        }
         record
             .journal_mut()
-            .append(
-                "session.started",
-                Json::object(vec![
-                    ("objective", Json::text(&config.objective)),
-                    ("source", Json::text(config.source.display().to_string())),
-                    ("provider", Json::text(&provider_name)),
-                    (
-                        "allow_exec",
-                        Json::Arr(config.allow_exec.iter().map(Json::text).collect()),
-                    ),
-                    ("allow_write", Json::Bool(config.allow_write)),
-                    ("private_home", Json::Bool(config.private_home)),
-                    ("isolation", config.isolation.to_json()),
-                    ("max_turns", Json::count(config.max_turns as u64)),
-                    ("max_tool_calls", Json::count(config.max_tool_calls as u64)),
-                    ("timeout_ms", Json::count(config.total_timeout_ms)),
-                    ("facts", Json::count(inspection.facts.len() as u64)),
-                    ("started", Json::text(&started)),
-                ]),
-            )
+            .append("session.started", Json::object(started_fields))
             .map_err(EngineError::Record)?;
 
         let deadline = Instant::now() + Duration::from_millis(config.total_timeout_ms.max(1));
@@ -966,10 +975,14 @@ impl Engine {
 
     /// The schemas the model may see on this turn.
     fn allowed_tools(&self) -> Vec<ToolSchema> {
+        // A tool the model has called on every one of its last turns, notice or not, is not offered this
+        // turn (see `context::withheld_tool`).
+        let withheld = crate::context::withheld_tool(&self.messages);
         self.registry
             .schemas()
             .into_iter()
             .filter(|schema| self.tool_permitted(&schema.name))
+            .filter(|schema| withheld.as_deref() != Some(schema.name.as_str()))
             .collect()
     }
 
@@ -991,7 +1004,7 @@ impl Engine {
         self.turns += 1;
         // The conversation stays bounded; the journal keeps everything. Pruning is a pure
         // function of the messages, so a resume reconstructs the same bounded transcript.
-        crate::context::prune(&mut self.messages, crate::context::CONTEXT_LIMIT);
+        crate::context::prune(&mut self.messages, self.config.context_limit);
         // Near the end of the budget the model is told to converge, once. An agent that knows
         // it is running out of room should record and finish, not start new work.
         let remaining_turns = self.config.max_turns.saturating_sub(self.turns);
@@ -1005,6 +1018,9 @@ impl Engine {
             self.host_note(format!(
                 "Budget notice: {remaining_turns} model turns and {remaining_calls} tool calls remain. Converge: record what is established, keep the rest in the backlog, and finish."
             ))?;
+        }
+        if let Some(note) = crate::context::stalled_note(&self.messages) {
+            self.host_note(note)?;
         }
         let tools = self.allowed_tools();
         let names: Vec<String> = tools.iter().map(|tool| tool.name.clone()).collect();
@@ -1107,6 +1123,7 @@ impl Engine {
                 *self.failed_signatures.entry(signature).or_insert(0) += 1;
             }
         }
+        self.note_path_outcome(call, &outcome);
         if let Some(request) = requested {
             self.raise_approval(request)?;
         }
@@ -1132,6 +1149,7 @@ impl Engine {
         let evidence_id = self
             .investigation
             .add_evidence("invocation", format!("{name}: {detail}"));
+        self.investigation.keep_output(&evidence_id, &text);
         self.journal(
             "tool.completed",
             Json::object(vec![
@@ -1327,6 +1345,28 @@ impl Engine {
         Ok(())
     }
 
+    /// Keep the per-path count of "this path does not exist". A path that was missing and is then read or
+    /// created successfully is no longer missing, so success clears it. `resume` rebuilds the same count
+    /// from the journal, and the two must stay the same rule.
+    fn note_path_outcome(&mut self, call: &ToolCall, outcome: &ToolResult) {
+        let Some(key) = missing_path_key(call) else {
+            return;
+        };
+        match outcome {
+            Ok(_) => {
+                self.failed_signatures.remove(&key);
+            }
+            Err(failure)
+                if failure.class == crate::tools::result::ErrorClass::NotFound
+                    && (self.failed_signatures.len() < 1024
+                        || self.failed_signatures.contains_key(&key)) =>
+            {
+                *self.failed_signatures.entry(key).or_insert(0) += 1;
+            }
+            Err(_) => {}
+        }
+    }
+
     /// Dispatch one call with the session attached.
     fn dispatch(&mut self, call: &ToolCall) -> (ToolResult, bool, Option<ApprovalRequest>) {
         let signature = call_signature(call);
@@ -1338,6 +1378,22 @@ impl Engine {
                     crate::tools::result::ErrorClass::InvalidArguments,
                     format!(
                         "this exact call already failed {count} times; read the recorded failure and change the approach instead of repeating it"
+                    ),
+                )),
+                false,
+                None,
+            );
+        }
+        if let Some(key) = missing_path_key(call)
+            && let Some(count) = self.failed_signatures.get(&key).copied()
+            && count >= MISSING_PATH_LIMIT
+        {
+            let path = key.trim_start_matches("missing-path:");
+            return (
+                Err(crate::tools::ToolFailure::new(
+                    crate::tools::result::ErrorClass::NotFound,
+                    format!(
+                        "`{path}` was reported missing {count} times already, so this attempt was not made. Paths are relative to the workspace root: read the earlier error (it names the file that was probably meant) or call list_files to see what exists"
                     ),
                 )),
                 false,
@@ -1484,6 +1540,19 @@ enum CallOutcome {
 /// no colon, so the pair is unambiguous.
 fn call_signature(call: &ToolCall) -> String {
     format!("{}:{}", call.name, call.arguments)
+}
+
+/// How many times a path may be reported missing before the next attempt at it is refused.
+pub(crate) const MISSING_PATH_LIMIT: u32 = 2;
+
+/// The key under which "this path does not exist" is counted: the call's `path` argument, whatever the
+/// tool and whatever else differs. A real model (#87) re-read the same wrong path with a different line
+/// range each time, so no two calls were identical and the exact-repeat guard never fired; the path is
+/// what repeats.
+pub(crate) fn missing_path_key(call: &ToolCall) -> Option<String> {
+    let value = Json::parse(&call.arguments).ok()?;
+    let path = crate::json::field(crate::json::fields(&value)?, "path")?.as_str()?;
+    Some(format!("missing-path:{}", path.trim()))
 }
 
 /// The program a call asked for, if it named one.

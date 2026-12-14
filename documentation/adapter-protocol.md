@@ -10,6 +10,8 @@ line can implement it, which matters because the program on the other end is not
 
 Reference implementation, Rust: `software/crates/aporia-adapter/src/bin/example_solver.rs`.
 Reference implementation, sharing nothing with APORIA: `software/examples/beam.py`.
+Reference implementation, native code: `software/examples/cpp-solver/solver.cpp` (C++17; what it shows that
+the others cannot is in `software/examples/README.md`).
 
 ## What arrives
 

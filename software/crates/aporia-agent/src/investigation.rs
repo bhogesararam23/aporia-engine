@@ -518,6 +518,11 @@ pub struct Investigation {
     pub findings: Vec<Finding>,
     pub experiments: Vec<Experiment>,
     pub evidence: Vec<Evidence>,
+    /// The full text of what each tool invocation returned, by evidence id. `Evidence::detail` keeps
+    /// only the first 400 characters, which is too little to say whether a quantity is *absent* from a
+    /// result. Held in memory only (the journal has the text and a resume rebuilds this from it); it is
+    /// not part of `investigation.json`.
+    pub outputs: std::collections::BTreeMap<String, String>,
     /// The decision the engine is waiting for, if any.
     pub pending_approval: Option<ApprovalRequest>,
     /// The model's closing delivery.
@@ -550,6 +555,33 @@ impl Investigation {
             detail: detail.into(),
         });
         id
+    }
+
+    /// The most text the investigation keeps of one tool result, and of all of them together.
+    pub const OUTPUT_KEPT: usize = 64 * 1024;
+    pub const OUTPUTS_KEPT: usize = 16 * 1024 * 1024;
+
+    /// Keep what an invocation returned, for [`Self::full_text`]. Beyond the per-result and the total
+    /// limits the text is not kept, and a finding citing it is then simply not compared.
+    pub fn keep_output(&mut self, id: &str, text: &str) {
+        let held: usize = self.outputs.values().map(String::len).sum();
+        if text.len() <= Self::OUTPUT_KEPT && held + text.len() <= Self::OUTPUTS_KEPT {
+            self.outputs.insert(id.to_string(), text.to_string());
+        }
+    }
+
+    /// The complete text of an evidence item, or `None` when it is not held (so nothing can be said
+    /// about what it does not contain).
+    #[must_use]
+    pub fn full_text(&self, id: &str) -> Option<&str> {
+        if let Some(text) = self.outputs.get(id) {
+            return Some(text);
+        }
+        // A fact's `detail` is its whole text; an invocation's is a truncation.
+        self.evidence
+            .iter()
+            .find(|item| item.id == id && item.kind == "fact")
+            .map(|item| item.detail.as_str())
     }
 
     #[must_use]

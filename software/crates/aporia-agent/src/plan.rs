@@ -639,12 +639,16 @@ pub struct Finding {
     pub text: String,
     pub evidence: Vec<String>,
     pub uncertainty: String,
+    /// Quantities the finding states that appear in none of the evidence it cites (see
+    /// [`crate::grounding`]). Empty when every quantity was found, or when the evidence could not be
+    /// compared. Recorded and reported, never a reason to refuse the finding.
+    pub unverified: Vec<String>,
 }
 
 impl Finding {
     #[must_use]
     pub fn to_json(&self) -> Json {
-        Json::object(vec![
+        let mut fields = vec![
             ("kind", Json::text(self.kind.as_str())),
             ("severity", Json::text(self.severity.as_str())),
             ("text", Json::text(&self.text)),
@@ -653,7 +657,16 @@ impl Finding {
                 Json::Arr(self.evidence.iter().map(Json::text).collect()),
             ),
             ("uncertainty", Json::text(&self.uncertainty)),
-        ])
+        ];
+        // Written only when there is something to say, so a finding whose quantities were all found
+        // records the bytes it always did.
+        if !self.unverified.is_empty() {
+            fields.push((
+                "unverified_quantities",
+                Json::Arr(self.unverified.iter().map(Json::text).collect()),
+            ));
+        }
+        Json::object(fields)
     }
 
     /// Read a finding back from its recorded form.
@@ -662,7 +675,14 @@ impl Finding {
             json::fields(value).ok_or_else(|| "a finding must be an object".to_string())?;
         json::only(
             fields,
-            &["kind", "severity", "text", "evidence", "uncertainty"],
+            &[
+                "kind",
+                "severity",
+                "text",
+                "evidence",
+                "uncertainty",
+                "unverified_quantities",
+            ],
         )?;
         let kind_text = json::string(fields, "kind")?;
         let kind = FindingKind::parse(kind_text)
@@ -676,6 +696,12 @@ impl Finding {
             text: json::string(fields, "text")?.to_string(),
             evidence: json::string_array(fields, "evidence")?,
             uncertainty: json::string(fields, "uncertainty")?.to_string(),
+            // Absent in a record from before the check existed, and when nothing was flagged.
+            unverified: if json::field(fields, "unverified_quantities").is_some() {
+                json::string_array(fields, "unverified_quantities")?
+            } else {
+                Vec::new()
+            },
         })
     }
 }
@@ -714,5 +740,7 @@ pub fn parse_finding(value: &Json, known: &BTreeSet<String>) -> Result<Finding, 
         text: finding_text,
         evidence,
         uncertainty,
+        // The host sets this after comparing with the evidence; a model cannot claim it.
+        unverified: Vec::new(),
     })
 }

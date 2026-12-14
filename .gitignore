@@ -28,6 +28,9 @@
 /experiments/
 /software/experiments/
 
+# Build output of the stand-alone microbenchmarks, which are their own Cargo workspaces.
+/software/microbenchmarks/*/target/
+
 # Per-run experiment archives written by the benchmark harness. These are the
 # bulk of a run and can be regenerated from the corpus, so only the numbers they
 # produce are committed, under benchmarks/results/.

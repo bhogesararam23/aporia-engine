@@ -66,6 +66,7 @@ fn config(
         instrument: std::env::current_exe().expect("exe"),
         private_home: false,
         isolation: aporia_agent::isolation::IsolationConfig::degraded(),
+        context_limit: aporia_agent::context::CONTEXT_LIMIT,
     }
 }
 
@@ -448,6 +449,135 @@ fn an_approved_network_request_survives_a_resume_and_the_ceiling_is_read_back() 
         "the ceiling is recorded, so a resume reads it back instead of guessing"
     );
     assert_eq!(run_to_end(&mut resumed), Outcome::Completed);
+}
+
+#[test]
+fn the_count_of_a_missing_path_survives_a_resume() {
+    // The guard that refuses a path reported missing twice keeps its count in memory while the engine
+    // runs and rebuilds it from the journal on a resume; the two must agree, or a resumed session
+    // would let a model start the same loop again.
+    let source = project("src-missing");
+    let workdir = Temp::new("work-missing");
+    let read = |id: &str, start: u32| {
+        ModelResponse::calls(vec![call(
+            id,
+            "read_file_range",
+            &format!(
+                r#"{{"path":"nowhere/notes.md","start_line":{start},"end_line":{}}}"#,
+                start + 3
+            ),
+        )])
+    };
+    let mut engine = Engine::start(
+        config(&source, &workdir, vec![read("a", 1), read("b", 5)], false),
+        Box::new(AutoApprove),
+        registry(),
+    )
+    .expect("engine");
+    for _ in 0..2 {
+        engine.step().expect("step");
+    }
+    let root = record_dir(&workdir);
+    drop(engine);
+
+    // Resumed, the model tries the same path again: refused without being attempted.
+    let mut resumed = resume_with(
+        &root,
+        vec![read("c", 9), ModelResponse::calls(vec![finish_call()])],
+    );
+    assert_eq!(run_to_end(&mut resumed), Outcome::Completed);
+    let journal = journal_text(&root);
+    assert!(
+        journal.contains("was reported missing 2 times already"),
+        "the resumed engine forgot the path was missing: {journal}"
+    );
+}
+
+#[test]
+fn a_context_limit_is_recorded_only_when_set_and_a_resume_accepts_it() {
+    // A session that leaves the limit alone records the bytes it always did; one that sets it records it,
+    // so the resume prunes the conversation exactly as the session did.
+    let source = project("src-ctx");
+    let plain = Temp::new("work-ctx-plain");
+    let mut engine = Engine::start(
+        config(
+            &source,
+            &plain,
+            vec![ModelResponse::calls(vec![finish_call()])],
+            false,
+        ),
+        Box::new(AutoApprove),
+        registry(),
+    )
+    .expect("engine");
+    let _ = engine.step();
+    drop(engine);
+    assert!(
+        !journal_text(&record_dir(&plain)).contains("context_limit"),
+        "the default must not appear in the record"
+    );
+
+    let small = Temp::new("work-ctx-small");
+    let mut limited = config(
+        &source,
+        &small,
+        vec![
+            ModelResponse::calls(vec![call("c1", "read_file", r#"{"path":"notes.md"}"#)]),
+            ModelResponse::calls(vec![finish_call()]),
+        ],
+        false,
+    );
+    limited.context_limit = 16 * 1024;
+    let mut engine = Engine::start(limited, Box::new(AutoApprove), registry()).expect("engine");
+    let _ = engine.step();
+    let root = record_dir(&small);
+    drop(engine);
+    assert!(journal_text(&root).contains("\"context_limit\":16384"));
+    let mut resumed = resume_with(&root, vec![ModelResponse::calls(vec![finish_call()])]);
+    assert_eq!(run_to_end(&mut resumed), Outcome::Completed);
+}
+
+#[test]
+fn a_finding_recorded_after_a_resume_is_compared_with_the_full_evidence_from_before_it() {
+    // The full text of each result is held in memory and rebuilt from the journal on a resume; if it were
+    // not, a finding citing an old result would silently stop being checked.
+    let source = project("src-grounding");
+    let workdir = Temp::new("work-grounding-resume");
+    let mut engine = Engine::start(
+        config(
+            &source,
+            &workdir,
+            vec![ModelResponse::calls(vec![call(
+                "r",
+                "read_file",
+                r#"{"path":"notes.md"}"#,
+            )])],
+            false,
+        ),
+        Box::new(AutoApprove),
+        registry(),
+    )
+    .expect("engine");
+    let _ = engine.step();
+    let root = record_dir(&workdir);
+    drop(engine);
+    let mut resumed = resume_with(
+        &root,
+        vec![
+            ModelResponse::calls(vec![call(
+                "f",
+                "record_finding",
+                r#"{"kind":"observation","severity":"high","text":"the bias is 12.5 percent","evidence":["I1"],"uncertainty":"one file"}"#,
+            )]),
+            ModelResponse::calls(vec![finish_call()]),
+        ],
+    );
+    assert_eq!(run_to_end(&mut resumed), Outcome::Completed);
+    assert!(
+        journal_text(&root).contains("\"unverified_quantities\":[\"12.5\"]"),
+        "{}",
+        journal_text(&root)
+    );
 }
 
 #[test]

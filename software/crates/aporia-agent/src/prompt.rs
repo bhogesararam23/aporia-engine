@@ -277,9 +277,15 @@ pub fn objective_v2(
     inspection: &Inspection,
     exec_allowed: bool,
 ) -> String {
+    // The project's location on the host is deliberately not given. A model that was told it wrote it in
+    // front of every file name and re-read the same wrong path until its turns ran out (#87), and the
+    // path is the user's own, which a provider has no need of. `root` stays a parameter so the
+    // signature, and every caller, are unchanged.
+    let _ = root;
     let mut out = format!(
-        "Objective:\n{objective}\n\nProject root: {}\n\nInspection facts (ids are citable):\n",
-        root.display()
+        "Objective:\n{objective}\n\nThe project is in your workspace, as a copy. Every file tool takes a \
+         name relative to the workspace root: `notes.md` or `tests/test_rule.py`, never a directory in \
+         front of it. `list_files` shows the names that exist.\n\nInspection facts (ids are citable):\n"
     );
     out.push_str(&inspection.rendered(PROMPT_FACTS_LIMIT));
     let _ = write!(

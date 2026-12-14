@@ -1,0 +1,14 @@
+# An experiment, not part of the product. It answers one question the repository's own rule asks before
+# any hand-written kernel may be admitted: is there a *measured* advantage over compiler output?
+#
+# It is its own workspace (the empty table below) so that `cargo build` at `software/` never sees it, it
+# adds nothing to CI, and no product code depends on it. Run it with `cargo run --release` from here.
+[workspace]
+
+[package]
+name = "asm-kernel-experiment"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[dependencies]

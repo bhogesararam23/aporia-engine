@@ -89,3 +89,62 @@ quietly break them; the roadmap says nothing runs there. The type-check found a 
 aarch64 musl (#126). A full build on musl and FreeBSD is blocked on the target's OpenSSL for the HTTPS
 provider (`native-tls`); vendoring OpenSSL or swapping the backend is a packaging decision left to the
 owner and recorded in the roadmap.
+
+## D7. Speed work is argued from a profile, held to a digest, and done in Rust (2026-12)
+
+**Context.** A request to add C++, assembly and "machine code" for heavy computing. The repository's own
+rule is that a hand-written kernel is admitted only with a measured advantage over compiler output, and that
+a new language earns its place by demonstrating a different boundary property.
+
+**Decision.** Measure first. `callgrind` on the corpus gate and a harness in the repository
+(`aporia-bench/examples/perf.rs`) say where the time goes; every change to how a model is evaluated is held
+to a pinned digest of the evaluator's output (`aporia-bench/tests/evaluator_digest.rs`); the changes made
+are safe Rust (no per-block allocation in the interpreter, a deterministic parallel grid walk). Result:
+`bench verify` ×2.0 to ×2.5, the loop-heavy evaluator ×1.2.
+
+**What the evidence said about native code.** The grid walk is 76% of a bench run and the interpreter is
+under 1% of a campaign; about 43% of instructions were allocation, not arithmetic. A hand-written AVX2
+routine for the evaluator's inner step (`software/microbenchmarks/asm-kernel`) is 0.78× to 1.02× of the
+compiler's own output and the kernel is bound by the divide/square-root unit. A compiled or vectorised
+evaluator is bounded by Amdahl at 1.8× on `verify` and 1.05× on a campaign. So no assembly, no C++ linked in,
+no second evaluator; each is recorded with its bound in `performance.md`.
+
+**Where C++ does belong, and is done.** As an *external program under test* (`software/examples/cpp-solver`),
+where it shows three things only native code has: the compiler is part of the arithmetic (one source, two
+builds, opposite verdicts, each bit-identical to Rust's own one- and two-rounding forms), a native program
+can die by signal, and a localised program can write a decimal comma. That is the architecture's own
+polyglot boundary, and it needs no `unsafe` in the workspace.
+
+**Consequences.** The digest is pinned for the exactly-rounded models on every platform and for all models
+only on x86-64 Linux, because another platform's maths library may differ in the last bit; CI showed that
+even the "exact" subset needed the *source* read as well as the instructions, since the front end folds
+constants such as `sin(0.5)` at compile time.
+
+## D8. A real model's failures are answered by generic host rules, not by special cases (2026-12)
+
+**Context.** The first runs of the agent against a real model server (#87) showed behaviours no script can:
+a strict server refusing `content: null` (#128), the same wrong path re-read sixteen times, endless paging,
+ignored notices, schema fields that do not exist.
+
+**Decision.** Each failure is answered by a rule that holds for any model and any tool, and is a pure
+function of the conversation so a resume reaches the same verdict: a path reported missing twice is
+refused; reading past the end of a file is an empty page; six turns of one tool earn a notice and eight
+withhold that tool until the model makes a different call; an unknown field is refused with the list of
+the fields the object takes; the prompt does not hand the model the host's project path. None is tuned to
+the 4B model that exposed it.
+
+**What it does not claim.** No run got a plan approved, so #87 stays open. A finding is checked for the
+evidence ids it cites and, since #129, for quantities that appear in none of that evidence (recorded and
+reported, never a refusal; the full text of each result is held in memory and rebuilt from the journal on a
+resume). The check was first described as catching run 6's "-0.5"; running it over the committed record
+showed that number is in the README the model read, so the description was wrong and is corrected here and in
+`live-model.md`. What the check cannot see is content invented without a number.
+
+## D9. A parallel walk must return the serial walk's answer (2026-12)
+
+**Decision.** `par::map_indexed` splits an indexed walk into chunks taken by scoped threads and puts the
+results back in index order, so the output is the vector a serial loop builds, bit for bit, whatever the
+thread count. It is tested against the serial walk, for exactly-once visiting and for a panic reaching the
+caller; `bench verify --grid 130` prints identical output on one and four threads. `APORIA_THREADS` sets the
+count and 1 spawns nothing. Parallelism here is a way of finishing sooner, never a way of getting a
+different answer; a place where order could change a result does not get it.

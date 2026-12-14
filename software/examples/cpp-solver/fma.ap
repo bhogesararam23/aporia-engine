@@ -1,0 +1,10 @@
+model fma "a rounding the compiler decides: the same C++ source, built two ways, has opposite verdicts" {
+  # The value comes from outside: solver.cpp computes (1 + e) * (1 - e) - 1 on e rounded down to a
+  # multiple of 2^-40. Built strictly it is zero for every e here (the product rounds to 1); built with
+  # fused multiply-add it is exactly -e^2, which is negative for every e of at least 2^-40.
+  # `require y >= 0` therefore holds for one build and fails across the domain for the other, and
+  # nothing in this file says which build is answering.
+  input e in [0, 5e-9]
+  output y
+  require y >= 0
+}

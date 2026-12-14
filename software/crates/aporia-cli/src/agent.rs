@@ -30,14 +30,16 @@ fn usage() -> &'static str {
      \x20   [--allow-exec PROGRAM]... [--allow-write] [--private-home]\n\
      \x20   [--allow-network | --ask-network] [--allow-degraded-sandbox] [--require-hardening] [--seccomp-profile denylist|allowlist] [--expose-ro DIR]...\n\
      \x20   [--max-turns N] [--max-tool-calls N] [--timeout MS] [--provider-timeout MS]\n\
-     \x20   [--batch]\n\
+     \x20   [--batch] [--context-limit-kb N]\n\
      \x20 open an interactive investigation. The agent inspects the project, proposes a plan, and\n\
      \x20 waits for your approval before anything runs. PROVIDER is `scripted:<transcript.json>`\n\
      \x20 or `http://host:port/v1` / `https://host/v1` (with --model; HTTPS also takes\n\
      \x20 --api-key-env VAR, the environment variable holding the bearer key, and --ca-file FILE,\n\
      \x20 an extra PEM root certificate to trust). --private-home runs approved programs with an\n\
      \x20 empty HOME inside the investigation instead of yours (some toolchains then cannot find\n\
-     \x20 their configuration); a resume keeps the choice.\n\
+     \x20 their configuration); a resume keeps the choice. --context-limit-kb N (8 to 4096) keeps at most N KiB\n\
+     \x20 of conversation, eliding the oldest tool outputs beyond it: the default is 256 KiB, about 64 000\n\
+     \x20 tokens, which overflows a local model with a smaller window (4 bytes to a token); a resume keeps it.\n\
      \x20 Programs run in a private view: the workspace is writable, the system and toolchain\n\
      \x20 directories are read-only, and nothing else of the machine is visible; there is no\n\
      \x20 network. --allow-network gives every project program the host's network; --ask-network gives it\n\
@@ -100,6 +102,8 @@ struct Args {
     allow_write: bool,
     private_home: bool,
     batch: bool,
+    /// The conversation's size limit in bytes, when the person set one.
+    context_limit: Option<usize>,
 }
 
 /// The command. `out` is for the conversation, `err` for refusals.
@@ -156,6 +160,9 @@ pub fn command(flags: &[String], out: &mut dyn Write, err: &mut dyn Write) -> Ex
         allow_write: args.allow_write,
         private_home: args.private_home,
         isolation: start.isolation.clone(),
+        context_limit: args
+            .context_limit
+            .unwrap_or(aporia_agent::context::CONTEXT_LIMIT),
         max_turns: start.max_turns,
         max_tool_calls: start.max_tool_calls,
         total_timeout_ms: start.timeout_ms,
@@ -1171,9 +1178,17 @@ fn parse(flags: &[String]) -> Result<Args, String> {
     let mut allow_write = false;
     let mut private_home = false;
     let mut batch = false;
+    let mut context_limit: Option<usize> = None;
     let mut cursor = Cursor::new(flags);
     while let Some(word) = cursor.next_word() {
         match word {
+            "--context-limit-kb" => {
+                let kilobytes: usize = cursor.number("--context-limit-kb")?;
+                if !(8..=4096).contains(&kilobytes) {
+                    return Err("--context-limit-kb must be between 8 and 4096".to_string());
+                }
+                context_limit = Some(kilobytes * 1024);
+            }
             "--allow-write" => allow_write = true,
             "--private-home" => private_home = true,
             "--batch" => batch = true,
@@ -1187,6 +1202,7 @@ fn parse(flags: &[String]) -> Result<Args, String> {
         allow_write,
         private_home,
         batch,
+        context_limit,
     })
 }
 
@@ -1202,6 +1218,24 @@ mod tests {
 
     fn words(text: &str) -> Vec<String> {
         text.split_whitespace().map(str::to_string).collect()
+    }
+
+    #[test]
+    fn the_context_limit_is_a_checked_number_of_kilobytes() {
+        let base = "proj --objective find --provider scripted:t.json";
+        assert_eq!(parse(&words(base)).unwrap().context_limit, None);
+        assert_eq!(
+            parse(&words(&format!("{base} --context-limit-kb 32")))
+                .unwrap()
+                .context_limit,
+            Some(32 * 1024)
+        );
+        for bad in ["7", "4097", "0", "lots"] {
+            assert!(
+                parse(&words(&format!("{base} --context-limit-kb {bad}"))).is_err(),
+                "{bad} must be refused"
+            );
+        }
     }
 
     #[test]

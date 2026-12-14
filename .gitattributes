@@ -18,6 +18,11 @@
 *.asm text eol=lf
 *.s   text eol=lf
 *.h   text eol=lf
+*.c   text eol=lf
+*.cpp text eol=lf
+*.hpp text eol=lf
+*.S   text eol=lf
+*.inc text eol=lf
 *.schema.json text eol=lf
 
 # Archive artefacts, whose exact bytes a manifest digests. Without a rule here, a Windows checkout with

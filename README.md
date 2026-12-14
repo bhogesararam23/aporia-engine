@@ -410,7 +410,8 @@ bisection loses a third of the run's evaluations outside every leaf), and a benc
 come from a program the harness has no way to run.
 
 Not done: hand-written x86-64 kernels, which are only admissible with a measured
-advantage over compiler output and are not yet written; a CUDA backend, which cannot be compiled or
+advantage over compiler output; one was measured (`software/microbenchmarks/asm-kernel`) and has none,
+so none is written; a CUDA backend, which cannot be compiled or
 measured on the machine this was built on because it has no NVIDIA device — stated rather than hidden,
 and the design is deferred with its trigger recorded; and Julia reference implementations.
 The evidence ablation that H1 asks for has now been run (E2, across 11 arms, showing Physical is
