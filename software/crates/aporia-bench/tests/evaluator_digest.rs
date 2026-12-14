@@ -1,0 +1,165 @@
+//! The evaluator's output is pinned.
+//!
+//! Every output (as bits), every flag, the step count, every trace and every rule value, for every
+//! measurable corpus entry, at every point of a fixed lattice, is folded into one SHA-256. Any change to
+//! how a model is evaluated (an allocation removed, a batched or vectorised evaluator, a native kernel)
+//! must leave this digest exactly where it is, or say loudly why it moved. A speed-up that changes one
+//! bit of one answer is not a speed-up of this instrument.
+//!
+//! When the semantics change on purpose, run with `APORIA_PRINT_DIGEST=1` to see the new value, and put
+//! the reason in the commit message that updates it.
+
+use aporia_bench::corpus::{self, Entry};
+use aporia_bench::truth::index_point;
+use aporia_ir::{Binop, Builtin, InstrKind, Model, Unop};
+use aporia_runtime::{ExecConfig, FpMode, interp};
+use aporia_store::digest::Sha256;
+use std::fmt::Write as _;
+
+/// Whether every operation in the model is one whose result IEEE 754 fixes to the last bit (`+ - * /`,
+/// `sqrt`, `fma`, comparisons, rounding to an integer, `min`/`max`/`abs`/`clamp`). Those give the same
+/// bits on every platform. `exp`, `ln`, the trigonometric functions, `pow`, `hypot` and `atan2` come from
+/// the platform's maths library and are only as reproducible as it is, which the project says it has not
+/// measured across platforms.
+fn exactly_rounded(model: &Model) -> bool {
+    model.instrs.iter().all(|instr| match &instr.kind {
+        InstrKind::Bin { op, .. } => !matches!(op, Binop::Pow),
+        InstrKind::Un { op, .. } => matches!(
+            op,
+            Unop::Neg
+                | Unop::Abs
+                | Unop::Sqrt
+                | Unop::Floor
+                | Unop::Ceil
+                | Unop::Round
+                | Unop::Trunc
+                | Unop::Not
+                | Unop::IsFinite
+                | Unop::Cast(_)
+        ),
+        InstrKind::Call { builtin, .. } => {
+            matches!(builtin, Builtin::Fma | Builtin::Clamp | Builtin::Lerp)
+        }
+        _ => true,
+    })
+}
+
+/// The digest of the models whose arithmetic is exactly rounded: the same on every platform. Pinned
+/// everywhere, so that a change to the evaluator is caught on all of them.
+const PINNED_EXACT: &str = "45132c27404b4ac06e21001a73631de5a77abce6551a828464fcdf2999e60f64";
+
+/// The digest of every measurable model, including those that call the platform's maths library. Pinned
+/// where it was recorded (x86-64 Linux) and not elsewhere, because another platform's `exp` may differ in
+/// the last bit and that is not a change to this evaluator.
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+const PINNED_ALL: &str = "70360d84875fbe75ec4a9b94f57a18b4972ad32d0fe49a956862102d93aebad4";
+
+fn fold(
+    entries: &[Entry],
+    hasher: &mut Sha256,
+    config: ExecConfig,
+    per_axis: usize,
+    exact_only: bool,
+) -> u64 {
+    let mut points = 0_u64;
+    for entry in entries {
+        if corpus::unmeasurable(entry).is_some() {
+            continue;
+        }
+        let model = entry.model.as_ref().expect("measurable");
+        if exact_only && !exactly_rounded(model) {
+            continue;
+        }
+        let total = per_axis
+            .pow(u32::try_from(model.params.len()).unwrap_or(1))
+            .min(4_096);
+        hasher.update(entry.id().as_bytes());
+        // The lattice, then a fixed pseudo-random walk over a much finer one, so the pinned set holds
+        // the awkward interior points as well as the edges and midpoints.
+        let fine: usize = 97;
+        let fine_total = fine.checked_pow(u32::try_from(model.params.len()).unwrap_or(1));
+        let mut state = 0x9e37_79b9_7f4a_7c15_u64 ^ entry.id().len() as u64;
+        let mut walk = || {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            state
+        };
+        let indices = (0..total).map(|index| (index, per_axis)).chain(
+            (0..400).filter_map(|_| fine_total.map(|t| ((walk() % t as u64) as usize, fine))),
+        );
+        for (index, grid) in indices {
+            let x = index_point(model, index, grid);
+            let outcome = interp::run(model, &x, config);
+            for value in &outcome.outputs {
+                hasher.update(&value.to_bits().to_le_bytes());
+            }
+            hasher.update(format!("{:?}", outcome.flags).as_bytes());
+            hasher.update(&outcome.steps.to_le_bytes());
+            for trace in &outcome.traces {
+                hasher.update(&(trace.len() as u64).to_le_bytes());
+                for value in trace {
+                    hasher.update(&value.to_bits().to_le_bytes());
+                }
+            }
+            for (node, value) in &outcome.rule_values {
+                hasher.update(&node.to_le_bytes());
+                hasher.update(&value.to_bits().to_le_bytes());
+            }
+            points += 1;
+        }
+    }
+    points
+}
+
+fn digest_of(entries: &[Entry], exact_only: bool) -> (String, u64) {
+    let mut hasher = Sha256::new();
+    let mut points = 0;
+    // Both precisions, because the reduced-precision path is a different code path with its own rounding.
+    for fp in [FpMode::F64, FpMode::F32] {
+        points += fold(
+            entries,
+            &mut hasher,
+            ExecConfig::default().with_fp(fp),
+            9,
+            exact_only,
+        );
+    }
+    let mut digest = String::new();
+    for byte in hasher.finish() {
+        let _ = write!(digest, "{byte:02x}");
+    }
+    (digest, points)
+}
+
+#[test]
+fn the_evaluators_output_over_the_corpus_lattice_is_pinned() {
+    let entries = corpus::load(&aporia_bench::corpus_root()).expect("the corpus loads");
+    let (exact, exact_points) = digest_of(&entries, true);
+    let (all, all_points) = digest_of(&entries, false);
+    if std::env::var_os("APORIA_PRINT_DIGEST").is_some() {
+        println!("exact {exact} over {exact_points} evaluations");
+        println!("all {all} over {all_points} evaluations");
+    }
+    assert!(
+        exact_points > 5_000,
+        "the exact subset shrank to {exact_points} evaluations"
+    );
+    assert!(
+        all_points > exact_points,
+        "the full set must be larger than its exact subset"
+    );
+    assert_eq!(
+        exact, PINNED_EXACT,
+        "the answers of the exactly-rounded models moved over {exact_points} evaluations; if that was intended, see this file's header"
+    );
+    #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+    assert_eq!(
+        all, PINNED_ALL,
+        "the evaluator's answers moved over {all_points} evaluations; if that was intended, see this file's header"
+    );
+    // Wherever the full digest is not pinned, it must at least be the same twice: nothing in the
+    // evaluator may depend on anything but its inputs.
+    #[cfg(not(all(target_os = "linux", target_arch = "x86_64")))]
+    assert_eq!(all, digest_of(&entries, false).0);
+}
