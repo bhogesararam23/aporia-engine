@@ -538,6 +538,49 @@ fn a_context_limit_is_recorded_only_when_set_and_a_resume_accepts_it() {
 }
 
 #[test]
+fn a_finding_recorded_after_a_resume_is_compared_with_the_full_evidence_from_before_it() {
+    // The full text of each result is held in memory and rebuilt from the journal on a resume; if it were
+    // not, a finding citing an old result would silently stop being checked.
+    let source = project("src-grounding");
+    let workdir = Temp::new("work-grounding-resume");
+    let mut engine = Engine::start(
+        config(
+            &source,
+            &workdir,
+            vec![ModelResponse::calls(vec![call(
+                "r",
+                "read_file",
+                r#"{"path":"notes.md"}"#,
+            )])],
+            false,
+        ),
+        Box::new(AutoApprove),
+        registry(),
+    )
+    .expect("engine");
+    let _ = engine.step();
+    let root = record_dir(&workdir);
+    drop(engine);
+    let mut resumed = resume_with(
+        &root,
+        vec![
+            ModelResponse::calls(vec![call(
+                "f",
+                "record_finding",
+                r#"{"kind":"observation","severity":"high","text":"the bias is 12.5 percent","evidence":["I1"],"uncertainty":"one file"}"#,
+            )]),
+            ModelResponse::calls(vec![finish_call()]),
+        ],
+    );
+    assert_eq!(run_to_end(&mut resumed), Outcome::Completed);
+    assert!(
+        journal_text(&root).contains("\"unverified_quantities\":[\"12.5\"]"),
+        "{}",
+        journal_text(&root)
+    );
+}
+
+#[test]
 fn a_pending_approval_survives_a_resume() {
     let source = project("src5");
     let workdir = Temp::new("work5");

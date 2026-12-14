@@ -896,6 +896,61 @@ fn a_tool_a_model_will_not_stop_calling_is_withheld_from_its_next_request() {
 }
 
 #[test]
+fn a_finding_whose_numbers_are_in_no_cited_evidence_is_recorded_flagged_and_the_model_is_told() {
+    // #129: a real model wrote "a constant error of -0.5 per step" under real citations that contain no
+    // such number. The finding is kept (a derived number is legitimate) but the quantity is flagged in the
+    // record and the report, and the model is told once.
+    let source = project();
+    let workdir = Temp::new("work-grounding");
+    let responses = vec![
+        ModelResponse::calls(vec![call("r", "read_file", r#"{"path":"notes.md"}"#)]),
+        ModelResponse::calls(vec![call(
+            "f1",
+            "record_finding",
+            r#"{"kind":"observation","severity":"high","text":"the notes show a constant error of -0.5 per step","evidence":["I1"],"uncertainty":"one file"}"#,
+        )]),
+        // A finding with no quantity, and one whose quantity is in the evidence, are not flagged.
+        ModelResponse::calls(vec![call(
+            "f2",
+            "record_finding",
+            r#"{"kind":"observation","severity":"info","text":"the notes say the rule may be biased","evidence":["I1"],"uncertainty":"one file"}"#,
+        )]),
+        ModelResponse::calls(vec![call(
+            "call-finish",
+            "finish",
+            r#"{"summary":"done","next_steps":[],"unresolved":[]}"#,
+        )]),
+    ];
+    let mut engine = engine_for(&source, &workdir, responses, Vec::new());
+    assert_eq!(run_to_end(&mut engine), Outcome::Completed);
+    let journal = only_journal(&workdir);
+    assert!(
+        journal.contains("\"unverified_quantities\":[\"-0.5\"]"),
+        "the flagged quantity is recorded with the finding: {journal}"
+    );
+    assert_eq!(
+        journal.matches("unverified_quantities").count(),
+        1,
+        "only the first finding is flagged: {journal}"
+    );
+    assert!(
+        journal.contains("appear in none of the evidence it cites: -0.5"),
+        "the model is told: {journal}"
+    );
+    let record = fs::read_dir(workdir.path())
+        .expect("records")
+        .filter_map(Result::ok)
+        .map(|entry| entry.path())
+        .next()
+        .expect("a record");
+    let report = fs::read_to_string(record.join("report.md")).expect("report");
+    assert!(
+        report.contains("NOT FOUND IN THE CITED EVIDENCE: -0.5"),
+        "{report}"
+    );
+}
+
+#[test]
 fn a_nearly_spent_budget_tells_the_model_to_converge_once() {
     let source = project();
     let workdir = Temp::new("work14");

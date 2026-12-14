@@ -1149,6 +1149,7 @@ impl Engine {
         let evidence_id = self
             .investigation
             .add_evidence("invocation", format!("{name}: {detail}"));
+        self.investigation.keep_output(&evidence_id, &text);
         self.journal(
             "tool.completed",
             Json::object(vec![

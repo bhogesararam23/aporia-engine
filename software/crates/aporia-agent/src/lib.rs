@@ -18,6 +18,7 @@ pub mod diff;
 pub mod engine;
 pub mod events;
 pub mod execute;
+pub mod grounding;
 pub mod inspect;
 pub mod investigation;
 pub mod isolation;

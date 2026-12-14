@@ -16,6 +16,7 @@ use crate::plan::{Finding, Gap, Priority, parse_finding};
 use crate::scope::{ApprovalKind, ApprovalRequest, Risk, Scope, validate_program};
 use aporia_store::Json;
 use std::collections::{BTreeSet, VecDeque};
+use std::fmt::Write as _;
 
 const OUTPUT_LIMIT: usize = 16 * 1024;
 const MAX_GAPS: usize = 16;
@@ -584,12 +585,36 @@ impl Tool for RecordFinding {
             .into_iter()
             .map(str::to_string)
             .collect();
-        let finding: Finding = parse_finding(arguments, &known)
+        let mut finding: Finding = parse_finding(arguments, &known)
             .map_err(|reason| ToolFailure::new(ErrorClass::InvalidArguments, reason))?;
-        let number = session.investigation().findings.len() + 1;
+        // Compare the finding's quantities with the evidence it cites. Skipped when any cited item's
+        // full text is not held, because absence cannot be shown from a truncation.
+        let investigation = session.investigation();
+        let cited: Option<Vec<&str>> = finding
+            .evidence
+            .iter()
+            .map(|id| investigation.full_text(id))
+            .collect();
+        if let Some(cited) = cited {
+            finding.unverified = crate::grounding::unsupported(
+                &finding.text,
+                &cited,
+                &[investigation.objective.as_str()],
+            );
+        }
+        let number = investigation.findings.len() + 1;
+        let unverified = finding.unverified.clone();
         session.journal("finding.recorded", finding.to_json())?;
         session.investigation().findings.push(finding);
-        Ok(ToolOutput::text(format!("finding {number} was recorded")))
+        let mut message = format!("finding {number} was recorded");
+        if !unverified.is_empty() {
+            let _ = write!(
+                message,
+                ", but these quantities appear in none of the evidence it cites: {}. If they come from somewhere, cite it; if they do not, record a corrected finding.",
+                unverified.join(", ")
+            );
+        }
+        Ok(ToolOutput::text(message))
     }
 }
 

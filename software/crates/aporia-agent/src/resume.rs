@@ -323,6 +323,9 @@ fn replay_events(text: &str) -> Result<Replay, EngineError> {
                         "the record's evidence ids do not match its journal ({evidence_id} vs {invocation})"
                     )));
                 }
+                // The same full text the running engine kept, so a finding recorded after a resume is
+                // compared with exactly what one recorded before it would have been.
+                investigation.keep_output(&evidence_id, &completion_text);
                 messages.push(Message::tool(
                     &call,
                     format!("[{invocation}] {completion_text}"),

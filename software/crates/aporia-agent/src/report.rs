@@ -573,6 +573,13 @@ pub fn render_v2_report(summary: &V2Summary<'_>) -> String {
                 finding.evidence.join(", ")
             );
             let _ = writeln!(out, "  uncertainty: {}", finding.uncertainty);
+            if !finding.unverified.is_empty() {
+                let _ = writeln!(
+                    out,
+                    "  NOT FOUND IN THE CITED EVIDENCE: {} (the host compared the finding's numbers with the evidence it cites; these appear in none of it)",
+                    finding.unverified.join(", ")
+                );
+            }
         }
     }
 
