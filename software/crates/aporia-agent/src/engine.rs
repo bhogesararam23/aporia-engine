@@ -966,10 +966,14 @@ impl Engine {
 
     /// The schemas the model may see on this turn.
     fn allowed_tools(&self) -> Vec<ToolSchema> {
+        // A tool the model has called on every one of its last turns, notice or not, is not offered this
+        // turn (see `context::withheld_tool`).
+        let withheld = crate::context::withheld_tool(&self.messages);
         self.registry
             .schemas()
             .into_iter()
             .filter(|schema| self.tool_permitted(&schema.name))
+            .filter(|schema| withheld.as_deref() != Some(schema.name.as_str()))
             .collect()
     }
 

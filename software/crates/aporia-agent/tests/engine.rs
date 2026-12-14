@@ -825,6 +825,75 @@ fn a_model_that_calls_one_tool_turn_after_turn_is_told_to_use_what_it_has() {
 }
 
 #[test]
+fn a_tool_a_model_will_not_stop_calling_is_withheld_from_its_next_request() {
+    // The notice at six turns is advice; at eight the tool list itself changes. Checked where it matters:
+    // in the tools each recorded model request offered.
+    let source = project();
+    let workdir = Temp::new("work-withheld");
+    let mut responses: Vec<ModelResponse> = (0..9)
+        .map(|n| {
+            ModelResponse::calls(vec![call(
+                &format!("read-{n}"),
+                "read_file_range",
+                &format!(
+                    r#"{{"path":"notes.md","start_line":{},"end_line":{}}}"#,
+                    1 + n,
+                    2 + n
+                ),
+            )])
+        })
+        .collect();
+    // The ninth call is made against a list without the tool, so the model cannot have been offered it;
+    // what it answers then is a different call.
+    responses.push(ModelResponse::calls(vec![call(
+        "call-list",
+        "list_files",
+        "{}",
+    )]));
+    responses.push(ModelResponse::calls(vec![call(
+        "call-finish",
+        "finish",
+        r#"{"summary":"moved on","next_steps":[],"unresolved":[]}"#,
+    )]));
+    let mut engine = engine_for(&source, &workdir, responses, Vec::new());
+    assert_eq!(run_to_end(&mut engine), Outcome::Completed);
+    let journal = only_journal(&workdir);
+    let offered: Vec<Vec<String>> = journal
+        .lines()
+        .filter(|line| line.contains("\"kind\":\"model.request\""))
+        .map(|line| {
+            let event = aporia_store::Json::parse(line).expect("event");
+            let tools = event
+                .get("payload")
+                .and_then(|payload| payload.get("tools"))
+                .and_then(aporia_store::Json::as_array)
+                .expect("tools")
+                .iter()
+                .filter_map(|tool| tool.as_str().map(str::to_string))
+                .collect();
+            tools
+        })
+        .collect();
+    // Requests 1 to 8 offer the tool (the streak is still being counted); the ninth does not.
+    assert!(
+        offered[..8]
+            .iter()
+            .all(|tools| tools.contains(&"read_file_range".to_string()))
+    );
+    assert!(
+        !offered[8].contains(&"read_file_range".to_string()),
+        "the ninth request still offered the tool: {:?}",
+        offered[8]
+    );
+    // Having made a different call, the model is offered it again.
+    assert!(
+        offered[10].contains(&"read_file_range".to_string()),
+        "{:?}",
+        offered[10]
+    );
+}
+
+#[test]
 fn a_nearly_spent_budget_tells_the_model_to_converge_once() {
     let source = project();
     let workdir = Temp::new("work14");

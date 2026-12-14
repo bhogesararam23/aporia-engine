@@ -55,6 +55,10 @@ pub fn prune(messages: &mut [Message], limit: usize) -> usize {
 /// How many consecutive turns of calls to one tool, and nothing else, before the host says so.
 pub const STALL_TURNS: usize = 6;
 
+/// How many consecutive turns of one tool, and nothing else, before it is withheld: the notice came at
+/// [`STALL_TURNS`] and the model went on for two more turns regardless.
+pub const WITHHOLD_TURNS: usize = STALL_TURNS + 2;
+
 /// The prefix of the note, which is also how the note is recognised in the conversation.
 pub const STALL_PREFIX: &str = "Progress notice:";
 
@@ -93,6 +97,27 @@ pub fn stalled_note(messages: &[Message]) -> Option<String> {
          you more: use what it already returned, or use a different tool. If no plan has been approved \
          yet, call `propose_plan` now with what you have found."
     ))
+}
+
+/// The tool to leave out of the next request, if the model has used it and nothing else on each of its
+/// last [`WITHHOLD_TURNS`] turns, ignoring the notice at [`STALL_TURNS`].
+///
+/// A notice is advice and a small model can ignore it (a real one did, twice, #87); the tool list is the
+/// one thing the host controls absolutely. The tool stays withheld for as long as the streak lasts, so
+/// the model's way back is to make a different call, which is the point. Like the notice it is a pure
+/// function of the messages: a resume rebuilds them and reaches the same answer.
+#[must_use]
+pub fn withheld_tool(messages: &[Message]) -> Option<String> {
+    let turns: Vec<&Message> = messages
+        .iter()
+        .filter(|m| m.role == Role::Assistant && !m.tool_calls.is_empty())
+        .collect();
+    let recent = turns.get(turns.len().checked_sub(WITHHOLD_TURNS)?..)?;
+    let mut names = recent
+        .iter()
+        .flat_map(|m| m.tool_calls.iter().map(|call| call.name.as_str()));
+    let first = names.next()?;
+    names.all(|name| name == first).then(|| first.to_string())
 }
 
 #[cfg(test)]
@@ -138,6 +163,27 @@ mod tests {
         let mut mixed = vec!["read_file_range"; STALL_TURNS];
         mixed[STALL_TURNS / 2] = "list_files";
         assert!(stalled_note(&conversation(&mixed)).is_none());
+    }
+
+    #[test]
+    fn a_tool_used_alone_for_eight_turns_is_withheld_until_the_model_does_something_else() {
+        assert_eq!(
+            withheld_tool(&conversation(&["read_file_range"; WITHHOLD_TURNS])),
+            Some("read_file_range".to_string())
+        );
+        // Seven is a notice but not yet a withdrawal.
+        assert_eq!(
+            withheld_tool(&conversation(&["read_file_range"; WITHHOLD_TURNS - 1])),
+            None
+        );
+        // Any other call at all ends it, and the tool is offered again.
+        let mut moved_on = conversation(&["read_file_range"; WITHHOLD_TURNS]);
+        moved_on.extend(turn("list_files", 99));
+        assert_eq!(withheld_tool(&moved_on), None);
+        // And it stays withheld while the model only talks (no tool call is not a different move).
+        let mut talking = conversation(&["read_file_range"; WITHHOLD_TURNS]);
+        talking.push(Message::assistant("I will keep going", Vec::new()));
+        assert_eq!(withheld_tool(&talking), Some("read_file_range".to_string()));
     }
 
     #[test]
