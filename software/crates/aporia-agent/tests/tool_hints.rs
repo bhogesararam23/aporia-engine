@@ -134,3 +134,20 @@ fn reading_past_the_end_of_a_file_is_an_empty_page_that_says_where_the_file_ends
         "an empty page contains no lines: {text}"
     );
 }
+
+#[test]
+fn an_unknown_field_error_names_the_fields_the_object_does_take() {
+    // #87: a real model sent `text` in a plan's gap and was told only that it was unknown, so it had
+    // nothing to correct. The error lists what is accepted.
+    let fields = vec![("text".to_string(), aporia_store::Json::text("x"))];
+    let error = aporia_agent::json::only(&fields, &["id", "title", "why"]).expect_err("unknown");
+    assert!(error.contains("unknown field `text`"), "{error}");
+    assert!(error.contains("id, title, why"), "{error}");
+    assert!(
+        aporia_agent::json::only(
+            &[("id".to_string(), aporia_store::Json::text("x"))],
+            &["id"]
+        )
+        .is_ok()
+    );
+}
