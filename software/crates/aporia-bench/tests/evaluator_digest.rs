@@ -21,7 +21,22 @@ use std::fmt::Write as _;
 /// bits on every platform. `exp`, `ln`, the trigonometric functions, `pow`, `hypot` and `atan2` come from
 /// the platform's maths library and are only as reproducible as it is, which the project says it has not
 /// measured across platforms.
-fn exactly_rounded(model: &Model) -> bool {
+fn exactly_rounded(entry: &Entry, model: &Model) -> bool {
+    // A constant the front end folds at compile time never reaches an instruction (`sin(0.5)` becomes a
+    // literal computed with the platform's maths library), so the source is read as well as the
+    // instructions: a model that names a transcendental function, or `^`, is not in the exact set. This
+    // was found by CI: the first version looked only at instructions and differed on macOS and aarch64.
+    const TRANSCENDENTAL: [&str; 15] = [
+        "sin(", "cos(", "tan(", "asin(", "acos(", "atan(", "atan2(", "sinh(", "cosh(", "tanh(",
+        "exp(", "ln(", "log", "cbrt(", "hypot(",
+    ];
+    if entry.source.contains('^')
+        || TRANSCENDENTAL
+            .iter()
+            .any(|name| entry.source.contains(name))
+    {
+        return false;
+    }
     model.instrs.iter().all(|instr| match &instr.kind {
         InstrKind::Bin { op, .. } => !matches!(op, Binop::Pow),
         InstrKind::Un { op, .. } => matches!(
@@ -46,7 +61,7 @@ fn exactly_rounded(model: &Model) -> bool {
 
 /// The digest of the models whose arithmetic is exactly rounded: the same on every platform. Pinned
 /// everywhere, so that a change to the evaluator is caught on all of them.
-const PINNED_EXACT: &str = "45132c27404b4ac06e21001a73631de5a77abce6551a828464fcdf2999e60f64";
+const PINNED_EXACT: &str = "997a70c0e860bc542fdb7a07ba597a97529dd452078a5870d36773d7b1f0f77b";
 
 /// The digest of every measurable model, including those that call the platform's maths library. Pinned
 /// where it was recorded (x86-64 Linux) and not elsewhere, because another platform's `exp` may differ in
@@ -67,7 +82,7 @@ fn fold(
             continue;
         }
         let model = entry.model.as_ref().expect("measurable");
-        if exact_only && !exactly_rounded(model) {
+        if exact_only && !exactly_rounded(entry, model) {
             continue;
         }
         let total = per_axis
@@ -112,6 +127,31 @@ fn fold(
     points
 }
 
+/// One short digest per measurable entry, so a platform that disagrees names *which* model it
+/// disagrees about, not just that the total moved.
+fn per_entry(entries: &[Entry], exact_only: bool) -> String {
+    let mut out = String::new();
+    for entry in entries {
+        let mut hasher = Sha256::new();
+        let points = fold(
+            std::slice::from_ref(entry),
+            &mut hasher,
+            ExecConfig::default(),
+            9,
+            exact_only,
+        );
+        if points == 0 {
+            continue;
+        }
+        let mut hex = String::new();
+        for byte in hasher.finish().iter().take(8) {
+            let _ = write!(hex, "{byte:02x}");
+        }
+        let _ = writeln!(out, "  {} {hex}", entry.id());
+    }
+    out
+}
+
 fn digest_of(entries: &[Entry], exact_only: bool) -> (String, u64) {
     let mut hasher = Sha256::new();
     let mut points = 0;
@@ -150,8 +190,10 @@ fn the_evaluators_output_over_the_corpus_lattice_is_pinned() {
         "the full set must be larger than its exact subset"
     );
     assert_eq!(
-        exact, PINNED_EXACT,
-        "the answers of the exactly-rounded models moved over {exact_points} evaluations; if that was intended, see this file's header"
+        exact,
+        PINNED_EXACT,
+        "the answers of the exactly-rounded models moved over {exact_points} evaluations; if that was intended, see this file's header. Per entry (f64):\n{}",
+        per_entry(&entries, true)
     );
     #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
     assert_eq!(
