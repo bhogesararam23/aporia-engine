@@ -23,6 +23,24 @@ those are read later, possibly by another build.
   inside the container, so the container is built only in the strict mode; with
   `--allow-degraded-sandbox` a Windows command runs unboxed, as before, and the record says why. The
   Python, Node.js and Rust demonstrations still pass that flag on Windows.
+- **The agent against a real model (#87, partly): eight runs, one committed record, and what they fixed.**
+  Run against Qwen3-4B-Instruct on a local `llama-cpp-python` server. Fixed because of it: an assistant
+  message that only calls tools is sent with an empty-string content, not `null`, which a strict server
+  refused with a 422 (#128); a failed file read says paths are relative to the workspace and names the file
+  that was probably meant; reading past the end of a file is an empty page, not an error; a path reported
+  missing twice is refused whatever else changes; six turns of one tool earn a progress notice and eight
+  withhold the tool until the model does something else; an unknown field in a tool call lists the fields the
+  object takes; the objective prompt no longer hands the model the user's project path; and
+  `aporia agent --context-limit-kb N` bounds the conversation for a small local window (recorded in
+  `session.started` only when set). **No run got a plan approved, so #87 stays open**; the report is
+  `documentation/live-model.md` and the record verifies with `aporia agent report`. #129 records that a
+  finding's quantities are not checked against the evidence it cites.
+- **Faster, with the numbers: `bench verify` ×2.0 to ×2.5, the loop-heavy evaluator ×1.2.** The interpreter
+  no longer allocates per block execution and the verification lattice is walked on every core with the
+  results in index order (`APORIA_THREADS` sets the count; output identical for every count). A digest of
+  every output bit over the corpus lattice now pins the evaluator, and `documentation/performance.md` is
+  the profile and what it decided: hand-written assembly was measured against compiler output
+  (`software/microbenchmarks/asm-kernel`) and has no advantage (0.78× to 1.02×), so none is admitted.
 - **A C++ example program, and what it measures about native code.** `software/examples/cpp-solver` is an
   external program in C++17 (standard library only) that speaks the line protocol, with the model it
   answers. Built with and without fused multiply-add it gives different answers and opposite verdicts on the

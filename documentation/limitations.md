@@ -222,8 +222,10 @@ has taken.
 
 Not done, and not faked:
 
-- Hand-written x86-64 kernels: admissible only with a measured advantage over compiler output; not
-  written.
+- Hand-written x86-64 kernels: admissible only with a measured advantage over compiler output. That was
+  measured (`software/microbenchmarks/asm-kernel`, [performance.md](performance.md)): a hand-written AVX2
+  routine for the evaluator's inner step is 0.78× to 1.02× of the compiler's own output, so none is
+  admitted and none is written.
 - A CUDA backend: the machine this was built on has no NVIDIA device, so it can be neither compiled nor
   measured here. Deferred with its trigger recorded.
 - Julia reference implementations: same status.

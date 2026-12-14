@@ -72,6 +72,25 @@ or a command:
 Anything else is a message to the agent, added to the conversation and seen by the model on its
 next turn.
 
+## What the host does when a model misbehaves
+
+These come from running the agent against a real model ([live-model.md](live-model.md)), and each is a pure
+function of the conversation, so a resume reaches the same verdict:
+
+- **A path reported missing twice is refused** (the third attempt is not made), whatever else in the call
+  differs; success clears the count. The first failure already says paths are relative to the workspace
+  root and names the file that was probably meant.
+- **Reading past the end of a file is an empty page** that says where the file ends, not an error.
+- **Six turns of one tool and nothing else** earn a progress notice (use what it returned, use another
+  tool, or propose the plan); **eight** take that tool out of the next request until the model makes a
+  different call.
+- **An unknown field** in a tool's arguments is refused with the list of fields the object takes.
+- **An exact call that already failed twice** is refused (older than the rest).
+- The objective prompt does not give the model the project's location on the host: the project is a copy in
+  the workspace and file names are relative to its root.
+- `--context-limit-kb N` (8 to 4096; default 256) bounds the conversation for a model with a small window;
+  it is recorded in `session.started` when set and a resume reads it back.
+
 ## The tools
 
 Every capability is a registered tool with a stable name, a typed argument schema, a risk class
