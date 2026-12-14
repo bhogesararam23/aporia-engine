@@ -863,15 +863,14 @@ fn a_tool_a_model_will_not_stop_calling_is_withheld_from_its_next_request() {
         .filter(|line| line.contains("\"kind\":\"model.request\""))
         .map(|line| {
             let event = aporia_store::Json::parse(line).expect("event");
-            let tools = event
+            event
                 .get("payload")
                 .and_then(|payload| payload.get("tools"))
                 .and_then(aporia_store::Json::as_array)
                 .expect("tools")
                 .iter()
                 .filter_map(|tool| tool.as_str().map(str::to_string))
-                .collect();
-            tools
+                .collect()
         })
         .collect();
     // Requests 1 to 8 offer the tool (the streak is still being counted); the ninth does not.
