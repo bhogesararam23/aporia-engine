@@ -223,9 +223,12 @@ flush after every answer, deterministic answers for identical input. Then copy
 
 A new language earns its place by demonstrating a *different boundary property*. Python is there
 because it shares no serialiser with APORIA and therefore has to get the number encoding right by
-itself. A C or C++ program would have to justify itself the same way — e.g. a program that reports
-no step count, or one whose runtime environment APORIA must not assume — otherwise it is a checklist
-entry, and this repository has decided not to have those. Nothing here is a placeholder: there is no
+itself. C++ justifies itself the same way, and the justification is measured: `software/examples/cpp-solver`
+shows that the compiler is part of the arithmetic (one source, two builds, opposite verdicts, each
+bit-identical to Rust's own one-rounding and two-rounding forms), that a native program can die by signal,
+and that a program honouring the user's locale can write a decimal comma (the test builds the variant without
+the pin and requires it to break). A further language would have to show a property these do not,
+otherwise it is a checklist entry, and this repository has decided not to have those. Nothing here is a placeholder: there is no
 stub CUDA backend, no unwired assembler kernel, no dormant plugin system.
 
 ## Archives, replay and measurement

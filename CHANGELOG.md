@@ -23,6 +23,15 @@ those are read later, possibly by another build.
   inside the container, so the container is built only in the strict mode; with
   `--allow-degraded-sandbox` a Windows command runs unboxed, as before, and the record says why. The
   Python, Node.js and Rust demonstrations still pass that flag on Windows.
+- **A C++ example program, and what it measures about native code.** `software/examples/cpp-solver` is an
+  external program in C++17 (standard library only) that speaks the line protocol, with the model it
+  answers. Built with and without fused multiply-add it gives different answers and opposite verdicts on the
+  same model (the instrument reports `SUSPICIOUS` for the fused build and nothing for the strict one, and
+  says that its numerical and differential channels did not run), and each build is bit-identical to
+  Rust's own two-rounding and one-rounding forms. A native program that dies by SIGSEGV is reported, not
+  hung on; a program that honours the user's locale writes a decimal comma unless it pins `LC_NUMERIC`,
+  which the tests show by building the variant without the pin. Tested wherever a C++ compiler runs
+  (not Windows).
 - **Windows commands start faster.** The probe that runs inside the container before each command no longer
   waits three seconds for each network question: a refusal is immediate or silent and a reachable
   listener answers in milliseconds. Measured on the Windows runner by the same boundary tests: 17 commands
