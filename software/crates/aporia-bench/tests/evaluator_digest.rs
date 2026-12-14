@@ -6,6 +6,9 @@
 //! must leave this digest exactly where it is, or say loudly why it moved. A speed-up that changes one
 //! bit of one answer is not a speed-up of this instrument.
 //!
+//! NaN is hashed as one pattern, not by its bits: which NaN `sqrt(-1)` is differs between x86 and ARM and is
+//! not part of what this evaluator guarantees (see `bits`).
+//!
 //! When the semantics change on purpose, run with `APORIA_PRINT_DIGEST=1` to see the new value, and put
 //! the reason in the commit message that updates it.
 
@@ -61,13 +64,25 @@ fn exactly_rounded(entry: &Entry, model: &Model) -> bool {
 
 /// The digest of the models whose arithmetic is exactly rounded: the same on every platform. Pinned
 /// everywhere, so that a change to the evaluator is caught on all of them.
-const PINNED_EXACT: &str = "997a70c0e860bc542fdb7a07ba597a97529dd452078a5870d36773d7b1f0f77b";
+const PINNED_EXACT: &str = "848e2bf0d907274fa11ee398c4c0cc9380b5102bf678c010d21bda425c07ea8a";
 
 /// The digest of every measurable model, including those that call the platform's maths library. Pinned
 /// where it was recorded (x86-64 Linux) and not elsewhere, because another platform's `exp` may differ in
 /// the last bit and that is not a change to this evaluator.
 #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
-const PINNED_ALL: &str = "70360d84875fbe75ec4a9b94f57a18b4972ad32d0fe49a956862102d93aebad4";
+const PINNED_ALL: &str = "45b30c1812389a578884b4925f2df421bc8739ce989827138909bedb2868ef90";
+
+/// A value's bits, with every NaN as one pattern. IEEE 754 does not say which NaN `sqrt(-1)` is: x86
+/// gives the negative quiet NaN, ARM the positive one, so hashing the raw bits makes the digest depend on
+/// the hardware and not on this evaluator (CI found it, on `analytic/sqrt_domain`). That a value is NaN
+/// is what the evaluator guarantees, and what is hashed.
+fn bits(value: f64) -> u64 {
+    if value.is_nan() {
+        0x7ff8_0000_0000_0000
+    } else {
+        value.to_bits()
+    }
+}
 
 fn fold(
     entries: &[Entry],
@@ -107,19 +122,19 @@ fn fold(
             let x = index_point(model, index, grid);
             let outcome = interp::run(model, &x, config);
             for value in &outcome.outputs {
-                hasher.update(&value.to_bits().to_le_bytes());
+                hasher.update(&bits(*value).to_le_bytes());
             }
             hasher.update(format!("{:?}", outcome.flags).as_bytes());
             hasher.update(&outcome.steps.to_le_bytes());
             for trace in &outcome.traces {
                 hasher.update(&(trace.len() as u64).to_le_bytes());
                 for value in trace {
-                    hasher.update(&value.to_bits().to_le_bytes());
+                    hasher.update(&bits(*value).to_le_bytes());
                 }
             }
             for (node, value) in &outcome.rule_values {
                 hasher.update(&node.to_le_bytes());
-                hasher.update(&value.to_bits().to_le_bytes());
+                hasher.update(&bits(*value).to_le_bytes());
             }
             points += 1;
         }
@@ -180,6 +195,7 @@ fn the_evaluators_output_over_the_corpus_lattice_is_pinned() {
     if std::env::var_os("APORIA_PRINT_DIGEST").is_some() {
         println!("exact {exact} over {exact_points} evaluations");
         println!("all {all} over {all_points} evaluations");
+        println!("per entry (exact set, f64):\n{}", per_entry(&entries, true));
     }
     assert!(
         exact_points > 5_000,
