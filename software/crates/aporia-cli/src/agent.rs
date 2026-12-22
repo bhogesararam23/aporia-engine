@@ -28,7 +28,7 @@ fn usage() -> &'static str {
     "usage: aporia agent <project-dir> --objective TEXT --provider PROVIDER\n\
      \x20   [--model NAME] [--api-key-env VAR] [--ca-file FILE] [--workdir DIR]\n\
      \x20   [--allow-exec PROGRAM]... [--allow-write] [--private-home]\n\
-     \x20   [--allow-network | --ask-network] [--allow-degraded-sandbox] [--require-hardening] [--seccomp-profile denylist|allowlist] [--expose-ro DIR]...\n\
+     \x20   [--allow-network | --ask-network | --allow-host HOST... [--allow-private-addresses]] [--allow-degraded-sandbox] [--require-hardening] [--seccomp-profile denylist|allowlist] [--expose-ro DIR]...\n\
      \x20   [--max-turns N] [--max-tool-calls N] [--timeout MS] [--provider-timeout MS]\n\
      \x20   [--batch] [--context-limit-kb N]\n\
      \x20 open an interactive investigation. The agent inspects the project, proposes a plan, and\n\
@@ -44,7 +44,11 @@ fn usage() -> &'static str {
      \x20 directories are read-only, and nothing else of the machine is visible; there is no\n\
      \x20 network. --allow-network gives every project program the host's network; --ask-network gives it\n\
      \x20 only if the plan you approve asks for it (`scope.allow_network`), so a plan that needs to fetch\n\
-     \x20 dependencies says so and you decide; --expose-ro DIR makes\n\
+     \x20 dependencies says so and you decide; --allow-host HOST (repeatable) gives them only the hosts\n\
+     \x20 named (`crates.io`, `*.crates.io` for subdomains, `host:8443`), through a filtering proxy: a\n\
+     \x20 program that honours HTTPS_PROXY reaches them and nothing else, one that does not has no network at\n\
+     \x20 all. Linux only (elsewhere a program is refused, not run with more); a name that resolves to a\n\
+     \x20 private address is refused unless --allow-private-addresses; --expose-ro DIR makes\n\
      \x20 one more directory readable (a dependency cache). If this machine cannot build the view the\n\
      \x20 program is NOT run, unless you start with --allow-degraded-sandbox, which runs it with\n\
      \x20 resource limits only and says so on every result. --require-hardening additionally refuses\n\

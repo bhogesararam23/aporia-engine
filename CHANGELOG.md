@@ -9,6 +9,17 @@ those are read later, possibly by another build.
 
 ### Changed behaviour you can see
 
+- **`aporia agent --allow-host`: a program gets named hosts, not the whole network (Linux, #86).**
+  `--allow-host crates.io` (repeatable; `*.host` for subdomains, `host:8443`; `--allow-private-addresses` to
+  let a name resolve to a private address) gives a plan's programs those hosts and nothing else. The view
+  keeps its empty network namespace; the one way out is `127.0.0.1:3128`, relayed by the launcher to a
+  `CONNECT` proxy in the host that judges the name before resolving it, resolves it itself and refuses
+  loopback, private, link-local (cloud metadata) and shared-space addresses. A program that ignores
+  `HTTPS_PROXY` has no network at all. Behind a host proxy the filter chains through `HTTPS_PROXY`, with
+  its credentials in the host process only. Each result reports the rules, the connections allowed and
+  denied, and the denied hosts. Exclusive with `--allow-network` and `--ask-network`; refused by name on
+  macOS and Windows. Tested from inside the view and, once by hand, with a real HTTPS client against the
+  internet (200 for the listed host, 403 for another). See decision D10.
 - **Windows: an AppContainer filesystem and network boundary, probed from inside (#86, #122).** Each
   command on Windows now gets an AppContainer profile granted only the exposed paths (the host's access lists
   are edited for the command's lifetime and restored afterwards), no network capability (loopback

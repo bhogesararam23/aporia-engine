@@ -249,6 +249,80 @@ fn a_plan_cannot_ask_for_the_network_in_a_session_that_did_not_enable_asking() {
 }
 
 #[test]
+fn allow_host_is_a_narrow_grant_that_the_record_and_every_result_name() {
+    if !node_available() || !cfg!(target_os = "linux") || !common::view_expected() {
+        eprintln!("skipped: a host allow-list needs Linux, a view and node");
+        return;
+    }
+    let workdir = Temp::new("work");
+    let mut flags = base_flags(workdir.path());
+    flags.extend(["--allow-host".to_string(), "crates.io".to_string()]);
+    flags.extend(isolation_flags());
+    let ran = aporia(&flags);
+    assert_eq!(ran.code, Some(Exit::Suspicious.code()), "{}", ran.stderr);
+    let journal = only_journal(workdir.path());
+    assert!(
+        journal.contains("\"network_hosts\":[\"crates.io\"]"),
+        "the grant is part of session.started"
+    );
+    assert!(
+        journal.contains("network filtered to crates.io"),
+        "every result states the filter in the words of its report"
+    );
+    assert!(
+        journal.contains("filtered to crates.io (0 allowed, 0 denied)"),
+        "a program that made no request is counted as one that made none"
+    );
+    assert!(
+        !network_was_granted(&journal),
+        "a host list is not the host's whole network, and must not be reported as it"
+    );
+}
+
+#[test]
+fn allow_host_is_refused_where_there_is_no_proxy_to_enforce_it() {
+    if !node_available() || cfg!(target_os = "linux") || !common::view_expected() {
+        eprintln!("skipped: this is the check for a platform with a view and no filter");
+        return;
+    }
+    let workdir = Temp::new("work");
+    let mut flags = base_flags(workdir.path());
+    flags.extend(["--allow-host".to_string(), "crates.io".to_string()]);
+    flags.extend(isolation_flags());
+    let ran = aporia(&flags);
+    let journal = only_journal(workdir.path());
+    assert!(
+        !journal.contains("task.completed"),
+        "a program must not run with more network than the list granted; exit {:?}",
+        ran.code
+    );
+    assert!(journal.contains("Linux only"), "the refusal says why");
+}
+
+#[test]
+fn allow_host_contradictions_and_mistakes_are_usage_errors_before_anything_starts() {
+    let workdir = Temp::new("work");
+    for extra in [
+        vec!["--allow-host", "crates.io", "--allow-network"],
+        vec!["--allow-host", "crates.io", "--ask-network"],
+        vec!["--allow-host", "localhost"],
+        vec!["--allow-host", "*"],
+        vec!["--allow-private-addresses"],
+    ] {
+        let mut flags = base_flags(workdir.path());
+        flags.extend(extra.iter().map(|word| (*word).to_string()));
+        let ran = aporia(&flags);
+        assert_eq!(
+            ran.code,
+            Some(Exit::Usage.code()),
+            "{extra:?}: {}",
+            ran.stderr
+        );
+    }
+    assert!(!workdir.path().join("investigations").exists());
+}
+
+#[test]
 fn ask_network_and_allow_network_are_exclusive_and_investigate_has_no_use_for_asking() {
     let workdir = Temp::new("work");
     let mut flags = base_flags(workdir.path());

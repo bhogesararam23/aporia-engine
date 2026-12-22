@@ -32,6 +32,7 @@ integrity check of the record (`software/crates/aporia-cli/tests/agent_*.rs`).
       Next: the same harness (`scripts/live-model.sh`) against a stronger model, then the Node.js and Rust
       demonstrations. A finding's quantities are now checked against the evidence it cites (#129, flagged
       in the record and report); a check for invented *content* without numbers is a research question.
+- [x] per-host network (`aporia agent --allow-host`, Linux): see §2, item 5
 - [x] ask-before-network (`aporia agent --ask-network`): a plan asks for the host's network in its scope, a
       person approves it with the rest, and a revision that newly asks is put to them again. Tested through
       the real binary (granted when asked, denied when not asked, refused beyond the ceiling). What it does
@@ -86,8 +87,12 @@ Open, in order of value:
 4. **macOS without a deprecated command.** `sandbox-exec` is deprecated by Apple. A direct `sandbox_init`
    would remove the dependency on it and still needs the one `unsafe` crate. The view also shares the
    host's PID space and `/tmp`.
-5. **Network, per host.** `--allow-network` hands over the host's network. A filtering proxy with an
-   allow-list would make "this build may fetch from crates.io and nowhere else" expressible.
+5. **Network, per host: done on Linux, open elsewhere.** `--allow-host` gives programs named hosts only,
+   through a host-side `CONNECT` proxy that is the one way out of the view's empty network namespace
+   (measured from inside, including a real HTTPS client against the internet). Still open: macOS (a
+   Seatbelt rule for the proxy's loopback port would do it and has not been built or measured), Windows
+   (an AppContainer cannot reach the host's loopback without an exemption that would widen it), the plan
+   asking for hosts in its scope instead of a flag, and any inspection of the tunnel's content.
 6. **A stronger backend for the people who need one.** The kernel is shared in every view. A microVM or a
    user-space kernel backend, selectable, with the same four-state report.
 

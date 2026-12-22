@@ -8,7 +8,7 @@
 use aporia_agent::ProviderSpec;
 use aporia_agent::isolation::IsolationConfig;
 use aporia_agent::provider::ModelProvider;
-use aporia_sandbox::{IsolationMode, NetworkAccess, SeccompProfile, check_exposure};
+use aporia_sandbox::{IsolationMode, NetworkAccess, NetworkFilter, SeccompProfile, check_exposure};
 use std::path::PathBuf;
 
 pub const DEFAULT_WORKDIR: &str = ".aporia/investigations";
@@ -191,6 +191,15 @@ impl NetworkFlag {
     }
 }
 
+/// `--allow-host` and the one flag that qualifies it.
+#[derive(Debug, Default)]
+struct HostFlags {
+    /// The hosts a project program may reach, and no others.
+    names: Vec<String>,
+    /// An allowed name may resolve to a private address.
+    private_addresses: bool,
+}
+
 /// The flags every investigation-starting command takes: the project, the objective, the provider,
 /// the working directory, the programs that may run, the three budgets and what those programs may
 /// see and reach.
@@ -205,6 +214,7 @@ pub struct StartFlags {
     max_tool_calls: usize,
     timeout_ms: u64,
     network: NetworkFlag,
+    hosts: HostFlags,
     can_ask_network: bool,
     allow_degraded: bool,
     require_hardening: bool,
@@ -240,6 +250,7 @@ impl StartFlags {
             max_tool_calls: defaults.max_tool_calls,
             timeout_ms: defaults.timeout_ms,
             network: NetworkFlag::Unset,
+            hosts: HostFlags::default(),
             can_ask_network: defaults.can_ask_network,
             allow_degraded: false,
             require_hardening: false,
@@ -264,6 +275,8 @@ impl StartFlags {
             "--max-tool-calls" => self.max_tool_calls = cursor.number("--max-tool-calls")?,
             "--timeout" => self.timeout_ms = cursor.number("--timeout")?,
             "--allow-network" => self.network = self.network.with_allow(),
+            "--allow-host" => self.hosts.names.push(cursor.value("--allow-host")?),
+            "--allow-private-addresses" => self.hosts.private_addresses = true,
             "--ask-network" => {
                 if !self.can_ask_network {
                     return Err(
@@ -331,6 +344,33 @@ impl StartFlags {
                     .to_string(),
             );
         }
+        if !self.hosts.names.is_empty() && self.network != NetworkFlag::Unset {
+            return Err(
+                "--allow-host gives programs only the hosts it names; it cannot be combined with --allow-network or --ask-network, which give the host's whole network"
+                    .to_string(),
+            );
+        }
+        if self.hosts.private_addresses && self.hosts.names.is_empty() {
+            return Err(
+                "--allow-private-addresses only means something with --allow-host".to_string(),
+            );
+        }
+        let network_hosts = if self.hosts.names.is_empty() {
+            None
+        } else {
+            let mut filter = NetworkFilter::parse(&self.hosts.names)
+                .map_err(|reason| format!("--allow-host: {reason}"))?;
+            // Checked now, not at the first command: a proxy variable that cannot be used is a
+            // reason not to start, and the message says which variable.
+            filter
+                .clone()
+                .with_upstream_from_env()
+                .map_err(|reason| format!("--allow-host: {reason}"))?;
+            if self.hosts.private_addresses {
+                filter = filter.with_private_addresses();
+            }
+            Some(filter)
+        };
         if self.allow_degraded && self.require_hardening {
             return Err(
                 "--require-hardening and --allow-degraded-sandbox contradict each other: one refuses to run without the kernel layers, the other runs without any isolation"
@@ -363,6 +403,7 @@ impl StartFlags {
                 NetworkAccess::Denied
             },
             ask_network: self.network == NetworkFlag::Ask,
+            network_hosts,
             expose_read_only,
             require_hardening: self.require_hardening,
             seccomp: self.seccomp,
@@ -415,6 +456,47 @@ mod tests {
             }
         }
         start.finish()
+    }
+
+    #[test]
+    fn hosts_are_a_narrow_grant_and_cannot_be_mixed_with_a_wide_one() {
+        let base = "proj --objective find --provider scripted:t.json";
+        let parsed = start(&format!(
+            "{base} --allow-host crates.io --allow-host *.crates.io:443"
+        ))
+        .unwrap();
+        let filter = parsed.isolation.network_hosts.expect("a filter");
+        assert_eq!(
+            filter.describe(),
+            vec!["crates.io".to_string(), "*.crates.io".to_string()]
+        );
+        assert!(!filter.allow_private_addresses);
+        assert_eq!(parsed.isolation.network, NetworkAccess::Denied);
+        let private = start(&format!(
+            "{base} --allow-host crates.io --allow-private-addresses"
+        ))
+        .unwrap();
+        assert!(
+            private
+                .isolation
+                .network_hosts
+                .expect("filter")
+                .allow_private_addresses
+        );
+        for wide in ["--allow-network", "--ask-network"] {
+            let error = start(&format!("{base} --allow-host crates.io {wide}")).unwrap_err();
+            assert!(error.contains("cannot be combined"), "{error}");
+        }
+        assert!(
+            start(&format!("{base} --allow-private-addresses"))
+                .unwrap_err()
+                .contains("--allow-host")
+        );
+        for bad in ["localhost", "[::1]", "a*.com", "example.com:0"] {
+            let error = start(&format!("{base} --allow-host {bad}")).unwrap_err();
+            assert!(error.starts_with("--allow-host:"), "{error}");
+        }
+        assert!(start(base).unwrap().isolation.network_hosts.is_none());
     }
 
     #[test]

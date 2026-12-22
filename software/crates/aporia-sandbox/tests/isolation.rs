@@ -691,6 +691,67 @@ fn many_tunnels_at_once_are_carried_and_each_is_counted() {
     server.join().expect("server");
 }
 
+/// A real HTTPS client, through the real allow-list, to the real internet. Not run by default: it needs
+/// a network, `python3`, and (where the host reaches the internet through a proxy) that proxy's
+/// variable. `cargo test -p aporia-sandbox --test isolation -- --ignored real_https`.
+#[test]
+#[ignore = "needs the internet and python3"]
+fn real_https_reaches_a_listed_host_and_is_refused_for_an_unlisted_one() {
+    require_isolation!();
+    let rig = rig("filter-real");
+    let policy = |hosts: &[&str]| {
+        let mut filter = aporia_sandbox::NetworkFilter::parse(hosts).expect("rules");
+        filter = filter.with_upstream_from_env().expect("proxy variable");
+        rig.policy().with_network_filter(filter)
+    };
+    let script = "import sys, urllib.request\n\
+        try:\n\
+        \tr = urllib.request.urlopen(sys.argv[1], timeout=20)\n\
+        \tprint('OK', r.status)\n\
+        except Exception as e:\n\
+        \tprint('FAILED', type(e).__name__, str(e)[:120])\n";
+    let run = |hosts: &[&str], url: &str| {
+        let argv = vec![
+            "/usr/bin/python3".to_string(),
+            "-c".to_string(),
+            script.to_string(),
+            url.to_string(),
+        ];
+        let spec = ExecSpec::new(argv)
+            .with_timeout(60_000)
+            .with_isolation(policy(hosts), Path::new(fixture()));
+        aporia_sandbox::exec_in(&rig.workspace, &spec)
+    };
+    let allowed = run(&["pypi.org"], "https://pypi.org/simple/pip/");
+    eprintln!(
+        "allowed: {} | {}",
+        allowed.stdout.text.trim(),
+        allowed.isolation.describe()
+    );
+    assert!(
+        allowed.stdout.text.starts_with("OK 200"),
+        "{} {}",
+        allowed.stdout.text,
+        allowed.stderr.text
+    );
+    assert_eq!(allowed.isolation.fact("net_filter_allowed"), Some("1"));
+    let refused = run(&["pypi.org"], "https://example.com/");
+    eprintln!(
+        "refused: {} | {}",
+        refused.stdout.text.trim(),
+        refused.isolation.describe()
+    );
+    assert!(
+        refused.stdout.text.starts_with("FAILED"),
+        "{}",
+        refused.stdout.text
+    );
+    assert_eq!(
+        refused.isolation.fact("net_filter_denied_hosts"),
+        Some("example.com:443")
+    );
+}
+
 #[test]
 fn the_proxy_variables_are_set_and_nothing_is_exempt() {
     require_isolation!();

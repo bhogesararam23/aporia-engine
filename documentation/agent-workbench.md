@@ -14,7 +14,7 @@ with it in a terminal:
 aporia agent <project-dir> --objective TEXT --provider PROVIDER \
     [--model NAME] [--api-key-env VAR] [--ca-file FILE] [--workdir DIR] \
     [--allow-exec PROGRAM]... [--allow-write] [--private-home] \
-    [--allow-network | --ask-network] [--allow-degraded-sandbox] [--require-hardening] [--seccomp-profile denylist|allowlist] [--expose-ro DIR]... \
+    [--allow-network | --ask-network | --allow-host HOST...] [--allow-degraded-sandbox] [--require-hardening] [--seccomp-profile denylist|allowlist] [--expose-ro DIR]... \
     [--max-turns N] [--max-tool-calls N] [--timeout MS] [--provider-timeout MS] [--batch]
 
 aporia agent list [--workdir DIR]
@@ -267,7 +267,7 @@ one crate in the workspace that may use `unsafe`:
 | `/dev` | `null`, `zero`, `full`, `random`, `urandom`, `/dev/fd` and the standard descriptors, a private `/dev/shm`; no devices |
 | `/etc` | only `passwd`, `group`, `nsswitch.conf`, `localtime`, the dynamic-linker cache and the CA bundle (and `resolv.conf`/`hosts` when the network is granted) |
 | `/proc` | the new PID namespace's: the program is process 1 of its own tree and sees no host process; **read-only** (Landlock) |
-| network | **none** (a network namespace with only loopback up) unless the session was started with `--allow-network` |
+| network | **none** (a network namespace with only loopback up) unless the session was started with `--allow-network` (the host's whole network) or `--allow-host` (named hosts only, below) |
 | privilege | every capability dropped (bounding, ambient, effective, permitted), `no_new_privs` set |
 | file access | a Landlock ruleset with the same paths the mounts expose and the same access; the directories above them can be walked through, not listed. Where the kernel has ABI 6, abstract Unix sockets and signals outside the program's own domain are out of reach, and the report says which ABI was in force |
 | system calls | by default a seccomp **denylist**: mounting and the new mount API, `setns`, nested user namespaces (`unshare` and `clone` with `CLONE_NEWUSER`; `clone3` answers `ENOSYS`), `bpf`, `perf_event_open`, `userfaultfd`, `io_uring`, keyrings, module loading, `kexec`, cross-process memory access, clock and hostname changes. With `--seccomp-profile allowlist` a default-deny filter of 215 calls (251 on x86-64) that answers `ENOSYS` to anything else. A foreign or x32 ABI kills the process in both |
@@ -323,6 +323,24 @@ A record written before this feature (no `isolation` field) resumes under the st
   the request from and refuses it, and it excludes `--allow-network`. The grant is still the host's whole
   network for every program of the plan, with the consequences listed next: what it adds is that the
   decision is made per plan, in the open, instead of by a flag at the start.
+- `--allow-host HOST` (repeatable) gives *project programs* only the hosts named, and nothing else
+  ("this build may fetch from `crates.io` and nowhere else"). A rule is `host`, `*.host` (subdomains, not
+  the apex) or either with `:port` (default 443), or an IPv4 address; `localhost`, a bare label, an IPv6
+  literal and an empty list are usage errors. It excludes `--allow-network` and `--ask-network`. **How it is
+  enforced (Linux):** the view keeps its empty network namespace, and the one way out is
+  `127.0.0.1:3128` inside it, which the launcher relays to a Unix socket where the host runs a `CONNECT`
+  proxy. The proxy judges the *name* in the request against the list before anything is looked up, resolves
+  it itself (the program has no resolver and no route, so a program that ignores `HTTPS_PROXY` has no
+  network at all), and refuses an address that is not on the public internet (loopback, private ranges,
+  link-local including the cloud metadata address, and the IPv6 forms that embed them) unless
+  `--allow-private-addresses` is given and the report says so. Where the host itself reaches the internet
+  through an `http://` proxy (`HTTPS_PROXY`), the filter's proxy goes through it, with its credentials held in
+  the host process only; the upstream then resolves the names, which the report states. Every result
+  names the rules and counts the connections allowed and denied; the denied hosts are listed.
+  **What it does not do:** it does not look inside the tunnel (an allowed host receives whatever the program
+  can read, and a host that relays for others is a way out), it serves `CONNECT` only (a plain-HTTP request
+  is refused), and it exists on Linux only: on macOS and Windows a program that asks for it is refused with
+  that reason, not run with more network.
 - `--allow-network` gives *project programs* the host's network. It is all or nothing for the session
   (it is not per command or per host), it is recorded in `session.started`, the plan approval says so, and
   the model cannot widen it. With a network the program can send anything it can read to anywhere, and
