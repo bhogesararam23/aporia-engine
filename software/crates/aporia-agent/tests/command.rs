@@ -53,6 +53,7 @@ fn scope(program: &str) -> Scope {
         allow_exec: vec![program.to_string()],
         allow_write: true,
         allow_network: false,
+        network_hosts: Vec::new(),
         max_turns: 8,
         max_tool_calls: 16,
         timeout_ms: 60_000,

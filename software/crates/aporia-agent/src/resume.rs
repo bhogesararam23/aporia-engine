@@ -395,6 +395,7 @@ fn replay_events(text: &str) -> Result<Replay, EngineError> {
                     allow_exec: Vec::new(),
                     allow_write: false,
                     allow_network: false,
+                    network_hosts: Vec::new(),
                     max_turns: limits.max_turns,
                     max_tool_calls: limits.max_tool_calls,
                     timeout_ms: limits.timeout_ms,

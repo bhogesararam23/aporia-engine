@@ -353,6 +353,7 @@ fn parse_scope(fields: &json::Fields) -> Result<ScopeRequest, ToolFailure> {
             "allow_exec",
             "allow_write",
             "allow_network",
+            "network_hosts",
             "max_turns",
             "max_tool_calls",
             "timeout_ms",
@@ -382,10 +383,19 @@ fn parse_scope(fields: &json::Fields) -> Result<ScopeRequest, ToolFailure> {
             )
         })?,
     };
+    // Optional: the hosts a plan needs, instead of the whole network. Checked as `--allow-host` is, so
+    // a mistake is refused here, with the reason, where the model can correct it.
+    let network_hosts = match json::field(scope, "network_hosts") {
+        None => Vec::new(),
+        Some(_) => json::string_array(scope, "network_hosts")?,
+    };
+    crate::scope::check_hosts(&network_hosts, allow_network)
+        .map_err(|reason| ToolFailure::new(ErrorClass::InvalidArguments, reason))?;
     Ok(ScopeRequest {
         allow_exec,
         allow_write,
         allow_network,
+        network_hosts,
         max_turns: json::u64_value(scope, "max_turns").map_err(ToolFailure::from)?,
         max_tool_calls: json::u64_value(scope, "max_tool_calls").map_err(ToolFailure::from)?,
         timeout_ms: json::u64_value(scope, "timeout_ms").map_err(ToolFailure::from)?,

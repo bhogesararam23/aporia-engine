@@ -551,7 +551,9 @@ impl IsolationReport {
                             if self.fact("net_filter_hosts").is_some_and(|h| !h.is_empty()) =>
                             format!(
                                 "filtered to {} ({} allowed, {} denied)",
-                                self.fact("net_filter_hosts").unwrap_or("?"),
+                                self.fact("net_filter_hosts")
+                                    .unwrap_or("?")
+                                    .replace(',', ", "),
                                 self.fact("net_filter_allowed").unwrap_or("0"),
                                 self.fact("net_filter_denied").unwrap_or("0"),
                             ),

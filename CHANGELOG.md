@@ -20,6 +20,12 @@ those are read later, possibly by another build.
   denied, and the denied hosts. Exclusive with `--allow-network` and `--ask-network`; refused by name on
   macOS and Windows. Tested from inside the view and, once by hand, with a real HTTPS client against the
   internet (200 for the listed host, 403 for another). See decision D10.
+- **A plan can ask for named hosts instead of the whole network.** Under `--ask-network` a plan's scope may
+  carry `network_hosts` (the `--allow-host` grammar) instead of `allow_network: true`; the model is told to
+  prefer it, a rule the grammar refuses is sent back with the reason, and both together are refused. The
+  approval prompt prints the hosts; a revision that adds a host the approved list does not already cover
+  is a scope expansion and is asked again (a wildcard covers what is under it, not its apex). The scope
+  record gains `network_hosts` only when asked for.
 - **Windows: an AppContainer filesystem and network boundary, probed from inside (#86, #122).** Each
   command on Windows now gets an AppContainer profile granted only the exposed paths (the host's access lists
   are edited for the command's lifetime and restored afterwards), no network capability (loopback

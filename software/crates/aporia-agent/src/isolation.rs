@@ -277,6 +277,29 @@ impl IsolationConfig {
     }
 }
 
+impl IsolationConfig {
+    /// The hosts a command of `role` may reach through the filtering proxy, if it is to be filtered:
+    /// the session's own `--allow-host` list, or the hosts the approved plan asked for inside a
+    /// session started with `--ask-network`. Never the instrument or `git`.
+    #[must_use]
+    pub fn network_filter_for(
+        &self,
+        role: Role,
+        scope: Option<&crate::scope::Scope>,
+    ) -> Option<NetworkFilter> {
+        if role != Role::Project {
+            return None;
+        }
+        if let Some(filter) = &self.network_hosts {
+            return Some(filter.clone());
+        }
+        if self.ask_network && self.network == NetworkAccess::Denied {
+            return scope.and_then(|scope| scope.host_filter().ok().flatten());
+        }
+        None
+    }
+}
+
 /// Which kind of command a view is for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Role {
@@ -345,10 +368,10 @@ impl IsolationSettings {
                     .expose_read_write(workspace)
                     .with_home(&private_home)
                     .with_network(self.config.network_for(role, approved));
-                if let Some(filter) = &self.config.network_hosts {
+                if let Some(filter) = self.config.network_filter_for(role, approved) {
                     // The host's own proxy is read when the command starts, not stored: a session
                     // resumed on another network uses that network's.
-                    policy = policy.with_network_filter(filter.clone().with_upstream_from_env()?);
+                    policy = policy.with_network_filter(filter.with_upstream_from_env()?);
                 }
                 let path = std::env::var("PATH").unwrap_or_default();
                 let found = toolchain(
@@ -400,6 +423,7 @@ mod tests {
             allow_exec: vec!["node".to_string()],
             allow_write: false,
             allow_network: network,
+            network_hosts: Vec::new(),
             max_turns: 4,
             max_tool_calls: 8,
             timeout_ms: 1_000,

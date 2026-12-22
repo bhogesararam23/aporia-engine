@@ -97,6 +97,26 @@ impl HostRule {
         }
     }
 
+    /// Does every connection `other` allows also pass this rule? True for the same rule, and for a
+    /// wildcard and any rule on the same port that names a host under it. Used to tell whether a plan's
+    /// request for hosts asks for more than the plan a person already approved.
+    #[must_use]
+    pub fn covers(&self, other: &Self) -> bool {
+        if self.port != other.port {
+            return false;
+        }
+        if self == other {
+            return true;
+        }
+        if self.subdomains {
+            other.host.len() > self.host.len() + 1
+                && other.host.ends_with(&self.host)
+                && other.host.as_bytes()[other.host.len() - self.host.len() - 1] == b'.'
+        } else {
+            !other.subdomains && self.host == other.host
+        }
+    }
+
     /// The rule as it was written, normalised: `*.crates.io` or `crates.io:8443`.
     #[must_use]
     pub fn describe(&self) -> String {
@@ -489,6 +509,27 @@ mod tests {
         assert!(!rule.allows("evilcrates.io", 443), "no dot, no subdomain");
         assert!(!rule.allows("crates.io.evil.example", 443));
         assert_eq!(rule.describe(), "*.crates.io");
+    }
+
+    #[test]
+    fn a_rule_covers_what_it_allows_and_a_wildcard_covers_what_is_under_it() {
+        let covers = |a: &str, b: &str| rule(a).covers(&rule(b));
+        assert!(covers("crates.io", "crates.io"));
+        assert!(covers("*.crates.io", "index.crates.io"));
+        assert!(covers("*.crates.io", "a.b.crates.io"));
+        assert!(covers("*.crates.io", "*.crates.io"));
+        assert!(covers("*.crates.io", "*.index.crates.io"));
+        assert!(
+            !covers("*.crates.io", "crates.io"),
+            "the apex is not under its own wildcard"
+        );
+        assert!(
+            !covers("crates.io", "*.crates.io"),
+            "one host does not cover its subdomains"
+        );
+        assert!(!covers("crates.io", "index.crates.io"));
+        assert!(!covers("crates.io", "crates.io:8443"));
+        assert!(!covers("*.crates.io", "evilcrates.io"));
     }
 
     #[test]

@@ -30,8 +30,9 @@ out="target/live-model/$(date +%Y%m%d-%H%M%S)"
 mkdir -p "$out"
 cargo build --release -p aporia-cli >/dev/null
 key_flags=()
-if [ -n "${APORIA_LIVE_KEY:-${!APORIA_LIVE_KEY_ENV:-}}" ]; then
-  key_flags=(--api-key-env "${APORIA_LIVE_KEY_ENV:-APORIA_LIVE_KEY}")
+key_env="${APORIA_LIVE_KEY_ENV:-APORIA_LIVE_KEY}"
+if [ -n "${!key_env:-}" ]; then
+  key_flags=(--api-key-env "$key_env")
 fi
 set +e
 ./target/release/aporia agent "$project" --objective "$objective" \

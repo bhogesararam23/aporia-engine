@@ -123,6 +123,21 @@ fn transcript_asking_for_the_network(into: &Path) -> PathBuf {
     path
 }
 
+/// The demonstration's transcript, with the plan's scope asking for named hosts only.
+fn transcript_asking_for_hosts(into: &Path, hosts: &str) -> PathBuf {
+    let original =
+        std::fs::read_to_string(demo_project().join("transcript.json")).expect("transcript");
+    let asked = original.replacen(
+        "\"scope\": {",
+        &format!("\"scope\": {{\n                \"network_hosts\": {hosts},"),
+        1,
+    );
+    assert_ne!(asked, original, "the transcript has no scope to extend");
+    let path = into.join("transcript-asks-hosts.json");
+    std::fs::write(&path, asked).expect("write");
+    path
+}
+
 fn only_journal(workdir: &Path) -> String {
     let record = std::fs::read_dir(workdir.join("investigations"))
         .expect("records")
@@ -320,6 +335,119 @@ fn allow_host_contradictions_and_mistakes_are_usage_errors_before_anything_start
         );
     }
     assert!(!workdir.path().join("investigations").exists());
+}
+
+#[test]
+fn a_plan_that_asks_for_hosts_gets_those_hosts_and_the_results_say_so() {
+    if !node_available() || !cfg!(target_os = "linux") || !common::view_expected() {
+        eprintln!("skipped: a host allow-list needs Linux, a view and node");
+        return;
+    }
+    let workdir = Temp::new("work");
+    let mut flags = base_flags(workdir.path());
+    let transcript =
+        transcript_asking_for_hosts(workdir.path(), "[\"crates.io\", \"*.crates.io\"]");
+    let at = flags
+        .iter()
+        .position(|flag| flag == "--provider")
+        .expect("provider flag")
+        + 1;
+    flags[at] = format!("scripted:{}", transcript.display());
+    flags.push("--ask-network".to_string());
+    flags.extend(isolation_flags());
+    let ran = aporia(&flags);
+    assert_eq!(ran.code, Some(Exit::Suspicious.code()), "{}", ran.stderr);
+    let journal = only_journal(workdir.path());
+    assert!(
+        journal.contains("\"network_hosts\":[\"crates.io\",\"*.crates.io\"]"),
+        "the approved scope records the hosts that were asked for and granted"
+    );
+    assert!(
+        journal.contains("filtered to crates.io, *.crates.io"),
+        "the results say the programs ran with those hosts and no others: {:?}",
+        journal
+            .lines()
+            .filter(|line| line.contains("isolation") || line.contains("refus"))
+            .map(|line| line.chars().take(600).collect::<String>())
+            .take(4)
+            .collect::<Vec<_>>()
+    );
+    assert!(
+        !network_was_granted(&journal),
+        "hosts are not the host's whole network and must not be reported as it"
+    );
+}
+
+#[test]
+fn the_approval_prompt_names_the_hosts_a_plan_asks_for() {
+    let workdir = Temp::new("work");
+    let mut flags = base_flags(workdir.path());
+    let transcript = transcript_asking_for_hosts(workdir.path(), "[\"crates.io\"]");
+    let at = flags
+        .iter()
+        .position(|flag| flag == "--provider")
+        .expect("provider flag")
+        + 1;
+    flags[at] = format!("scripted:{}", transcript.display());
+    flags.push("--ask-network".to_string());
+    flags.extend(isolation_flags());
+    let ran = aporia(&flags);
+    assert!(
+        ran.stdout
+            .contains("NETWORK to only these hosts for those programs: crates.io"),
+        "a person approving must be told which hosts: {}",
+        ran.stdout
+    );
+    assert!(
+        !ran.stdout.contains("HOST NETWORK for those programs"),
+        "{}",
+        ran.stdout
+    );
+}
+
+#[test]
+fn a_plan_cannot_ask_for_hosts_in_a_session_that_did_not_enable_asking_or_ask_for_bad_ones() {
+    let workdir = Temp::new("work");
+    let at = |flags: &[String]| {
+        flags
+            .iter()
+            .position(|flag| flag == "--provider")
+            .expect("provider")
+            + 1
+    };
+    // Without --ask-network.
+    let mut flags = base_flags(workdir.path());
+    let transcript = transcript_asking_for_hosts(workdir.path(), "[\"crates.io\"]");
+    let index = at(&flags);
+    flags[index] = format!("scripted:{}", transcript.display());
+    flags.extend(isolation_flags());
+    let ran = aporia(&flags);
+    let journal = only_journal(workdir.path());
+    assert!(
+        !journal.contains("task.completed"),
+        "exit {:?}: {}",
+        ran.code,
+        ran.stderr
+    );
+    assert!(
+        journal.contains("--ask-network"),
+        "the refusal names the flag that would permit it"
+    );
+    // With it, but naming a host the grammar refuses: the model is told why, and no task runs.
+    let other = Temp::new("work2");
+    let mut flags = base_flags(other.path());
+    let bad = transcript_asking_for_hosts(other.path(), "[\"localhost\"]");
+    let index = at(&flags);
+    flags[index] = format!("scripted:{}", bad.display());
+    flags.push("--ask-network".to_string());
+    flags.extend(isolation_flags());
+    aporia(&flags);
+    let journal = only_journal(other.path());
+    assert!(!journal.contains("task.completed"));
+    assert!(
+        journal.contains("network_hosts"),
+        "the refusal names the field"
+    );
 }
 
 #[test]

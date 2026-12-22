@@ -314,7 +314,15 @@ A record written before this feature (no `isolation` field) resumes under the st
 
 ### Permissions you can grant
 
-- `--ask-network` lets a *plan* ask for the host's network, and a person decide. It is a ceiling, not a
+- `--ask-network` lets a *plan* ask for the network, and a person decide: either the host's whole network
+  (`scope.allow_network: true`) or, narrower and preferred, only the hosts it names
+  (`scope.network_hosts: ["crates.io", "*.crates.io"]`, the grammar of `--allow-host`; the two cannot be
+  asked together, and a rule the grammar refuses is sent back to the model with the reason). The approval
+  prompt prints "NETWORK to only these hosts for those programs: ..."; a revision that adds a host the
+  approved list does not already cover (a wildcard covers what is under it, not its apex) is a scope
+  expansion and is put to the person again, and giving one back never is. The rest below is about the
+  whole-network form.
+- The whole-network form of `--ask-network`: a *plan* asks for the host's network, and a person decides. It is a ceiling, not a
   grant: nothing reaches the network unless the plan's `scope.allow_network` is true **and** the plan is
   approved (the approval prompt then says "HOST NETWORK for those programs: asked for"). A plan that does
   not ask, or a session that was not started with the flag (a plan that asks then is refused, naming

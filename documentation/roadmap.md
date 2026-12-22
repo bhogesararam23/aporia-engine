@@ -91,8 +91,9 @@ Open, in order of value:
    through a host-side `CONNECT` proxy that is the one way out of the view's empty network namespace
    (measured from inside, including a real HTTPS client against the internet). Still open: macOS (a
    Seatbelt rule for the proxy's loopback port would do it and has not been built or measured), Windows
-   (an AppContainer cannot reach the host's loopback without an exemption that would widen it), the plan
-   asking for hosts in its scope instead of a flag, and any inspection of the tunnel's content.
+   (an AppContainer cannot reach the host's loopback without an exemption that would widen it), and any
+   inspection of the tunnel's content. A plan can already ask for named hosts in its scope
+   (`scope.network_hosts`, under `--ask-network`), and a person approves the list.
 6. **A stronger backend for the people who need one.** The kernel is shared in every view. A microVM or a
    user-space kernel backend, selectable, with the same four-state report.
 
