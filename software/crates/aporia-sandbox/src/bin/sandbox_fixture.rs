@@ -70,10 +70,10 @@ fn main() {
         }
         Some("spin" | "alloc" | "hold" | "tree" | "write" | "tasks" | "limits") => misbehave(&args),
         Some(
-            "read" | "put" | "list" | "connect" | "udp" | "unix" | "kill" | "pids" | "mount"
-            | "chroot" | "sethostname" | "detach" | "uname" | "status" | "loopback" | "abstract"
-            | "syscall" | "fds" | "link" | "rename" | "truncate" | "mkdir" | "fill" | "poke"
-            | "appcontainer" | "nulchild" | "nulvariants" | "child",
+            "read" | "put" | "list" | "connect" | "viaproxy" | "viaproxy-many" | "udp" | "unix"
+            | "kill" | "pids" | "mount" | "chroot" | "sethostname" | "detach" | "uname" | "status"
+            | "loopback" | "abstract" | "syscall" | "fds" | "link" | "rename" | "truncate"
+            | "mkdir" | "fill" | "poke" | "appcontainer" | "nulchild" | "nulvariants" | "child",
         ) => probe(&args),
         _ => {
             eprintln!(
@@ -333,6 +333,38 @@ fn probe(args: &[String]) {
                     .map_err(|error| error.to_string())
                 }),
         ),
+        // viaproxy HOST:PORT [PAYLOAD]: ask the proxy named by HTTPS_PROXY for a tunnel, and report the
+        // status line; with a payload, send it through the tunnel and report the first bytes back.
+        "viaproxy" => report(
+            "viaproxy",
+            via_proxy(arg(1), args.get(2).map(String::as_str)),
+        ),
+        // viaproxy-many HOST:PORT N: N tunnels open at the same time, each carrying its own payload.
+        "viaproxy-many" => {
+            let count: usize = arg(2).parse().unwrap_or(1);
+            let target = arg(1).to_string();
+            let workers: Vec<_> = (0..count)
+                .map(|index| {
+                    let target = target.clone();
+                    std::thread::spawn(move || {
+                        let payload = format!("tunnel-{index}");
+                        via_proxy(&target, Some(&payload))
+                            .is_ok_and(|said| said.ends_with(&format!("| {payload}")))
+                    })
+                })
+                .collect();
+            let carried = workers
+                .into_iter()
+                .map(|worker| worker.join().unwrap_or(false))
+                .filter(|ok| *ok)
+                .count();
+            report(
+                "viaproxy-many",
+                Ok(format!(
+                    "{carried} of {count} tunnels carried their payload"
+                )),
+            );
+        }
         "udp" => report(
             "udp",
             std::net::UdpSocket::bind("0.0.0.0:0")
@@ -525,4 +557,48 @@ fn abstract_connect(name: &str) -> Result<String, String> {
 #[cfg(not(target_os = "linux"))]
 fn abstract_connect(_name: &str) -> Result<String, String> {
     Err("not a Linux probe".to_string())
+}
+
+/// What a program that honours `HTTPS_PROXY` does: `CONNECT host:port`, read the answer.
+fn via_proxy(target: &str, payload: Option<&str>) -> Result<String, String> {
+    use std::io::Read;
+    let proxy = std::env::var("HTTPS_PROXY").map_err(|_| "HTTPS_PROXY is not set".to_string())?;
+    let address = proxy
+        .strip_prefix("http://")
+        .ok_or_else(|| format!("not an http proxy: {proxy}"))?
+        .parse::<std::net::SocketAddr>()
+        .map_err(|error| error.to_string())?;
+    let mut stream =
+        std::net::TcpStream::connect_timeout(&address, std::time::Duration::from_secs(3))
+            .map_err(|error| format!("cannot reach the proxy: {error}"))?;
+    stream
+        .set_read_timeout(Some(std::time::Duration::from_secs(5)))
+        .map_err(|error| error.to_string())?;
+    stream
+        .write_all(format!("CONNECT {target} HTTP/1.1\r\nHost: {target}\r\n\r\n").as_bytes())
+        .map_err(|error| error.to_string())?;
+    let mut head = Vec::new();
+    let mut byte = [0_u8; 1];
+    while !head.ends_with(b"\r\n\r\n") {
+        match stream.read(&mut byte) {
+            Ok(0) | Err(_) => break,
+            Ok(_) => head.push(byte[0]),
+        }
+    }
+    let head = String::from_utf8_lossy(&head).to_string();
+    let status = head.lines().next().unwrap_or("").to_string();
+    let Some(payload) = payload else {
+        return Ok(status);
+    };
+    if !status.contains(" 200 ") {
+        return Ok(status);
+    }
+    stream
+        .write_all(payload.as_bytes())
+        .map_err(|error| error.to_string())?;
+    let mut reply = vec![0_u8; payload.len()];
+    stream
+        .read_exact(&mut reply)
+        .map_err(|error| error.to_string())?;
+    Ok(format!("{status} | {}", String::from_utf8_lossy(&reply)))
 }

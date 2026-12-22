@@ -586,7 +586,63 @@ fn measured_report(isolated: Option<&Isolated>, fallback: IsolationReport) -> Is
     }
     let mut measured = measured;
     cgroup_facts(&isolated.cgroup, &mut measured);
+    #[cfg(unix)]
+    if let Some(proxy) = &isolated.proxy {
+        proxy_facts(proxy, &mut measured);
+    }
     IsolationReport::enforced(measured, isolated.network)
+}
+
+/// What the filtering proxy decided for this command, as facts the report keeps next to the ones the
+/// launcher measured: the rules, how many connections were allowed and denied, and the hosts denied.
+#[cfg(unix)]
+fn proxy_facts(proxy: &ProxyHandle, measured: &mut Vec<(String, String)>) {
+    use crate::netproxy::Verdict;
+    // The command has ended, so its tunnels are closing; give the last of them a moment to record.
+    proxy.settle(Duration::from_secs(2));
+    let summary = proxy.summary();
+    measured.push(("net_filter_hosts".to_string(), proxy.rules().join(",")));
+    if let Some(via) = proxy.upstream_address() {
+        measured.push(("net_filter_via".to_string(), via));
+    }
+    if proxy.allows_private_addresses() {
+        measured.push((
+            "net_filter_private_addresses".to_string(),
+            "allowed".to_string(),
+        ));
+    }
+    measured.push((
+        "net_filter_allowed".to_string(),
+        summary.allowed.to_string(),
+    ));
+    measured.push(("net_filter_denied".to_string(), summary.denied.to_string()));
+    measured.push(("net_filter_sent".to_string(), summary.sent.to_string()));
+    measured.push((
+        "net_filter_received".to_string(),
+        summary.received.to_string(),
+    ));
+    let mut denied: Vec<String> = Vec::new();
+    for event in &summary.events {
+        if matches!(event.verdict, Verdict::Denied(_)) {
+            let name = if event.port == 0 {
+                event.host.clone()
+            } else {
+                format!("{}:{}", event.host, event.port)
+            };
+            if !denied.contains(&name) {
+                denied.push(name);
+            }
+        }
+    }
+    if !denied.is_empty() {
+        measured.push(("net_filter_denied_hosts".to_string(), denied.join(",")));
+    }
+    if summary.truncated {
+        measured.push((
+            "net_filter_events_truncated".to_string(),
+            "true".to_string(),
+        ));
+    }
 }
 
 /// The most tasks a command's tree may hold when a cgroup bounds it.
@@ -660,6 +716,15 @@ impl Drop for ScratchDir {
     }
 }
 
+/// The host half of per-host network filtering. Only Unix has one (it is a Unix socket, and only Linux
+/// builds a view that can use it); elsewhere a policy that asks for a filter is refused before a plan is
+/// made, so this is never constructed.
+#[cfg(unix)]
+type ProxyHandle = crate::netproxy::FilterProxy;
+#[cfg(not(unix))]
+#[derive(Debug)]
+struct ProxyHandle;
+
 /// What a command is run with when the launcher builds a view for it.
 #[derive(Debug)]
 struct Isolated {
@@ -672,6 +737,11 @@ struct Isolated {
     /// directories the Seatbelt profile makes writable on macOS.
     home: String,
     tmp: String,
+    /// The filtering proxy, when the policy grants named hosts only. Dropped with the plan, after the
+    /// report has been read from it.
+    #[cfg_attr(not(unix), allow(dead_code))]
+    // only Unix has a proxy; read when the report is made
+    proxy: Option<ProxyHandle>,
     /// The Windows container and the access granted to it. Declared before the scratch directory so
     /// that the grants are revoked, and the profile deleted, before the directory they name goes.
     #[cfg(windows)]
@@ -697,6 +767,88 @@ struct Plan {
     limits: LimitReport,
     isolated: Option<Isolated>,
     isolation: IsolationReport,
+}
+
+/// The cgroup that bounds the command's whole process tree, or why there is none.
+fn tree_cgroup(spec: &ExecSpec) -> Result<Cgroup, String> {
+    if spec.limits.memory_bytes.is_none() && spec.limits.tasks.is_none() {
+        Err(
+            "no memory or task limit was requested, so there is nothing for a cgroup to bound"
+                .to_string(),
+        )
+    } else {
+        Cgroup::create(CgroupLimits {
+            memory_bytes: spec.limits.memory_bytes,
+            // A tree needs far fewer tasks than a host-wide process count plus a margin.
+            tasks: spec.limits.tasks.map(|tasks| tasks.min(MAX_TREE_TASKS)),
+        })
+    }
+}
+
+/// Start the host half of the network filter, when the policy has one. A filter that cannot start is a
+/// refusal: the command would otherwise run with less network than it was promised and no way to say so.
+#[cfg(unix)]
+fn start_filter(
+    spec: &ExecSpec,
+    policy: &IsolationPolicy,
+    scratch: &Path,
+) -> Result<Option<ProxyHandle>, Box<Refusal>> {
+    let Some(filter) = &policy.network_filter else {
+        return Ok(None);
+    };
+    crate::netproxy::FilterProxy::start(filter.clone(), &scratch.join("net.sock"))
+        .map(Some)
+        .map_err(|reason| {
+            Box::new(Refusal {
+                reason: format!("the network filter could not start: {reason}"),
+                limits: LimitReport::not_applied(&spec.limits, "the command was not started"),
+                isolation: IsolationReport::refused(&reason),
+            })
+        })
+}
+
+#[cfg(not(unix))]
+#[allow(clippy::unnecessary_wraps)] // the same signature as the Unix one, which can fail
+fn start_filter(
+    _spec: &ExecSpec,
+    _policy: &IsolationPolicy,
+    _scratch: &Path,
+) -> Result<Option<ProxyHandle>, Box<Refusal>> {
+    Ok(None)
+}
+
+/// The variables that point a program at the relay inside the view. Nothing is exempt from the proxy:
+/// `NO_PROXY` is empty, and a program that ignores all of these has no network at all.
+fn proxy_environment() -> Vec<(String, String)> {
+    #[cfg(target_os = "linux")]
+    let url = format!("http://127.0.0.1:{}", crate::jail::PROXY_PORT);
+    #[cfg(not(target_os = "linux"))]
+    let url = String::new();
+    let mut vars = Vec::new();
+    for name in [
+        "HTTPS_PROXY",
+        "https_proxy",
+        "HTTP_PROXY",
+        "http_proxy",
+        "ALL_PROXY",
+        "all_proxy",
+    ] {
+        vars.push((name.to_string(), url.clone()));
+    }
+    for name in ["NO_PROXY", "no_proxy"] {
+        vars.push((name.to_string(), String::new()));
+    }
+    vars
+}
+
+#[cfg(unix)]
+fn proxy_socket(proxy: Option<&ProxyHandle>) -> Option<&Path> {
+    proxy.map(crate::netproxy::FilterProxy::socket)
+}
+
+#[cfg(not(unix))]
+fn proxy_socket(_proxy: Option<&ProxyHandle>) -> Option<&Path> {
+    None
 }
 
 /// A command that will not be run, and what to say about why.
@@ -765,24 +917,19 @@ fn plan_command(directory: &Path, spec: &ExecSpec) -> Result<Plan, Box<Refusal>>
         })
     })?;
     let report = scratch.0.join("report");
-    let cgroup = if spec.limits.memory_bytes.is_none() && spec.limits.tasks.is_none() {
-        Err(
-            "no memory or task limit was requested, so there is nothing for a cgroup to bound"
-                .to_string(),
-        )
-    } else {
-        Cgroup::create(CgroupLimits {
-            memory_bytes: spec.limits.memory_bytes,
-            // A tree needs far fewer tasks than a host-wide process count plus a margin.
-            tasks: spec.limits.tasks.map(|tasks| tasks.min(MAX_TREE_TASKS)),
-        })
-    };
+    let cgroup = tree_cgroup(spec);
+    let proxy = start_filter(spec, policy, &scratch.0)?;
+    let mut env = policy.env.clone();
+    if policy.network_filter.is_some() {
+        env.extend(proxy_environment());
+    }
     let request = IsolationRequest {
         policy,
         cwd: directory,
         scratch: &scratch.0,
         report: &report,
         cgroup: cgroup.as_ref().ok(),
+        net_proxy: proxy_socket(proxy.as_ref()),
     };
     let argv = launcher_argv(launcher, &spec.limits, Some(&request), &spec.argv);
     let limits = if spec.limits.any() {
@@ -796,10 +943,11 @@ fn plan_command(directory: &Path, spec: &ExecSpec) -> Result<Plan, Box<Refusal>>
         isolated: Some(Isolated {
             network: policy.network,
             report,
-            env: policy.env.clone(),
+            env,
             cgroup,
             home: SANDBOX_HOME.to_string(),
             tmp: SANDBOX_TMP.to_string(),
+            proxy,
             #[cfg(windows)]
             _view: None,
             _scratch: scratch,
@@ -919,6 +1067,7 @@ fn plan_seatbelt(
             cgroup: Err("cgroups are a Linux mechanism".to_string()),
             home: home.to_string_lossy().to_string(),
             tmp: tmp.to_string_lossy().to_string(),
+            proxy: None,
             #[cfg(windows)]
             _view: None,
             _scratch: scratch,
@@ -1167,6 +1316,7 @@ fn plan_appcontainer(
             cgroup: Err("cgroups are a Linux mechanism".to_string()),
             home: home.to_string_lossy().to_string(),
             tmp: tmp.to_string_lossy().to_string(),
+            proxy: None,
             _view: Some(WindowsView {
                 _grants: grants,
                 _container: container,
@@ -1244,6 +1394,12 @@ fn isolation_unavailable(
     if !cfg!(any(target_os = "linux", target_os = "macos", windows)) {
         return Some(format!(
             "filesystem and network isolation is implemented on Linux (namespaces, Landlock, seccomp), macOS (Seatbelt) and Windows (AppContainer) only, and this is {}",
+            std::env::consts::OS
+        ));
+    }
+    if policy.network_filter.is_some() && !cfg!(target_os = "linux") {
+        return Some(format!(
+            "a per-host network allow-list is implemented on Linux only (the view's empty network namespace is what makes the proxy the one way out); on {} the choices are no network or the host's whole network",
             std::env::consts::OS
         ));
     }

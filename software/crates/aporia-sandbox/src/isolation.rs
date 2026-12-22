@@ -71,6 +71,11 @@ impl NetworkAccess {
 pub struct IsolationPolicy {
     pub mode: IsolationMode,
     pub network: NetworkAccess,
+    /// A grant narrower than the host's network: only these hosts, reached through a filtering proxy
+    /// (see `netproxy.rs`). It is `Some` only together with [`NetworkAccess::Denied`]: the view's
+    /// network namespace stays empty and the proxy is the one way out of it. Linux only; elsewhere a
+    /// policy that has one is refused.
+    pub network_filter: Option<crate::netfilter::NetworkFilter>,
     /// Paths visible read-only, at the same absolute path as on the host: system directories, the
     /// toolchain, a dependency cache the person exposed.
     pub read_only: Vec<PathBuf>,
@@ -135,6 +140,7 @@ impl IsolationPolicy {
         Self {
             mode: IsolationMode::Enforce,
             network: NetworkAccess::Denied,
+            network_filter: None,
             read_only: Vec::new(),
             read_write: Vec::new(),
             home: None,
@@ -180,6 +186,15 @@ impl IsolationPolicy {
         self
     }
 
+    /// Let the command reach only these hosts, through a filtering proxy. This replaces any grant of
+    /// the host's whole network: the two cannot both be true.
+    #[must_use]
+    pub fn with_network_filter(mut self, filter: crate::netfilter::NetworkFilter) -> Self {
+        self.network = NetworkAccess::Denied;
+        self.network_filter = Some(filter);
+        self
+    }
+
     #[must_use]
     pub fn expose_read_only(mut self, path: &Path) -> Self {
         self.read_only.push(path.to_path_buf());
@@ -214,14 +229,28 @@ impl IsolationPolicy {
                     .collect(),
             )
         };
-        Json::object(vec![
+        let mut fields = vec![
             ("mode", Json::text(self.mode.as_str())),
             ("network", Json::text(self.network.as_str())),
             ("read_only", paths(&self.read_only)),
             ("read_write", paths(&self.read_write)),
             ("private_home", Json::Bool(true)),
             ("tmp_bytes", Json::count(self.tmp_bytes)),
-        ])
+        ];
+        // Only when there is a filter, so a record of a policy without one is what it always was.
+        if let Some(filter) = &self.network_filter {
+            fields.push((
+                "network_hosts",
+                Json::Arr(filter.describe().iter().map(Json::text).collect()),
+            ));
+            if filter.allow_private_addresses {
+                fields.push(("network_private_addresses", Json::Bool(true)));
+            }
+            if let Some(via) = &filter.upstream {
+                fields.push(("network_via", Json::text(via.address())));
+            }
+        }
+        Json::object(fields)
     }
 }
 
@@ -375,6 +404,25 @@ impl IsolationReport {
             "the workspace and the private home are writable, and what a command writes there persists for the commands after it".to_string(),
         ]);
         match network {
+            NetworkAccess::Denied if !fact("net_filter_hosts").is_empty() => {
+                let via = if fact("net_filter_via").is_empty() {
+                    String::new()
+                } else {
+                    format!(
+                        "; the host reaches the internet through its own proxy {}, which resolves the names, so whether a name resolves to a private address is that proxy's check and not this one's",
+                        fact("net_filter_via")
+                    )
+                };
+                let private = if fact("net_filter_private_addresses").is_empty() {
+                    ""
+                } else {
+                    "; names that resolve to loopback and private addresses were ALLOWED by the policy"
+                };
+                not_enforced.push(format!(
+                    "network filtered to {}: the view's network namespace is empty and the one way out is a host proxy that judges the name in a CONNECT request, so a program that ignores HTTPS_PROXY has no network at all; the proxy cannot see inside the tunnel, so what the command sends to an allowed host is not inspected, and an allowed host that relays for others is a way out{via}{private}",
+                    fact("net_filter_hosts"),
+                ));
+            }
             NetworkAccess::Denied => not_enforced.push(
                 "network denied by an empty network namespace; a path through an already-open descriptor or a shared filesystem socket is outside what this blocks (none is exposed)".to_string(),
             ),
@@ -499,6 +547,14 @@ impl IsolationReport {
                 format!(
                     "isolation enforced (private root; network {}; {} mounts; {}; {}; {})",
                     match self.fact("network_interfaces") {
+                        Some("lo")
+                            if self.fact("net_filter_hosts").is_some_and(|h| !h.is_empty()) =>
+                            format!(
+                                "filtered to {} ({} allowed, {} denied)",
+                                self.fact("net_filter_hosts").unwrap_or("?"),
+                                self.fact("net_filter_allowed").unwrap_or("0"),
+                                self.fact("net_filter_denied").unwrap_or("0"),
+                            ),
                         Some("lo") => "denied".to_string(),
                         Some(other) => format!("INTERFACES {other}"),
                         None => "unknown".to_string(),

@@ -342,6 +342,15 @@ pub fn from_measured(measured: &[(String, String)], network_granted: bool) -> Ve
             Degraded,
             "the host's network, by an explicit grant (--allow-network)",
         )
+    } else if facts.get("network_interfaces") == "lo" && !facts.get("net_filter_hosts").is_empty() {
+        Protection::new(
+            "network",
+            Enforced,
+            format!(
+                "an empty network namespace; the one way out is a CONNECT proxy that allows {}",
+                facts.get("net_filter_hosts")
+            ),
+        )
     } else if facts.get("network_interfaces") == "lo" {
         Protection::new(
             "network",

@@ -343,6 +343,9 @@ pub(crate) struct IsolationRequest<'a> {
     pub report: &'a Path,
     /// The cgroup the launcher joins before it creates anything, if one could be made.
     pub cgroup: Option<&'a crate::cgroup::Cgroup>,
+    /// The socket of the host's filtering proxy, when the policy grants named hosts only. The launcher
+    /// relays a loopback port inside the view to it.
+    pub net_proxy: Option<&'a Path>,
 }
 
 /// The argv that makes `launcher` run `argv` under `limits`, and under `isolation` when given.
@@ -394,6 +397,9 @@ pub(crate) fn launcher_argv(
         }
         if let Some(cgroup) = request.cgroup {
             line.extend(["--cgroup".to_string(), path(cgroup.path())]);
+        }
+        if let Some(proxy) = request.net_proxy {
+            line.extend(["--net-proxy".to_string(), path(proxy)]);
         }
         line.extend(["--scratch".to_string(), path(request.scratch)]);
         line.extend(["--report".to_string(), path(request.report)]);
@@ -528,6 +534,7 @@ fn parse_launch_args(args: &[String]) -> Result<LaunchArgs, String> {
         require_hardening: false,
         landlock_abi_cap: None,
         cgroup: None,
+        net_proxy: None,
         seccomp: crate::isolation::SeccompProfile::Denylist,
     };
     let mut index = 0;
@@ -574,6 +581,8 @@ fn parse_launch_args(args: &[String]) -> Result<LaunchArgs, String> {
             },
             #[cfg(target_os = "linux")]
             "--cgroup" => iso.cgroup = Some(PathBuf::from(value)),
+            #[cfg(target_os = "linux")]
+            "--net-proxy" => iso.net_proxy = Some(PathBuf::from(value)),
             #[cfg(target_os = "linux")]
             "--seccomp" => iso.seccomp = crate::isolation::SeccompProfile::parse(value)?,
             #[cfg(target_os = "linux")]
