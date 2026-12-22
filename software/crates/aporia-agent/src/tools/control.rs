@@ -24,6 +24,75 @@ const MAX_TASKS: usize = 32;
 const MAX_TEXT: usize = 4096;
 const MAX_LIST: usize = 32;
 
+/// The fields each part of a plan takes. The schema below and the parsers read these same lists, and a
+/// test holds the schema's property names to them, so a field cannot be added to one and not the other.
+const PLAN_FIELDS: [&str; 5] = ["objective", "gaps", "tasks", "scope", "success_criteria"];
+const GAP_FIELDS: [&str; 6] = ["id", "title", "priority", "why", "condition", "evidence"];
+const TASK_FIELDS: [&str; 10] = [
+    "id",
+    "title",
+    "question",
+    "gap_ids",
+    "depends_on",
+    "method",
+    "expected_evidence",
+    "success_criteria",
+    "estimated_cost",
+    "risk",
+];
+const SCOPE_FIELDS: [&str; 7] = [
+    "allow_exec",
+    "allow_write",
+    "allow_network",
+    "network_hosts",
+    "max_turns",
+    "max_tool_calls",
+    "timeout_ms",
+];
+
+/// The argument schema of `propose_plan` and `revise_plan`, spelled out to the field.
+///
+/// It used to say only `"items":{"type":"object"}` for the gaps and the tasks and `"type":"object"` for the
+/// scope, which left a model to guess the field names from the prose of the prompt. Two different models
+/// (Qwen3-4B and Qwen3-30B-A3B) both guessed `description` for a gap in their first plan, and a server that
+/// builds a grammar from the schema (`llama.cpp` does, for tool calls) could not have refused it. With the
+/// fields named, such a server cannot produce an unknown one, and a model that reads the schema is told.
+const PLAN_SCHEMA: &str = concat!(
+    r#"{"type":"object","properties":{"#,
+    r#""objective":{"type":"string","minLength":1,"maxLength":4096,"description":"what the investigation is to find out or change"},"#,
+    r#""gaps":{"type":"array","minItems":1,"maxItems":16,"description":"what the project does not yet know or has wrong, each backed by evidence already recorded","items":{"type":"object","properties":{"#,
+    r#""id":{"type":"string","minLength":1,"maxLength":64,"description":"a short unique id such as G1: letters, digits, _ and - only"},"#,
+    r#""title":{"type":"string","minLength":1,"maxLength":4096},"#,
+    r#""priority":{"type":"string","enum":["critical","high","recommended","exploratory"]},"#,
+    r#""why":{"type":"string","minLength":1,"maxLength":4096,"description":"why this gap matters"},"#,
+    r#""condition":{"type":"string","minLength":1,"maxLength":4096,"description":"the observable condition in the project that shows the gap"},"#,
+    r#""evidence":{"type":"array","minItems":1,"maxItems":32,"items":{"type":"string"},"description":"evidence ids the investigation already recorded, such as F1 or I2"}"#,
+    r#"},"required":["id","title","priority","why","condition","evidence"],"additionalProperties":false}},"#,
+    r#""tasks":{"type":"array","minItems":1,"maxItems":32,"description":"ordered steps, each serving at least one gap","items":{"type":"object","properties":{"#,
+    r#""id":{"type":"string","minLength":1,"maxLength":64,"description":"a short unique id such as T1: letters, digits, _ and - only"},"#,
+    r#""title":{"type":"string","minLength":1,"maxLength":4096},"#,
+    r#""question":{"type":"string","minLength":1,"maxLength":4096,"description":"what this step answers"},"#,
+    r#""gap_ids":{"type":"array","minItems":1,"maxItems":32,"items":{"type":"string"},"description":"ids of the gaps above that this step serves"},"#,
+    r#""depends_on":{"type":"array","maxItems":32,"items":{"type":"string"},"description":"ids of tasks that must finish first; empty for none"},"#,
+    r#""method":{"type":"string","minLength":1,"maxLength":4096},"#,
+    r#""expected_evidence":{"type":"string","minLength":1,"maxLength":4096},"#,
+    r#""success_criteria":{"type":"string","minLength":1,"maxLength":4096},"#,
+    r#""estimated_cost":{"type":"string","minLength":1,"maxLength":4096},"#,
+    r#""risk":{"type":"string","minLength":1,"maxLength":4096}"#,
+    r#"},"required":["id","title","question","gap_ids","depends_on","method","expected_evidence","success_criteria","estimated_cost","risk"],"additionalProperties":false}},"#,
+    r#""scope":{"type":"object","description":"the permissions the plan needs; a person approves them, and the session's ceilings still apply","properties":{"#,
+    r#""allow_exec":{"type":"array","maxItems":32,"items":{"type":"string"},"description":"bare program names a task may run, such as python3; empty for none"},"#,
+    r#""allow_write":{"type":"boolean","description":"whether a task may change files in the workspace copy"},"#,
+    r#""allow_network":{"type":"boolean","description":"the host's whole network for the programs; prefer network_hosts, and never both"},"#,
+    r#""network_hosts":{"type":"array","maxItems":32,"items":{"type":"string"},"description":"only these hosts for the programs, such as crates.io or *.crates.io; used with --ask-network"},"#,
+    r#""max_turns":{"type":"integer","minimum":1},"#,
+    r#""max_tool_calls":{"type":"integer","minimum":1},"#,
+    r#""timeout_ms":{"type":"integer","minimum":1}"#,
+    r#"},"required":["allow_exec","allow_write","max_turns","max_tool_calls","timeout_ms"],"additionalProperties":false},"#,
+    r#""success_criteria":{"type":"string","minLength":1,"maxLength":4096,"description":"how a person will know the plan worked"}"#,
+    r#"},"required":["objective","gaps","tasks","scope","success_criteria"],"additionalProperties":false}"#
+);
+
 /// Register the control tools.
 pub fn register(registry: &mut super::Registry) -> Result<(), String> {
     registry.register(Box::new(ProposePlan::new()))?;
@@ -80,11 +149,7 @@ fn parse_proposal(
     let fields = json::fields(arguments).ok_or_else(|| {
         ToolFailure::new(ErrorClass::InvalidArguments, "the plan must be an object")
     })?;
-    json::only(
-        fields,
-        &["objective", "gaps", "tasks", "scope", "success_criteria"],
-    )
-    .map_err(ToolFailure::from)?;
+    json::only(fields, &PLAN_FIELDS).map_err(ToolFailure::from)?;
     let objective = text(fields, "objective")?;
     let success_criteria = text(fields, "success_criteria")?;
 
@@ -160,10 +225,7 @@ fn parse_proposal(
 
 fn parse_gap(value: &Json, known: &BTreeSet<&str>) -> Result<Gap, ToolFailure> {
     let fields = json::fields(value).ok_or_else(|| "a gap must be an object".to_string())?;
-    json::only(
-        fields,
-        &["id", "title", "priority", "why", "condition", "evidence"],
-    )?;
+    json::only(fields, &GAP_FIELDS)?;
     let priority_text = json::string(fields, "priority")?;
     let priority = Priority::parse(priority_text).ok_or_else(|| {
         format!("priority `{priority_text}` is not one of critical, high, recommended, exploratory")
@@ -195,21 +257,7 @@ fn parse_gap(value: &Json, known: &BTreeSet<&str>) -> Result<Gap, ToolFailure> {
 
 fn parse_task(value: &Json, gap_ids: &BTreeSet<&str>) -> Result<PlannedTask, ToolFailure> {
     let fields = json::fields(value).ok_or_else(|| "a task must be an object".to_string())?;
-    json::only(
-        fields,
-        &[
-            "id",
-            "title",
-            "question",
-            "gap_ids",
-            "depends_on",
-            "method",
-            "expected_evidence",
-            "success_criteria",
-            "estimated_cost",
-            "risk",
-        ],
-    )?;
+    json::only(fields, &TASK_FIELDS)?;
     let gap_refs = json::string_array(fields, "gap_ids")?;
     if gap_refs.is_empty() {
         return Err(ToolFailure::new(
@@ -347,19 +395,7 @@ fn parse_scope(fields: &json::Fields) -> Result<ScopeRequest, ToolFailure> {
     let value = json::required(fields, "scope").map_err(ToolFailure::from)?;
     let scope = json::fields(value)
         .ok_or_else(|| ToolFailure::new(ErrorClass::InvalidArguments, "scope must be an object"))?;
-    json::only(
-        scope,
-        &[
-            "allow_exec",
-            "allow_write",
-            "allow_network",
-            "network_hosts",
-            "max_turns",
-            "max_tool_calls",
-            "timeout_ms",
-        ],
-    )
-    .map_err(ToolFailure::from)?;
+    json::only(scope, &SCOPE_FIELDS).map_err(ToolFailure::from)?;
     let allow_exec = json::string_array(scope, "allow_exec")?;
     for program in &allow_exec {
         validate_program(program).map_err(ToolFailure::from)?;
@@ -412,7 +448,7 @@ impl ProposePlan {
             meta: ToolMeta::new(
                 "propose_plan",
                 "Propose the investigation plan: the objective, evidence-backed gaps, ordered tasks, and the scope it needs. The host validates every citation and permission before a person sees it.",
-                r#"{"type":"object","properties":{"objective":{"type":"string"},"gaps":{"type":"array","items":{"type":"object"}},"tasks":{"type":"array","items":{"type":"object"}},"scope":{"type":"object"},"success_criteria":{"type":"string"}},"required":["objective","gaps","tasks","scope","success_criteria"],"additionalProperties":false}"#,
+                PLAN_SCHEMA,
                 Risk::ReadOnly,
                 OUTPUT_LIMIT,
             ),
@@ -482,7 +518,7 @@ impl RevisePlan {
             meta: ToolMeta::new(
                 "revise_plan",
                 "Propose a new version of the plan. If it asks for more permission than the approved version, the person is asked again.",
-                r#"{"type":"object","properties":{"objective":{"type":"string"},"gaps":{"type":"array","items":{"type":"object"}},"tasks":{"type":"array","items":{"type":"object"}},"scope":{"type":"object"},"success_criteria":{"type":"string"}},"required":["objective","gaps","tasks","scope","success_criteria"],"additionalProperties":false}"#,
+                PLAN_SCHEMA,
                 Risk::ReadOnly,
                 OUTPUT_LIMIT,
             ),
@@ -953,4 +989,101 @@ impl Tool for Finish {
 #[must_use]
 pub fn requested_scope(proposal: &Proposal) -> Scope {
     proposal.scope.as_scope()
+}
+
+#[cfg(test)]
+mod schema_tests {
+    use super::*;
+    use crate::tools::schema::validate;
+
+    fn keys(value: &Json) -> Vec<String> {
+        let mut keys: Vec<String> =
+            json::field(json::fields(value).expect("an object"), "properties")
+                .and_then(json::fields)
+                .expect("properties")
+                .iter()
+                .map(|(key, _)| key.clone())
+                .collect();
+        keys.sort();
+        keys
+    }
+
+    fn sorted(names: &[&str]) -> Vec<String> {
+        let mut names: Vec<String> = names.iter().map(|name| (*name).to_string()).collect();
+        names.sort();
+        names
+    }
+
+    fn property<'a>(schema: &'a Json, name: &str) -> &'a Json {
+        json::field(
+            json::fields(
+                json::field(json::fields(schema).expect("object"), "properties")
+                    .expect("properties"),
+            )
+            .expect("properties are an object"),
+            name,
+        )
+        .unwrap_or_else(|| panic!("no property {name}"))
+    }
+
+    #[test]
+    fn the_plan_schema_names_exactly_the_fields_the_parsers_accept() {
+        let schema = Json::parse(PLAN_SCHEMA).expect("valid JSON");
+        assert_eq!(keys(&schema), sorted(&PLAN_FIELDS));
+        let gap = json::field(json::fields(property(&schema, "gaps")).unwrap(), "items").unwrap();
+        assert_eq!(keys(gap), sorted(&GAP_FIELDS));
+        let task = json::field(json::fields(property(&schema, "tasks")).unwrap(), "items").unwrap();
+        assert_eq!(keys(task), sorted(&TASK_FIELDS));
+        assert_eq!(keys(property(&schema, "scope")), sorted(&SCOPE_FIELDS));
+        // Everything required is a property, and the optional scope fields are the network ones only.
+        let required = |node: &Json| -> Vec<String> {
+            json::string_array(json::fields(node).unwrap(), "required").unwrap()
+        };
+        for (node, all) in [
+            (&schema, &PLAN_FIELDS[..]),
+            (gap, &GAP_FIELDS[..]),
+            (task, &TASK_FIELDS[..]),
+        ] {
+            assert_eq!(
+                sorted(all),
+                {
+                    let mut required = required(node);
+                    required.sort();
+                    required
+                },
+                "every field of the plan, a gap and a task is required"
+            );
+        }
+        let scope_required = required(property(&schema, "scope"));
+        for optional in ["allow_network", "network_hosts"] {
+            assert!(
+                !scope_required.contains(&optional.to_string()),
+                "{optional}"
+            );
+        }
+        assert_eq!(scope_required.len(), SCOPE_FIELDS.len() - 2);
+    }
+
+    #[test]
+    fn a_plan_the_parsers_accept_passes_the_schema_and_a_guess_at_a_field_name_is_refused_with_the_list()
+     {
+        let schema = Json::parse(PLAN_SCHEMA).unwrap();
+        let plan = r#"{"objective":"find why","gaps":[{"id":"G1","title":"t","priority":"high","why":"w","condition":"c","evidence":["F1"]}],"tasks":[{"id":"T1","title":"t","question":"q","gap_ids":["G1"],"depends_on":[],"method":"m","expected_evidence":"e","success_criteria":"s","estimated_cost":"c","risk":"r"}],"scope":{"allow_exec":["python3"],"allow_write":true,"network_hosts":["crates.io"],"max_turns":8,"max_tool_calls":16,"timeout_ms":60000},"success_criteria":"done"}"#;
+        validate(&schema, &Json::parse(plan).unwrap(), "plan").expect("a complete plan is valid");
+        // What two different models wrote for a gap.
+        let guessed = plan.replace(r#""why":"w","condition":"c""#, r#""description":"w""#);
+        let error = validate(&schema, &Json::parse(&guessed).unwrap(), "plan").unwrap_err();
+        assert!(error.contains("unknown field `description`"), "{error}");
+        assert!(
+            error.contains("id, title, priority, why, condition, evidence"),
+            "{error}"
+        );
+        // A priority outside the four.
+        let bad = plan.replace(r#""priority":"high""#, r#""priority":"urgent""#);
+        assert!(validate(&schema, &Json::parse(&bad).unwrap(), "plan").is_err());
+        // The plan tools carry this schema, not a looser one.
+        for tool in [ProposePlan::new().meta, RevisePlan::new().meta] {
+            assert_eq!(tool.parameters, schema, "{}", tool.name);
+        }
+    }
 }

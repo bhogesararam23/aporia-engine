@@ -32,6 +32,30 @@ Eight runs, each started from what the previous one taught. "Run 6" is committed
 | 6 | The model **attempted a plan** for the first time (the withheld tool forced a different move), 2 attempts, both refused: it sent `text` where a gap takes `title`, `why` and `condition`. It recorded two findings, and the first one is **right**: it names the demonstration's planted defect (the README it had read says the rule "adds a closing segment of `-0.5`" that sends the estimate to `-1/6`), including the number, which is in the evidence it cited. (Only "per step" is the model's own gloss.) | An unknown-field error now **lists the fields the object takes**, so a model can correct itself. |
 | 7, 8 | 5 and 6 plan attempts, all refused on schema; the **local server then closed the connection** (a crash in the server, not the agent, which reported "the provider did not answer"). | `--context-limit-kb`, because a 16 000-token local window is smaller than the agent's default conversation (about 64 000 tokens). |
 
+### Runs 9 to 11: a larger model, at the size this machine allows
+
+The session that ran these has a 14.3 GB memory limit shared by everything in it. Qwen3-30B-A3B-Instruct-2507
+(a mixture of experts with 3 billion active parameters, so about the speed of the 4B on four cores) fits only
+as its smallest dynamic quantisation, **UD-IQ1_M, 9.7 GB, about 1.6 bits per weight**: the 2-bit file (10.8
+GB) plus the server's working memory was killed by the kernel at the first long prompt, with the context
+cut to 8 192 and then 6 144 tokens. At 1.6 bits the model is a degraded version of itself, so none of what
+follows says how Qwen3-30B behaves.
+
+| run | what happened |
+|---|---|
+| 9 | The server was killed by the memory limit on the first long prompt (a tool run concurrently with it had pushed it over). Two runs before it, at 2-bit, died the same way. |
+| 10 | It read the six project files, then **attempted `propose_plan` earlier than the 4B ever did**, and was refused: it wrote `description` for a gap, which takes `title`, `why` and `condition`. The refusal lists the fields (run 6's fix), but the server was killed (memory) before the model answered. |
+| 11 | Same shape: a first `propose_plan` refused on `description`, a `list_files` with an empty path (refused, and said so), six file reads, one `propose_experiment` accepted into the backlog, then the server was killed again at about 4 400 tokens of context. |
+
+What these add: the host's defences held (no repeated path, no endless paging, the schema error listed the
+allowed fields); the larger model got to a plan attempt and an experiment proposal in fewer turns; and the
+same schema mistake as the 4B (a field it expects to exist) appeared, in the same place, which makes it a
+property of the schema and not of one model: `propose_plan`'s argument schema said only that a gap, a task
+and the scope were objects, with no field names, so nothing in the request told a model (or a server that
+builds a grammar from the schema) which fields exist. The schema now spells every field out (the change
+after run 11; not yet run against a model, so its effect is unmeasured). What they do not add: **no plan was approved**, so
+nothing ran, and the cause of ending is the machine, not the model. #87 stays open.
+
 ## What this establishes, and what it does not
 
 **Established:**
@@ -61,7 +85,8 @@ Eight runs, each started from what the previous one taught. "Run 6" is committed
   (a demonstration driven to a verified fix by a live model) is therefore **not met**, and #87 stays open.
 - Nothing is claimed about any hosted or larger model; a stronger one may do better on the very first run,
   and the harness above is what to point at it.
-- One model, one project, eight runs, no repetition at temperature 0 beyond what the server does. The
+- One model family, one project, eleven runs (the last three at a quantisation too small to judge the
+  model by), no repetition at temperature 0 beyond what the server does. The
   numbers are observations, not a benchmark.
 
 ## Next

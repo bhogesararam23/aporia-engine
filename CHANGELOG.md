@@ -20,6 +20,14 @@ those are read later, possibly by another build.
   denied, and the denied hosts. Exclusive with `--allow-network` and `--ask-network`; refused by name on
   macOS and Windows. Tested from inside the view and, once by hand, with a real HTTPS client against the
   internet (200 for the listed host, 403 for another). See decision D10.
+- **`propose_plan` and `revise_plan` carry a complete argument schema.** Their schema said only that a gap,
+  a task and the scope were objects, so a model had to guess the field names; two different models
+  (Qwen3-4B and Qwen3-30B-A3B) guessed `description` for a gap in their first plan, and a server that builds a
+  grammar from the schema (llama.cpp does for tool calls) could not have refused it. The schema now names
+  every field with its type, bounds and, for a gap's priority, the four values; a test holds its property
+  names to the lists the parsers read. An unknown field in any tool call now answers with the fields the
+  object takes, and is reported before a missing one. Whether this lets a small model get a plan approved
+  is not yet measured (#87).
 - **A plan can ask for named hosts instead of the whole network.** Under `--ask-network` a plan's scope may
   carry `network_hosts` (the `--allow-host` grammar) instead of `allow_network: true`; the model is told to
   prefer it, a rule the grammar refuses is sent back with the reason, and both together are refused. The
