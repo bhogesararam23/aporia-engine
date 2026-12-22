@@ -39,6 +39,36 @@ const MAX_ADDRESSES: usize = 4;
 /// Events kept; the counts stay exact beyond it.
 const MAX_EVENTS: usize = 200;
 
+/// A connection from the command's side: a Unix socket (the Linux relay) or a loopback TCP socket (the
+/// macOS profile allows exactly one loopback port). The proxy does the same thing with either.
+trait Client: Read + Write + Send + Sized + 'static {
+    fn duplicate(&self) -> std::io::Result<Self>;
+    fn read_timeout(&self, limit: Option<Duration>);
+    fn close_write(&self);
+    fn close_read(&self);
+}
+
+macro_rules! client {
+    ($stream:ty) => {
+        impl Client for $stream {
+            fn duplicate(&self) -> std::io::Result<Self> {
+                self.try_clone()
+            }
+            fn read_timeout(&self, limit: Option<Duration>) {
+                let _ = self.set_read_timeout(limit);
+            }
+            fn close_write(&self) {
+                let _ = self.shutdown(Shutdown::Write);
+            }
+            fn close_read(&self) {
+                let _ = self.shutdown(Shutdown::Read);
+            }
+        }
+    };
+}
+client!(UnixStream);
+client!(TcpStream);
+
 /// What the proxy decided about one request.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Verdict {
@@ -65,7 +95,7 @@ pub struct NetSummary {
     pub denied: u64,
     pub sent: u64,
     pub received: u64,
-    /// The first [`MAX_EVENTS`] requests, in order.
+    /// The first 200 requests, in order (the counts stay exact beyond it).
     pub events: Vec<NetEvent>,
     pub truncated: bool,
 }
@@ -83,6 +113,20 @@ struct Shared {
 }
 
 impl Shared {
+    fn new(filter: NetworkFilter) -> Arc<Self> {
+        Arc::new(Self {
+            filter,
+            stop: AtomicBool::new(false),
+            active: AtomicUsize::new(0),
+            allowed: AtomicU64::new(0),
+            denied: AtomicU64::new(0),
+            sent: AtomicU64::new(0),
+            received: AtomicU64::new(0),
+            events: Mutex::new(Vec::new()),
+            truncated: AtomicBool::new(false),
+        })
+    }
+
     fn record(&self, event: NetEvent) {
         match event.verdict {
             Verdict::Allowed => self.allowed.fetch_add(1, Ordering::Relaxed),
@@ -106,14 +150,21 @@ impl Shared {
 /// side, and removes the socket.
 pub struct FilterProxy {
     shared: Arc<Shared>,
-    path: PathBuf,
+    /// Where it listens, which is also how it is woken to stop.
+    listening: Listening,
     accept: Option<thread::JoinHandle<()>>,
+}
+
+#[derive(Clone, Debug)]
+enum Listening {
+    Socket(PathBuf),
+    Loopback(u16),
 }
 
 impl std::fmt::Debug for FilterProxy {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("FilterProxy")
-            .field("path", &self.path)
+            .field("listening", &self.listening)
             .field("rules", &self.shared.filter.describe())
             .finish_non_exhaustive()
     }
@@ -128,33 +179,64 @@ impl FilterProxy {
     pub fn start(filter: NetworkFilter, path: &Path) -> Result<Self, String> {
         let listener = UnixListener::bind(path)
             .map_err(|error| format!("cannot listen on {}: {error}", path.display()))?;
-        let shared = Arc::new(Shared {
-            filter,
-            stop: AtomicBool::new(false),
-            active: AtomicUsize::new(0),
-            allowed: AtomicU64::new(0),
-            denied: AtomicU64::new(0),
-            sent: AtomicU64::new(0),
-            received: AtomicU64::new(0),
-            events: Mutex::new(Vec::new()),
-            truncated: AtomicBool::new(false),
-        });
+        let shared = Shared::new(filter);
         let accepting = Arc::clone(&shared);
         let accept = thread::Builder::new()
             .name("aporia-net-accept".to_string())
-            .spawn(move || accept_loop(&listener, &accepting))
+            .spawn(move || accept_loop(listener.incoming(), &accepting))
             .map_err(|error| format!("cannot start the proxy thread: {error}"))?;
         Ok(Self {
             shared,
-            path: path.to_path_buf(),
+            listening: Listening::Socket(path.to_path_buf()),
             accept: Some(accept),
         })
     }
 
+    /// Listen on a free port of the host's loopback, for a view that can reach that one port and no
+    /// other (the macOS profile). Any process on the host can connect to it, and is judged by the same
+    /// allow-list; it is not a way to reach anything the list does not name.
+    ///
+    /// # Errors
+    /// No port could be bound or the accept thread could not be started.
+    pub fn start_loopback(filter: NetworkFilter) -> Result<Self, String> {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0")
+            .map_err(|error| format!("cannot listen on the loopback: {error}"))?;
+        let port = listener
+            .local_addr()
+            .map_err(|error| format!("cannot read the proxy's port: {error}"))?
+            .port();
+        let shared = Shared::new(filter);
+        let accepting = Arc::clone(&shared);
+        let accept = thread::Builder::new()
+            .name("aporia-net-accept".to_string())
+            .spawn(move || accept_loop(listener.incoming(), &accepting))
+            .map_err(|error| format!("cannot start the proxy thread: {error}"))?;
+        Ok(Self {
+            shared,
+            listening: Listening::Loopback(port),
+            accept: Some(accept),
+        })
+    }
+
+    /// The loopback port, if this proxy listens on one.
+    #[must_use]
+    pub fn port(&self) -> Option<u16> {
+        match self.listening {
+            Listening::Loopback(port) => Some(port),
+            Listening::Socket(_) => None,
+        }
+    }
+
     /// Where the command's launcher connects.
     #[must_use]
+    ///
+    /// # Panics
+    /// If this proxy listens on a loopback port and not on a socket; callers pick one or the other.
     pub fn socket(&self) -> &Path {
-        &self.path
+        match &self.listening {
+            Listening::Socket(path) => path,
+            Listening::Loopback(_) => panic!("this proxy listens on a loopback port, not a socket"),
+        }
     }
 
     /// The rules this proxy applies, as written.
@@ -212,16 +294,28 @@ impl Drop for FilterProxy {
     fn drop(&mut self) {
         self.shared.stop.store(true, Ordering::Relaxed);
         // Wake the accept loop, which is blocked in `accept`.
-        let _ = UnixStream::connect(&self.path);
+        match &self.listening {
+            Listening::Socket(path) => {
+                let _ = UnixStream::connect(path);
+            }
+            Listening::Loopback(port) => {
+                let _ = TcpStream::connect(("127.0.0.1", *port));
+            }
+        }
         if let Some(handle) = self.accept.take() {
             let _ = handle.join();
         }
-        let _ = std::fs::remove_file(&self.path);
+        if let Listening::Socket(path) = &self.listening {
+            let _ = std::fs::remove_file(path);
+        }
     }
 }
 
-fn accept_loop(listener: &UnixListener, shared: &Arc<Shared>) {
-    for stream in listener.incoming() {
+fn accept_loop<C: Client>(
+    incoming: impl Iterator<Item = std::io::Result<C>>,
+    shared: &Arc<Shared>,
+) {
+    for stream in incoming {
         if shared.stop.load(Ordering::Relaxed) {
             return;
         }
@@ -267,7 +361,7 @@ fn status_text(status: u16) -> &'static str {
     }
 }
 
-fn answer(stream: &mut UnixStream, status: u16, reason: &str) {
+fn answer(stream: &mut impl Write, status: u16, reason: &str) {
     // The reason is text this code wrote, never bytes the command sent, so it cannot split the header.
     let body = format!(
         "HTTP/1.1 {status} {}\r\nX-Aporia-Refused: {reason}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n",
@@ -276,38 +370,44 @@ fn answer(stream: &mut UnixStream, status: u16, reason: &str) {
     let _ = stream.write_all(body.as_bytes());
 }
 
-fn read_request(stream: &mut UnixStream) -> Request {
-    let _ = stream.set_read_timeout(Some(HEADER_TIMEOUT));
+/// The request, or `None` for a connection that closed before it sent a byte: that is a probe or a
+/// wake-up, not a request, and is not counted as one.
+fn read_request<C: Client>(stream: &mut C) -> Option<Request> {
+    stream.read_timeout(Some(HEADER_TIMEOUT));
     let mut bytes = Vec::new();
     let mut chunk = [0_u8; 1024];
     loop {
         if let Some(request) = parse_request(&bytes) {
-            return request;
+            return Some(request);
         }
         match stream.read(&mut chunk) {
+            Ok(0) if bytes.is_empty() => return None,
             Ok(0) => {
-                return Request::Refused {
+                return Some(Request::Refused {
                     status: 400,
-                    reason: "the connection closed before a request arrived".to_string(),
-                };
+                    reason: "the connection closed in the middle of a request".to_string(),
+                });
             }
             Ok(read) => bytes.extend_from_slice(&chunk[..read]),
             Err(error) => {
-                return Request::Refused {
+                return Some(Request::Refused {
                     status: 400,
                     reason: if matches!(error.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) {
                         "no request arrived in 10 seconds".to_string()
                     } else {
                         format!("cannot read the request: {error}")
                     },
-                };
+                });
             }
         }
     }
 }
 
-fn serve(mut stream: UnixStream, shared: &Shared) {
-    let (host, port, early) = match read_request(&mut stream) {
+fn serve<C: Client>(mut stream: C, shared: &Shared) {
+    let Some(request) = read_request(&mut stream) else {
+        return;
+    };
+    let (host, port, early) = match request {
         Request::Connect { host, port, early } => (host, port, early),
         Request::Refused { status, reason } => {
             // Recorded before it is answered: whoever sees the refusal can already read the count.
@@ -322,7 +422,7 @@ fn serve(mut stream: UnixStream, shared: &Shared) {
             return;
         }
     };
-    let deny = |stream: &mut UnixStream, status: u16, reason: String| {
+    let deny = |stream: &mut C, status: u16, reason: String| {
         shared.record(NetEvent {
             host: host.clone(),
             port,
@@ -497,25 +597,22 @@ fn resolve(host: &str, port: u16) -> Result<Vec<SocketAddr>, String> {
 }
 
 /// Copy both ways until either side closes or goes quiet. Returns the bytes sent and received.
-fn tunnel(client: &UnixStream, upstream: &TcpStream, early: &[u8]) -> (u64, u64) {
-    let (Ok(client_read), Ok(upstream_read)) = (client.try_clone(), upstream.try_clone()) else {
-        return (0, 0);
-    };
-    let _ = client_read.set_read_timeout(Some(IDLE_TIMEOUT));
-    let _ = upstream_read.set_read_timeout(Some(IDLE_TIMEOUT));
+fn tunnel<C: Client>(client: &C, upstream: &TcpStream, early: &[u8]) -> (u64, u64) {
+    client.read_timeout(Some(IDLE_TIMEOUT));
+    let _ = upstream.set_read_timeout(Some(IDLE_TIMEOUT));
     let received = {
-        let (Ok(mut from), Ok(mut to)) = (upstream.try_clone(), client.try_clone()) else {
+        let (Ok(mut from), Ok(mut to)) = (upstream.try_clone(), client.duplicate()) else {
             return (0, 0);
         };
         thread::spawn(move || {
             let total = copy(&mut from, &mut to);
-            let _ = to.shutdown(Shutdown::Write);
+            to.close_write();
             let _ = from.shutdown(Shutdown::Read);
             total
         })
     };
     let mut sent = 0;
-    let (Ok(mut from), Ok(mut to)) = (client.try_clone(), upstream.try_clone()) else {
+    let (Ok(mut from), Ok(mut to)) = (client.duplicate(), upstream.try_clone()) else {
         return (0, 0);
     };
     if !early.is_empty() && to.write_all(early).is_ok() {
@@ -523,7 +620,7 @@ fn tunnel(client: &UnixStream, upstream: &TcpStream, early: &[u8]) -> (u64, u64)
     }
     sent += copy(&mut from, &mut to);
     let _ = to.shutdown(Shutdown::Write);
-    let _ = from.shutdown(Shutdown::Read);
+    from.close_read();
     (sent, received.join().unwrap_or(0))
 }
 

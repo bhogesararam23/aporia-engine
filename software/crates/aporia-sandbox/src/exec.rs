@@ -819,11 +819,8 @@ fn start_filter(
 
 /// The variables that point a program at the relay inside the view. Nothing is exempt from the proxy:
 /// `NO_PROXY` is empty, and a program that ignores all of these has no network at all.
-fn proxy_environment() -> Vec<(String, String)> {
-    #[cfg(target_os = "linux")]
-    let url = format!("http://127.0.0.1:{}", crate::jail::PROXY_PORT);
-    #[cfg(not(target_os = "linux"))]
-    let url = String::new();
+fn proxy_environment(port: u16) -> Vec<(String, String)> {
+    let url = format!("http://127.0.0.1:{port}");
     let mut vars = Vec::new();
     for name in [
         "HTTPS_PROXY",
@@ -921,7 +918,7 @@ fn plan_command(directory: &Path, spec: &ExecSpec) -> Result<Plan, Box<Refusal>>
     let proxy = start_filter(spec, policy, &scratch.0)?;
     let mut env = policy.env.clone();
     if policy.network_filter.is_some() {
-        env.extend(proxy_environment());
+        env.extend(proxy_environment(crate::netfilter::RELAY_PORT));
     }
     let request = IsolationRequest {
         policy,
@@ -987,6 +984,13 @@ fn plan_seatbelt(
     std::fs::write(&canary, b"outside the view")
         .map_err(|error| format!("cannot write the probe's canary: {error}"))?;
     let network = matches!(policy.network, NetworkAccess::Allowed);
+    // With a host allow-list the command may connect to one loopback port, the filtering proxy's.
+    let proxy = start_loopback_filter(policy)?;
+    let proxy_port = proxy.as_ref().and_then(proxy_port_of);
+    let mut env = policy.env.clone();
+    if let Some(port) = proxy_port {
+        env.extend(proxy_environment(port));
+    }
     let mut read_write = policy.read_write.clone();
     read_write.extend([tmp.clone(), home.clone()]);
     let profile = crate::seatbelt::profile(&crate::seatbelt::Spec {
@@ -994,6 +998,7 @@ fn plan_seatbelt(
         read_write,
         launcher: launcher.to_path_buf(),
         network,
+        proxy_port,
     });
     let profile_path = scratch.0.join("profile.sb");
     std::fs::write(&profile_path, &profile)
@@ -1015,6 +1020,7 @@ fn plan_seatbelt(
         .arg(directory)
         .arg(if network { "net" } else { "nonet" })
         .arg(port.to_string())
+        .args(proxy_port.map(|port| port.to_string()))
         .env_clear()
         .stdin(Stdio::null())
         .output()
@@ -1031,7 +1037,7 @@ fn plan_seatbelt(
         .map(|(key, value)| (key.to_string(), value.to_string()))
         .collect();
     drop(listener);
-    crate::seatbelt::verify(&measured, network)?;
+    crate::seatbelt::verify(&measured, network, proxy_port.is_some())?;
     measured.push(("platform".to_string(), "macos".to_string()));
     measured.push(("seatbelt_status".to_string(), "enforced".to_string()));
     measured.push((
@@ -1063,17 +1069,45 @@ fn plan_seatbelt(
         isolated: Some(Isolated {
             network: policy.network,
             report,
-            env: policy.env.clone(),
+            env,
             cgroup: Err("cgroups are a Linux mechanism".to_string()),
             home: home.to_string_lossy().to_string(),
             tmp: tmp.to_string_lossy().to_string(),
-            proxy: None,
+            proxy,
             #[cfg(windows)]
             _view: None,
             _scratch: scratch,
         }),
         isolation: IsolationReport::refused("the command did not start"),
     })
+}
+
+/// The macOS half of the network filter: the proxy listens on a loopback port instead of a socket the
+/// view could not reach.
+#[cfg(unix)]
+fn start_loopback_filter(policy: &IsolationPolicy) -> Result<Option<ProxyHandle>, String> {
+    policy
+        .network_filter
+        .as_ref()
+        .map(|filter| crate::netproxy::FilterProxy::start_loopback(filter.clone()))
+        .transpose()
+        .map_err(|reason| format!("the network filter could not start: {reason}"))
+}
+
+#[cfg(not(unix))]
+#[allow(clippy::unnecessary_wraps)] // the same signature as the Unix one, which can fail
+fn start_loopback_filter(_policy: &IsolationPolicy) -> Result<Option<ProxyHandle>, String> {
+    Ok(None)
+}
+
+#[cfg(unix)]
+fn proxy_port_of(proxy: &ProxyHandle) -> Option<u16> {
+    proxy.port()
+}
+
+#[cfg(not(unix))]
+fn proxy_port_of(_proxy: &ProxyHandle) -> Option<u16> {
+    None
 }
 
 /// Whether the Windows view is built for this request. Measured on a Windows runner: a program that
@@ -1397,9 +1431,9 @@ fn isolation_unavailable(
             std::env::consts::OS
         ));
     }
-    if policy.network_filter.is_some() && !cfg!(target_os = "linux") {
+    if policy.network_filter.is_some() && !cfg!(any(target_os = "linux", target_os = "macos")) {
         return Some(format!(
-            "a per-host network allow-list is implemented on Linux only (the view's empty network namespace is what makes the proxy the one way out); on {} the choices are no network or the host's whole network",
+            "a per-host network allow-list is implemented on Linux (the view's empty network namespace) and macOS (a Seatbelt rule for one loopback port) only; on {} the choices are no network or the host's whole network",
             std::env::consts::OS
         ));
     }
@@ -1785,6 +1819,24 @@ fn elapsed(started: Instant) -> u64 {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_host_filter_is_refused_by_name_where_nothing_can_enforce_it() {
+        let policy = IsolationPolicy::new(PathBuf::from("/nonexistent/scratch"))
+            .with_network_filter(crate::NetworkFilter::parse(["crates.io"]).unwrap());
+        let spec = ExecSpec::new(vec!["x".to_string()]);
+        let reason = isolation_unavailable(Path::new("/nonexistent"), &spec, &policy)
+            .expect("no launcher was given, so something is always unavailable here");
+        if cfg!(any(target_os = "linux", target_os = "macos")) {
+            assert!(!reason.contains("allow-list"), "{reason}");
+        } else {
+            assert!(reason.contains("allow-list"), "{reason}");
+            assert!(
+                reason.contains("Linux") && reason.contains("macOS"),
+                "{reason}"
+            );
+        }
+    }
+
     use super::*;
 
     #[test]

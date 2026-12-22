@@ -31,6 +31,9 @@ pub struct Spec {
     pub launcher: PathBuf,
     /// Allow the host's network. Otherwise only loopback.
     pub network: bool,
+    /// The one loopback port the command may connect to: the host's filtering proxy. No other port of
+    /// the loopback, and nothing else, is reachable.
+    pub proxy_port: Option<u16>,
 }
 
 /// Where the system keeps what every command-line program needs on macOS.
@@ -175,6 +178,13 @@ pub fn profile(spec: &Spec) -> String {
     // could reach it could reach every local database and dev server the user is running.
     if spec.network {
         out.push_str("(allow network*)\n");
+    } else if let Some(port) = spec.proxy_port {
+        // SBPL accepts only `*` or `localhost` as the host of a network filter. One outbound rule, one
+        // port: the proxy, which decides which hosts the command reaches.
+        let _ = writeln!(
+            out,
+            "(allow network-outbound (remote ip \"localhost:{port}\"))"
+        );
     }
     out
 }
@@ -192,6 +202,8 @@ pub struct ProbeTargets {
     pub network: bool,
     /// A port the host is listening on at 127.0.0.1: the probe must not be able to connect to it.
     pub loopback_port: u16,
+    /// The filtering proxy's port, which the probe must be able to connect to.
+    pub proxy_port: Option<u16>,
 }
 
 /// The probe's answers, as `key=value` lines. Run *inside* the profile, by the launcher binary.
@@ -261,6 +273,20 @@ pub fn run_probe(targets: &ProbeTargets) -> String {
         }
     };
     let _ = writeln!(out, "seatbelt_probe_loopback={loopback}");
+    if let Some(port) = targets.proxy_port {
+        let address = std::net::SocketAddr::from(([127, 0, 0, 1], port));
+        let reached =
+            std::net::TcpStream::connect_timeout(&address, std::time::Duration::from_secs(2));
+        let _ = writeln!(
+            out,
+            "seatbelt_probe_proxy={}",
+            if reached.is_ok() {
+                "reachable"
+            } else {
+                "DENIED"
+            }
+        );
+    }
     let inherited = (3..256)
         .filter(|fd| std::fs::read_link(format!("/dev/fd/{fd}")).is_ok())
         .count();
@@ -269,7 +295,7 @@ pub fn run_probe(targets: &ProbeTargets) -> String {
 }
 
 /// What the launcher must find true of a probe's answers, or the command does not run.
-pub fn verify(answers: &[(String, String)], network: bool) -> Result<(), String> {
+pub fn verify(answers: &[(String, String)], network: bool, proxy: bool) -> Result<(), String> {
     let get = |name: &str| {
         answers
             .iter()
@@ -317,6 +343,12 @@ pub fn verify(answers: &[(String, String)], network: bool) -> Result<(), String>
             get("seatbelt_probe_loopback")
         ));
     }
+    if proxy && get("seatbelt_probe_proxy") != "reachable" {
+        return Err(format!(
+            "the Seatbelt profile failed its own probe: the filtering proxy's port gave `{}`, not `reachable`",
+            get("seatbelt_probe_proxy")
+        ));
+    }
     if get("seatbelt_probe_descriptors") != "0" {
         return Err(format!(
             "{} descriptors inherited from the host were still open under the profile",
@@ -336,6 +368,53 @@ mod tests {
             read_write: vec![PathBuf::from("/work/space \"odd\"")],
             launcher: PathBuf::from("/opt/aporia"),
             network: false,
+            proxy_port: None,
+        }
+    }
+
+    #[test]
+    fn a_filtered_profile_allows_one_outbound_loopback_port_and_no_other_network_rule() {
+        let mut filtered = spec();
+        filtered.proxy_port = Some(51_234);
+        let text = profile(&filtered);
+        assert!(
+            text.contains("(allow network-outbound (remote ip \"localhost:51234\"))"),
+            "{text}"
+        );
+        // Exactly one network rule, and not the whole-network one.
+        assert_eq!(text.matches("(allow network").count(), 1, "{text}");
+        assert!(!text.contains("(allow network*)"), "{text}");
+        assert!(
+            !profile(&spec()).contains("network"),
+            "an unfiltered profile has no network rule"
+        );
+        // The whole network wins over a port: a grant of everything is not narrowed by a leftover port.
+        let mut both = filtered;
+        both.network = true;
+        assert!(profile(&both).contains("(allow network*)"));
+        assert!(!profile(&both).contains("localhost"));
+    }
+
+    #[test]
+    fn the_probe_must_find_the_proxy_reachable_when_there_is_one() {
+        let mut good: Vec<(String, String)> = [
+            ("seatbelt_probe_read_outside", "denied"),
+            ("seatbelt_probe_write_outside", "denied"),
+            ("seatbelt_probe_list_home", "denied"),
+            ("seatbelt_probe_workspace_write", "allowed"),
+            ("seatbelt_probe_network", "denied"),
+            ("seatbelt_probe_loopback", "denied"),
+            ("seatbelt_probe_descriptors", "0"),
+            ("seatbelt_probe_proxy", "reachable"),
+        ]
+        .iter()
+        .map(|(key, value)| ((*key).to_string(), (*value).to_string()))
+        .collect();
+        assert!(verify(&good, false, true).is_ok());
+        for bad in ["DENIED", "failed", ""] {
+            good.retain(|(key, _)| key != "seatbelt_probe_proxy");
+            good.push(("seatbelt_probe_proxy".to_string(), bad.to_string()));
+            assert!(verify(&good, false, true).is_err(), "{bad}");
         }
     }
 
@@ -392,7 +471,7 @@ mod tests {
         .iter()
         .map(|(k, v)| ((*k).to_string(), (*v).to_string()))
         .collect();
-        assert!(verify(&good, false).is_ok());
+        assert!(verify(&good, false, false).is_ok());
         for (key, bad) in [
             ("seatbelt_probe_read_outside", "ALLOWED"),
             ("seatbelt_probe_list_home", "failed"),
@@ -407,7 +486,7 @@ mod tests {
                     entry.1 = bad.to_string();
                 }
             }
-            assert!(verify(&answers, false).is_err(), "{key}={bad}");
+            assert!(verify(&answers, false, false).is_err(), "{key}={bad}");
         }
         // A granted network is not probed for denial.
         let mut granted = good;
@@ -416,6 +495,6 @@ mod tests {
                 entry.1 = "not_applicable".to_string();
             }
         }
-        assert!(verify(&granted, true).is_ok());
+        assert!(verify(&granted, true, false).is_ok());
     }
 }

@@ -207,9 +207,7 @@ fn stage_one(isolation: &IsolationArgs, raw: &[String]) -> i32 {
     status.code().unwrap_or(LAUNCHER_FAILURE)
 }
 
-/// The loopback port inside the view where the filtering proxy is reached. Fixed, because the view's
-/// network namespace is empty and the port can be nothing else's.
-pub(crate) const PROXY_PORT: u16 = 3128;
+use crate::netfilter::RELAY_PORT as PROXY_PORT;
 
 /// Connections the relay carries at once: each is a pair of threads, started before the view's PID
 /// namespace exists because the kernel allows no new thread after it. A command that wants more

@@ -469,6 +469,12 @@ impl IsolationReport {
 
     /// The macOS view, judged by what its probe measured under the Seatbelt profile.
     fn enforced_macos(measured: Vec<(String, String)>, network: NetworkAccess) -> Self {
+        let fact = |name: &str| {
+            measured
+                .iter()
+                .find(|(key, _)| key == name)
+                .map_or("", |(_, value)| value.as_str())
+        };
         let mut not_enforced = vec![
             "the filesystem boundary is a Seatbelt profile applied by `sandbox-exec`, which Apple has deprecated: the names and sizes of files outside the view can still be read (path resolution needs it), only their contents and the ability to write are refused".to_string(),
             "there is no PID namespace: a descendant that leaves the command's process group is not ended with it".to_string(),
@@ -477,6 +483,17 @@ impl IsolationReport {
             "there is no system-call filter".to_string(),
         ];
         match network {
+            NetworkAccess::Denied if !fact("net_filter_hosts").is_empty() => {
+                not_enforced.push(format!(
+                    "network filtered to {}: the profile allows one outbound connection target, the host's filtering proxy on a loopback port, and nothing else; that proxy judges the name in a CONNECT request, cannot see inside the tunnel, and listens where any process on the host can reach it (it is judged by the same allow-list); a program that ignores HTTPS_PROXY has no network. Names are resolved by the proxy, so the program has no resolver{}",
+                    fact("net_filter_hosts"),
+                    if fact("net_filter_private_addresses").is_empty() {
+                        ""
+                    } else {
+                        "; names that resolve to loopback and private addresses were ALLOWED by the policy"
+                    }
+                ));
+            }
             NetworkAccess::Denied => not_enforced.push(
                 "network: the profile has no network rule, not even loopback (a command that could reach the host's loopback could reach every local database and dev server); a project test that starts its own local server will fail here until --allow-network is given".to_string(),
             ),
@@ -534,11 +551,20 @@ impl IsolationReport {
             IsolationLevel::Enforced if self.fact("platform").is_some_and(|p| p != "linux") => {
                 let platform = self.fact("platform").unwrap_or("?");
                 format!(
-                    "isolation enforced ({}; protections: {})",
+                    "isolation enforced ({}{}; protections: {})",
                     match platform {
                         "windows" => "AppContainer; filesystem and network measured from inside",
                         "macos" => "Seatbelt; filesystem and network measured from inside",
                         other => other,
+                    },
+                    match self.fact("net_filter_hosts") {
+                        Some(hosts) if !hosts.is_empty() => format!(
+                            "; network filtered to {} ({} allowed, {} denied)",
+                            hosts.replace(',', ", "),
+                            self.fact("net_filter_allowed").unwrap_or("0"),
+                            self.fact("net_filter_denied").unwrap_or("0"),
+                        ),
+                        _ => String::new(),
                     },
                     protection::summary(&self.protections)
                 )

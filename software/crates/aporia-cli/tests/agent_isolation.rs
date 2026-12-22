@@ -265,8 +265,8 @@ fn a_plan_cannot_ask_for_the_network_in_a_session_that_did_not_enable_asking() {
 
 #[test]
 fn allow_host_is_a_narrow_grant_that_the_record_and_every_result_name() {
-    if !node_available() || !cfg!(target_os = "linux") || !common::view_expected() {
-        eprintln!("skipped: a host allow-list needs Linux, a view and node");
+    if !node_available() || !common::view_expected() {
+        eprintln!("skipped: a host allow-list needs a Linux or macOS view and node");
         return;
     }
     let workdir = Temp::new("work");
@@ -295,26 +295,6 @@ fn allow_host_is_a_narrow_grant_that_the_record_and_every_result_name() {
 }
 
 #[test]
-fn allow_host_is_refused_where_there_is_no_proxy_to_enforce_it() {
-    if !node_available() || cfg!(target_os = "linux") || !common::view_expected() {
-        eprintln!("skipped: this is the check for a platform with a view and no filter");
-        return;
-    }
-    let workdir = Temp::new("work");
-    let mut flags = base_flags(workdir.path());
-    flags.extend(["--allow-host".to_string(), "crates.io".to_string()]);
-    flags.extend(isolation_flags());
-    let ran = aporia(&flags);
-    let journal = only_journal(workdir.path());
-    assert!(
-        !journal.contains("task.completed"),
-        "a program must not run with more network than the list granted; exit {:?}",
-        ran.code
-    );
-    assert!(journal.contains("Linux only"), "the refusal says why");
-}
-
-#[test]
 fn allow_host_contradictions_and_mistakes_are_usage_errors_before_anything_starts() {
     let workdir = Temp::new("work");
     for extra in [
@@ -339,8 +319,8 @@ fn allow_host_contradictions_and_mistakes_are_usage_errors_before_anything_start
 
 #[test]
 fn a_plan_that_asks_for_hosts_gets_those_hosts_and_the_results_say_so() {
-    if !node_available() || !cfg!(target_os = "linux") || !common::view_expected() {
-        eprintln!("skipped: a host allow-list needs Linux, a view and node");
+    if !node_available() || !common::view_expected() {
+        eprintln!("skipped: a host allow-list needs a Linux or macOS view and node");
         return;
     }
     let workdir = Temp::new("work");

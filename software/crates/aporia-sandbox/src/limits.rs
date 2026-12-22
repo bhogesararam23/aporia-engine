@@ -433,7 +433,7 @@ pub fn run_launcher(args: &[String]) -> i32 {
     }
     // The macOS view's self-test, run by `sandbox-exec` under the profile it tests.
     if args.first().map(String::as_str) == Some("--seatbelt-probe") {
-        if let [_, canary, home, workspace, network, port] = args {
+        if let [_, canary, home, workspace, network, port, proxy @ ..] = args {
             print!(
                 "{}",
                 crate::seatbelt::run_probe(&crate::seatbelt::ProbeTargets {
@@ -442,12 +442,13 @@ pub fn run_launcher(args: &[String]) -> i32 {
                     workspace: PathBuf::from(workspace),
                     network: network == "net",
                     loopback_port: port.parse().unwrap_or(0),
+                    proxy_port: proxy.first().and_then(|port| port.parse().ok()),
                 })
             );
             return 0;
         }
         eprintln!(
-            "{LAUNCHER_PREFIX} --seatbelt-probe takes a canary, a home, a workspace, net|nonet and a port"
+            "{LAUNCHER_PREFIX} --seatbelt-probe takes a canary, a home, a workspace, net|nonet, a port and optionally the proxy's port"
         );
         return LAUNCHER_FAILURE;
     }

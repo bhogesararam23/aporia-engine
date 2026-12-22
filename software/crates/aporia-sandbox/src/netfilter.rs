@@ -18,6 +18,10 @@ use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 /// The port a rule means when it names none: the HTTPS port.
 pub const DEFAULT_PORT: u16 = 443;
 
+/// The loopback port inside a Linux view where the relay to the filtering proxy listens. Fixed, because
+/// the view's network namespace is empty and the port can be nothing else's.
+pub const RELAY_PORT: u16 = 3128;
+
 /// The most a `CONNECT` request line and its headers may take before the request is refused.
 pub const MAX_REQUEST_BYTES: usize = 8 * 1024;
 
@@ -723,6 +727,151 @@ mod tests {
         ] {
             let ip: IpAddr = public.parse().unwrap();
             assert!(is_public(ip), "{public} should count as public");
+        }
+    }
+
+    /// A small deterministic generator, so a failing input can be reproduced from the seed alone.
+    struct Xorshift(u64);
+
+    impl Xorshift {
+        fn next(&mut self) -> u64 {
+            self.0 ^= self.0 << 13;
+            self.0 ^= self.0 >> 7;
+            self.0 ^= self.0 << 17;
+            self.0
+        }
+
+        fn below(&mut self, bound: usize) -> usize {
+            usize::try_from(self.next() % bound as u64).unwrap_or(0)
+        }
+    }
+
+    #[test]
+    fn no_byte_string_makes_the_request_parser_panic_or_yield_a_host_that_is_not_normal() {
+        let mut random = Xorshift(0x9E37_79B9_7F4A_7C15);
+        // Valid requests, mutated: the interesting inputs are the ones near a valid one.
+        let templates: [&[u8]; 3] = [
+            b"CONNECT crates.io:443 HTTP/1.1\r\nHost: crates.io\r\n\r\n",
+            b"CONNECT *.Example.COM.:8443 HTTP/1.0\r\n\r\n\x16\x03\x01",
+            b"CONNECT 93.184.216.34:443 HTTP/1.1\r\nProxy-Connection: keep-alive\r\n\r\n",
+        ];
+        let pieces: [&[u8]; 12] = [
+            b"CONNECT ",
+            b" HTTP/1.1",
+            b"\r\n\r\n",
+            b"\r\n",
+            b":443",
+            b":",
+            b"[::1]",
+            b"..",
+            b"-",
+            b"*.",
+            b"\xff",
+            b"\0",
+        ];
+        let (mut connects, mut refusals) = (0, 0);
+        for _ in 0..20_000 {
+            let mut bytes = templates[random.below(templates.len())].to_vec();
+            for _ in 0..random.below(5) {
+                let at = random.below(bytes.len() + 1);
+                match random.below(4) {
+                    0 if !bytes.is_empty() => {
+                        bytes.remove(at.min(bytes.len() - 1));
+                    }
+                    1 => bytes.insert(at, u8::try_from(random.next() & 0xff).unwrap_or(0)),
+                    2 => {
+                        let piece = pieces[random.below(pieces.len())];
+                        bytes.splice(at..at, piece.iter().copied());
+                    }
+                    _ => bytes.truncate(at),
+                }
+            }
+            match parse_request(&bytes) {
+                Some(Request::Connect { host, .. }) => {
+                    connects += 1;
+                    assert_eq!(
+                        normalise(&host).as_deref(),
+                        Some(host.as_str()),
+                        "{bytes:?}"
+                    );
+                    assert!(host.is_ascii() && host.len() <= 253, "{bytes:?}");
+                }
+                Some(Request::Refused { status, reason }) => {
+                    refusals += 1;
+                    assert!(
+                        (400..500).contains(&status) && !reason.is_empty(),
+                        "{bytes:?}"
+                    );
+                }
+                None => {}
+            }
+        }
+        // The mutations reach both outcomes often, or the loop proves nothing.
+        assert!(
+            connects > 1_000 && refusals > 1_000,
+            "{connects} connects, {refusals} refusals"
+        );
+    }
+
+    #[test]
+    fn rule_matching_agrees_with_a_plain_reference_on_random_names() {
+        let mut random = Xorshift(0x1234_5678_9ABC_DEF1);
+        let labels = ["a", "b", "crates", "io", "evil", "x-y", "com", "example"];
+        let name = |random: &mut Xorshift| {
+            (0..=random.below(4))
+                .map(|_| labels[random.below(labels.len())])
+                .collect::<Vec<_>>()
+                .join(".")
+        };
+        for _ in 0..20_000 {
+            let base = name(&mut random);
+            let wildcard = random.below(2) == 0;
+            let text = format!("{}{base}", if wildcard { "*." } else { "" });
+            let Ok(rule) = HostRule::parse(&text) else {
+                continue;
+            };
+            let candidate = name(&mut random);
+            // The reference: a wildcard allows exactly the names that end in ".base" and are longer.
+            let reference = if wildcard {
+                candidate.ends_with(&format!(".{base}"))
+            } else {
+                candidate == base
+            };
+            assert_eq!(
+                rule.allows(&candidate, DEFAULT_PORT),
+                reference,
+                "{text} vs {candidate}"
+            );
+            assert!(
+                !rule.allows(&candidate, DEFAULT_PORT + 1),
+                "{text}: only its own port"
+            );
+            // A rule always covers itself, and covering implies allowing: whatever `other` allows,
+            // `rule` allows too.
+            assert!(rule.covers(&rule), "{text}");
+            if let Ok(other) = HostRule::parse(&candidate)
+                && rule.covers(&other)
+            {
+                assert!(
+                    rule.allows(&candidate, DEFAULT_PORT),
+                    "{text} covers {candidate}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn no_text_makes_rule_parsing_panic() {
+        let mut random = Xorshift(0xDEAD_BEEF_CAFE_F00D);
+        let alphabet: Vec<char> = "ab.-_*:[]0123456789 \u{e9}\u{4e2d}\t".chars().collect();
+        for _ in 0..20_000 {
+            let text: String = (0..random.below(20))
+                .map(|_| alphabet[random.below(alphabet.len())])
+                .collect();
+            if let Ok(rule) = HostRule::parse(&text) {
+                // Whatever was accepted can be written back and read again as the same rule.
+                assert_eq!(HostRule::parse(&rule.describe()), Ok(rule), "{text:?}");
+            }
         }
     }
 }
