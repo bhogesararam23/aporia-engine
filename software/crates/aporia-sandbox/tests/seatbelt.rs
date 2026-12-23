@@ -175,6 +175,108 @@ fn the_network_is_refused_including_the_hosts_loopback_unless_it_was_granted() {
     assert_eq!(network.state, ProtectionState::Degraded);
 }
 
+/// A server on the host's loopback that echoes one connection, and the port it listens on.
+fn echo_once() -> (u16, std::thread::JoinHandle<()>) {
+    use std::io::{Read, Write};
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("listener");
+    let port = listener.local_addr().expect("address").port();
+    let handle = std::thread::spawn(move || {
+        if let Ok((mut stream, _)) = listener.accept() {
+            let mut buffer = [0_u8; 256];
+            while let Ok(read) = stream.read(&mut buffer) {
+                if read == 0 || stream.write_all(&buffer[..read]).is_err() {
+                    break;
+                }
+            }
+        }
+    });
+    (port, handle)
+}
+
+fn filtered(rig: &Rig, hosts: &[&str], private: bool) -> IsolationPolicy {
+    let mut filter = aporia_sandbox::NetworkFilter::parse(hosts).expect("rules");
+    if private {
+        filter = filter.with_private_addresses();
+    }
+    rig.policy().with_network_filter(filter)
+}
+
+#[test]
+fn a_filtered_view_reaches_a_listed_host_through_the_proxy_port_and_nothing_else() {
+    let rig = rig("filter-allowed");
+    let (port, server) = echo_once();
+    let target = format!("127.0.0.1:{port}");
+    let outcome = rig.run_with(
+        filtered(&rig, &[&target], true),
+        &["viaproxy", &target, "hello"],
+    );
+    assert_eq!(
+        outcome.stdout.text.trim(),
+        "OK viaproxy HTTP/1.1 200 Connection established | hello",
+        "status {:?}; stderr: {}; {}",
+        outcome.status,
+        outcome.stderr.text,
+        outcome.isolation.describe()
+    );
+    server.join().expect("server");
+    let report = &outcome.isolation;
+    assert_eq!(
+        report.level,
+        IsolationLevel::Enforced,
+        "{}",
+        report.describe()
+    );
+    assert_eq!(report.fact("net_filter_allowed"), Some("1"));
+    assert_eq!(report.fact("seatbelt_probe_proxy"), Some("reachable"));
+    assert_eq!(report.fact("seatbelt_probe_loopback"), Some("denied"));
+    assert!(
+        report.describe().contains("network filtered to"),
+        "{}",
+        report.describe()
+    );
+    let network = report
+        .protections
+        .iter()
+        .find(|p| p.name == "seatbelt_network")
+        .expect("network");
+    assert_eq!(
+        network.state,
+        ProtectionState::Enforced,
+        "{}",
+        network.detail
+    );
+}
+
+#[test]
+fn a_filtered_view_refuses_an_unlisted_host_and_cannot_reach_the_hosts_own_listeners_directly() {
+    let rig = rig("filter-denied");
+    let refused = rig.run_with(
+        filtered(&rig, &["crates.io"], false),
+        &["viaproxy", "example.org:443"],
+    );
+    assert_eq!(
+        refused.stdout.text.trim(),
+        "OK viaproxy HTTP/1.1 403 Forbidden",
+        "stderr: {}",
+        refused.stderr.text
+    );
+    assert_eq!(
+        refused.isolation.fact("net_filter_denied_hosts"),
+        Some("example.org:443")
+    );
+    // The host's own listener, directly, is not the proxy's port and is refused by the profile.
+    let (port, server) = echo_once();
+    let target = format!("127.0.0.1:{port}");
+    let direct = rig.run_with(filtered(&rig, &[&target], true), &["connect", &target]);
+    assert!(
+        direct.stdout.text.starts_with("DENIED connect"),
+        "{}",
+        direct.stdout.text
+    );
+    let _ = std::net::TcpStream::connect(&target);
+    server.join().expect("server");
+}
+
 #[test]
 fn a_descriptor_the_host_left_open_does_not_reach_the_command() {
     let rig = rig("inherited-fd");

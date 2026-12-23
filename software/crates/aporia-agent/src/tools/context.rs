@@ -258,6 +258,7 @@ mod tests {
             allow_exec: vec!["python".to_string()],
             allow_write: true,
             allow_network: false,
+            network_hosts: Vec::new(),
             max_turns: 8,
             max_tool_calls: 16,
             timeout_ms: 60_000,

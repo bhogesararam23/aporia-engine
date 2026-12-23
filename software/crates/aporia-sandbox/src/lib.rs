@@ -33,6 +33,9 @@ pub mod isolation;
 #[cfg(target_os = "linux")]
 mod jail;
 pub mod limits;
+pub mod netfilter;
+#[cfg(unix)]
+pub mod netproxy;
 pub mod path;
 pub mod protection;
 pub mod seatbelt;
@@ -47,5 +50,8 @@ pub use isolation::{
     NetworkAccess, SANDBOX_HOME, SANDBOX_TMP, SeccompProfile, check_exposure,
 };
 pub use limits::{LAUNCHER_ARG, LimitReport, ResourceLimits, is_launcher, run_launcher};
+pub use netfilter::{HostRule, NetworkFilter, UpstreamProxy};
+#[cfg(unix)]
+pub use netproxy::{FilterProxy, NetEvent, NetSummary, Verdict};
 pub use path::PathError;
 pub use protection::{Protection, ProtectionState};

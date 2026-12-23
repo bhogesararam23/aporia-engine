@@ -463,6 +463,352 @@ fn an_explicit_network_grant_is_the_hosts_network_and_is_reported_as_one() {
 }
 
 // ---------------------------------------------------------------------------------------------
+// Per-host network filtering
+// ---------------------------------------------------------------------------------------------
+
+/// A server on the host's loopback that echoes one connection, and the port it listens on.
+fn echo_once() -> (u16, std::thread::JoinHandle<()>) {
+    use std::io::{Read, Write};
+    let listener = TcpListener::bind("127.0.0.1:0").expect("listener");
+    let port = listener.local_addr().expect("address").port();
+    let handle = std::thread::spawn(move || {
+        if let Ok((mut stream, _)) = listener.accept() {
+            let mut buffer = [0_u8; 256];
+            while let Ok(read) = stream.read(&mut buffer) {
+                if read == 0 || stream.write_all(&buffer[..read]).is_err() {
+                    break;
+                }
+            }
+        }
+    });
+    (port, handle)
+}
+
+fn filtered(rig: &Rig, hosts: &[&str], private: bool) -> IsolationPolicy {
+    let mut filter = aporia_sandbox::NetworkFilter::parse(hosts).expect("rules");
+    if private {
+        filter = filter.with_private_addresses();
+    }
+    rig.policy().with_network_filter(filter)
+}
+
+#[test]
+fn a_filtered_view_reaches_a_listed_host_through_the_proxy_and_says_so() {
+    require_isolation!();
+    let rig = rig("filter-allowed");
+    let (port, server) = echo_once();
+    let target = format!("127.0.0.1:{port}");
+    let outcome = rig.run_with(
+        filtered(&rig, &[&target], true),
+        &["viaproxy", &target, "hello"],
+    );
+    assert_eq!(
+        outcome.stdout.text.trim(),
+        "OK viaproxy HTTP/1.1 200 Connection established | hello",
+        "status {:?}; stderr: {}; {}",
+        outcome.status,
+        outcome.stderr.text,
+        outcome.isolation.describe()
+    );
+    server.join().expect("server");
+    let report = &outcome.isolation;
+    assert_eq!(
+        report.level,
+        IsolationLevel::Enforced,
+        "{}",
+        report.describe()
+    );
+    assert_eq!(report.fact("net_filter_hosts"), Some(target.as_str()));
+    assert_eq!(report.fact("net_filter_allowed"), Some("1"));
+    assert_eq!(report.fact("net_filter_denied"), Some("0"));
+    assert_eq!(report.fact("net_filter_sent"), Some("5"));
+    assert_eq!(report.fact("net_filter_received"), Some("5"));
+    // The namespace is still empty: the proxy is the way out, not a second interface.
+    assert_eq!(report.fact("network_interfaces"), Some("lo"));
+    assert!(
+        report.describe().contains("filtered to"),
+        "{}",
+        report.describe()
+    );
+    assert!(
+        report
+            .not_enforced
+            .iter()
+            .any(|gap| gap.contains("network filtered") && gap.contains("ALLOWED")),
+        "private addresses were allowed by this policy and the report must say so: {:?}",
+        report.not_enforced
+    );
+    let network = report
+        .protections
+        .iter()
+        .find(|protection| protection.name == "network")
+        .expect("a network protection");
+    assert_eq!(network.state, Enforced);
+    assert!(
+        network.detail.contains("CONNECT proxy"),
+        "{}",
+        network.detail
+    );
+}
+
+#[test]
+fn a_host_that_is_not_listed_is_refused_and_counted() {
+    require_isolation!();
+    let rig = rig("filter-denied");
+    let outcome = rig.run_with(
+        filtered(&rig, &["crates.io"], false),
+        &["viaproxy", "example.org:443"],
+    );
+    assert_eq!(
+        outcome.stdout.text.trim(),
+        "OK viaproxy HTTP/1.1 403 Forbidden",
+        "stderr: {}",
+        outcome.stderr.text
+    );
+    let report = &outcome.isolation;
+    assert_eq!(report.fact("net_filter_allowed"), Some("0"));
+    assert_eq!(report.fact("net_filter_denied"), Some("1"));
+    assert_eq!(
+        report.fact("net_filter_denied_hosts"),
+        Some("example.org:443")
+    );
+    assert!(
+        report.describe().contains("0 allowed, 1 denied"),
+        "{}",
+        report.describe()
+    );
+}
+
+#[test]
+fn a_program_that_ignores_the_proxy_has_no_network_at_all() {
+    require_isolation!();
+    let rig = rig("filter-bypass");
+    let (port, server) = echo_once();
+    let target = format!("127.0.0.1:{port}");
+    let policy = filtered(&rig, &[&target], true);
+    // The host's own listener, directly: the view's loopback is its own.
+    let direct = rig.run_with(policy.clone(), &["connect", &target]);
+    assert!(
+        direct.stdout.text.starts_with("DENIED connect"),
+        "the host's loopback must not be reachable from the view: {}",
+        direct.stdout.text
+    );
+    // A public address, directly: there is no route.
+    let outside = rig.run_with(policy, &["connect", "1.1.1.1:443"]);
+    assert!(
+        outside.stdout.text.starts_with("DENIED connect"),
+        "{}",
+        outside.stdout.text
+    );
+    // Neither attempt reached the proxy, so it decided nothing.
+    assert_eq!(outside.isolation.fact("net_filter_allowed"), Some("0"));
+    assert_eq!(outside.isolation.fact("net_filter_denied"), Some("0"));
+    // Unblock the listener so the thread ends.
+    let _ = std::net::TcpStream::connect(&target);
+    server.join().expect("server");
+}
+
+#[test]
+fn a_listed_name_that_resolves_to_a_private_address_is_refused_unless_the_policy_allows_it() {
+    require_isolation!();
+    let rig = rig("filter-private");
+    let (port, server) = echo_once();
+    let target = format!("127.0.0.1:{port}");
+    let outcome = rig.run_with(
+        filtered(&rig, &[&target], false),
+        &["viaproxy", &target, "hello"],
+    );
+    assert_eq!(
+        outcome.stdout.text.trim(),
+        "OK viaproxy HTTP/1.1 403 Forbidden",
+        "stderr: {}",
+        outcome.stderr.text
+    );
+    assert_eq!(outcome.isolation.fact("net_filter_denied"), Some("1"));
+    assert_eq!(outcome.isolation.fact("net_filter_private_addresses"), None);
+    let _ = std::net::TcpStream::connect(&target);
+    server.join().expect("server");
+}
+
+#[test]
+fn the_proxy_is_reachable_under_the_default_deny_system_call_filter_too() {
+    require_isolation!();
+    let rig = rig("filter-allowlist");
+    let (port, server) = echo_once();
+    let target = format!("127.0.0.1:{port}");
+    let policy = filtered(&rig, &[&target], true)
+        .with_seccomp(SeccompProfile::Allowlist)
+        .require_hardening();
+    let outcome = rig.run_with(policy, &["viaproxy", &target, "abc"]);
+    assert_eq!(
+        outcome.stdout.text.trim(),
+        "OK viaproxy HTTP/1.1 200 Connection established | abc",
+        "{:?} {} {}",
+        outcome.status,
+        outcome.stderr.text,
+        outcome.isolation.describe()
+    );
+    assert_eq!(outcome.isolation.fact("seccomp_profile"), Some("allowlist"));
+    server.join().expect("server");
+}
+
+#[test]
+fn many_tunnels_at_once_are_carried_and_each_is_counted() {
+    require_isolation!();
+    let rig = rig("filter-many");
+    // One server that echoes every connection it gets.
+    let listener = TcpListener::bind("127.0.0.1:0").expect("listener");
+    let port = listener.local_addr().expect("address").port();
+    let server = std::thread::spawn(move || {
+        use std::io::{Read, Write};
+        for _ in 0..6 {
+            let Ok((mut stream, _)) = listener.accept() else {
+                return;
+            };
+            std::thread::spawn(move || {
+                let mut buffer = [0_u8; 256];
+                while let Ok(read) = stream.read(&mut buffer) {
+                    if read == 0 || stream.write_all(&buffer[..read]).is_err() {
+                        break;
+                    }
+                }
+            });
+        }
+    });
+    let target = format!("127.0.0.1:{port}");
+    let outcome = rig.run_with(
+        filtered(&rig, &[&target], true),
+        &["viaproxy-many", &target, "6"],
+    );
+    assert_eq!(
+        outcome.stdout.text.trim(),
+        "OK viaproxy-many 6 of 6 tunnels carried their payload",
+        "{:?} {}",
+        outcome.status,
+        outcome.stderr.text
+    );
+    assert_eq!(outcome.isolation.fact("net_filter_allowed"), Some("6"));
+    server.join().expect("server");
+}
+
+/// A real HTTPS client, through the real allow-list, to the real internet. Not run by default: it needs
+/// a network, `python3`, and (where the host reaches the internet through a proxy) that proxy's
+/// variable. `cargo test -p aporia-sandbox --test isolation -- --ignored real_https`.
+#[test]
+#[ignore = "needs the internet and python3"]
+fn real_https_reaches_a_listed_host_and_is_refused_for_an_unlisted_one() {
+    require_isolation!();
+    let rig = rig("filter-real");
+    let policy = |hosts: &[&str]| {
+        let mut filter = aporia_sandbox::NetworkFilter::parse(hosts).expect("rules");
+        filter = filter.with_upstream_from_env().expect("proxy variable");
+        rig.policy().with_network_filter(filter)
+    };
+    let script = "import sys, urllib.request\n\
+        try:\n\
+        \tr = urllib.request.urlopen(sys.argv[1], timeout=20)\n\
+        \tprint('OK', r.status)\n\
+        except Exception as e:\n\
+        \tprint('FAILED', type(e).__name__, str(e)[:120])\n";
+    let run = |hosts: &[&str], url: &str| {
+        let argv = vec![
+            "/usr/bin/python3".to_string(),
+            "-c".to_string(),
+            script.to_string(),
+            url.to_string(),
+        ];
+        let spec = ExecSpec::new(argv)
+            .with_timeout(60_000)
+            .with_isolation(policy(hosts), Path::new(fixture()));
+        aporia_sandbox::exec_in(&rig.workspace, &spec)
+    };
+    let allowed = run(&["pypi.org"], "https://pypi.org/simple/pip/");
+    eprintln!(
+        "allowed: {} | {}",
+        allowed.stdout.text.trim(),
+        allowed.isolation.describe()
+    );
+    assert!(
+        allowed.stdout.text.starts_with("OK 200"),
+        "{} {}",
+        allowed.stdout.text,
+        allowed.stderr.text
+    );
+    assert_eq!(allowed.isolation.fact("net_filter_allowed"), Some("1"));
+    let refused = run(&["pypi.org"], "https://example.com/");
+    eprintln!(
+        "refused: {} | {}",
+        refused.stdout.text.trim(),
+        refused.isolation.describe()
+    );
+    assert!(
+        refused.stdout.text.starts_with("FAILED"),
+        "{}",
+        refused.stdout.text
+    );
+    assert_eq!(
+        refused.isolation.fact("net_filter_denied_hosts"),
+        Some("example.com:443")
+    );
+}
+
+#[test]
+fn the_proxy_variables_are_set_and_nothing_is_exempt() {
+    require_isolation!();
+    let rig = rig("filter-env");
+    let policy = filtered(&rig, &["crates.io"], false);
+    for name in ["HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "ALL_PROXY"] {
+        let outcome = rig.run_with(policy.clone(), &["dump", name]);
+        assert_eq!(
+            outcome.stdout.text.trim(),
+            "http://127.0.0.1:3128",
+            "{name}"
+        );
+    }
+    for name in ["NO_PROXY", "no_proxy"] {
+        let outcome = rig.run_with(policy.clone(), &["dump", name]);
+        assert_eq!(
+            outcome.stdout.text.trim(),
+            "aporia.invalid",
+            "{name} must exempt no real host (and must not be empty, which npm reads as every host)"
+        );
+    }
+    // The tools whose own configuration outranks the generic variables are told too.
+    for name in ["npm_config_https_proxy", "CARGO_HTTP_PROXY", "PIP_PROXY"] {
+        let outcome = rig.run_with(policy.clone(), &["dump", name]);
+        assert_eq!(
+            outcome.stdout.text.trim(),
+            "http://127.0.0.1:3128",
+            "{name}"
+        );
+    }
+    // Without a filter the relay's address is not invented (a host's own proxy variable may be
+    // inherited, as it always was; it points at a host address the empty namespace cannot reach).
+    let plain = rig.run(&["dump", "HTTPS_PROXY"]);
+    assert_ne!(plain.stdout.text.trim(), "http://127.0.0.1:3128");
+}
+
+#[test]
+fn a_network_filter_replaces_a_grant_of_the_hosts_whole_network() {
+    let rig = rig("filter-replaces");
+    let policy = rig
+        .policy()
+        .with_network(NetworkAccess::Allowed)
+        .with_network_filter(aporia_sandbox::NetworkFilter::parse(["crates.io"]).expect("rules"));
+    assert_eq!(policy.network, NetworkAccess::Denied);
+    let json = policy.to_json().to_compact();
+    assert!(json.contains("\"network_hosts\":[\"crates.io\"]"), "{json}");
+    assert!(!json.contains("network_private_addresses"), "{json}");
+    assert!(
+        !rig.policy()
+            .to_json()
+            .to_compact()
+            .contains("network_hosts"),
+        "a policy without a filter keeps the record it always had"
+    );
+}
+
+// ---------------------------------------------------------------------------------------------
 // Processes and privilege
 // ---------------------------------------------------------------------------------------------
 

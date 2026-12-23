@@ -131,6 +131,8 @@ pub struct ScopeRequest {
     pub allow_write: bool,
     /// Whether the plan asks for the host's network for the programs it runs.
     pub allow_network: bool,
+    /// Or only these hosts (see [`Scope::network_hosts`]); never both.
+    pub network_hosts: Vec<String>,
     pub max_turns: u64,
     pub max_tool_calls: u64,
     pub timeout_ms: u64,
@@ -144,6 +146,7 @@ impl ScopeRequest {
             allow_exec: self.allow_exec.clone(),
             allow_write: self.allow_write,
             allow_network: self.allow_network,
+            network_hosts: self.network_hosts.clone(),
             max_turns: self.max_turns,
             max_tool_calls: self.max_tool_calls,
             timeout_ms: self.timeout_ms,
@@ -210,6 +213,7 @@ impl Proposal {
                 allow_exec: scope.allow_exec,
                 allow_write: scope.allow_write,
                 allow_network: scope.allow_network,
+                network_hosts: scope.network_hosts,
                 max_turns: scope.max_turns,
                 max_tool_calls: scope.max_tool_calls,
                 timeout_ms: scope.timeout_ms,
@@ -810,6 +814,7 @@ mod tests {
                 allow_exec: vec!["python".to_string()],
                 allow_write: false,
                 allow_network: false,
+                network_hosts: Vec::new(),
                 max_turns: 8,
                 max_tool_calls: 16,
                 timeout_ms: 60_000,

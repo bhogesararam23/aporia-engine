@@ -19,7 +19,7 @@ it carries an explicit implementation-status table so the two are never confused
 | [performance.md](performance.md) | where the time goes (a profile), what was changed and the measured effect, and what was measured and not built (assembly, native code, a compiled evaluator) with its Amdahl bound |
 | [decisions.md](decisions.md) | why things are the way they are: the Windows boundary's design and its measured limit, the network flags, the robustness tests, the portability stance, each with its evidence |
 | [portability.md](portability.md) | which platforms have been measured and which are only expected, prerequisites, and the transcendental-function caveat on cross-platform replay |
-| [developer-guide.md](developer-guide.md) | how to change this software: layout, crate edges, gates, adding a DSL construct, an evidence channel, a corpus entry or an external program, recording an experiment, commit style |
+| [developer-guide.md](developer-guide.md) | how to change this software: layout, crate edges, gates, adding a DSL construct, an evidence channel, a corpus entry or an external program, recording an experiment, how a milestone is worked, commit style |
 | [prior-work.md](prior-work.md) | where APORIA sits in the published literature: the nearest work on evidence, search and output, which of its own claims that removed, and which citations were resolved to a primary record |
 | [limitations.md](limitations.md) | what APORIA does not do, does not know, and has not measured — including the questions that come up most often about it |
 

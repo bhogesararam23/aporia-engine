@@ -321,6 +321,46 @@ support the claim that fusing five channels localises something no subset locali
 a reason to change the instrument after looking: removing a baseline because it performs badly, or a
 channel because it looks unhelpful, destroys the comparison that made the finding possible.
 
+## How a milestone is worked
+
+The method that produced the recent milestones, written down so it can be checked and repeated. None of it
+is a rule the tooling enforces; each step exists because skipping it cost something.
+
+1. **Read the roadmap and the open issues, pick the item whose evidence can be produced on the machine at
+   hand, and say what would count as done before writing code.** An item that needs a platform, a model or a
+   service that is not here (Windows toolchains, a hosted model) is left on the roadmap with the reason, not
+   built blind. Where a platform has a CI runner but not a local machine (macOS), the first run in CI is
+   the test, and the commit message says it has not run.
+2. **A gate before every commit, not at the end.** `fmt`, `clippy -D warnings` on the workspace and on the
+   Windows and macOS targets, `cargo doc -D warnings` (CI fails the documentation job on a link to a private
+   item), then the tests of the crates touched. A commit is made only if all of it passes, and the gate exits
+   non-zero so a chained command cannot hide a failure (it did, three times, before it did).
+3. **One coherent unit per commit, pushed as it is made.** The message says why, what was measured, and what
+   was not. A commit that changes behaviour carries its test, and a test is first seen to fail without the
+   change where that can be arranged.
+4. **Open a draft pull request early** so that every platform runs while the next unit is written. A push
+   cancels the run in progress, so a result that is wanted (the first macOS run) is waited for before the
+   next push.
+5. **Measure against the real thing once, by hand, and keep the measurement.** The host allow-list was
+   checked with real `cargo`, `pip`, `npm` and `go` against the real registries (`aporia-cli/tests/real_network.rs`,
+   `#[ignore]`d because it needs the internet); that found two defects no mock had (`NO_PROXY=""` read by npm
+   as every host, and a global `npmrc` outranking `HTTPS_PROXY`). A claim about behaviour that was only
+   tested against a stand-in says so.
+6. **Review the branch before it merges** (`/code-review`), fix what it finds in a commit of its own that
+   names the finding, and re-run the gate. The review of the allow-list found one false statement in a
+   report (an allowed connection counted only when it closed) and one widening (a degraded run had the whole
+   network): both fixed and tested.
+7. **Say what is not established, in the same commit as what is.** `documentation/live-model.md` records
+   that the larger-model runs ended on the session's memory limit and that no plan was approved; the
+   roadmap keeps #87 open. A correction to an earlier claim is made where the claim was, with the reason.
+8. **Merge with a merge commit** after the checks are green, so the history keeps the units, and write the
+   issue references and the authorship trailers into it.
+
+**Working inside a shared memory limit.** A cloud session's processes share one memory limit (14.3 GB here),
+and the kernel kills the largest process when it is exceeded: that was a local model server holding a 9.7 GB
+mapped model when a build and a test run started. Heavy builds and a loaded model do not run at the same
+time; a process that is killed is reported as killed, not as the model failing.
+
 ## Commit style
 
 Small, coherent, dependency-ordered units; each commit leaves the tree building and its own message

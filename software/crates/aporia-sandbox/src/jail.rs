@@ -69,6 +69,9 @@ pub(crate) struct IsolationArgs {
     pub landlock_abi_cap: Option<u32>,
     /// A cgroup directory the host made for this command; the launcher joins it first.
     pub cgroup: Option<PathBuf>,
+    /// The host's filtering proxy, as a Unix socket. When set the view still has an empty network
+    /// namespace, and the launcher relays [`PROXY_PORT`] on its loopback to this socket.
+    pub net_proxy: Option<PathBuf>,
     pub seccomp: crate::isolation::SeccompProfile,
 }
 
@@ -133,8 +136,9 @@ fn stage_one(isolation: &IsolationArgs, raw: &[String]) -> i32 {
     // Before the namespace exists: inside it an unmapped uid reads as 65534.
     let uid = getuid().as_raw();
     let gid = rustix::process::getgid().as_raw();
-    let mut flags =
-        UnshareFlags::NEWUSER | UnshareFlags::NEWPID | UnshareFlags::NEWIPC | UnshareFlags::NEWUTS;
+    // The PID namespace is entered in a second `unshare` below, after the relay's threads exist: once a
+    // process has asked for a new PID namespace, the kernel refuses it any more threads.
+    let mut flags = UnshareFlags::NEWUSER | UnshareFlags::NEWIPC | UnshareFlags::NEWUTS;
     if isolation.network_denied {
         flags |= UnshareFlags::NEWNET;
     }
@@ -158,6 +162,19 @@ fn stage_one(isolation: &IsolationArgs, raw: &[String]) -> i32 {
         if let Err(error) = fs::write(file, text) {
             return fail(&format!("cannot write {file}: {error}"));
         }
+    }
+    // With a filtering proxy, the one way out of the empty network namespace is a loopback port that
+    // this process (outside the command's mount and PID namespaces, inside its network namespace) relays
+    // to the host's socket. Started before the setup capabilities are made inheritable, so the relay's
+    // threads never hold them, and before the PID namespace, because no thread can start after it.
+    if let Some(socket) = &isolation.net_proxy
+        && let Err(message) = start_relay(socket)
+    {
+        return fail(&message);
+    }
+    #[allow(deprecated)] // see the note on the first `unshare`
+    if let Err(error) = rustix::thread::unshare(UnshareFlags::NEWPID) {
+        return fail(&format!("cannot create the PID namespace ({error})"));
     }
     // Stage two is a new process (`exec` is the only way to get one without `unsafe`), and an exec
     // by a non-root uid drops its capabilities. Putting the ones it needs in the ambient set is what
@@ -188,6 +205,107 @@ fn stage_one(isolation: &IsolationArgs, raw: &[String]) -> i32 {
         return 128 + signal;
     }
     status.code().unwrap_or(LAUNCHER_FAILURE)
+}
+
+use crate::netfilter::RELAY_PORT as PROXY_PORT;
+
+/// Connections the relay carries at once: each is a pair of threads, started before the view's PID
+/// namespace exists because the kernel allows no new thread after it. A command that wants more
+/// waits in the listen queue.
+const RELAY_WORKERS: usize = 32;
+
+/// Bring loopback up, listen on [`PROXY_PORT`], and start the threads that copy every connection to
+/// the host's proxy socket. Returns once the listener exists, so the command's first connection finds
+/// it.
+fn start_relay(socket: &Path) -> Result<(), String> {
+    use std::net::{Shutdown, TcpListener, TcpStream};
+    use std::os::unix::net::UnixStream;
+    use std::sync::{Arc, mpsc};
+    bring_loopback_up()?;
+    let listener = Arc::new(
+        TcpListener::bind(("127.0.0.1", PROXY_PORT)).map_err(|error| {
+            format!("cannot listen on 127.0.0.1:{PROXY_PORT} for the proxy relay: {error}")
+        })?,
+    );
+    let spawn = |name: String, body: Box<dyn FnOnce() + Send>| {
+        std::thread::Builder::new()
+            .name(name)
+            .stack_size(128 * 1024)
+            .spawn(move || {
+                drop_thread_capabilities();
+                body();
+            })
+            .map(|_| ())
+            .map_err(|error| format!("cannot start the proxy relay: {error}"))
+    };
+    for index in 0..RELAY_WORKERS {
+        let (to_helper, inbox) = mpsc::channel::<(UnixStream, TcpStream)>();
+        let (done, finished) = mpsc::channel::<()>();
+        // The helper carries the answer back: host proxy to command.
+        spawn(
+            format!("aporia-relay-back-{index}"),
+            Box::new(move || {
+                for (from, to) in inbox {
+                    copy_until_closed(&from, &to);
+                    let _ = to.shutdown(Shutdown::Both);
+                    let _ = done.send(());
+                }
+            }),
+        )?;
+        // The worker accepts, connects to the host, and carries the request: command to host proxy.
+        let listener = Arc::clone(&listener);
+        let socket = socket.to_path_buf();
+        spawn(
+            format!("aporia-relay-{index}"),
+            Box::new(move || {
+                loop {
+                    let Ok((client, _)) = listener.accept() else {
+                        // A persistent error (no descriptors left) must not spin every worker.
+                        std::thread::sleep(std::time::Duration::from_millis(20));
+                        continue;
+                    };
+                    let Ok(upstream) = UnixStream::connect(&socket) else {
+                        continue; // dropped: the command sees a reset
+                    };
+                    let (Ok(back_from), Ok(back_to)) = (upstream.try_clone(), client.try_clone())
+                    else {
+                        continue;
+                    };
+                    if to_helper.send((back_from, back_to)).is_err() {
+                        return;
+                    }
+                    copy_until_closed(&client, &upstream);
+                    let _ = upstream.shutdown(Shutdown::Write);
+                    // Wait for the answer to finish before taking another connection.
+                    if finished.recv().is_err() {
+                        return;
+                    }
+                }
+            }),
+        )?;
+    }
+    Ok(())
+}
+
+/// Copy `from` to `to` until `from` reaches its end or either fails.
+fn copy_until_closed(mut from: impl std::io::Read, mut to: impl std::io::Write) {
+    let mut buffer = [0_u8; 16 * 1024];
+    while let Ok(read) = from.read(&mut buffer) {
+        if read == 0 || to.write_all(&buffer[..read]).is_err() {
+            break;
+        }
+    }
+}
+
+/// Capabilities belong to a thread: a relay thread needs none, and has none.
+fn drop_thread_capabilities() {
+    let none = CapabilitySets {
+        effective: CapabilitySet::empty(),
+        permitted: CapabilitySet::empty(),
+        inheritable: CapabilitySet::empty(),
+    };
+    let _ = clear_ambient_capability_set();
+    let _ = set_capabilities(None, none);
 }
 
 fn keep_setup_capabilities() -> Result<(), String> {

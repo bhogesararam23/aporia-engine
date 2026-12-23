@@ -32,6 +32,7 @@ integrity check of the record (`software/crates/aporia-cli/tests/agent_*.rs`).
       Next: the same harness (`scripts/live-model.sh`) against a stronger model, then the Node.js and Rust
       demonstrations. A finding's quantities are now checked against the evidence it cites (#129, flagged
       in the record and report); a check for invented *content* without numbers is a research question.
+- [x] per-host network (`aporia agent --allow-host`, Linux): see §2, item 5
 - [x] ask-before-network (`aporia agent --ask-network`): a plan asks for the host's network in its scope, a
       person approves it with the rest, and a revision that newly asks is put to them again. Tested through
       the real binary (granted when asked, denied when not asked, refused beyond the ceiling). What it does
@@ -86,8 +87,14 @@ Open, in order of value:
 4. **macOS without a deprecated command.** `sandbox-exec` is deprecated by Apple. A direct `sandbox_init`
    would remove the dependency on it and still needs the one `unsafe` crate. The view also shares the
    host's PID space and `/tmp`.
-5. **Network, per host.** `--allow-network` hands over the host's network. A filtering proxy with an
-   allow-list would make "this build may fetch from crates.io and nowhere else" expressible.
+5. **Network, per host: done on Linux and macOS, open on Windows.** `--allow-host` gives programs named
+   hosts only, through a host-side `CONNECT` proxy. On Linux the proxy is the one way out of the view's empty
+   network namespace; on macOS the Seatbelt profile has one network rule, for the proxy's loopback port,
+   probed from inside before each command. Both measured natively in CI, and the four registry presets
+   measured with the real toolchains against the real services. Still open: Windows (an AppContainer
+   cannot reach the host's loopback without an exemption that would widen it), a tool that takes its proxy
+   only from a config file the view can read, and any inspection of the tunnel's content. A plan can ask for
+   named hosts in its scope (`scope.network_hosts`, under `--ask-network`), and a person approves the list.
 6. **A stronger backend for the people who need one.** The kernel is shared in every view. A microVM or a
    user-space kernel backend, selectable, with the same four-state report.
 

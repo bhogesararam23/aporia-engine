@@ -221,6 +221,7 @@ mod tests {
             allow_exec: Vec::new(),
             allow_write: true,
             allow_network: false,
+            network_hosts: Vec::new(),
             max_turns: 8,
             max_tool_calls: 16,
             timeout_ms: 60_000,

@@ -148,3 +148,36 @@ thread count. It is tested against the serial walk, for exactly-once visiting an
 caller; `bench verify --grid 130` prints identical output on one and four threads. `APORIA_THREADS` sets the
 count and 1 spawns nothing. Parallelism here is a way of finishing sooner, never a way of getting a
 different answer; a place where order could change a result does not get it.
+
+## D10. A host allow-list is a proxy the view cannot go around, not a firewall rule (2026-12)
+
+**Context.** `--allow-network` hands over the host's whole network, which is more than "this build may fetch
+from crates.io" needs. The usual ways to narrow it each failed a requirement: packet filters
+(`nftables`, `iptables`) need privilege the unprivileged view does not have; a variable such as
+`HTTPS_PROXY` alone is advice a program is free to ignore; a seccomp filter cannot read a host name out of a
+`connect` call; and filtering by resolved address is wrong the day a host changes address.
+
+**Decision.** Keep the view's empty network namespace, which is already measured, and make the one way out
+of it a loopback port that the launcher relays to a Unix socket where the *host* runs an HTTP `CONNECT`
+proxy. The decision is made in the host, on the name the program asked for, before a lookup; the host
+resolves the name itself, and refuses an address that is not on the public internet so that an allowed name
+cannot be a way back to the machine's own services. A program that ignores the proxy variables has no
+network and no resolver, so ignoring them cannot widen anything, only break the program. Where the host
+itself needs an `http://` proxy to reach the internet, the proxy chains through it, and the report says the
+address check is then that proxy's.
+
+**Found by the first run.** The kernel refuses a process any new thread once it has asked for a new PID
+namespace, so the relay's threads are started first, in a pool, and drop their capabilities. The launcher
+is a separate process from the command, outside its mount and PID namespaces and inside its network
+namespace, which is why the command cannot reach the relay's own descriptors or the host socket path.
+
+**macOS.** There is no namespace to empty, so the same proxy listens on a loopback port and the Seatbelt
+profile gets exactly one network rule, for that port; the probe that already checked a non-loopback address
+and another listener on the host's loopback now also requires the proxy's port to be reachable. It passed on
+a macOS runner the first time it ran.
+
+**What it does not claim.** Windows cannot do it without widening the container (an AppContainer reaches the
+host's loopback only through an exemption), so a program that asks for it there is refused, not run with
+more. The proxy cannot see inside the tunnel, so an allowed host that
+relays for others, or that a program can write what it read to, is a way out, and the report lists that. It
+serves `CONNECT` only: plain HTTP is refused.

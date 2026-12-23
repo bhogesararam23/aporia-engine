@@ -164,6 +164,22 @@ fn macos(facts: &Facts<'_>, network_granted: bool) -> Vec<Protection> {
                 Degraded,
                 "the host's network, by an explicit grant (--allow-network)",
             )
+        } else if !facts.get("net_filter_hosts").is_empty() {
+            Protection::new(
+                "seatbelt_network",
+                state(
+                    facts.get("seatbelt_probe_network") == "denied"
+                        && facts.get("seatbelt_probe_loopback") == "denied"
+                        && facts.get("seatbelt_probe_proxy") == "reachable",
+                ),
+                format!(
+                    "one outbound rule, the filtering proxy's loopback port, which allows {}; probe: a non-loopback address was {}, another listener on the host's loopback was {}, the proxy was {}",
+                    facts.get("net_filter_hosts"),
+                    facts.get("seatbelt_probe_network"),
+                    facts.get("seatbelt_probe_loopback"),
+                    facts.get("seatbelt_probe_proxy")
+                ),
+            )
         } else {
             Protection::new(
                 "seatbelt_network",
@@ -341,6 +357,15 @@ pub fn from_measured(measured: &[(String, String)], network_granted: bool) -> Ve
             "network",
             Degraded,
             "the host's network, by an explicit grant (--allow-network)",
+        )
+    } else if facts.get("network_interfaces") == "lo" && !facts.get("net_filter_hosts").is_empty() {
+        Protection::new(
+            "network",
+            Enforced,
+            format!(
+                "an empty network namespace; the one way out is a CONNECT proxy that allows {}",
+                facts.get("net_filter_hosts")
+            ),
         )
     } else if facts.get("network_interfaces") == "lo" {
         Protection::new(

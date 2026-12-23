@@ -54,19 +54,6 @@ const KNOWN_KEYWORDS: &[&str] = &[
 
 fn object(fields: &json::Fields, value: &Json, path: &str) -> Result<(), String> {
     let actual = json::fields(value).ok_or_else(|| format!("{path} must be an object"))?;
-    if let Some(required) = json::field(fields, "required") {
-        let required = required
-            .as_array()
-            .ok_or_else(|| format!("{path}: schema `required` is not an array"))?;
-        for name in required {
-            let name = name
-                .as_str()
-                .ok_or_else(|| format!("{path}: schema `required` holds a non-string"))?;
-            if json::field(actual, name).is_none() {
-                return Err(format!("{path} is missing required field `{name}`"));
-            }
-        }
-    }
     let properties = match json::field(fields, "properties") {
         Some(value) => json::fields(value)
             .ok_or_else(|| format!("{path}: schema `properties` is not an object"))?,
@@ -86,9 +73,32 @@ fn object(fields: &json::Fields, value: &Json, path: &str) -> Result<(), String>
         match json::field(properties, name) {
             Some(property) => validate(property, field, &field_path)?,
             None if !additional => {
-                return Err(format!("{path} has unknown field `{name}`"));
+                let known: Vec<&str> = properties.iter().map(|(key, _)| key.as_str()).collect();
+                return Err(if known.is_empty() {
+                    format!("{path} has unknown field `{name}`; it takes none")
+                } else {
+                    format!(
+                        "{path} has unknown field `{name}`; the fields it takes are: {}",
+                        known.join(", ")
+                    )
+                });
             }
             None => {}
+        }
+    }
+    // After the unknown fields: a model that wrote `description` for `why` is told what the object takes
+    // before it is told something is missing.
+    if let Some(required) = json::field(fields, "required") {
+        let required = required
+            .as_array()
+            .ok_or_else(|| format!("{path}: schema `required` is not an array"))?;
+        for name in required {
+            let name = name
+                .as_str()
+                .ok_or_else(|| format!("{path}: schema `required` holds a non-string"))?;
+            if json::field(actual, name).is_none() {
+                return Err(format!("{path} is missing required field `{name}`"));
+            }
         }
     }
     enumeration(fields, value, path)

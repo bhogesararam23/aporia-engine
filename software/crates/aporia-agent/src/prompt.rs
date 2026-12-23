@@ -228,8 +228,12 @@ pub fn system_v2(allow_exec: &[String], allow_write: bool, ask_network: bool) ->
     let write = if ask_network {
         format!(
             "{write} Programs run with no network. If the project genuinely needs the host's \
-             network (to fetch dependencies, say), set `allow_network` to true in the plan's scope \
-             and say why in the plan; the person decides, and a plan that does not ask gets none."
+             network (to fetch dependencies, say), prefer naming just the hosts it needs in the \
+             plan's scope as `network_hosts` (for example [\"@rust\"] for cargo's default registry, \
+             or [\"pypi.org\", \"files.pythonhosted.org\"]; `@python`, `@node` and `@go` stand for \
+             theirs, and a `*.` prefix means every subdomain; the programs reach those hosts and \
+             nothing else); set `allow_network` to true only if no list of hosts will do, never both. Say \
+             why in the plan; the person decides, and a plan that does not ask gets none."
         )
     } else {
         write.to_string()

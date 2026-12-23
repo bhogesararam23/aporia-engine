@@ -22,8 +22,8 @@
 use crate::json;
 use aporia_sandbox::exposure::{system_directories, toolchain};
 use aporia_sandbox::{
-    DEFAULT_TMP_BYTES, IsolationMode, IsolationPolicy, NetworkAccess, SeccompProfile,
-    check_exposure,
+    DEFAULT_TMP_BYTES, IsolationMode, IsolationPolicy, NetworkAccess, NetworkFilter,
+    SeccompProfile, check_exposure,
 };
 use aporia_store::Json;
 use std::path::{Path, PathBuf};
@@ -39,6 +39,11 @@ pub struct IsolationConfig {
     /// and the person approves it with the rest of the scope. The ceiling; it never grants by itself,
     /// and it is exclusive with a blanket `network: Allowed`.
     pub ask_network: bool,
+    /// `--allow-host`: project programs may reach these hosts and no others, through the sandbox's
+    /// filtering proxy (Linux only; elsewhere the program is refused, not run with more). Exclusive
+    /// with `network: Allowed` and with `ask_network`: a narrow grant and a blanket one in one session
+    /// would leave it unclear which a command had.
+    pub network_hosts: Option<NetworkFilter>,
     /// Directories beyond the toolchain that project programs may read: a dependency cache.
     pub expose_read_only: Vec<PathBuf>,
     /// Refuse to run a program unless this kernel applied both the Landlock ruleset and the seccomp
@@ -56,6 +61,7 @@ impl Default for IsolationConfig {
             mode: IsolationMode::Enforce,
             network: NetworkAccess::Denied,
             ask_network: false,
+            network_hosts: None,
             expose_read_only: Vec::new(),
             require_hardening: false,
             seccomp: SeccompProfile::Denylist,
@@ -99,6 +105,15 @@ impl IsolationConfig {
         if self.ask_network {
             fields.push(("ask_network", Json::Bool(true)));
         }
+        if let Some(filter) = &self.network_hosts {
+            fields.push((
+                "network_hosts",
+                Json::Arr(filter.describe().iter().map(Json::text).collect()),
+            ));
+            if filter.allow_private_addresses {
+                fields.push(("network_private_addresses", Json::Bool(true)));
+            }
+        }
         Json::object(fields)
     }
 
@@ -120,6 +135,8 @@ impl IsolationConfig {
                 "require_hardening",
                 "seccomp_profile",
                 "ask_network",
+                "network_hosts",
+                "network_private_addresses",
             ],
         )?;
         let mode = match json::string(fields, "mode")? {
@@ -159,10 +176,33 @@ impl IsolationConfig {
                     .to_string(),
             );
         }
+        let network_hosts = if json::field(fields, "network_hosts").is_some() {
+            let mut filter = NetworkFilter::parse(json::string_array(fields, "network_hosts")?)
+                .map_err(|reason| format!("`network_hosts`: {reason}"))?;
+            match json::field(fields, "network_private_addresses") {
+                None => {}
+                Some(value) if value.as_bool() == Some(true) => {
+                    filter = filter.with_private_addresses();
+                }
+                Some(_) => {
+                    return Err("`network_private_addresses` must be true when present".to_string());
+                }
+            }
+            Some(filter)
+        } else {
+            None
+        };
+        if network_hosts.is_some() && (ask_network || network == NetworkAccess::Allowed) {
+            return Err(
+                "`network_hosts` and a blanket or asked network grant are exclusive; the record contradicts itself"
+                    .to_string(),
+            );
+        }
         Ok(Self {
             mode,
             network,
             ask_network,
+            network_hosts,
             expose_read_only,
             require_hardening,
             seccomp,
@@ -182,8 +222,16 @@ impl IsolationConfig {
         text.push_str(match (self.network, self.ask_network) {
             (NetworkAccess::Allowed, _) => "; network ALLOWED for project programs",
             (NetworkAccess::Denied, true) => "; network only if the approved plan asks for it",
+            (NetworkAccess::Denied, false) if self.network_hosts.is_some() => "",
             (NetworkAccess::Denied, false) => "; network denied",
         });
+        if let Some(filter) = &self.network_hosts {
+            text.push_str("; network only to ");
+            text.push_str(&filter.describe().join(", "));
+            if filter.allow_private_addresses {
+                text.push_str(" (private addresses allowed)");
+            }
+        }
         if self.require_hardening {
             text.push_str("; Landlock and seccomp required");
         }
@@ -226,6 +274,29 @@ impl IsolationConfig {
         } else {
             NetworkAccess::Denied
         }
+    }
+}
+
+impl IsolationConfig {
+    /// The hosts a command of `role` may reach through the filtering proxy, if it is to be filtered:
+    /// the session's own `--allow-host` list, or the hosts the approved plan asked for inside a
+    /// session started with `--ask-network`. Never the instrument or `git`.
+    #[must_use]
+    pub fn network_filter_for(
+        &self,
+        role: Role,
+        scope: Option<&crate::scope::Scope>,
+    ) -> Option<NetworkFilter> {
+        if role != Role::Project {
+            return None;
+        }
+        if let Some(filter) = &self.network_hosts {
+            return Some(filter.clone());
+        }
+        if self.ask_network && self.network == NetworkAccess::Denied {
+            return scope.and_then(|scope| scope.host_filter().ok().flatten());
+        }
+        None
     }
 }
 
@@ -297,6 +368,11 @@ impl IsolationSettings {
                     .expose_read_write(workspace)
                     .with_home(&private_home)
                     .with_network(self.config.network_for(role, approved));
+                if let Some(filter) = self.config.network_filter_for(role, approved) {
+                    // The host's own proxy is read when the command starts, not stored: a session
+                    // resumed on another network uses that network's.
+                    policy = policy.with_network_filter(filter.with_upstream_from_env()?);
+                }
                 let path = std::env::var("PATH").unwrap_or_default();
                 let found = toolchain(
                     &path,
@@ -347,6 +423,7 @@ mod tests {
             allow_exec: vec!["node".to_string()],
             allow_write: false,
             allow_network: network,
+            network_hosts: Vec::new(),
             max_turns: 4,
             max_tool_calls: 8,
             timeout_ms: 1_000,
@@ -437,11 +514,84 @@ mod tests {
     }
 
     #[test]
+    fn a_host_filter_is_recorded_only_when_set_and_round_trips() {
+        let plain = IsolationConfig::default().to_json().to_compact();
+        assert!(!plain.contains("network_hosts"), "{plain}");
+        let filter = NetworkFilter::parse(["crates.io", "*.crates.io:443", "example.org:8443"])
+            .expect("rules");
+        let config = IsolationConfig {
+            network_hosts: Some(filter.clone()),
+            ..IsolationConfig::default()
+        };
+        let text = config.to_json().to_compact();
+        assert!(
+            text.contains(r#""network_hosts":["crates.io","*.crates.io","example.org:8443"]"#),
+            "{text}"
+        );
+        assert!(!text.contains("network_private_addresses"), "{text}");
+        assert_eq!(
+            IsolationConfig::from_json(Some(&config.to_json())).expect("parse"),
+            config
+        );
+        let private = IsolationConfig {
+            network_hosts: Some(filter.with_private_addresses()),
+            ..IsolationConfig::default()
+        };
+        assert!(
+            private
+                .to_json()
+                .to_compact()
+                .contains("network_private_addresses")
+        );
+        assert_eq!(
+            IsolationConfig::from_json(Some(&private.to_json())).expect("parse"),
+            private
+        );
+        assert!(
+            config.describe().contains("network only to crates.io"),
+            "{}",
+            config.describe()
+        );
+        assert!(
+            !config.describe().contains("network denied"),
+            "{}",
+            config.describe()
+        );
+    }
+
+    #[test]
+    fn a_record_that_names_hosts_and_a_blanket_grant_contradicts_itself() {
+        for extra in [r#","network":"allowed""#, r#","ask_network":true"#] {
+            let mut text = IsolationConfig {
+                network_hosts: Some(NetworkFilter::parse(["crates.io"]).expect("rules")),
+                ..IsolationConfig::default()
+            }
+            .to_json()
+            .to_compact();
+            if extra.contains("network\":\"allowed") {
+                text = text.replace(r#""network":"denied""#, r#""network":"allowed""#);
+            } else {
+                text = text.replace('}', &format!("{extra}}}"));
+            }
+            let parsed = Json::parse(&text).expect("json");
+            let error = IsolationConfig::from_json(Some(&parsed)).expect_err("a contradiction");
+            assert!(error.contains("exclusive"), "{error}");
+        }
+        let bad = Json::parse(r#"{"mode":"enforce","network":"denied","expose_read_only":[],"require_hardening":false,"seccomp_profile":"denylist","network_hosts":["localhost"]}"#).expect("json");
+        assert!(
+            IsolationConfig::from_json(Some(&bad))
+                .expect_err("a bad rule")
+                .contains("network_hosts")
+        );
+    }
+
+    #[test]
     fn a_config_round_trips_through_the_record() {
         let config = IsolationConfig {
             mode: IsolationMode::AllowDegraded,
             network: NetworkAccess::Allowed,
             ask_network: false,
+            network_hosts: None,
             expose_read_only: vec![PathBuf::from("/opt/cache")],
             require_hardening: true,
             seccomp: SeccompProfile::Allowlist,

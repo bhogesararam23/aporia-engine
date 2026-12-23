@@ -378,7 +378,7 @@ What the workbench does not claim, in the same spirit. Its contract is
   `--allow-degraded-sandbox`). The paths exposed read-only are readable, and anything the program writes to
   the workspace or the private home persists for the next command. `--allow-network` is all or nothing for
   the session and hands the program the host's network, including loopback services (and abstract Unix
-  sockets, on a kernel whose Landlock is older than ABI 6); there is no per-host filtering. The environment is still a name policy plus a short allowlist
+  sockets, on a kernel whose Landlock is older than ABI 6). `--allow-host` narrows the grant to named hosts on Linux, through a proxy that judges the name in a `CONNECT` request and does not inspect the tunnel; there is none on macOS or Windows, where the choices are no network or the whole of it. The environment is still a name policy plus a short allowlist
   (`PATH`, `HOME`, `LANG`, `LC_ALL`, `TMPDIR`, `TEMP`, `TMP`, `SYSTEMROOT`, `COMSPEC`, and on Windows
   `ProgramData`), and credential-shaped names are refused even when the model asks for them; a secret under
   an unrecognised name in the parent environment is a name-policy question, not a boundary.
@@ -398,7 +398,8 @@ What the workbench does not claim, in the same spirit. Its contract is
   exposed, because they hold registry credentials, and there is no network by default. A project that
   downloads crates or packages needs `--expose-ro` on a pre-fetched cache, or the network: `--allow-network`
   for the whole session, or `--ask-network`, with which the plan says it needs the network and you
-  approve that (still the host's whole network, with the weakened boundary that comes with it).
+  approve that (still the host's whole network, with the weakened boundary that comes with it), or, on
+  Linux, `--allow-host crates.io` for just that host.
 - **Resume is journal replay, not process resurrection.** A call that started but never completed is
   reported as interrupted and never re-run; the side effects it may have had before the crash are not
   undone. A resume continues the conversation and the budgets, not the exact process state. The

@@ -1269,6 +1269,7 @@ impl Engine {
                 allow_exec: Vec::new(),
                 allow_write: false,
                 allow_network: false,
+                network_hosts: Vec::new(),
                 max_turns: self.config.max_turns as u64,
                 max_tool_calls: self.config.max_tool_calls as u64,
                 timeout_ms: self.config.total_timeout_ms,

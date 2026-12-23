@@ -9,6 +9,40 @@ those are read later, possibly by another build.
 
 ### Changed behaviour you can see
 
+- **`aporia agent --allow-host`: a program gets named hosts, not the whole network (Linux and macOS, #86).**
+  `--allow-host crates.io` (repeatable; `*.host` for subdomains, `host:8443`; `--allow-private-addresses` to
+  let a name resolve to a private address) gives a plan's programs those hosts and nothing else. The view
+  keeps its empty network namespace; the one way out is `127.0.0.1:3128`, relayed by the launcher to a
+  `CONNECT` proxy in the host that judges the name before resolving it, resolves it itself and refuses
+  loopback, private, link-local (cloud metadata) and shared-space addresses. A program that ignores
+  `HTTPS_PROXY` has no network at all. Behind a host proxy the filter chains through `HTTPS_PROXY`, with
+  its credentials in the host process only. Each result reports the rules, the connections allowed and
+  denied, and the denied hosts. Exclusive with `--allow-network` and `--ask-network`; on macOS the Seatbelt
+  profile has one network rule, for the proxy's loopback port (measured on a macOS runner); refused by name
+  on Windows. Tested from inside the view and, once by hand, with a real HTTPS client against the
+  internet (200 for the listed host, 403 for another). See decision D10.
+- **Host presets, and a failure that names the host the list refused.** `--allow-host @rust` (also
+  `@python`, `@node`, `@go`, and in a plan's `network_hosts`) stands for the hosts of that toolchain's
+  default registry; each was measured with the real toolchain fetching a real package (cargo, pip, npm and
+  go, `aporia-cli/tests/real_network.rs`), working with exactly those hosts and failing, naming the missing
+  one, without any one of them. The record keeps the hosts, not the name. The proxy variables now include
+  `npm_config_https_proxy`, `CARGO_HTTP_PROXY` and `PIP_PROXY`, and `NO_PROXY` is `aporia.invalid` instead of
+  empty (npm read an empty entry as every host and skipped the proxy). A command that fails because the
+  allow-list refused a host says so in the failure the model reads.
+- **`propose_plan` and `revise_plan` carry a complete argument schema.** Their schema said only that a gap,
+  a task and the scope were objects, so a model had to guess the field names; two different models
+  (Qwen3-4B and Qwen3-30B-A3B) guessed `description` for a gap in their first plan, and a server that builds a
+  grammar from the schema (llama.cpp does for tool calls) could not have refused it. The schema now names
+  every field with its type, bounds and, for a gap's priority, the four values; a test holds its property
+  names to the lists the parsers read. An unknown field in any tool call now answers with the fields the
+  object takes, and is reported before a missing one. Whether this lets a small model get a plan approved
+  is not yet measured (#87).
+- **A plan can ask for named hosts instead of the whole network.** Under `--ask-network` a plan's scope may
+  carry `network_hosts` (the `--allow-host` grammar) instead of `allow_network: true`; the model is told to
+  prefer it, a rule the grammar refuses is sent back with the reason, and both together are refused. The
+  approval prompt prints the hosts; a revision that adds a host the approved list does not already cover
+  is a scope expansion and is asked again (a wildcard covers what is under it, not its apex). The scope
+  record gains `network_hosts` only when asked for.
 - **Windows: an AppContainer filesystem and network boundary, probed from inside (#86, #122).** Each
   command on Windows now gets an AppContainer profile granted only the exposed paths (the host's access lists
   are edited for the command's lifetime and restored afterwards), no network capability (loopback
@@ -330,6 +364,11 @@ those are read later, possibly by another build.
   rule, the `rustix` dependency, and `export --force`.
 
 ## Record schemas
+
+- `session.started`'s `isolation` object gains `network_hosts` (and `network_private_addresses` when set), and an
+  approved or proposed plan's `scope` gains `network_hosts`: each only when `--allow-host` was given or the
+  plan asked for named hosts, so every earlier record reads as before. The hosts are written expanded (a
+  preset is replaced by the hosts it stands for).
 
 What is written, what a reader does with an older or newer one, and what has changed. A record is
 never rewritten by a newer build; it is read, and an unknown version is refused by name rather than
