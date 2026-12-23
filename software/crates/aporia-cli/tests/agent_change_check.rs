@@ -313,3 +313,22 @@ fn a_record_made_before_the_check_existed_is_judged_by_the_same_rule() {
         ran.stdout
     );
 }
+
+#[test]
+fn a_right_fix_with_a_test_nobody_ran_is_not_reported_as_clean() {
+    // Run 22, as committed: the rule is fixed and was measured, and the test the model added raises a
+    // `NameError` that no one saw, because nothing ran it.
+    let record = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../../documentation/evidence/live-model/qwen3-30b-run22");
+    let ran = aporia(&[
+        "agent".to_string(),
+        "report".to_string(),
+        record.display().to_string(),
+    ]);
+    assert!(
+        ran.stdout
+            .contains("changes, checked by the host: TEST NOT RUN: `tests/test_rule.py`"),
+        "{}",
+        ran.stdout
+    );
+}

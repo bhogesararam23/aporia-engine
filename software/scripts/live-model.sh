@@ -38,8 +38,8 @@ set +e
 ./target/release/aporia agent "$project" --objective "$objective" \
   --provider "$endpoint" --model "$model" "${key_flags[@]}" \
   --allow-exec "$exec_program" --allow-write --batch \
-  --max-turns "${APORIA_LIVE_TURNS:-30}" --max-tool-calls "${APORIA_LIVE_CALLS:-80}" \
-  --timeout "${APORIA_LIVE_TIMEOUT_MS:-3000000}" --provider-timeout "${APORIA_LIVE_PROVIDER_TIMEOUT_MS:-600000}" \
+  --max-turns "${APORIA_LIVE_TURNS:-45}" --max-tool-calls "${APORIA_LIVE_CALLS:-80}" \
+  --timeout "${APORIA_LIVE_TIMEOUT_MS:-14400000}" --provider-timeout "${APORIA_LIVE_PROVIDER_TIMEOUT_MS:-1500000}" \
   --workdir "$out/inv" "$@" | tee "$out/console.txt"
 status=$?
 set -e

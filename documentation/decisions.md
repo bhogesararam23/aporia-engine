@@ -216,11 +216,16 @@ the experiment confirmed the fix. The journal held everything needed to contradi
 report would have had to notice.
 
 **Decision.** The host follows two things it already records, in order: the changes, and the programs run after
-the last one. From them it derives one of four verdicts and prints it ahead of the model's words. `finish` is
+the last one. From them it derives one of five verdicts and prints it ahead of the model's words. `finish` is
 refused once while the verdict is `failing` or `not_run`; the second time it is accepted only with something in
 `unresolved`. The refusal is not permanent, because an investigation that ends in "this does not work" is a
 result and must be possible to deliver; and it is not skippable on the first call by an unrelated
 `unresolved` entry, because the model has then not been told what is wrong.
+
+**A changed test that nothing ran** is its own verdict, `test_not_run`. Run 22 fixed the rule correctly, measured
+it, added a test that raises a `NameError`, and closed; everything that had run was clean, and saying only that
+would have been true and misleading. A test is the one kind of file whose only purpose is to be run. It is known
+by the names runners use, and a runner (`pytest`, `cargo test`, `npm test`) is taken at its word.
 
 **What it does not claim.** Exit 0 is not correctness, and the wording says so. A program that tests nothing
 passes. A command can itself alter files, which the ledger does not see (the workspace check at report time

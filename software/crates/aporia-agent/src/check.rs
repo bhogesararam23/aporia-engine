@@ -4,7 +4,7 @@
 //! broke an import, was shown the `ImportError`, and closed with "the experiment output confirms proper
 //! convergence". Every fact needed to contradict that was already in the journal, and nothing compared
 //! them. This module does: it follows the changes and the programs run after them, in order, and says one
-//! of four things. The report prints it before the model's summary, and `finish` is held to it.
+//! of five things. The report prints it before the model's summary, and `finish` is held to it.
 //!
 //! What it does **not** say is that a change is correct. A program that exits 0 may test nothing, and a
 //! command may itself alter files. "Ran clean" is a statement about exit statuses after the last recorded
@@ -50,6 +50,8 @@ pub enum ChangeCheck {
     NotRun,
     /// At least one program's latest run since the last change failed.
     Failing(Vec<Run>),
+    /// What ran since the last change exited 0, and a test file that was changed was not among it.
+    TestNotRun { tests: Vec<String>, runs: Vec<Run> },
     /// Every program run since the last change exited 0 the last time it ran.
     RanClean(Vec<Run>),
 }
@@ -98,17 +100,34 @@ impl Ledger {
     /// The verdict, given every change recorded so far.
     #[must_use]
     pub fn check(&self, changes: &[FileChange]) -> ChangeCheck {
-        if net_unchanged(changes) {
+        if net_changed(changes).is_empty() {
             return ChangeCheck::Unchanged;
         }
         if self.runs.is_empty() {
             return ChangeCheck::NotRun;
         }
         let failing: Vec<Run> = self.runs.iter().filter(|run| !run.ok).cloned().collect();
-        if failing.is_empty() {
+        if !failing.is_empty() {
+            return ChangeCheck::Failing(failing);
+        }
+        let tests: Vec<String> = net_changed(changes)
+            .into_iter()
+            .filter(|change| change.after.is_some() && is_test_file(&change.path))
+            .filter(|change| {
+                !self
+                    .runs
+                    .iter()
+                    .any(|run| exercises(&run.command, &change.path))
+            })
+            .map(|change| change.path.clone())
+            .collect();
+        if tests.is_empty() {
             ChangeCheck::RanClean(self.runs.clone())
         } else {
-            ChangeCheck::Failing(failing)
+            ChangeCheck::TestNotRun {
+                tests,
+                runs: self.runs.clone(),
+            }
         }
     }
 
@@ -132,6 +151,10 @@ impl Ledger {
                 "the workspace was changed and nothing has been run since, so nothing shows the change works"
                     .to_string()
             }
+            ChangeCheck::TestNotRun { tests, .. } => format!(
+                "{} was changed and never run, so nobody knows whether it passes; run it",
+                quoted(&tests)
+            ),
             ChangeCheck::Failing(runs) => format!(
                 "the workspace was changed and what was run since is failing: {}",
                 describe_runs(&runs)
@@ -205,6 +228,7 @@ impl ChangeCheck {
             Self::Unchanged => "unchanged",
             Self::NotRun => "not_run",
             Self::Failing(_) => "failing",
+            Self::TestNotRun { .. } => "test_not_run",
             Self::RanClean(_) => "ran_clean",
         }
     }
@@ -222,6 +246,11 @@ impl ChangeCheck {
                 "FAILING: what was run after the last change ended in failure: {}",
                 describe_runs(runs)
             ),
+            Self::TestNotRun { tests, runs } => format!(
+                "TEST NOT RUN: {} was changed and nothing run since names it, so it may not pass; what did run exited 0: {}",
+                quoted(tests),
+                describe_runs(runs)
+            ),
             Self::RanClean(runs) => format!(
                 "every program run after the last change exited 0 the last time it ran: {} (an exit status, not a proof that the change is right)",
                 describe_runs(runs)
@@ -232,10 +261,12 @@ impl ChangeCheck {
     #[must_use]
     pub fn to_json(&self) -> Json {
         let runs = match self {
-            Self::Failing(runs) | Self::RanClean(runs) => runs.as_slice(),
+            Self::Failing(runs) | Self::RanClean(runs) | Self::TestNotRun { runs, .. } => {
+                runs.as_slice()
+            }
             Self::Unchanged | Self::NotRun => &[],
         };
-        Json::object(vec![
+        let mut fields = vec![
             ("state", Json::text(self.as_str())),
             (
                 "runs",
@@ -252,7 +283,11 @@ impl ChangeCheck {
                         .collect(),
                 ),
             ),
-        ])
+        ];
+        if let Self::TestNotRun { tests, .. } = self {
+            fields.push(("tests", Json::Arr(tests.iter().map(Json::text).collect())));
+        }
+        Json::object(fields)
     }
 }
 
@@ -270,19 +305,70 @@ fn describe_runs(runs: &[Run]) -> String {
         .join("; ")
 }
 
-/// Whether every path ended with the bytes it started with.
-fn net_unchanged(changes: &[FileChange]) -> bool {
-    changes.iter().enumerate().all(|(index, change)| {
+/// The last change of every path that did not end with the bytes it started with.
+fn net_changed(changes: &[FileChange]) -> Vec<&FileChange> {
+    let mut net = Vec::new();
+    for (index, first) in changes.iter().enumerate() {
         // Judged once per path, at its first change.
         if changes[..index]
             .iter()
-            .any(|earlier| earlier.path == change.path)
+            .any(|earlier| earlier.path == first.path)
         {
-            return true;
+            continue;
         }
-        let last = changes.iter().rfind(|later| later.path == change.path);
-        last.is_some_and(|last| last.after == change.before)
+        if let Some(last) = changes.iter().rfind(|later| later.path == first.path)
+            && last.after != first.before
+        {
+            net.push(last);
+        }
+    }
+    net
+}
+
+/// Whether a path is a test by the names the common runners look for. Run 22 (#87) fixed a rule correctly,
+/// added a test for it, never ran the test, and closed: the test raised a `NameError`. A changed test is the
+/// one file whose only purpose is to be run, so it is the one whose absence from the runs is worth a word.
+fn is_test_file(path: &str) -> bool {
+    let path = path.replace('\\', "/");
+    let (directory, name) = path.rsplit_once('/').unwrap_or(("", &path));
+    let Some((stem, extension)) = name.rsplit_once('.') else {
+        return false;
+    };
+    // Data beside the tests is read by them, not run.
+    let code = matches!(
+        extension,
+        "py" | "js" | "mjs" | "cjs" | "ts" | "tsx" | "jsx" | "rs" | "go" | "rb" | "sh"
+    );
+    code && (stem.starts_with("test_")
+        || stem.ends_with("_test")
+        || matches!(stem.rsplit_once('.'), Some((_, "test" | "spec")))
+        || directory
+            .split('/')
+            .any(|part| matches!(part, "tests" | "test" | "__tests__")))
+}
+
+/// Whether a command runs the test at `path`: it names the file, or it is a test runner. A runner is taken at
+/// its word (whether it discovered this file is its own output's to say).
+fn exercises(command: &str, path: &str) -> bool {
+    let name = path.rsplit(['/', '\\']).next().unwrap_or(path);
+    let stem = name.rsplit_once('.').map_or(name, |(stem, _)| stem);
+    command.split_whitespace().any(|word| {
+        let last = word.rsplit(['/', '\\', '.', ':']).next().unwrap_or(word);
+        word.contains(name)
+            || last == stem
+            || matches!(
+                word,
+                "test" | "--test" | "pytest" | "unittest" | "nextest" | "jest" | "vitest" | "mocha"
+            )
     })
+}
+
+fn quoted(paths: &[String]) -> String {
+    paths
+        .iter()
+        .map(|path| format!("`{path}`"))
+        .collect::<Vec<_>>()
+        .join(", ")
 }
 
 /// The command a call ran, if it is a call that runs a program.
@@ -468,5 +554,75 @@ mod tests {
         assert_eq!(telling_line(text), "error[E0425]: cannot find value `m`");
         assert_eq!(telling_line("`x` did not finish"), "`x` did not finish");
         assert_eq!(telling_line(""), "");
+    }
+
+    #[test]
+    fn a_changed_test_that_nothing_ran_is_said_even_when_everything_else_was_clean() {
+        let changes = [
+            change("rule.py", Some("a"), Some("b")),
+            change("tests/test_rule.py", Some("p"), Some("q")),
+        ];
+        let mut ledger = Ledger::default();
+        ledger.completed("I1", &run("experiment.py"), None, "exited 0");
+        let check = ledger.check(&changes);
+        assert_eq!(check.as_str(), "test_not_run");
+        assert!(
+            check.describe().contains("`tests/test_rule.py`"),
+            "{}",
+            check.describe()
+        );
+        let refusal = ledger.close_refusal(&changes, true, &[]).expect("refused");
+        assert!(refusal.contains("never run"), "{refusal}");
+        ledger.completed("I2", &run("tests/test_rule.py"), None, "exited 0");
+        assert_eq!(ledger.check(&changes).as_str(), "ran_clean");
+        // A failure outranks it: that is the more useful thing to say.
+        ledger.completed("I3", &run("experiment.py"), Some("execution"), TRACEBACK);
+        assert_eq!(ledger.check(&changes).as_str(), "failing");
+        // A test that was removed cannot be run.
+        let removed = [change("tests/test_rule.py", Some("p"), None)];
+        let mut ledger = Ledger::default();
+        ledger.completed("I4", &run("experiment.py"), None, "exited 0");
+        assert_eq!(ledger.check(&removed).as_str(), "ran_clean");
+    }
+
+    #[test]
+    fn a_test_file_and_a_command_that_runs_it_are_known_by_the_usual_names() {
+        for test in [
+            "tests/test_rule.py",
+            "test_rule.py",
+            "tests/stats.rs",
+            "src/a_test.go",
+            "src/a.test.js",
+            "pkg/__tests__/a.ts",
+        ] {
+            assert!(is_test_file(test), "{test}");
+        }
+        for other in [
+            "rule.py",
+            "src/latest.py",
+            "tests/data.json",
+            "contest/a.py",
+            "tests/README",
+        ] {
+            assert!(!is_test_file(other), "{other}");
+        }
+        for command in [
+            "python3 tests/test_rule.py",
+            "python3 -m pytest -q",
+            "python3 -m unittest",
+            "cargo test --offline",
+            "node --test",
+            "npm test",
+            "python3 -m tests.test_rule",
+        ] {
+            assert!(exercises(command, "tests/test_rule.py"), "{command}");
+        }
+        for command in [
+            "python3 experiment.py",
+            "node latest.js",
+            "python3 test_rule_helper_x",
+        ] {
+            assert!(!exercises(command, "tests/test_rule.py"), "{command}");
+        }
     }
 }

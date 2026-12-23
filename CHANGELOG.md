@@ -15,7 +15,9 @@ those are read later, possibly by another build.
   is refused once while that is failing, or while nothing has run, with the failure's own words; after
   that it closes only if `unresolved` says something, so an honest "I could not fix it" stays possible. The
   report, `investigation.json` and the end of the run state the host's verdict before the model's summary:
-  `FAILING`, `NOT RUN`, no net change, or "exited 0 the last time it ran" (an exit status, and worded as
+  `FAILING`, `NOT RUN`, `TEST NOT RUN` (what ran
+  was clean, and a test file that was changed was not among it: a 30B model fixed the rule correctly, added a
+  test that raises a `NameError`, and closed without running it), no net change, or "exited 0 the last time it ran" (an exit status, and worded as
   one). A completed investigation whose change is failing exits 1.
 - **The verdict is shown wherever a person decides about a change:** `aporia agent report` (derived from the
   journal, so records made before this are judged too), `aporia agent export` before it asks, and the approval
@@ -408,8 +410,8 @@ those are read later, possibly by another build.
 
 ## Record schemas
 
-- `investigation.json`'s `plan` object gains `change_check` (`state`: `unchanged`, `not_run`, `failing` or
-  `ran_clean`; `runs`: the programs run since the last change, with their evidence ids), only when something was
+- `investigation.json`'s `plan` object gains `change_check` (`state`: `unchanged`, `not_run`, `failing`,
+  `test_not_run` (with `tests`) or `ran_clean`; `runs`: the programs run since the last change, with their evidence ids), only when something was
   changed. It is derived from the journal, whose events are unchanged; a resume derives the same value.
 - `session.started`'s `isolation` object gains `network_hosts` (and `network_private_addresses` when set), and an
   approved or proposed plan's `scope` gains `network_hosts`: each only when `--allow-host` was given or the

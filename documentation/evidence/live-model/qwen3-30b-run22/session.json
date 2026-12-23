@@ -1,0 +1,15 @@
+{
+  "schema": 1,
+  "id": "inv-1798046933",
+  "phase": "finished",
+  "status": "completed",
+  "objective": "find out why the estimate is wrong, fix it, and check the fix",
+  "source": "examples/agent-demo",
+  "provider": "openai-compatible http://127.0.0.1:8081/v1/chat/completions model qwen3-30b (timeout 1500000 ms)",
+  "started": "2026-12-23T17:28:53Z",
+  "updated": "2026-12-23T19:01:42Z",
+  "turns": 30,
+  "calls": 34,
+  "plan_version": 1,
+  "approved_version": 1
+}
