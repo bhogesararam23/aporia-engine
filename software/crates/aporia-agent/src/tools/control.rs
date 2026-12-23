@@ -125,6 +125,18 @@ fn text(fields: &json::Fields, key: &str) -> Result<String, ToolFailure> {
     Ok(value.to_string())
 }
 
+/// A list a plan carries has at most [`MAX_LIST`] items. The schema used to say so (`maxItems`) and no
+/// longer does, because a grammar compiler expands the bound (see [`PLAN_SCHEMA`]), so the parsers do.
+fn bounded(values: Vec<String>, key: &str) -> Result<Vec<String>, ToolFailure> {
+    if values.len() > MAX_LIST {
+        return Err(ToolFailure::new(
+            ErrorClass::InvalidArguments,
+            format!("field `{key}` has more than {MAX_LIST} items"),
+        ));
+    }
+    Ok(values)
+}
+
 fn list(fields: &json::Fields, key: &str) -> Result<Vec<String>, ToolFailure> {
     let values = json::string_array(fields, key)?;
     if values.len() > MAX_LIST {
@@ -233,7 +245,7 @@ fn parse_gap(value: &Json, known: &BTreeSet<&str>) -> Result<Gap, ToolFailure> {
     let priority = Priority::parse(priority_text).ok_or_else(|| {
         format!("priority `{priority_text}` is not one of critical, high, recommended, exploratory")
     })?;
-    let evidence = json::string_array(fields, "evidence")?;
+    let evidence = bounded(json::string_array(fields, "evidence")?, "evidence")?;
     if evidence.is_empty() {
         return Err(ToolFailure::new(
             ErrorClass::InvalidArguments,
@@ -261,7 +273,7 @@ fn parse_gap(value: &Json, known: &BTreeSet<&str>) -> Result<Gap, ToolFailure> {
 fn parse_task(value: &Json, gap_ids: &BTreeSet<&str>) -> Result<PlannedTask, ToolFailure> {
     let fields = json::fields(value).ok_or_else(|| "a task must be an object".to_string())?;
     json::only(fields, &TASK_FIELDS)?;
-    let gap_refs = json::string_array(fields, "gap_ids")?;
+    let gap_refs = bounded(json::string_array(fields, "gap_ids")?, "gap_ids")?;
     if gap_refs.is_empty() {
         return Err(ToolFailure::new(
             ErrorClass::InvalidArguments,
@@ -276,7 +288,7 @@ fn parse_task(value: &Json, gap_ids: &BTreeSet<&str>) -> Result<PlannedTask, Too
             ));
         }
     }
-    let depends_on = json::string_array(fields, "depends_on")?;
+    let depends_on = bounded(json::string_array(fields, "depends_on")?, "depends_on")?;
     for reference in &depends_on {
         if reference == json::string(fields, "id")? {
             return Err(ToolFailure::new(
@@ -399,7 +411,7 @@ fn parse_scope(fields: &json::Fields) -> Result<ScopeRequest, ToolFailure> {
     let scope = json::fields(value)
         .ok_or_else(|| ToolFailure::new(ErrorClass::InvalidArguments, "scope must be an object"))?;
     json::only(scope, &SCOPE_FIELDS).map_err(ToolFailure::from)?;
-    let allow_exec = json::string_array(scope, "allow_exec")?;
+    let allow_exec = bounded(json::string_array(scope, "allow_exec")?, "allow_exec")?;
     for program in &allow_exec {
         validate_program(program).map_err(ToolFailure::from)?;
     }
@@ -426,7 +438,7 @@ fn parse_scope(fields: &json::Fields) -> Result<ScopeRequest, ToolFailure> {
     // a mistake is refused here, with the reason, where the model can correct it.
     let network_hosts = match json::field(scope, "network_hosts") {
         None => Vec::new(),
-        Some(_) => json::string_array(scope, "network_hosts")?,
+        Some(_) => bounded(json::string_array(scope, "network_hosts")?, "network_hosts")?,
     };
     let network_hosts = crate::scope::expand_hosts(&network_hosts, allow_network)
         .map_err(|reason| ToolFailure::new(ErrorClass::InvalidArguments, reason))?;
@@ -1065,6 +1077,66 @@ mod schema_tests {
             );
         }
         assert_eq!(scope_required.len(), SCOPE_FIELDS.len() - 2);
+    }
+
+    #[test]
+    fn every_list_in_a_plan_is_bounded_by_the_parsers_now_that_the_schema_does_not_bound_it() {
+        let many = |n: usize| {
+            let items: Vec<String> = (0..n).map(|_| "\"F1\"".to_string()).collect();
+            format!("[{}]", items.join(","))
+        };
+        let plan = |gap_evidence: &str,
+                    gap_ids: &str,
+                    depends_on: &str,
+                    allow_exec: &str,
+                    hosts: &str| {
+            format!(
+                r#"{{"objective":"o","gaps":[{{"id":"G1","title":"t","priority":"high","why":"w","condition":"c","evidence":{gap_evidence}}}],"tasks":[{{"id":"T1","title":"t","question":"q","gap_ids":{gap_ids},"depends_on":{depends_on},"method":"m","expected_evidence":"e","success_criteria":"s","estimated_cost":"c","risk":"r"}}],"scope":{{"allow_exec":{allow_exec},"allow_write":false,"network_hosts":{hosts},"max_turns":8,"max_tool_calls":16,"timeout_ms":60000}},"success_criteria":"done"}}"#
+            )
+        };
+        let known: BTreeSet<&str> = ["F1"].into_iter().collect();
+        let limits = crate::scope::ScopeLimits {
+            allow_exec: vec!["python3".to_string()],
+            allow_write: true,
+            allow_network: true,
+            max_turns: 64,
+            max_tool_calls: 64,
+            timeout_ms: 600_000,
+        };
+        let parse = |text: String| parse_proposal(&Json::parse(&text).unwrap(), &known, &limits);
+        let ok = plan(
+            "[\"F1\"]",
+            "[\"G1\"]",
+            "[]",
+            "[\"python3\"]",
+            "[\"crates.io\"]",
+        );
+        assert!(parse(ok).is_ok(), "the baseline plan is valid");
+        for (what, text) in [
+            ("evidence", plan(&many(33), "[\"G1\"]", "[]", "[]", "[]")),
+            ("gap_ids", plan("[\"F1\"]", &many(33), "[]", "[]", "[]")),
+            (
+                "depends_on",
+                plan("[\"F1\"]", "[\"G1\"]", &many(33), "[]", "[]"),
+            ),
+            (
+                "allow_exec",
+                plan("[\"F1\"]", "[\"G1\"]", "[]", &many(33), "[]"),
+            ),
+            (
+                "network_hosts",
+                plan("[\"F1\"]", "[\"G1\"]", "[]", "[]", &many(33)),
+            ),
+        ] {
+            let error = parse(text).unwrap_err();
+            assert!(
+                error
+                    .message
+                    .contains(&format!("`{what}` has more than 32 items")),
+                "{what}: {}",
+                error.message
+            );
+        }
     }
 
     #[test]

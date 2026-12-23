@@ -191,9 +191,11 @@ the remedy, a list of tools to withhold, missed two that also only look.
 
 **Decision.** After a third of the turn budget (never fewer than six turns) with no plan attempted, and
 before any plan is approved, the request offers only `propose_plan`, `revise_plan`, `record_finding`,
-`propose_experiment`, `finish` and `echo`, and says why once. An allowlist and not a denylist, because a
-denylist is wrong the day a tool is added. A refused attempt counts: the model is then correcting a plan
-and may read again. It is a pure function of the conversation, so a resume reaches the same list.
+`propose_experiment` and `finish`, and says why once. An allowlist and not a denylist, because a
+denylist is wrong the day a tool is added. A refused attempt gives the other tools back and restarts the count (the model is then correcting a plan and
+may read again, and is forced again after another stretch of looking). A call to a tool the request left
+out is refused, not run: leaving it out of the list is all a grammar-building server needs, and a server
+without one can still be sent the call. It is a pure function of the conversation, so a resume reaches the same list.
 
 **What it costs and what it shows.** A model that needs more than a third of its budget to understand a
 project is forced to plan from less than it wanted: a plan is revisable and the person approves it, which is

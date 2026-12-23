@@ -273,6 +273,9 @@ pub struct Engine {
     /// How many times each exact (name, arguments) call has failed. A third identical attempt
     /// is refused: the model must change its approach, not burn the budget repeating itself.
     pub(crate) failed_signatures: std::collections::BTreeMap<String, u32>,
+    /// The tools the last request offered, so that a call to one that was left out (withheld for a
+    /// stall, or while a plan is overdue) is refused and not run. `None` before the first request.
+    pub(crate) offered: Option<Vec<String>>,
     pub(crate) turns: usize,
     pub(crate) calls: usize,
     pub(crate) phase: Phase,
@@ -396,6 +399,7 @@ impl Engine {
             pending: None,
             resume_calls: Vec::new(),
             failed_signatures: std::collections::BTreeMap::new(),
+            offered: None,
             turns: 0,
             calls: 0,
             phase: Phase::Inspecting,
@@ -992,10 +996,19 @@ impl Engine {
     }
 
     /// Turns of looking allowed before a plan is due: a third of the budget, and never fewer than six.
+    fn planning_limit(&self) -> usize {
+        (self.config.max_turns / 3).max(6)
+    }
+
     fn planning_due(&self) -> bool {
-        let limit = (self.config.max_turns / 3).max(6);
+        let limit = self.planning_limit();
         // Only before a plan has been approved: afterwards the tools are the plan's to use.
-        self.scope.is_none() && crate::context::planning_due(&self.messages, limit)
+        self.scope.is_none()
+            && crate::context::planning_due(
+                &self.messages,
+                limit,
+                !self.investigation.revisions.is_empty(),
+            )
     }
 
     fn tool_permitted(&self, name: &str) -> bool {
@@ -1034,19 +1047,19 @@ impl Engine {
         if let Some(note) = crate::context::stalled_note(&self.messages) {
             self.host_note(note)?;
         }
-        if self.planning_due()
-            && !self
-                .messages
-                .iter()
-                .any(|message| message.content.starts_with(crate::context::PLANNING_PREFIX))
+        if self.scope.is_none()
+            && let Some(note) = crate::context::planning_note(
+                &self.messages,
+                self.planning_limit(),
+                !self.investigation.revisions.is_empty(),
+            )
         {
-            self.host_note(format!(
-                "{} you have spent several turns looking at the project and have not proposed a plan. Every tool but the plan's own is withheld until you call `propose_plan`, with the gaps you have found (each citing evidence you already have, such as F1 or I2), the tasks that would close them and the scope they need. You may also `record_finding`, `propose_experiment` or `finish`.",
-                crate::context::PLANNING_PREFIX
-            ))?;
+            self.host_note(note)?;
         }
         let tools = self.allowed_tools();
         let names: Vec<String> = tools.iter().map(|tool| tool.name.clone()).collect();
+        // What this request offers is what this turn's calls are held to (see `dispatch`).
+        self.offered = Some(names.clone());
         let event = Event::ModelRequest {
             turn: self.turns as u64,
             messages: self.messages.len() as u64,
@@ -1393,6 +1406,27 @@ impl Engine {
 
     /// Dispatch one call with the session attached.
     fn dispatch(&mut self, call: &ToolCall) -> (ToolResult, bool, Option<ApprovalRequest>) {
+        // A tool the session permits but this request left out is not run. Leaving it out of the list is
+        // all a server that builds a grammar from the list needs, and a server that does not can still be
+        // sent the call: it must be refused, with the way forward, or "withheld" is only advice.
+        if let Some(offered) = &self.offered
+            && self.tool_permitted(&call.name)
+            && !offered.contains(&call.name)
+        {
+            let reason = if self.planning_due() {
+                "a plan is overdue: call `propose_plan` with what you have found"
+            } else {
+                "you called it on every one of your last turns: make a different call"
+            };
+            return (
+                Err(crate::tools::ToolFailure::new(
+                    crate::tools::result::ErrorClass::Denied,
+                    format!("`{}` is not offered this turn: {reason}", call.name),
+                )),
+                false,
+                None,
+            );
+        }
         let signature = call_signature(call);
         if let Some(count) = self.failed_signatures.get(&signature).copied()
             && count >= 2

@@ -6,12 +6,10 @@ says can be checked and not only read.
 | directory | what it is |
 |---|---|
 | `qwen3-4b-run6/` | the sixth run against Qwen3-4B-Instruct-2507 (Q4_K_M, `llama-cpp-python`, CPU) on `examples/agent-demo`: 30 turns, 24 tool calls, 2 refused plan attempts, 2 recorded findings, budget exhausted. No plan was approved. |
-
 | `qwen3-4b-run15/` | the fifteenth run, same model and project, after the plan deadline: 23 turns, 21 tool calls, **one plan proposed and approved**, 3 findings (2 flagged by the quantity check), `python3 experiment.py` run twice in the sandbox, `rule.py` rewritten (and the experiment then failing), closed by the model. Not a verified fix. Includes the workspace (the model's `rule.py`), so the change verifies too. |
-
 | `qwen3-4b-node-run17/`, `qwen3-4b-rust-run18/` | the first runs of the Node.js and Rust demonstrations under a live model, with the plan deadline: both got a plan approved and ran, then ended on the server's 8 192-token window (HTTP 400), not on the model. Neither is a fix. Without the workspace copy. |
 
-Each directory is a record as `aporia agent` wrote it, (run 6 without the workspace copy, run 15 with it). It verifies with
+Each directory is a record as `aporia agent` wrote it (run 6 without the workspace copy, run 15 with it). It verifies with
 
 ```sh
 aporia agent report documentation/evidence/live-model/qwen3-4b-run6
