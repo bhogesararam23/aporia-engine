@@ -67,6 +67,25 @@ Back on the 4B (it fits the machine), after the plan schema was spelled out.
 | 14 | The planning request crashed the server: **llama.cpp compiles a tool's schema into a grammar and expands `maxLength: 4096` into nested repetition past its recursion limit, and aborts.** The detailed plan schema from run 10 onward carried those bounds. This was a regression caused by the schema change, found only because the deadline left `propose_plan` as almost the only tool. | The plan schema has no `maxLength` or `maxItems` any more (the parsers still enforce every bound), with a test that keeps it so. |
 | 15 | **The first plan any run got approved.** After 10 tool turns the deadline left the plan's own tools; the model proposed 3 gaps and 5 tasks that name the planted defect (`rule.py` closes the loop on the last step, evidence cited), the plan was approved (`--batch`), it recorded three findings (two flagged: `-0.5` and `-1` are in the README, which those findings do not cite), **ran `python3 experiment.py` inside the sandbox (exit 0)**, wrote `rule.py`, ran the experiment again (a traceback), looked for results that did not exist, and finished. Committed as `evidence/live-model/qwen3-4b-run15/`; it verifies with `aporia agent report`. | |
 
+Runs 16 to 18, the same server and model:
+- **Run 16** (the Python demonstration again) is **byte-identical to run 15**, down to the hash of the file the
+  model wrote: at temperature 0 the same prompt gives the same trajectory, so a rerun is not a second sample.
+  It is not counted as evidence of anything but determinism. (The host's prompt had not changed between them.)
+- **Run 17** (Node.js) and **run 18** (Rust) are the first runs of those demonstrations under a live model.
+  Both **reached an approved plan** through the deadline (the Node.js plan targets the `n - 1` divisor in
+  `pipeline.js`; the Rust plan the `median` of an even window), recorded findings (the Node.js one with a
+  number the quantity check flagged), and ran a program (Node.js: one command, refused as its declared
+  artefact was never produced). **Both then ended on the server's 8 192-token window**, not on the model:
+  `--context-limit-kb 16` bounds the conversation but the system prompt and tool definitions are several
+  thousand tokens of their own, and the server answered 400. At 16 384 tokens the same server was
+  OOM-killed on the first long prompt (11.5 GB of anonymous memory with the context at 16 384: the server
+  keeps logits for every position), so this machine can serve neither window comfortably. Neither run is a
+  fix; both records are committed and verify (`evidence/live-model/qwen3-4b-node-run17`, `-rust-run18`).
+- What the runs added to the host: a refused read of `experiment.py.output` now says that a command's output
+  is in that `run_command` call's own result and is not saved as a file (the model asked for it as if it
+  were, in every run), and an error answer that says the request overflowed the window now names
+  `--context-limit-kb` and the part of the request it does not bound.
+
 What run 15 is, exactly: a real model driving the whole chain (inspect, plan, approval, a program run in the
 view, a change to the workspace, a re-run, a closing summary) with the host's checks in place. What it is not:
 **a verified fix.** The model replaced the 33-line `rule.py` with a 5-line function of a different shape

@@ -18,6 +18,10 @@ those are read later, possibly by another build.
   first live-model run to get a plan approved**, run a program in the sandbox and change the workspace
   (committed: `documentation/evidence/live-model/qwen3-4b-run15`); its change broke the experiment, so it is
   not a verified fix and #87 stays open.
+- **Two more hints a live model needed.** A refused read of a result file says that a command's output is in
+  that `run_command` call's own result and is not saved under its name (the model asked for
+  `experiment.py.output`), and a provider error that says the request overflowed the model's window now
+  names `--context-limit-kb` and what it does not bound (the system prompt and the tool definitions).
 - **The plan schema no longer carries `maxLength` or `maxItems`.** llama.cpp compiles a tool's schema into a
   grammar and expands `maxLength: 4096` into nested repetition past its recursion limit; the server
   aborted. The parsers still enforce every bound, and a test keeps the schema free of them.

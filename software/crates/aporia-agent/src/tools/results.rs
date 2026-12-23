@@ -30,9 +30,13 @@ fn read_result(context: &ToolContext, name: &str) -> Result<Json, ToolFailure> {
         .resolve(name)
         .map_err(|error| ToolFailure::new(ErrorClass::Denied, format!("{name}: {error}")))?;
     if !path.is_file() {
+        // A real model (#87) ran `python3 experiment.py` and then asked for `experiment.py.output`, as if a
+        // command's output were saved under its name. It is not: say where the output is.
         return Err(ToolFailure::new(
             ErrorClass::NotFound,
-            format!("`{name}` is not a file in the workspace"),
+            format!(
+                "`{name}` is not a file in the workspace. This tool reads a JSON file a program wrote into the workspace; what a command printed is in that `run_command` call's own result and is not saved as a file (list_files shows the files that exist)"
+            ),
         ));
     }
     let metadata = fs::metadata(&path).map_err(|error| {

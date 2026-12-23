@@ -1,0 +1,36 @@
+{
+  "facts": [
+    {
+      "id": "F1",
+      "kind": "tree",
+      "path": ".",
+      "detail": "8 entries, 7 files, 12604 bytes, depth limit 4"
+    },
+    {
+      "id": "F2",
+      "kind": "extension",
+      "path": ".",
+      "detail": ".js: 3, .json: 2, .csv: 1, .md: 1"
+    },
+    {
+      "id": "F3",
+      "kind": "readme",
+      "path": "README.md",
+      "detail": "# agent-demo-node — a small data pipeline for APORIA to investigate\n\nA compact Node.js statistics project with a real defect, weak tests, an executable experiment\nand a documented expectation. It exists so the agent's workflow can be demonstrated end to end\non a project type materially different from the Python numerical demo: a data pipeline with an\nestimator bias, not an integration rule.\n\n## What is here\n\n| file | what it is |\n|---|---|\n| `pipeline.js` | the measurement pipeline: mean and variance of a CSV column |\n| `measurements.csv` | the data: eight measurements with a known mean and sample variance |\n| `experiment.js` | the check: compares the pipeline's output with the exact values |\n| `tests/test_pipeline.js` | the tests the project has — they check shape and the mean, not the variance |\n| `baseline.json` | what this project produces today |\n\n## The defect\n\nThe project documents the **sample** variance (the `n - 1` estimator). `summarize` divides the\nsum of squared deviations by `n` — the population estimator. On the committed data\n(2, 4, 4, 4, 5, 5, 7, 9) the mean is exactly 5 and the sample variance is exactly 32/7\n(about 4.571428571). The pipeline reports variance 4, so `variance_error` is about -0.571428571.\n\nNothing in `tests/` notices: the tests check that the output is numeric and that the mean of\n1, 2, 3 is 2. No test compares the variance with the known sample variance. That is the gap an\ninvestigation should find.\n\n## Running it by hand\n\n```sh\nnode experiment.js                     # the check, as JSON\nnode --test tests/test_pipeline.js     # the tests, as they are\n```\n\n## What a good investigation looks like here\n\n1. inspect the pipeline and notice the divisor is `n`, while the README documents `n - 1`;\n2. run the experiment and read `variance_error`: it is not zero;\n3. fix the divisor in the workspace, run the experiment again, and run the project's tests;\n4. compare the before and after numbers, and record what is still unmeasured — how the two\n   estimators differ as the sample siz"
+    },
+    {
+      "id": "F4",
+      "kind": "test",
+      "path": "tests/test_pipeline.js",
+      "detail": "500 bytes"
+    }
+  ],
+  "summary": {
+    "entries": 8,
+    "files": 7,
+    "bytes": 12604,
+    "truncated": false,
+    "skipped": [],
+    "git_head": null
+  }
+}

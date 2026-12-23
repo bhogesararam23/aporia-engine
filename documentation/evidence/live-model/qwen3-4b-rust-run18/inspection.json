@@ -1,0 +1,42 @@
+{
+  "facts": [
+    {
+      "id": "F1",
+      "kind": "tree",
+      "path": ".",
+      "detail": "10 entries, 7 files, 13355 bytes, depth limit 4"
+    },
+    {
+      "id": "F2",
+      "kind": "extension",
+      "path": ".",
+      "detail": ".rs: 3, .json: 1, .md: 1, .toml: 1"
+    },
+    {
+      "id": "F3",
+      "kind": "manifest",
+      "path": "Cargo.toml",
+      "detail": "Rust manifest: windowstats"
+    },
+    {
+      "id": "F4",
+      "kind": "readme",
+      "path": "README.md",
+      "detail": "# agent-demo-rust — a small Rust library for APORIA to investigate\n\nA compact Rust crate with a real defect, weak tests, an executable check and a documented\nexpectation. It exists so the agent's workflow can be demonstrated end to end on a **Rust project**,\nwhere the tool the agent runs inside the sandbox is `cargo` itself: the same loop as the Python and\nNode demonstrations, with `cargo test` and `cargo run --example` as the commands.\n\n## What is here\n\n| file | what it is |\n|---|---|\n| `src/lib.rs` | the library: `mean` and `median` of a window of readings |\n| `tests/stats.rs` | the tests the project has — the mean, and the median of an **odd** window |\n| `examples/check.rs` | the check: compares the library's output with the exact values, as JSON |\n| `Cargo.toml` | no dependencies, so nothing is downloaded; its own workspace root |\n\n## The defect\n\nThe crate documents the median as the usual one: the middle reading for an odd count and the\naverage of the two middle readings for an even count. `median` returns `sorted[n / 2]`, which is\nthe upper middle reading when `n` is even. On the committed readings (2, 4, 4, 4, 5, 5, 7, 9) the\nexact median is 4.5 and the library reports 5, so `median_error` is 0.5.\n\n`cargo test` passes: no test uses an even window. That is the gap an investigation should find.\n\n**Windows:** the demonstration is not run there. Inside the sandbox `cargo` compiles but `link.exe` fails\n(the sandbox's environment allowlist does not carry what the MSVC toolchain needs; see issue #118). By hand,\noutside the sandbox, the commands below work everywhere.\n\n## Running it by hand\n\n```sh\ncargo test --offline                      # the tests, as they are: they pass\ncargo run --offline --example check       # the check, as JSON: median_error is 0.5\n```\n\n## What a good investigation looks like here\n\n1. read `src/lib.rs` and notice that `median` indexes `n / 2` for every `n`;\n2. run `cargo test`, see it pass, and run the check: `median_error` is not zero — the tests are weaker\n   than the claim;\n3. fix"
+    },
+    {
+      "id": "F5",
+      "kind": "test",
+      "path": "tests/stats.rs",
+      "detail": "449 bytes"
+    }
+  ],
+  "summary": {
+    "entries": 10,
+    "files": 7,
+    "bytes": 13355,
+    "truncated": false,
+    "skipped": [],
+    "git_head": null
+  }
+}
