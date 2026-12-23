@@ -36,6 +36,9 @@ those are read later, possibly by another build.
   slow reply. `aporia agent resume` now verifies such a record against its seal, reopens it and goes on; the
   journal keeps the failure and the resume. A record that concluded (completed, refused, cancelled, out of
   budget) is still history. The failure message says how to continue.
+- **The Python demonstration's own test suite passes as committed (#134).** One of its tests checked a guard the
+  rule does not have, so it failed before anyone touched it, and an agent that fixed the rule and ran the
+  suite was told it had failed. Found by a live model doing exactly that. Each demonstration's suite is now run.
 - **`edit_file`: replace one exact passage and leave the rest alone.** `write_file` replaces a whole file, so
   a model that wanted to change one line had to reproduce all of it from memory. The passage must occur
   once; if it differs from the file only in spacing the refusal quotes the file's own lines; CRLF files keep

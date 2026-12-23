@@ -25,10 +25,10 @@ def test_a_larger_grid_gives_a_different_estimate():
     assert small != large
 
 
-def test_integrate_refuses_a_single_sample():
+def test_sampling_refuses_a_single_sample():
     try:
-        integrate([(0.0, 0.0)])
-    except Exception:
+        samples_for(0.0, 1.0, 1, lambda x: x)
+    except ValueError:
         return
     raise AssertionError("a single sample should not be accepted")
 

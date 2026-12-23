@@ -205,3 +205,39 @@ fn assert_record(root: &Path, project: &Path) {
     let changes = aporia_agent::json::array(plan_fields, "changes").expect("changes");
     assert_eq!(changes.len(), 1, "one change was applied");
 }
+
+/// Each demonstration's premise is that its own tests pass and miss the defect. An agent that makes the right
+/// fix and runs a suite that never passed is told that it failed (#134: the Python one did not, and nothing
+/// here ran it). The Rust suite runs in `agent_demo_rust.rs`.
+#[test]
+fn the_demonstrations_own_tests_pass_as_committed_with_the_command_their_readme_gives() {
+    let examples = demo_project().join("..");
+    let node = Command::new("node")
+        .arg("--version")
+        .output()
+        .is_ok_and(|out| out.status.success());
+    let mut suites: Vec<(&str, Vec<&str>)> = Vec::new();
+    if let Some(python) = interpreter() {
+        // `-B`: no bytecode is written into the committed project.
+        suites.push(("agent-demo", vec![python, "-B", "tests/test_rule.py"]));
+    }
+    if node {
+        suites.push((
+            "agent-demo-node",
+            vec!["node", "--test", "tests/test_pipeline.js"],
+        ));
+    }
+    for (project, command) in suites {
+        let ran = Command::new(command[0])
+            .args(&command[1..])
+            .current_dir(examples.join(project))
+            .output()
+            .expect("the suite starts");
+        assert!(
+            ran.status.success(),
+            "{project}: {command:?}\n{}{}",
+            String::from_utf8_lossy(&ran.stdout),
+            String::from_utf8_lossy(&ran.stderr)
+        );
+    }
+}
