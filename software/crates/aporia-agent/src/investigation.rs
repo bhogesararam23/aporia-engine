@@ -533,11 +533,30 @@ pub struct Investigation {
     pub delivery: Option<Delivery>,
     /// Every change the agent made in the workspace, with the digests before and after.
     pub changes: Vec<FileChange>,
+    /// What has been run since the last change. In memory only: a resume rebuilds it from the journal.
+    pub ledger: crate::check::Ledger,
     pub turns: u64,
     pub calls: u64,
 }
 
 impl Investigation {
+    /// Record a change to the workspace. The only way one is added, so that what ran before it can never
+    /// be taken for a check of it.
+    pub fn apply_change(&mut self, change: FileChange) {
+        // Writing the bytes that were already there leaves what ran as good as it was.
+        let altered = change.before != change.after;
+        self.changes.push(change);
+        if altered {
+            self.ledger.changed();
+        }
+    }
+
+    /// What the host can say about the workspace's changes.
+    #[must_use]
+    pub fn change_check(&self) -> crate::check::ChangeCheck {
+        self.ledger.check(&self.changes)
+    }
+
     /// Record an evidence item and return its id. Ids are `F<n>` for inspection facts, `I<n>`
     /// for tool invocations, `E<n>` for experiment outcomes.
     pub fn add_evidence(&mut self, kind: &str, detail: impl Into<String>) -> String {
@@ -705,7 +724,7 @@ impl Investigation {
 
     #[must_use]
     pub fn to_json(&self) -> Json {
-        Json::object(vec![
+        let mut fields = vec![
             ("objective", Json::text(&self.objective)),
             (
                 "revisions",
@@ -741,7 +760,13 @@ impl Investigation {
             ),
             ("turns", Json::count(self.turns)),
             ("calls", Json::count(self.calls)),
-        ])
+        ];
+        // Only when something was changed, so the record of an investigation that changed nothing is what
+        // it always was.
+        if !self.changes.is_empty() {
+            fields.push(("change_check", self.change_check().to_json()));
+        }
+        Json::object(fields)
     }
 }
 

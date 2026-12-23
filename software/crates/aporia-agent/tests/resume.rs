@@ -403,6 +403,64 @@ fn findings_experiments_changes_and_scope_survive_a_resume() {
 }
 
 #[test]
+fn what_the_host_saw_after_a_change_survives_a_resume_and_so_does_the_refusal_to_close() {
+    let source = project("src-check");
+    let workdir = Temp::new("work-check");
+    // A program that cannot start is a failed run on every platform, and needs none installed.
+    let plan = call(
+        "call-plan",
+        "propose_plan",
+        r#"{"objective":"find out whether the rule is biased","gaps":[{"id":"G1","title":"t","priority":"high","why":"w","condition":"c","evidence":["F1"]}],"tasks":[{"id":"T1","title":"t","question":"q","gap_ids":["G1"],"depends_on":[],"method":"m","expected_evidence":"e","success_criteria":"s","estimated_cost":"c","risk":"none"}],"scope":{"allow_exec":["aporia-no-such-program"],"allow_write":true,"max_turns":8,"max_tool_calls":16,"timeout_ms":60000},"success_criteria":"s"}"#,
+    );
+    let responses = vec![
+        ModelResponse::calls(vec![plan]),
+        ModelResponse::calls(vec![call(
+            "call-write",
+            "write_file",
+            r#"{"path":"extra.txt","content":"a new file\n"}"#,
+        )]),
+        ModelResponse::calls(vec![call(
+            "call-run",
+            "run_command",
+            r#"{"argv":["aporia-no-such-program"]}"#,
+        )]),
+        ModelResponse::calls(vec![finish_call()]),
+        ModelResponse::calls(vec![finish_call()]),
+    ];
+    let mut config = config(&source, &workdir, responses, true);
+    config.allow_exec = vec!["aporia-no-such-program".to_string()];
+    let mut engine = Engine::start(config, Box::new(AutoApprove), registry()).expect("engine");
+    for _ in 0..4 {
+        assert!(matches!(
+            engine.step().expect("step"),
+            aporia_agent::engine::Step::Turn
+        ));
+    }
+    let before = engine.investigation().change_check();
+    assert_eq!(before.as_str(), "failing");
+    let ledger = engine.investigation().ledger.clone();
+    let root = record_dir(&workdir);
+    drop(engine);
+
+    // The resumed session holds the same ledger, refusal included, so an admission now closes it.
+    let admitted = call(
+        "call-admit",
+        "finish",
+        r#"{"summary":"it does not run","next_steps":[],"unresolved":["the program could not be started"]}"#,
+    );
+    let mut resumed = resume_with(&root, vec![ModelResponse::calls(vec![admitted])]);
+    assert_eq!(resumed.investigation().ledger, ledger);
+    assert_eq!(resumed.investigation().change_check(), before);
+    assert_eq!(run_to_end(&mut resumed), Outcome::Completed);
+    let journal = journal_text(&root);
+    assert_eq!(
+        journal.matches("the investigation is not closed").count(),
+        1,
+        "{journal}"
+    );
+}
+
+#[test]
 fn an_approved_network_request_survives_a_resume_and_the_ceiling_is_read_back() {
     let source = project("src-net");
     let workdir = Temp::new("work-net");

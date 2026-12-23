@@ -886,6 +886,7 @@ impl Engine {
             findings: &self.investigation.findings,
             experiments,
             changes: &self.investigation.changes,
+            change_check: self.investigation.change_check(),
             failure: self.failure.as_deref(),
             root: self.record.root(),
             delivery: self.investigation.delivery.as_ref(),
@@ -1186,6 +1187,9 @@ impl Engine {
             .investigation
             .add_evidence("invocation", format!("{name}: {detail}"));
         self.investigation.keep_output(&evidence_id, &text);
+        self.investigation
+            .ledger
+            .completed(&evidence_id, call, class.as_deref(), &text);
         self.journal(
             "tool.completed",
             Json::object(vec![

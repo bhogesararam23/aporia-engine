@@ -959,7 +959,7 @@ impl Finish {
         Self {
             meta: ToolMeta::new(
                 "finish",
-                "Close the investigation with a summary, the next steps, and an explicit list of what is still unresolved. Use it only when the work is done or when nothing more is warranted.",
+                "Close the investigation with a summary, the next steps, and an explicit list of what is still unresolved. Use it only when the work is done or when nothing more is warranted. If the workspace was changed, run what shows the change works first: closing over a change that failed or was never run is refused until it is corrected, reverted or admitted in `unresolved`.",
                 r#"{"type":"object","properties":{"summary":{"type":"string"},"next_steps":{"type":"array","items":{"type":"string"}},"unresolved":{"type":"array","items":{"type":"string"}}},"required":["summary","next_steps","unresolved"],"additionalProperties":false}"#,
                 Risk::ReadOnly,
                 OUTPUT_LIMIT,
@@ -987,6 +987,19 @@ impl Tool for Finish {
         let summary = text(fields, "summary")?;
         let next_steps = list(fields, "next_steps")?;
         let unresolved = list(fields, "unresolved")?;
+        // A closing summary is held to what the host saw after the last change (see `crate::check`).
+        let investigation = session.investigation();
+        let can_run = investigation
+            .scope
+            .as_ref()
+            .is_some_and(|scope| !scope.allow_exec.is_empty());
+        if let Some(refusal) =
+            investigation
+                .ledger
+                .close_refusal(&investigation.changes, can_run, &unresolved)
+        {
+            return Err(ToolFailure::new(ErrorClass::Unsupported, refusal));
+        }
         let delivery = crate::orchestrator::Delivery {
             summary,
             next_steps,

@@ -326,6 +326,14 @@ fn replay_events(text: &str) -> Result<Replay, EngineError> {
                 // The same full text the running engine kept, so a finding recorded after a resume is
                 // compared with exactly what one recorded before it would have been.
                 investigation.keep_output(&evidence_id, &completion_text);
+                if let Some(requested_call) = requested.get(&call) {
+                    investigation.ledger.completed(
+                        &evidence_id,
+                        requested_call,
+                        if ok { None } else { class.or(Some("internal")) },
+                        &completion_text,
+                    );
+                }
                 messages.push(Message::tool(
                     &call,
                     format!("[{invocation}] {completion_text}"),
@@ -427,9 +435,7 @@ fn replay_events(text: &str) -> Result<Replay, EngineError> {
                 }
             }
             "change.applied" => {
-                investigation
-                    .changes
-                    .push(FileChange::from_json(payload).map_err(input)?);
+                investigation.apply_change(FileChange::from_json(payload).map_err(input)?);
             }
             "finding.recorded" => {
                 investigation

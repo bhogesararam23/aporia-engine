@@ -9,6 +9,21 @@ those are read later, possibly by another build.
 
 ### Changed behaviour you can see
 
+- **A model cannot close over a change its own record contradicts (#87).** The first live model to change a
+  project broke an import, was shown the `ImportError`, and closed with "the experiment output confirms
+  proper convergence"; the host accepted it. The host now keeps what was run since the last change. `finish`
+  is refused once while that is failing, or while nothing has run, with the failure's own words; after
+  that it closes only if `unresolved` says something, so an honest "I could not fix it" stays possible. The
+  report, `investigation.json` and the end of the run state the host's verdict before the model's summary:
+  `FAILING`, `NOT RUN`, no net change, or "exited 0 the last time it ran" (an exit status, and worded as
+  one). A completed investigation whose change is failing exits 1.
+- **`edit_file`: replace one exact passage and leave the rest alone.** `write_file` replaces a whole file, so
+  a model that wanted to change one line had to reproduce all of it from memory. The passage must occur
+  once; if it differs from the file only in spacing the refusal quotes the file's own lines; CRLF files keep
+  their endings. `write_file` says in its description that what is left out is gone.
+- **A write that takes away a name something still uses says so at once**, with where it is used (top-level
+  names in Python, JavaScript/TypeScript and Rust; advice from a scan, never a refusal). The result of a
+  write is now a unified diff against the text it replaced, not a line-by-line comparison by position.
 - **A plan deadline: a model that only looks is left with the plan's own tools (#87).** After a third of
   the turn budget (at least six turns) with no `propose_plan` or `revise_plan` attempted, every tool except
   `propose_plan`, `revise_plan`, `record_finding`, `propose_experiment` and `finish` is left out of
@@ -381,6 +396,9 @@ those are read later, possibly by another build.
 
 ## Record schemas
 
+- `investigation.json`'s `plan` object gains `change_check` (`state`: `unchanged`, `not_run`, `failing` or
+  `ran_clean`; `runs`: the programs run since the last change, with their evidence ids), only when something was
+  changed. It is derived from the journal, whose events are unchanged; a resume derives the same value.
 - `session.started`'s `isolation` object gains `network_hosts` (and `network_private_addresses` when set), and an
   approved or proposed plan's `scope` gains `network_hosts`: each only when `--allow-host` was given or the
   plan asked for named hosts, so every earlier record reads as before. The hosts are written expanded (a

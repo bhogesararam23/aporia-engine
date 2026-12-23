@@ -230,6 +230,7 @@ fn run_session(engine: &mut Engine, out: &mut dyn Write, err: &mut dyn Write, ba
             }
             Ok(aporia_agent::engine::Step::Finished(outcome)) => {
                 let _ = writeln!(out, "\ninvestigation {}", outcome.as_str());
+                render_check(out, engine);
                 if let (Outcome::Failed, Some(reason)) = (outcome, engine.failure()) {
                     let _ = writeln!(err, "aporia agent: {reason}");
                 }
@@ -256,6 +257,7 @@ fn run_batch(engine: &mut Engine, out: &mut dyn Write, err: &mut dyn Write) -> E
             }
             Ok(Wait::Done(outcome)) => {
                 let _ = writeln!(out, "\ninvestigation {}", outcome.as_str());
+                render_check(out, engine);
                 if let (Outcome::Failed, Some(reason)) = (outcome, engine.failure()) {
                     let _ = writeln!(err, "aporia agent: {reason}");
                 }
@@ -417,7 +419,24 @@ pub fn render_changes(investigation: &aporia_agent::investigation::Investigation
             short(&change.after)
         );
     }
+    let _ = writeln!(
+        out,
+        "checked by the host: {}",
+        investigation.change_check().describe()
+    );
     out
+}
+
+/// What the host can say about the changes, printed as the investigation ends and before anyone reads the
+/// model's own summary of them.
+fn render_check(out: &mut dyn Write, engine: &Engine) {
+    if !engine.investigation().changes.is_empty() {
+        let _ = writeln!(
+            out,
+            "changes, checked by the host: {}",
+            engine.investigation().change_check().describe()
+        );
+    }
 }
 
 fn ask_approval(out: &mut dyn Write, err: &mut dyn Write) -> Option<Decision> {
@@ -645,7 +664,12 @@ fn exit_for(outcome: Outcome, engine: &Engine) -> Exit {
                     aporia_agent::Severity::Critical | aporia_agent::Severity::High
                 )
             });
-            if severe {
+            // A change that fails what was run after it is not a clean ending, whatever was recorded.
+            let failing = matches!(
+                engine.investigation().change_check(),
+                aporia_agent::check::ChangeCheck::Failing(_)
+            );
+            if severe || failing {
                 Exit::Suspicious
             } else {
                 Exit::Clean

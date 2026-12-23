@@ -1,0 +1,283 @@
+//! What a model may say about its own change, through the real binary and the real Python programs.
+//!
+//! The first live model to change a project (#87, run 15) broke an import, was shown the `ImportError`,
+//! and closed with "the experiment output confirms proper convergence". The first test here is that
+//! model's own calls, with its own bytes; the others are the two honest endings.
+
+use aporia_cli::run::Exit;
+use aporia_store::Json;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+mod common;
+use common::{Temp, aporia, isolation_flags};
+
+/// What run 15 wrote over `rule.py`, byte for byte.
+const RUN_15: &str = "def integrate(samples):\n    total = 0.0\n    for i in range(len(samples) - 1):\n        total += (samples[i+1] - samples[i]) * (samples[i+1] + samples[i]) / 2.0\n    return total";
+/// The claim it closed with, shortened.
+const CLAIM: &str =
+    "the implementation now correctly converges to 1/3; the experiment output confirms it";
+
+fn python() -> Option<&'static str> {
+    ["python3", "python"].into_iter().find(|candidate| {
+        Command::new(candidate)
+            .arg("--version")
+            .output()
+            .is_ok_and(|output| output.status.success())
+    })
+}
+
+fn demo() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../examples/agent-demo")
+        .canonicalize()
+        .expect("the demonstration project")
+}
+
+fn call(id: usize, name: &str, arguments: Vec<(&str, Json)>) -> Json {
+    Json::object(vec![
+        ("content", Json::Null),
+        (
+            "tool_calls",
+            Json::Arr(vec![Json::object(vec![
+                ("id", Json::text(format!("call-{id}"))),
+                ("name", Json::text(name)),
+                ("arguments", Json::object(arguments)),
+            ])]),
+        ),
+    ])
+}
+
+fn finish(unresolved: &[&str]) -> (&'static str, Vec<(&'static str, Json)>) {
+    (
+        "finish",
+        vec![
+            ("summary", Json::text(CLAIM)),
+            ("next_steps", Json::Arr(Vec::new())),
+            (
+                "unresolved",
+                Json::Arr(unresolved.iter().copied().map(Json::text).collect()),
+            ),
+        ],
+    )
+}
+
+fn experiment(python: &str) -> (&'static str, Vec<(&'static str, Json)>) {
+    (
+        "run_command",
+        vec![
+            (
+                "argv",
+                Json::Arr(vec![Json::text(python), Json::text("experiment.py")]),
+            ),
+            ("artifacts", Json::Arr(Vec::new())),
+        ],
+    )
+}
+
+fn write(content: &str) -> (&'static str, Vec<(&'static str, Json)>) {
+    (
+        "write_file",
+        vec![
+            ("path", Json::text("rule.py")),
+            ("content", Json::text(content)),
+        ],
+    )
+}
+
+struct Ended {
+    code: Option<i32>,
+    stdout: String,
+    journal: String,
+    report: String,
+    summary: Json,
+    _workdir: Temp,
+}
+
+/// The committed demonstration up to its approved plan, then `calls`.
+fn after_the_plan(python: &str, calls: Vec<(&str, Vec<(&str, Json)>)>) -> Ended {
+    let committed = std::fs::read_to_string(demo().join("transcript.json"))
+        .expect("transcript")
+        .replace("\"python\"", &format!("\"{python}\""));
+    let committed = Json::parse(&committed).expect("json");
+    let mut responses: Vec<Json> = committed
+        .get("responses")
+        .and_then(Json::as_array)
+        .expect("responses")[..2]
+        .to_vec();
+    for (index, (name, arguments)) in calls.into_iter().enumerate() {
+        responses.push(call(100 + index, name, arguments));
+    }
+    let workdir = Temp::new("change-check");
+    let transcript = workdir.path().join("transcript.json");
+    let text = Json::object(vec![("responses", Json::Arr(responses))]).to_pretty();
+    std::fs::write(&transcript, text).expect("transcript");
+    let mut flags = vec![
+        "agent".to_string(),
+        demo().display().to_string(),
+        "--objective".to_string(),
+        "find out why the estimate is wrong, fix it, and check the fix".to_string(),
+        "--provider".to_string(),
+        format!("scripted:{}", transcript.display()),
+        "--allow-exec".to_string(),
+        python.to_string(),
+        "--allow-write".to_string(),
+        "--batch".to_string(),
+        "--workdir".to_string(),
+        workdir.path().join("inv").display().to_string(),
+    ];
+    flags.extend(isolation_flags());
+    let ran = aporia(&flags);
+    let record = std::fs::read_dir(workdir.path().join("inv"))
+        .expect("records")
+        .filter_map(Result::ok)
+        .map(|entry| entry.path())
+        .next()
+        .expect("a record");
+    let read = |name: &str| std::fs::read_to_string(record.join(name)).expect(name);
+    Ended {
+        code: ran.code,
+        stdout: ran.stdout,
+        journal: read("journal.jsonl"),
+        report: read("report.md"),
+        summary: Json::parse(&read("investigation.json")).expect("json"),
+        _workdir: workdir,
+    }
+}
+
+fn state(ended: &Ended) -> &str {
+    ended
+        .summary
+        .get("plan")
+        .and_then(|plan| plan.get("change_check"))
+        .and_then(|check| check.get("state"))
+        .and_then(Json::as_str)
+        .expect("a verdict on the change")
+}
+
+#[test]
+fn a_claim_the_record_contradicts_does_not_close_and_the_report_says_failing() {
+    let Some(python) = python() else {
+        eprintln!("skipped: this machine has no python interpreter");
+        return;
+    };
+    let ended = after_the_plan(
+        python,
+        vec![
+            write(RUN_15),
+            experiment(python),
+            finish(&[]),
+            finish(&["the change breaks experiment.py's import and I could not repair it"]),
+        ],
+    );
+    // The write itself said what it broke, before anything ran.
+    assert!(
+        ended
+            .journal
+            .contains("no longer defines names that are still used")
+            && ended.journal.contains("`exact_integral` (experiment.py:15"),
+        "{}",
+        ended.journal
+    );
+    // The first close was refused with the failure's own words; the admitted one was accepted.
+    assert!(
+        ended.journal.contains("the investigation is not closed"),
+        "{}",
+        ended.journal
+    );
+    assert!(
+        ended
+            .journal
+            .contains("ImportError: cannot import name 'exact_integral'")
+    );
+    assert_eq!(ended.journal.matches("\"kind\":\"delivery\"").count(), 1);
+    // And whatever the model's summary claims, the host's verdict is what a person reads first.
+    assert_eq!(state(&ended), "failing");
+    let verdict = ended
+        .report
+        .find("Checked by the host: FAILING")
+        .expect("the report's verdict");
+    assert!(verdict < ended.report.find(CLAIM).expect("the model's words"));
+    assert!(
+        ended
+            .stdout
+            .contains("changes, checked by the host: FAILING"),
+        "{}",
+        ended.stdout
+    );
+    assert_eq!(
+        ended.code,
+        Some(Exit::Suspicious.code()),
+        "a failing change is not a clean ending"
+    );
+}
+
+#[test]
+fn an_edit_of_one_passage_leaves_the_rest_and_closes_once_it_ran_clean() {
+    let Some(python) = python() else {
+        eprintln!("skipped: this machine has no python interpreter");
+        return;
+    };
+    let edit = |old: &str, new: &str| {
+        (
+            "edit_file",
+            vec![
+                ("path", Json::text("rule.py")),
+                ("old_text", Json::text(old)),
+                ("new_text", Json::text(new)),
+            ],
+        )
+    };
+    let ended = after_the_plan(
+        python,
+        vec![
+            edit("range(len(samples)):", "range(len(samples) - 1):"),
+            // Nothing has run since the edit, so this is refused.
+            finish(&[]),
+            experiment(python),
+            finish(&[]),
+        ],
+    );
+    assert!(
+        ended.journal.contains("nothing has been run since"),
+        "{}",
+        ended.journal
+    );
+    assert!(
+        !ended.journal.contains("no longer defines"),
+        "one passage changed, no name was lost"
+    );
+    assert_eq!(state(&ended), "ran_clean");
+    assert!(
+        ended.report.contains("exited 0 the last time it ran"),
+        "{}",
+        ended.report
+    );
+    // The error now falls as the grid is refined: the fix is real, and it was measured.
+    assert!(ended.journal.contains("0.0104166666"), "{}", ended.journal);
+    assert_eq!(ended.code, Some(Exit::Clean.code()), "{}", ended.stdout);
+}
+
+#[test]
+fn a_change_that_is_put_back_closes_without_ceremony() {
+    let Some(python) = python() else {
+        eprintln!("skipped: this machine has no python interpreter");
+        return;
+    };
+    let ended = after_the_plan(
+        python,
+        vec![
+            write(RUN_15),
+            experiment(python),
+            ("revert_file", vec![("path", Json::text("rule.py"))]),
+            finish(&[]),
+        ],
+    );
+    assert!(
+        !ended.journal.contains("the investigation is not closed"),
+        "{}",
+        ended.journal
+    );
+    assert_eq!(state(&ended), "unchanged");
+    assert_eq!(ended.code, Some(Exit::Clean.code()));
+}
