@@ -506,6 +506,9 @@ pub fn exec_in_with_cancel(
                 .as_ref()
                 .expect("an isolated plan has a policy");
             return match policy.mode {
+                // A host allow-list is a restriction the person asked for: where it cannot be built, the
+                // command is refused even when degraded runs are allowed, because the degraded run has the
+                // host's whole network.
                 IsolationMode::Enforce => {
                     let mut outcome = failure(
                         format!(
@@ -518,12 +521,24 @@ pub fn exec_in_with_cancel(
                     outcome.isolation = IsolationReport::refused(&reason);
                     outcome
                 }
-                IsolationMode::AllowDegraded => {
+                IsolationMode::AllowDegraded if policy.network_filter.is_none() => {
                     let mut degraded = spec.clone();
                     degraded.isolation = None;
                     let mut outcome = exec_in_with_cancel(directory, &degraded, cancel);
                     outcome.isolation = IsolationReport::degraded(&reason);
                     let _ = isolated;
+                    outcome
+                }
+                IsolationMode::AllowDegraded => {
+                    let mut outcome = failure(
+                        format!(
+                            "the isolated view could not be built ({reason}); the command was not run, and a host allow-list is never degraded to the host's whole network"
+                        ),
+                        started,
+                        complete,
+                        LimitReport::not_applied(&spec.limits, "the command was not started"),
+                    );
+                    outcome.isolation = IsolationReport::refused(&reason);
                     outcome
                 }
             };
@@ -599,7 +614,7 @@ fn measured_report(isolated: Option<&Isolated>, fallback: IsolationReport) -> Is
 fn proxy_facts(proxy: &ProxyHandle, measured: &mut Vec<(String, String)>) {
     use crate::netproxy::Verdict;
     // The command has ended, so its tunnels are closing; give the last of them a moment to record.
-    proxy.settle(Duration::from_secs(2));
+    proxy.settle(Duration::from_secs(1));
     let summary = proxy.summary();
     measured.push(("net_filter_hosts".to_string(), proxy.rules().join(",")));
     if let Some(via) = proxy.upstream_address() {
@@ -877,6 +892,42 @@ struct Refusal {
     isolation: IsolationReport,
 }
 
+/// What to do with a command whose view cannot be built, before it is launched: refuse it, or by the
+/// caller's recorded permission run it degraded. A requested host allow-list is never degraded (the
+/// degraded run has the host's whole network).
+fn unavailable(
+    spec: &ExecSpec,
+    policy: &IsolationPolicy,
+    reason: &str,
+) -> Result<Plan, Box<Refusal>> {
+    match policy.mode {
+        IsolationMode::Enforce => Err(Box::new(Refusal {
+            reason: format!(
+                "isolation is required and cannot be enforced ({reason}); the command was not run"
+            ),
+            limits: LimitReport::not_applied(&spec.limits, "the command was not started"),
+            isolation: IsolationReport::refused(reason),
+        })),
+        IsolationMode::AllowDegraded if policy.network_filter.is_none() => {
+            let (argv, limits) = effective_command(spec);
+            Ok(Plan {
+                argv,
+                limits,
+                isolated: None,
+                isolation: IsolationReport::degraded(reason),
+            })
+        }
+        // See above: never the whole network for a command that was to have named hosts.
+        IsolationMode::AllowDegraded => Err(Box::new(Refusal {
+            reason: format!(
+                "a host allow-list cannot be enforced here ({reason}); the command was not run, and a host allow-list is never degraded to the host's whole network"
+            ),
+            limits: LimitReport::not_applied(&spec.limits, "the command was not started"),
+            isolation: IsolationReport::refused(reason),
+        })),
+    }
+}
+
 fn plan_command(directory: &Path, spec: &ExecSpec) -> Result<Plan, Box<Refusal>> {
     let Some(policy) = &spec.isolation else {
         let (argv, limits) = effective_command(spec);
@@ -902,24 +953,7 @@ fn plan_command(directory: &Path, spec: &ExecSpec) -> Result<Plan, Box<Refusal>>
         }
     }
     if let Some(reason) = reason {
-        return match policy.mode {
-            IsolationMode::Enforce => Err(Box::new(Refusal {
-                reason: format!(
-                    "isolation is required and cannot be enforced ({reason}); the command was not run"
-                ),
-                limits: LimitReport::not_applied(&spec.limits, "the command was not started"),
-                isolation: IsolationReport::refused(&reason),
-            })),
-            IsolationMode::AllowDegraded => {
-                let (argv, limits) = effective_command(spec);
-                Ok(Plan {
-                    argv,
-                    limits,
-                    isolated: None,
-                    isolation: IsolationReport::degraded(&reason),
-                })
-            }
-        };
+        return unavailable(spec, policy, &reason);
     }
     if let Some(plan) = seatbelt {
         return Ok(plan);
@@ -1841,6 +1875,30 @@ fn elapsed(started: Instant) -> u64 {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    #[cfg(unix)]
+    fn a_host_allow_list_is_never_degraded_to_the_whole_network() {
+        let scratch = std::env::temp_dir().join(format!("aporia-degrade-{}", std::process::id()));
+        let base = IsolationPolicy::new(scratch).with_mode(IsolationMode::AllowDegraded);
+        let run = |policy: IsolationPolicy| {
+            let spec = ExecSpec::new(vec!["echo".to_string(), "ran".to_string()])
+                .with_isolation(policy, Path::new("/nonexistent/launcher"));
+            exec_in(Path::new("/tmp"), &spec)
+        };
+        // Degraded runs are allowed, and without a filter the command runs, labelled.
+        let plain = run(base.clone());
+        assert_eq!(plain.isolation.level, crate::IsolationLevel::Degraded);
+        assert!(plain.stdout.text.contains("ran"));
+        // With a filter the same permission does not hand it the host's network.
+        let filtered =
+            run(base.with_network_filter(crate::NetworkFilter::parse(["crates.io"]).unwrap()));
+        assert_eq!(filtered.isolation.level, crate::IsolationLevel::Refused);
+        assert!(
+            !filtered.stdout.text.contains("ran"),
+            "the command must not have run"
+        );
+    }
+
     #[test]
     fn a_host_filter_is_refused_by_name_where_nothing_can_enforce_it() {
         let policy = IsolationPolicy::new(PathBuf::from("/nonexistent/scratch"))

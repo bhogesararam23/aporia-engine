@@ -365,6 +365,11 @@ those are read later, possibly by another build.
 
 ## Record schemas
 
+- `session.started`'s `isolation` object gains `network_hosts` (and `network_private_addresses` when set), and an
+  approved or proposed plan's `scope` gains `network_hosts`: each only when `--allow-host` was given or the
+  plan asked for named hosts, so every earlier record reads as before. The hosts are written expanded (a
+  preset is replaced by the hosts it stands for).
+
 What is written, what a reader does with an older or newer one, and what has changed. A record is
 never rewritten by a newer build; it is read, and an unknown version is refused by name rather than
 guessed at.

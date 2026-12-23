@@ -360,7 +360,7 @@ A record written before this feature (no `isolation` field) resumes under the st
   which, in the failure the model reads.
   **What it does not do:** it does not look inside the tunnel (an allowed host receives whatever the program
   can read, and a host that relays for others is a way out), it serves `CONNECT` only (a plain-HTTP request
-  is refused), and it exists on Linux and macOS only (on macOS the profile's one network rule is a loopback port that any
+  is refused), it is never degraded: where it cannot be enforced the program is refused even under `--allow-degraded-sandbox`, because a degraded run has the host's whole network; and it exists on Linux and macOS only (on macOS the profile's one network rule is a loopback port that any
   process of the host can reach, judged by the same list): on Windows a program that asks for it is refused
   with that reason, not run with more network.
 - `--allow-network` gives *project programs* the host's network. It is all or nothing for the session

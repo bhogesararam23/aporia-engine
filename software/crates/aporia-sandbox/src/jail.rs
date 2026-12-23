@@ -260,6 +260,8 @@ fn start_relay(socket: &Path) -> Result<(), String> {
             Box::new(move || {
                 loop {
                     let Ok((client, _)) = listener.accept() else {
+                        // A persistent error (no descriptors left) must not spin every worker.
+                        std::thread::sleep(std::time::Duration::from_millis(20));
                         continue;
                     };
                     let Ok(upstream) = UnixStream::connect(&socket) else {

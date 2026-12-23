@@ -127,6 +127,45 @@ impl Shared {
         })
     }
 
+    /// Count a connection as allowed the moment it is, so that a report read while a tunnel is still
+    /// open does not say fewer than were made. Returns where its event is, for [`Shared::finish`].
+    fn open(&self, host: &str, port: u16) -> Option<usize> {
+        self.allowed.fetch_add(1, Ordering::Relaxed);
+        let mut events = self
+            .events
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if events.len() < MAX_EVENTS {
+            events.push(NetEvent {
+                host: host.to_string(),
+                port,
+                verdict: Verdict::Allowed,
+                sent: 0,
+                received: 0,
+            });
+            Some(events.len() - 1)
+        } else {
+            self.truncated.store(true, Ordering::Relaxed);
+            None
+        }
+    }
+
+    /// Add what an allowed tunnel carried, when it ends.
+    fn finish(&self, at: Option<usize>, sent: u64, received: u64) {
+        self.sent.fetch_add(sent, Ordering::Relaxed);
+        self.received.fetch_add(received, Ordering::Relaxed);
+        if let Some(at) = at {
+            let mut events = self
+                .events
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            if let Some(event) = events.get_mut(at) {
+                event.sent = sent;
+                event.received = received;
+            }
+        }
+    }
+
     fn record(&self, event: NetEvent) {
         match event.verdict {
             Verdict::Allowed => self.allowed.fetch_add(1, Ordering::Relaxed),
@@ -373,13 +412,25 @@ fn answer(stream: &mut impl Write, status: u16, reason: &str) {
 /// The request, or `None` for a connection that closed before it sent a byte: that is a probe or a
 /// wake-up, not a request, and is not counted as one.
 fn read_request<C: Client>(stream: &mut C) -> Option<Request> {
-    stream.read_timeout(Some(HEADER_TIMEOUT));
+    let started = std::time::Instant::now();
     let mut bytes = Vec::new();
     let mut chunk = [0_u8; 1024];
     loop {
         if let Some(request) = parse_request(&bytes) {
             return Some(request);
         }
+        // A deadline for the whole request, not for each read: a client that sends a byte every few
+        // seconds does not keep a slot for hours.
+        let Some(left) = HEADER_TIMEOUT
+            .checked_sub(started.elapsed())
+            .filter(|left| !left.is_zero())
+        else {
+            return Some(Request::Refused {
+                status: 400,
+                reason: "no complete request arrived in 10 seconds".to_string(),
+            });
+        };
+        stream.read_timeout(Some(left));
         match stream.read(&mut chunk) {
             Ok(0) if bytes.is_empty() => return None,
             Ok(0) => {
@@ -393,7 +444,7 @@ fn read_request<C: Client>(stream: &mut C) -> Option<Request> {
                 return Some(Request::Refused {
                     status: 400,
                     reason: if matches!(error.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) {
-                        "no request arrived in 10 seconds".to_string()
+                        "no complete request arrived in 10 seconds".to_string()
                     } else {
                         format!("cannot read the request: {error}")
                     },
@@ -459,21 +510,18 @@ fn serve<C: Client>(mut stream: C, shared: &Shared) {
             return;
         }
     };
+    // Counted before the client is told, so whoever sees the 200 can already read the count.
+    let at = shared.open(&host, port);
     if stream
         .write_all(b"HTTP/1.1 200 Connection established\r\n\r\n")
         .is_err()
         || (!early_down.is_empty() && stream.write_all(&early_down).is_err())
     {
+        shared.finish(at, 0, 0);
         return;
     }
     let (sent, received) = tunnel(&stream, &upstream, &early);
-    shared.record(NetEvent {
-        host,
-        port,
-        verdict: Verdict::Allowed,
-        sent,
-        received,
-    });
+    shared.finish(at, sent, received);
 }
 
 /// Resolve `host` here and connect to the first public address that answers.
@@ -707,11 +755,8 @@ mod tests {
         assert_eq!(&reply, b"HELLO");
         drop(stream);
         server.join().unwrap();
-        // The tunnel records itself when it closes.
-        let started = std::time::Instant::now();
-        while proxy.summary().allowed == 0 && started.elapsed() < Duration::from_secs(5) {
-            thread::sleep(Duration::from_millis(10));
-        }
+        // The connection is counted when it is made; what it carried is added when it closes.
+        proxy.settle(Duration::from_secs(5));
         let summary = proxy.summary();
         assert_eq!(summary.allowed, 1);
         assert_eq!(summary.denied, 0);
@@ -866,6 +911,52 @@ mod tests {
         let (head, _) = ask(proxy.socket(), "CONNECT 10.0.0.5:443 HTTP/1.1\r\n\r\n");
         assert!(head.starts_with("HTTP/1.1 403"), "{head}");
         assert!(head.contains("not on the public internet"), "{head}");
+    }
+
+    #[test]
+    fn a_connection_is_counted_as_allowed_while_its_tunnel_is_still_open() {
+        let dir = scratch("open-count");
+        let (port, server) = echo_server();
+        let filter = NetworkFilter::parse([format!("127.0.0.1:{port}")])
+            .unwrap()
+            .with_private_addresses();
+        let proxy = FilterProxy::start(filter, &dir.join("net.sock")).unwrap();
+        let (head, stream) = ask(
+            proxy.socket(),
+            &format!("CONNECT 127.0.0.1:{port} HTTP/1.1\r\n\r\n"),
+        );
+        assert!(head.starts_with("HTTP/1.1 200"), "{head}");
+        // The tunnel is open and has carried nothing; a report read now must still say one was made.
+        assert_eq!(proxy.summary().allowed, 1);
+        drop(stream);
+        server.join().unwrap();
+    }
+
+    #[test]
+    fn a_request_that_trickles_in_is_cut_off_at_the_deadline_not_per_read() {
+        let dir = scratch("trickle");
+        let proxy = FilterProxy::start(
+            NetworkFilter::parse(["crates.io"]).unwrap(),
+            &dir.join("net.sock"),
+        )
+        .unwrap();
+        let mut stream = UnixStream::connect(proxy.socket()).unwrap();
+        let started = std::time::Instant::now();
+        // Seven seconds' worth of bytes, one a second, each inside any per-read timeout.
+        for byte in b"CONNECT" {
+            if stream.write_all(&[*byte]).is_err() {
+                break;
+            }
+            thread::sleep(Duration::from_millis(1_500));
+            if started.elapsed() > Duration::from_secs(12) {
+                break;
+            }
+        }
+        let mut answer = String::new();
+        let _ = stream.read_to_string(&mut answer);
+        assert!(answer.starts_with("HTTP/1.1 400"), "{answer}");
+        assert!(answer.contains("no complete request"), "{answer}");
+        assert!(started.elapsed() < Duration::from_secs(14));
     }
 
     #[test]
