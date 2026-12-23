@@ -1,0 +1,41 @@
+{
+  "files": [
+    {
+      "path": "README.md",
+      "bytes": 2106,
+      "sha256": "381011f82e3d9c91a8235311c3e887a190350ca5407c8401ce6d3afd03fafcd5"
+    },
+    {
+      "path": "baseline.json",
+      "bytes": 168,
+      "sha256": "5d1f92beca10c10aaf87734ece62b4e709a96c5b1a09df229d774e47aca8415f"
+    },
+    {
+      "path": "experiment.js",
+      "bytes": 691,
+      "sha256": "4d6a315981b5ef5d12992833ba32f6c1680d75f551ed9d824a9f410c5b38494d"
+    },
+    {
+      "path": "measurements.csv",
+      "bytes": 21,
+      "sha256": "a85234145e134cb0faef28792c5e25c7fab864f5bf8b074fe0ded49a968f8f2c"
+    },
+    {
+      "path": "pipeline.js",
+      "bytes": 1074,
+      "sha256": "429cc62eb0fa6a69428132a995ec4b023a7e91b72f9de89717f2a0a439daaf12"
+    },
+    {
+      "path": "tests/test_pipeline.js",
+      "bytes": 500,
+      "sha256": "a99b6e5b0d78225d2a91fb2a065167b477162a6c30a51c6dca96475137ae4f32"
+    },
+    {
+      "path": "transcript.json",
+      "bytes": 8044,
+      "sha256": "632a1c93f6ba30d217ccb952422295c856b26b062add7e0d7ddf635e4d0119fb"
+    }
+  ],
+  "ignored": [],
+  "total_bytes": 12604
+}

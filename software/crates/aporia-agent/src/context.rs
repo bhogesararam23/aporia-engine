@@ -99,6 +99,81 @@ pub fn stalled_note(messages: &[Message]) -> Option<String> {
     ))
 }
 
+/// The only tools offered while a plan is overdue: the plan itself, and what a model can do without more
+/// looking. Everything else (every tool that reads, searches, inspects, compares or runs) is left out;
+/// a list of what to withhold missed `read_results` and `compare_results` in the first live run.
+pub const PLAN_PHASE_TOOLS: [&str; 5] = [
+    "propose_plan",
+    "revise_plan",
+    "record_finding",
+    "propose_experiment",
+    "finish",
+];
+
+/// The prefix of the planning notice, which is how it is recognised in the conversation.
+pub const PLANNING_PREFIX: &str = "Planning notice:";
+
+/// Whether the model has spent `limit` turns on tools since it last attempted a plan (or since the start),
+/// with no plan recorded yet.
+///
+/// Real models (#87: a 4B and a 30B in a dozen runs) read and searched until the budget ended and never
+/// proposed a plan, and a notice about *one repeated tool* does not see a model that alternates between
+/// two. Every investigation is meant to end in a plan a person can approve, so a plan that is overdue
+/// is the one thing worth forcing: every tool but [`PLAN_PHASE_TOOLS`] is withheld until it is proposed.
+/// An attempt, even a refused one, gives the other tools back (the model is then correcting it) and
+/// restarts the count, so a model that sends one empty `propose_plan` and goes back to reading is forced
+/// again after `limit` more turns. `plan_recorded` is whether the investigation holds a plan, which the
+/// caller knows and a pure function of the conversation (rebuilt on resume) can be given.
+#[must_use]
+pub fn planning_due(messages: &[Message], limit: usize, plan_recorded: bool) -> bool {
+    if plan_recorded {
+        return false;
+    }
+    let mut turns = 0;
+    for message in messages {
+        if message.role != Role::Assistant || message.tool_calls.is_empty() {
+            continue;
+        }
+        if message
+            .tool_calls
+            .iter()
+            .any(|call| matches!(call.name.as_str(), "propose_plan" | "revise_plan"))
+        {
+            turns = 0;
+        } else {
+            turns += 1;
+        }
+    }
+    turns >= limit
+}
+
+/// The note that says a plan is overdue, once for each stretch of looking (a stretch ends at a plan
+/// attempt), or `None`.
+#[must_use]
+pub fn planning_note(messages: &[Message], limit: usize, plan_recorded: bool) -> Option<String> {
+    if !planning_due(messages, limit, plan_recorded) {
+        return None;
+    }
+    let last_attempt = messages
+        .iter()
+        .rposition(|m| {
+            m.role == Role::Assistant
+                && m.tool_calls
+                    .iter()
+                    .any(|call| matches!(call.name.as_str(), "propose_plan" | "revise_plan"))
+        })
+        .unwrap_or(0);
+    if messages[last_attempt..]
+        .iter()
+        .any(|m| m.role == Role::User && m.content.starts_with(PLANNING_PREFIX))
+    {
+        return None;
+    }
+    Some(format!(
+        "{PLANNING_PREFIX} you have spent several turns looking at the project and have not proposed a plan. Every tool but the plan's own is withheld until you call `propose_plan`, with the gaps you have found (each citing evidence you already have, such as F1 or I2), the tasks that would close them and the scope they need. You may also `record_finding`, `propose_experiment` or `finish`."
+    ))
+}
+
 /// The tool to leave out of the next request, if the model has used it and nothing else on each of its
 /// last [`WITHHOLD_TURNS`] turns, ignoring the notice at [`STALL_TURNS`].
 ///
@@ -252,5 +327,70 @@ mod tests {
         assert_eq!(messages[0].content.len(), 10_000);
         assert_eq!(messages[1].content.len(), 10_000);
         assert_eq!(messages[2].content.len(), 10_000);
+    }
+
+    #[test]
+    fn a_plan_is_due_after_the_limit_in_turns_of_tools_and_never_once_one_was_attempted() {
+        let names = ["read_file", "search_text"];
+        let looking: Vec<&str> = (0..6).map(|n| names[n % 2]).collect();
+        // Five turns of looking: not yet. Six: due.
+        assert!(!planning_due(&conversation(&looking[..5]), 6, false));
+        assert!(planning_due(&conversation(&looking), 6, false));
+        // A plan on record ends it for good.
+        assert!(!planning_due(&conversation(&looking), 6, true));
+        // Alternating tools do not hide it (the stall notice needs one tool six times).
+        assert!(stalled_note(&conversation(&looking)).is_none());
+        // An attempt, even a refused one, restarts the count: not due straight after it, due again after
+        // `limit` more turns of looking, and the note is sent again for the new stretch.
+        for plan in ["propose_plan", "revise_plan"] {
+            let mut with_plan = looking.clone();
+            with_plan.insert(2, plan);
+            assert!(!planning_due(&conversation(&with_plan), 6, false), "{plan}");
+            let mut again = looking.clone();
+            again.push(plan);
+            again.extend(&looking);
+            assert!(
+                planning_due(&conversation(&again), 6, false),
+                "{plan}: due again after six more turns"
+            );
+        }
+        let noted = |messages: &mut Vec<Message>| {
+            let note = planning_note(messages, 6, false);
+            if let Some(text) = &note {
+                messages.push(Message::user(text.clone()));
+            }
+            note.is_some()
+        };
+        let mut messages = conversation(&looking);
+        assert!(noted(&mut messages), "first stretch: told");
+        assert!(!noted(&mut messages), "and only once");
+        messages.extend(turn("propose_plan", 99));
+        for (n, name) in looking.iter().enumerate() {
+            messages.extend(turn(name, 100 + n));
+        }
+        assert!(
+            noted(&mut messages),
+            "a new stretch after an attempt: told again"
+        );
+        // A conversation of messages without tool calls is not turns of tools.
+        assert!(!planning_due(
+            &[Message::system("rules"), Message::user("go")],
+            1,
+            false
+        ));
+        // What stays offered is the plan and what needs no more looking, and nothing that reads.
+        for kept in ["propose_plan", "finish", "record_finding"] {
+            assert!(PLAN_PHASE_TOOLS.contains(&kept), "{kept}");
+        }
+        for left_out in [
+            "read_file",
+            "search_text",
+            "read_results",
+            "compare_results",
+            "run_command",
+            "source_git",
+        ] {
+            assert!(!PLAN_PHASE_TOOLS.contains(&left_out), "{left_out}");
+        }
     }
 }

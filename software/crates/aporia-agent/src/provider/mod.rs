@@ -137,6 +137,29 @@ impl ModelResponse {
     }
 }
 
+/// Whether an error answer says the request was longer than the model's window, in the words servers use.
+fn overflows_the_window(code: u16, body: &str) -> bool {
+    if !matches!(code, 400 | 413 | 422) {
+        return false;
+    }
+    let body = body.to_ascii_lowercase();
+    // The phrases servers use (OpenAI-compatible servers, llama.cpp, vLLM, Anthropic-style APIs), not any
+    // body that happens to mention a context: an invalid `context_size` is a different mistake.
+    [
+        "maximum context length",
+        "context length exceeded",
+        "context_length_exceeded",
+        "exceeds the context window",
+        "exceed the context window",
+        "context window is exceeded",
+        "prompt is too long",
+        "too many tokens",
+        "requested tokens exceed",
+    ]
+    .iter()
+    .any(|phrase| body.contains(phrase))
+}
+
 /// Why the boundary could not produce an answer.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ProviderError {
@@ -163,7 +186,18 @@ impl fmt::Display for ProviderError {
                 write!(f, "the provider endpoint is unreachable: {reason}")
             }
             Self::Status(code, body) => {
-                write!(f, "the provider answered {code}: {body}")
+                write!(f, "the provider answered {code}: {body}")?;
+                if overflows_the_window(*code, body) {
+                    // Two real runs (#87) ended this way on an 8 192-token server and the message said
+                    // only what the server said. `--context-limit-kb` bounds the conversation, not the
+                    // system prompt and the tool definitions, which are several thousand tokens of their
+                    // own, so a small window needs a small limit.
+                    write!(
+                        f,
+                        " [if the request did not fit the model's context window, lower --context-limit-kb (it bounds the conversation, not the system prompt and tool definitions, which take several thousand tokens of their own) or serve the model with a larger window]"
+                    )?;
+                }
+                Ok(())
             }
             Self::Timeout => write!(f, "the provider did not answer in time"),
             Self::Limit(reason) => write!(f, "the provider's answer exceeds a limit: {reason}"),
@@ -179,4 +213,45 @@ pub trait ModelProvider {
 
     /// A stable description for the record: which provider, and which transcript or endpoint.
     fn describe(&self) -> String;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_server_saying_the_request_is_too_long_gets_the_remedy_appended() {
+        for (code, body) in [
+            (
+                400,
+                r#"{"error":{"message":"This model's maximum context length is 8192 tokens. However, you requested 8193 tokens"}}"#,
+            ),
+            (413, "prompt is too long: 9000 tokens > 8192"),
+            (400, "the context window is exceeded"),
+            (422, r#"{"error":{"code":"context_length_exceeded"}}"#),
+        ] {
+            let text = ProviderError::Status(code, body.to_string()).to_string();
+            assert!(
+                text.contains("lower --context-limit-kb"),
+                "{code} {body}: {text}"
+            );
+        }
+    }
+
+    #[test]
+    fn an_unrelated_error_does_not_get_advice_about_the_window() {
+        for (code, body) in [
+            (400, "bad json"),
+            (400, r#"{"error":"invalid value for context_size"}"#),
+            (400, "max_tokens must be positive; the context is fine"),
+            (500, "maximum context length"),
+            (401, "invalid key"),
+        ] {
+            let text = ProviderError::Status(code, body.to_string()).to_string();
+            assert!(
+                !text.contains("--context-limit-kb"),
+                "{code} {body}: {text}"
+            );
+        }
+    }
 }

@@ -1,0 +1,38 @@
+{
+  "schema": 2,
+  "tool": "aporia agent 0.1.0",
+  "started": "2026-12-23T04:33:43Z",
+  "finished": "2026-12-23T04:50:09Z",
+  "outcome": "completed",
+  "objective": "find out why the estimate is wrong, fix it, and check the fix",
+  "provider": "openai-compatible http://127.0.0.1:8081/v1/chat/completions model qwen3-4b (timeout 600000 ms)",
+  "budgets": {
+    "allow_exec": [
+      "python3"
+    ],
+    "allow_write": true,
+    "max_turns": 30,
+    "max_tool_calls": 80,
+    "total_timeout_ms": 3000000
+  },
+  "counts": {
+    "workspace_files": 7,
+    "turns": 23,
+    "tool_calls": 21,
+    "findings": 3,
+    "experiments": 1,
+    "artifacts": 0
+  },
+  "journal": {
+    "events": 124,
+    "head": "f7e427ab8ebda91dbb287316d480025802f2ac37283f0bc391255305835cbcdd"
+  },
+  "failure": null,
+  "workspace": "workspace",
+  "derived": {
+    "report_sha256": "17a3aa73446a0c1e7bb7c3791577e078c1432f09113b0fd4a594890f9a91a671",
+    "summary_sha256": "d07d18e936cae5db3e29c51bef3dc9d3855aca51c535966077eb3b75e7b19df2",
+    "sandbox_sha256": "c5cfb71379e691d91fe074020599dea3771316373ef6880ebbd19675c5962e46",
+    "inspection_sha256": "c9b468d5a82a45104d4e894b8d289289f0ad727645c164998f1fc675ec45b71a"
+  }
+}

@@ -151,3 +151,31 @@ fn an_unknown_field_error_names_the_fields_the_object_does_take() {
         .is_ok()
     );
 }
+
+#[test]
+fn a_missing_result_file_says_where_a_commands_output_is() {
+    let source = Temp::new("hint-src");
+    fs::write(source.0.join("experiment.py"), b"print(1)\n").expect("file");
+    let workspace = Temp::new("hint-ws");
+    let (sandbox, _) = Sandbox::create(&source.0, &workspace.0.join("copy")).expect("sandbox");
+    let instrument = std::env::current_exe().expect("exe");
+    let mut registry = Registry::new();
+    aporia_agent::tools::results::register(&mut registry).expect("register");
+    let cancel = AtomicBool::new(false);
+    let mut context = ToolContext::new(&sandbox, &source.0, &instrument, None, &cancel);
+    let result = dispatch(
+        &registry,
+        &mut context,
+        &ToolCall {
+            id: "call-1".to_string(),
+            name: "read_results".to_string(),
+            arguments: r#"{"path":"experiment.py.output"}"#.to_string(),
+        },
+    );
+    let text = failure_text(&result);
+    assert!(text.contains("not a file in the workspace"), "{text}");
+    assert!(
+        text.contains("that `run_command` call's own result"),
+        "{text}"
+    );
+}

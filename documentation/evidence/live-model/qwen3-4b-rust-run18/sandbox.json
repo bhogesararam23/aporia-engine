@@ -1,0 +1,41 @@
+{
+  "files": [
+    {
+      "path": ".gitignore",
+      "bytes": 19,
+      "sha256": "2ebe6cb6f5289849dce5a8a6cdd77e06b1385302c862982f8e181c4782d19214"
+    },
+    {
+      "path": "Cargo.toml",
+      "bytes": 403,
+      "sha256": "d6080716b8b4f16b78c93557d0ff2939597f8363b448f68e6ac89a15e6d9c5b5"
+    },
+    {
+      "path": "README.md",
+      "bytes": 2310,
+      "sha256": "8fc03a7ef5c3311985148187635b18f9a77b6c67837b74f51e46db787179b981"
+    },
+    {
+      "path": "examples/check.rs",
+      "bytes": 669,
+      "sha256": "aea90a637b28dcaf9a96d1806a7893e9c25a9394b08c0fd07373e5be2780cab2"
+    },
+    {
+      "path": "src/lib.rs",
+      "bytes": 765,
+      "sha256": "2b7ceee1f99ed51fd8eb9ee65692bd937db15ee4719b6fd30be732ce442a3aea"
+    },
+    {
+      "path": "tests/stats.rs",
+      "bytes": 449,
+      "sha256": "e9230cd33b680f5b731ab56370e7b3574701ab500e13fd43515db75182777da7"
+    },
+    {
+      "path": "transcript.json",
+      "bytes": 8740,
+      "sha256": "39431e5171979ddaac96664a03760f802f496f214e33f7fa5956f4a37eeecbd7"
+    }
+  ],
+  "ignored": [],
+  "total_bytes": 13355
+}

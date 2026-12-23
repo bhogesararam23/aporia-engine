@@ -50,7 +50,10 @@ const SCOPE_FIELDS: [&str; 7] = [
     "timeout_ms",
 ];
 
-/// The argument schema of `propose_plan` and `revise_plan`, spelled out to the field.
+/// The argument schema of `propose_plan` and `revise_plan`, spelled out to the field. It carries no
+/// `maxLength` or `maxItems`: llama.cpp compiles a tool's schema into a grammar and expands a length bound
+/// into nested repetitions, and `"maxLength":4096` exceeded its recursion limit, so the server aborted
+/// mid-run (found by the first live run with this schema). The parsers still enforce every bound.
 ///
 /// It used to say only `"items":{"type":"object"}` for the gaps and the tasks and `"type":"object"` for the
 /// scope, which left a model to guess the field names from the prose of the prompt. Two different models
@@ -59,37 +62,37 @@ const SCOPE_FIELDS: [&str; 7] = [
 /// fields named, such a server cannot produce an unknown one, and a model that reads the schema is told.
 const PLAN_SCHEMA: &str = concat!(
     r#"{"type":"object","properties":{"#,
-    r#""objective":{"type":"string","minLength":1,"maxLength":4096,"description":"what the investigation is to find out or change"},"#,
-    r#""gaps":{"type":"array","minItems":1,"maxItems":16,"description":"what the project does not yet know or has wrong, each backed by evidence already recorded","items":{"type":"object","properties":{"#,
-    r#""id":{"type":"string","minLength":1,"maxLength":64,"description":"a short unique id such as G1: letters, digits, _ and - only"},"#,
-    r#""title":{"type":"string","minLength":1,"maxLength":4096},"#,
+    r#""objective":{"type":"string","minLength":1,"description":"what the investigation is to find out or change"},"#,
+    r#""gaps":{"type":"array","minItems":1,"description":"what the project does not yet know or has wrong, each backed by evidence already recorded","items":{"type":"object","properties":{"#,
+    r#""id":{"type":"string","minLength":1,"description":"a short unique id such as G1: letters, digits, _ and - only"},"#,
+    r#""title":{"type":"string","minLength":1},"#,
     r#""priority":{"type":"string","enum":["critical","high","recommended","exploratory"]},"#,
-    r#""why":{"type":"string","minLength":1,"maxLength":4096,"description":"why this gap matters"},"#,
-    r#""condition":{"type":"string","minLength":1,"maxLength":4096,"description":"the observable condition in the project that shows the gap"},"#,
-    r#""evidence":{"type":"array","minItems":1,"maxItems":32,"items":{"type":"string"},"description":"evidence ids the investigation already recorded, such as F1 or I2"}"#,
+    r#""why":{"type":"string","minLength":1,"description":"why this gap matters"},"#,
+    r#""condition":{"type":"string","minLength":1,"description":"the observable condition in the project that shows the gap"},"#,
+    r#""evidence":{"type":"array","minItems":1,"items":{"type":"string"},"description":"evidence ids the investigation already recorded, such as F1 or I2"}"#,
     r#"},"required":["id","title","priority","why","condition","evidence"],"additionalProperties":false}},"#,
-    r#""tasks":{"type":"array","minItems":1,"maxItems":32,"description":"ordered steps, each serving at least one gap","items":{"type":"object","properties":{"#,
-    r#""id":{"type":"string","minLength":1,"maxLength":64,"description":"a short unique id such as T1: letters, digits, _ and - only"},"#,
-    r#""title":{"type":"string","minLength":1,"maxLength":4096},"#,
-    r#""question":{"type":"string","minLength":1,"maxLength":4096,"description":"what this step answers"},"#,
-    r#""gap_ids":{"type":"array","minItems":1,"maxItems":32,"items":{"type":"string"},"description":"ids of the gaps above that this step serves"},"#,
-    r#""depends_on":{"type":"array","maxItems":32,"items":{"type":"string"},"description":"ids of tasks that must finish first; empty for none"},"#,
-    r#""method":{"type":"string","minLength":1,"maxLength":4096},"#,
-    r#""expected_evidence":{"type":"string","minLength":1,"maxLength":4096},"#,
-    r#""success_criteria":{"type":"string","minLength":1,"maxLength":4096},"#,
-    r#""estimated_cost":{"type":"string","minLength":1,"maxLength":4096},"#,
-    r#""risk":{"type":"string","minLength":1,"maxLength":4096}"#,
+    r#""tasks":{"type":"array","minItems":1,"description":"ordered steps, each serving at least one gap","items":{"type":"object","properties":{"#,
+    r#""id":{"type":"string","minLength":1,"description":"a short unique id such as T1: letters, digits, _ and - only"},"#,
+    r#""title":{"type":"string","minLength":1},"#,
+    r#""question":{"type":"string","minLength":1,"description":"what this step answers"},"#,
+    r#""gap_ids":{"type":"array","minItems":1,"items":{"type":"string"},"description":"ids of the gaps above that this step serves"},"#,
+    r#""depends_on":{"type":"array","items":{"type":"string"},"description":"ids of tasks that must finish first; empty for none"},"#,
+    r#""method":{"type":"string","minLength":1},"#,
+    r#""expected_evidence":{"type":"string","minLength":1},"#,
+    r#""success_criteria":{"type":"string","minLength":1},"#,
+    r#""estimated_cost":{"type":"string","minLength":1},"#,
+    r#""risk":{"type":"string","minLength":1}"#,
     r#"},"required":["id","title","question","gap_ids","depends_on","method","expected_evidence","success_criteria","estimated_cost","risk"],"additionalProperties":false}},"#,
     r#""scope":{"type":"object","description":"the permissions the plan needs; a person approves them, and the session's ceilings still apply","properties":{"#,
-    r#""allow_exec":{"type":"array","maxItems":32,"items":{"type":"string"},"description":"bare program names a task may run, such as python3; empty for none"},"#,
+    r#""allow_exec":{"type":"array","items":{"type":"string"},"description":"bare program names a task may run, such as python3; empty for none"},"#,
     r#""allow_write":{"type":"boolean","description":"whether a task may change files in the workspace copy"},"#,
     r#""allow_network":{"type":"boolean","description":"the host's whole network for the programs; prefer network_hosts, and never both"},"#,
-    r#""network_hosts":{"type":"array","maxItems":32,"items":{"type":"string"},"description":"only these hosts for the programs, such as crates.io or *.crates.io, or @rust, @python, @node or @go for a toolchain's default registry; used with --ask-network"},"#,
+    r#""network_hosts":{"type":"array","items":{"type":"string"},"description":"only these hosts for the programs, such as crates.io or *.crates.io, or @rust, @python, @node or @go for a toolchain's default registry; used with --ask-network"},"#,
     r#""max_turns":{"type":"integer","minimum":1},"#,
     r#""max_tool_calls":{"type":"integer","minimum":1},"#,
     r#""timeout_ms":{"type":"integer","minimum":1}"#,
     r#"},"required":["allow_exec","allow_write","max_turns","max_tool_calls","timeout_ms"],"additionalProperties":false},"#,
-    r#""success_criteria":{"type":"string","minLength":1,"maxLength":4096,"description":"how a person will know the plan worked"}"#,
+    r#""success_criteria":{"type":"string","minLength":1,"description":"how a person will know the plan worked"}"#,
     r#"},"required":["objective","gaps","tasks","scope","success_criteria"],"additionalProperties":false}"#
 );
 
@@ -120,6 +123,18 @@ fn text(fields: &json::Fields, key: &str) -> Result<String, ToolFailure> {
         ));
     }
     Ok(value.to_string())
+}
+
+/// A list a plan carries has at most [`MAX_LIST`] items. The schema used to say so (`maxItems`) and no
+/// longer does, because a grammar compiler expands the bound (see [`PLAN_SCHEMA`]), so the parsers do.
+fn bounded(values: Vec<String>, key: &str) -> Result<Vec<String>, ToolFailure> {
+    if values.len() > MAX_LIST {
+        return Err(ToolFailure::new(
+            ErrorClass::InvalidArguments,
+            format!("field `{key}` has more than {MAX_LIST} items"),
+        ));
+    }
+    Ok(values)
 }
 
 fn list(fields: &json::Fields, key: &str) -> Result<Vec<String>, ToolFailure> {
@@ -230,7 +245,7 @@ fn parse_gap(value: &Json, known: &BTreeSet<&str>) -> Result<Gap, ToolFailure> {
     let priority = Priority::parse(priority_text).ok_or_else(|| {
         format!("priority `{priority_text}` is not one of critical, high, recommended, exploratory")
     })?;
-    let evidence = json::string_array(fields, "evidence")?;
+    let evidence = bounded(json::string_array(fields, "evidence")?, "evidence")?;
     if evidence.is_empty() {
         return Err(ToolFailure::new(
             ErrorClass::InvalidArguments,
@@ -258,7 +273,7 @@ fn parse_gap(value: &Json, known: &BTreeSet<&str>) -> Result<Gap, ToolFailure> {
 fn parse_task(value: &Json, gap_ids: &BTreeSet<&str>) -> Result<PlannedTask, ToolFailure> {
     let fields = json::fields(value).ok_or_else(|| "a task must be an object".to_string())?;
     json::only(fields, &TASK_FIELDS)?;
-    let gap_refs = json::string_array(fields, "gap_ids")?;
+    let gap_refs = bounded(json::string_array(fields, "gap_ids")?, "gap_ids")?;
     if gap_refs.is_empty() {
         return Err(ToolFailure::new(
             ErrorClass::InvalidArguments,
@@ -273,7 +288,7 @@ fn parse_task(value: &Json, gap_ids: &BTreeSet<&str>) -> Result<PlannedTask, Too
             ));
         }
     }
-    let depends_on = json::string_array(fields, "depends_on")?;
+    let depends_on = bounded(json::string_array(fields, "depends_on")?, "depends_on")?;
     for reference in &depends_on {
         if reference == json::string(fields, "id")? {
             return Err(ToolFailure::new(
@@ -396,7 +411,7 @@ fn parse_scope(fields: &json::Fields) -> Result<ScopeRequest, ToolFailure> {
     let scope = json::fields(value)
         .ok_or_else(|| ToolFailure::new(ErrorClass::InvalidArguments, "scope must be an object"))?;
     json::only(scope, &SCOPE_FIELDS).map_err(ToolFailure::from)?;
-    let allow_exec = json::string_array(scope, "allow_exec")?;
+    let allow_exec = bounded(json::string_array(scope, "allow_exec")?, "allow_exec")?;
     for program in &allow_exec {
         validate_program(program).map_err(ToolFailure::from)?;
     }
@@ -423,7 +438,7 @@ fn parse_scope(fields: &json::Fields) -> Result<ScopeRequest, ToolFailure> {
     // a mistake is refused here, with the reason, where the model can correct it.
     let network_hosts = match json::field(scope, "network_hosts") {
         None => Vec::new(),
-        Some(_) => json::string_array(scope, "network_hosts")?,
+        Some(_) => bounded(json::string_array(scope, "network_hosts")?, "network_hosts")?,
     };
     let network_hosts = crate::scope::expand_hosts(&network_hosts, allow_network)
         .map_err(|reason| ToolFailure::new(ErrorClass::InvalidArguments, reason))?;
@@ -1062,6 +1077,78 @@ mod schema_tests {
             );
         }
         assert_eq!(scope_required.len(), SCOPE_FIELDS.len() - 2);
+    }
+
+    #[test]
+    fn every_list_in_a_plan_is_bounded_by_the_parsers_now_that_the_schema_does_not_bound_it() {
+        let many = |n: usize| {
+            let items: Vec<String> = (0..n).map(|_| "\"F1\"".to_string()).collect();
+            format!("[{}]", items.join(","))
+        };
+        let plan = |gap_evidence: &str,
+                    gap_ids: &str,
+                    depends_on: &str,
+                    allow_exec: &str,
+                    hosts: &str| {
+            format!(
+                r#"{{"objective":"o","gaps":[{{"id":"G1","title":"t","priority":"high","why":"w","condition":"c","evidence":{gap_evidence}}}],"tasks":[{{"id":"T1","title":"t","question":"q","gap_ids":{gap_ids},"depends_on":{depends_on},"method":"m","expected_evidence":"e","success_criteria":"s","estimated_cost":"c","risk":"r"}}],"scope":{{"allow_exec":{allow_exec},"allow_write":false,"network_hosts":{hosts},"max_turns":8,"max_tool_calls":16,"timeout_ms":60000}},"success_criteria":"done"}}"#
+            )
+        };
+        let known: BTreeSet<&str> = ["F1"].into_iter().collect();
+        let limits = crate::scope::ScopeLimits {
+            allow_exec: vec!["python3".to_string()],
+            allow_write: true,
+            allow_network: true,
+            max_turns: 64,
+            max_tool_calls: 64,
+            timeout_ms: 600_000,
+        };
+        let parse = |text: String| parse_proposal(&Json::parse(&text).unwrap(), &known, &limits);
+        let ok = plan(
+            "[\"F1\"]",
+            "[\"G1\"]",
+            "[]",
+            "[\"python3\"]",
+            "[\"crates.io\"]",
+        );
+        assert!(parse(ok).is_ok(), "the baseline plan is valid");
+        for (what, text) in [
+            ("evidence", plan(&many(33), "[\"G1\"]", "[]", "[]", "[]")),
+            ("gap_ids", plan("[\"F1\"]", &many(33), "[]", "[]", "[]")),
+            (
+                "depends_on",
+                plan("[\"F1\"]", "[\"G1\"]", &many(33), "[]", "[]"),
+            ),
+            (
+                "allow_exec",
+                plan("[\"F1\"]", "[\"G1\"]", "[]", &many(33), "[]"),
+            ),
+            (
+                "network_hosts",
+                plan("[\"F1\"]", "[\"G1\"]", "[]", "[]", &many(33)),
+            ),
+        ] {
+            let error = parse(text).unwrap_err();
+            assert!(
+                error
+                    .message
+                    .contains(&format!("`{what}` has more than 32 items")),
+                "{what}: {}",
+                error.message
+            );
+        }
+    }
+
+    #[test]
+    fn the_plan_schema_has_no_bound_that_a_grammar_compiler_expands_into_nested_repetition() {
+        // llama.cpp turns `maxLength: n` into n nested optional characters and refuses past 256 levels,
+        // and the server then aborts. The parsers enforce the lengths and counts; the schema must not.
+        for keyword in ["maxLength", "maxItems"] {
+            assert!(
+                !PLAN_SCHEMA.contains(keyword),
+                "{keyword} in the plan schema"
+            );
+        }
     }
 
     #[test]

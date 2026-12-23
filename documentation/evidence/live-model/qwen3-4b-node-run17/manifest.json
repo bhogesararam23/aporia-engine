@@ -1,0 +1,38 @@
+{
+  "schema": 2,
+  "tool": "aporia agent 0.1.0",
+  "started": "2026-12-23T05:15:34Z",
+  "finished": "2026-12-23T05:27:28Z",
+  "outcome": "failed",
+  "objective": "find out why the estimate is wrong, fix it, and check the fix",
+  "provider": "openai-compatible http://127.0.0.1:8081/v1/chat/completions model qwen3-4b (timeout 600000 ms)",
+  "budgets": {
+    "allow_exec": [
+      "node"
+    ],
+    "allow_write": true,
+    "max_turns": 30,
+    "max_tool_calls": 80,
+    "total_timeout_ms": 3000000
+  },
+  "counts": {
+    "workspace_files": 7,
+    "turns": 17,
+    "tool_calls": 15,
+    "findings": 3,
+    "experiments": 0,
+    "artifacts": 0
+  },
+  "journal": {
+    "events": 89,
+    "head": "08170a3bdbbe896d3d185ab5a0508d97dc2e01ee2a88b276cb0a1a022b8a2cce"
+  },
+  "failure": "the provider did not answer: the provider answered 400: {\"error\":{\"message\":\"This model's maximum context length is 8192 tokens. However, you requested 8192 tokens (8192 in the messages, None in the completion). Please reduce the length of the messages or completion.\",\"type\":\"invalid_request_error\",\"param\":\"messages\",\"code\":\"context_length_exceeded\"}}",
+  "workspace": "workspace",
+  "derived": {
+    "report_sha256": "c1c9afa6185ffc5f715f92f59b99a4636164826f3f9556ae61778ff858549b38",
+    "summary_sha256": "f245b112534aef5b56985a86c3fe6575888d2a9fac172e2b8e4754ecf0eeafb7",
+    "sandbox_sha256": "a1eba87d653d616a3df9cd5a0d5276c58c2fdd22152482a902df1161d017e968",
+    "inspection_sha256": "7c46bb07bdfe168c05793ce9e583051032219946d5d9134aa656a9cd5fb18fc4"
+  }
+}

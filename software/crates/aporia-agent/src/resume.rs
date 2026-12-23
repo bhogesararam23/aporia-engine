@@ -614,6 +614,7 @@ pub fn resume_session(
         pending: replay.pending,
         resume_calls,
         failed_signatures: replay.failed_signatures,
+        offered: None,
         turns: replay.turns,
         calls: replay.calls,
         phase: replay.phase,

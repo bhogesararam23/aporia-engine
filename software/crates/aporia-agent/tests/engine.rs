@@ -51,6 +51,19 @@ fn engine_for(
     responses: Vec<ModelResponse>,
     allow_exec: Vec<String>,
 ) -> Engine {
+    engine_with_turns(source, workdir, responses, allow_exec, 16)
+}
+
+/// The same, with a turn budget of its own. A plan falls due after a third of the budget (at least six
+/// turns), so a test that is about something other than the plan deadline and reads for longer than that
+/// gives itself a budget in which it is not yet due.
+fn engine_with_turns(
+    source: &Temp,
+    workdir: &Temp,
+    responses: Vec<ModelResponse>,
+    allow_exec: Vec<String>,
+    max_turns: usize,
+) -> Engine {
     let provider = ScriptedProvider::from_responses(responses);
     let config = EngineConfig {
         source: source.0.clone(),
@@ -58,8 +71,8 @@ fn engine_for(
         provider: Box::new(provider),
         allow_exec,
         allow_write: false,
-        max_turns: 16,
-        max_tool_calls: 32,
+        max_turns,
+        max_tool_calls: 64,
         total_timeout_ms: 120_000,
         workdir: workdir.0.clone(),
         instrument: std::env::current_exe().expect("exe"),
@@ -622,13 +635,15 @@ fn a_long_investigation_keeps_its_conversation_bounded() {
     let source = Temp::new("bigsrc");
     fs::write(source.path().join("big.txt"), "line\n".repeat(6000)).expect("file");
     let workdir = Temp::new("bigwork");
-    let mut responses: Vec<ModelResponse> = (0..12)
+    // Two tools in turn, so that neither is withheld for being called on every turn.
+    let mut responses: Vec<ModelResponse> = (0..24)
         .map(|n| {
-            ModelResponse::calls(vec![call(
-                &format!("call-read-{n}"),
-                "read_file",
-                r#"{"path":"big.txt"}"#,
-            )])
+            let (tool, arguments) = if n % 2 == 0 {
+                ("read_file", r#"{"path":"big.txt"}"#)
+            } else {
+                ("search_text", r#"{"query":"line"}"#)
+            };
+            ModelResponse::calls(vec![call(&format!("call-read-{n}"), tool, arguments)])
         })
         .collect();
     responses.push(ModelResponse::calls(vec![call(
@@ -636,7 +651,7 @@ fn a_long_investigation_keeps_its_conversation_bounded() {
         "finish",
         r#"{"summary":"done","next_steps":[],"unresolved":[]}"#,
     )]));
-    let mut engine = engine_for(&source, &workdir, responses, Vec::new());
+    let mut engine = engine_with_turns(&source, &workdir, responses, Vec::new(), 100);
     let outcome = run_to_end(&mut engine);
     assert_eq!(outcome, Outcome::Completed);
     let total: usize = engine
@@ -813,7 +828,7 @@ fn a_model_that_calls_one_tool_turn_after_turn_is_told_to_use_what_it_has() {
         "finish",
         r#"{"summary":"stopped paging","next_steps":[],"unresolved":[]}"#,
     )]));
-    let mut engine = engine_for(&source, &workdir, responses, Vec::new());
+    let mut engine = engine_with_turns(&source, &workdir, responses, Vec::new(), 64);
     assert_eq!(run_to_end(&mut engine), Outcome::Completed);
     let journal = only_journal(&workdir);
     assert_eq!(
@@ -858,7 +873,7 @@ fn a_tool_a_model_will_not_stop_calling_is_withheld_from_its_next_request() {
         "finish",
         r#"{"summary":"moved on","next_steps":[],"unresolved":[]}"#,
     )]));
-    let mut engine = engine_for(&source, &workdir, responses, Vec::new());
+    let mut engine = engine_with_turns(&source, &workdir, responses, Vec::new(), 64);
     assert_eq!(run_to_end(&mut engine), Outcome::Completed);
     let journal = only_journal(&workdir);
     let offered: Vec<Vec<String>> = journal
@@ -892,6 +907,220 @@ fn a_tool_a_model_will_not_stop_calling_is_withheld_from_its_next_request() {
         offered[10].contains(&"read_file_range".to_string()),
         "{:?}",
         offered[10]
+    );
+}
+
+/// The tools each recorded model request offered, in order.
+fn offered_tools(journal: &str) -> Vec<Vec<String>> {
+    journal
+        .lines()
+        .filter(|line| line.contains("\"kind\":\"model.request\""))
+        .map(|line| {
+            let event = aporia_store::Json::parse(line).expect("event");
+            event
+                .get("payload")
+                .and_then(|payload| payload.get("tools"))
+                .and_then(aporia_store::Json::as_array)
+                .expect("tools")
+                .iter()
+                .filter_map(|tool| tool.as_str().map(str::to_string))
+                .collect()
+        })
+        .collect()
+}
+
+#[test]
+fn a_model_that_only_looks_is_told_a_plan_is_due_and_then_offered_only_what_moves_it_forward() {
+    // #87: a 4B and a 30B model read and searched for their whole budget and never proposed a plan,
+    // alternating tools so that no repeated-tool check saw it. After six turns of tools and no plan
+    // attempt every tool but the plan's own is left out, once told why, and returned when a plan is attempted.
+    let source = project();
+    let workdir = Temp::new("work-plan-due");
+    let looking = [
+        "read_file",
+        "search_text",
+        "list_files",
+        "read_file_range",
+        "search_files",
+        "read_file",
+    ];
+    let mut responses: Vec<ModelResponse> = looking
+        .iter()
+        .enumerate()
+        .map(|(n, tool)| {
+            let arguments = match *tool {
+                "read_file" => r#"{"path":"notes.md"}"#.to_string(),
+                "search_text" => r#"{"query":"rule"}"#.to_string(),
+                "read_file_range" => {
+                    r#"{"path":"notes.md","start_line":1,"end_line":2}"#.to_string()
+                }
+                "search_files" => r#"{"query":"notes"}"#.to_string(),
+                _ => "{}".to_string(),
+            };
+            ModelResponse::calls(vec![call(&format!("look-{n}"), tool, &arguments)])
+        })
+        .collect();
+    // The seventh request is made without the looking tools; the model answers with a refused plan.
+    responses.push(ModelResponse::calls(vec![call(
+        "plan-1",
+        "propose_plan",
+        "{}",
+    )]));
+    responses.push(ModelResponse::calls(vec![call(
+        "call-finish",
+        "finish",
+        r#"{"summary":"planned badly","next_steps":[],"unresolved":[]}"#,
+    )]));
+    let mut engine = engine_for(&source, &workdir, responses, Vec::new());
+    assert_eq!(run_to_end(&mut engine), Outcome::Completed);
+    let journal = only_journal(&workdir);
+    let offered = offered_tools(&journal);
+    for (index, tools) in offered[..6].iter().enumerate() {
+        assert!(
+            tools.contains(&"read_file".to_string()),
+            "request {index}: {tools:?}"
+        );
+    }
+    let seventh = &offered[6];
+    for offered_tool in seventh {
+        assert!(
+            aporia_agent::context::PLAN_PHASE_TOOLS.contains(&offered_tool.as_str()),
+            "{offered_tool} is offered while a plan is overdue: {seventh:?}"
+        );
+    }
+    for moving in ["propose_plan", "record_finding", "finish"] {
+        assert!(
+            seventh.contains(&moving.to_string()),
+            "{moving} missing: {seventh:?}"
+        );
+    }
+    assert_eq!(
+        journal.matches("Planning notice:").count(),
+        1,
+        "told once: {journal}"
+    );
+    // A plan attempted, refused as it was, gives the looking tools back so the model can correct it.
+    assert!(
+        offered[7].contains(&"read_file".to_string()),
+        "{:?}",
+        offered[7]
+    );
+}
+
+#[test]
+fn a_call_to_a_tool_that_was_left_out_is_refused_and_not_run() {
+    // A server that does not build a grammar from the tool list can be sent the call anyway: "withheld"
+    // must mean refused, with the way forward, or it is only advice.
+    let source = project();
+    let workdir = Temp::new("work-left-out");
+    let looking = [
+        "read_file",
+        "search_text",
+        "list_files",
+        "read_file_range",
+        "search_files",
+        "read_file",
+    ];
+    let mut responses: Vec<ModelResponse> = looking
+        .iter()
+        .enumerate()
+        .map(|(n, tool)| {
+            let arguments = match *tool {
+                "read_file" => r#"{"path":"notes.md"}"#,
+                "search_text" => r#"{"query":"rule"}"#,
+                "read_file_range" => r#"{"path":"notes.md","start_line":1,"end_line":2}"#,
+                "search_files" => r#"{"query":"notes"}"#,
+                _ => "{}",
+            };
+            ModelResponse::calls(vec![call(&format!("look-{n}"), tool, arguments)])
+        })
+        .collect();
+    // The seventh turn is made while a plan is overdue, and it calls a looking tool anyway.
+    responses.push(ModelResponse::calls(vec![call(
+        "again",
+        "read_file",
+        r#"{"path":"notes.md"}"#,
+    )]));
+    responses.push(ModelResponse::calls(vec![call(
+        "call-finish",
+        "finish",
+        r#"{"summary":"stopped","next_steps":[],"unresolved":[]}"#,
+    )]));
+    let mut engine = engine_for(&source, &workdir, responses, Vec::new());
+    assert_eq!(run_to_end(&mut engine), Outcome::Completed);
+    let journal = only_journal(&workdir);
+    assert!(
+        journal.contains("`read_file` is not offered this turn: a plan is overdue"),
+        "{journal}"
+    );
+    // It was refused, not run: the journal has six completed reads of notes.md or fewer, and the
+    // seventh call's result is the refusal.
+    let refused_at = journal.find("is not offered this turn").expect("refusal");
+    let before = &journal[..refused_at];
+    assert_eq!(
+        before.matches("\"name\":\"read_file\",\"ok\":true").count(),
+        2,
+        "{before}"
+    );
+}
+
+#[test]
+fn a_model_that_sends_one_empty_plan_and_goes_back_to_looking_is_forced_again() {
+    let source = project();
+    let workdir = Temp::new("work-rearm");
+    let looking = [
+        "read_file",
+        "search_text",
+        "list_files",
+        "read_file_range",
+        "search_files",
+        "read_file",
+    ];
+    let step = |n: usize, tool: &str| {
+        let arguments = match tool {
+            "read_file" => r#"{"path":"notes.md"}"#,
+            "search_text" => r#"{"query":"rule"}"#,
+            "read_file_range" => r#"{"path":"notes.md","start_line":1,"end_line":2}"#,
+            "search_files" => r#"{"query":"notes"}"#,
+            _ => "{}",
+        };
+        ModelResponse::calls(vec![call(&format!("c-{n}"), tool, arguments)])
+    };
+    let mut responses: Vec<ModelResponse> = Vec::new();
+    for (n, tool) in looking.iter().enumerate() {
+        responses.push(step(n, tool));
+    }
+    responses.push(ModelResponse::calls(vec![call(
+        "plan-1",
+        "propose_plan",
+        "{}",
+    )]));
+    for (n, tool) in looking.iter().enumerate() {
+        responses.push(step(100 + n, tool));
+    }
+    responses.push(ModelResponse::calls(vec![call(
+        "call-finish",
+        "finish",
+        r#"{"summary":"gave up","next_steps":[],"unresolved":[]}"#,
+    )]));
+    let mut engine = engine_for(&source, &workdir, responses, Vec::new());
+    assert_eq!(run_to_end(&mut engine), Outcome::Completed);
+    let journal = only_journal(&workdir);
+    assert_eq!(
+        journal.matches("Planning notice:").count(),
+        2,
+        "told once for each stretch: {journal}"
+    );
+    let offered = offered_tools(&journal);
+    // Requests 0..=5 offer everything, 6 is limited, 7 (after the refused attempt) offers everything,
+    // and 8..=12 still do; the one after six more turns of looking is limited again.
+    assert!(offered[6].len() < offered[0].len());
+    assert!(offered[7].contains(&"read_file".to_string()));
+    assert!(offered[12].contains(&"read_file".to_string()));
+    assert!(
+        !offered[13].contains(&"read_file".to_string()),
+        "{:?}",
+        offered[13]
     );
 }
 
