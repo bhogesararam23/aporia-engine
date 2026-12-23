@@ -56,6 +56,25 @@ builds a grammar from the schema) which fields exist. The schema now spells ever
 after run 11; not yet run against a model, so its effect is unmeasured). What they do not add: **no plan was approved**, so
 nothing ran, and the cause of ending is the machine, not the model. #87 stays open.
 
+### Runs 12 to 15: a plan deadline, and the first plan that was approved
+
+Back on the 4B (it fits the machine), after the plan schema was spelled out.
+
+| run | what happened | what it led to |
+|---|---|---|
+| 12 | The new schema changed nothing for this model: it never reached `propose_plan`. It alternated `read_file_range` and `search_text` for the whole budget, which the repeated-tool notice cannot see (it needs one tool six times in a row). | **A plan deadline.** After a third of the turn budget (six at least) with no plan attempted, every tool except `propose_plan`, `revise_plan`, `record_finding`, `propose_experiment`, `finish` and `echo` is left out of the request, once told why; an attempt, even a refused one, gives the tools back. A pure function of the conversation, so a resume agrees. |
+| 13 | The notice came, and the model went on with `read_results` and `compare_results`: the first version listed the tools to withhold and missed those two. | The deadline became an allowlist of what stays offered. |
+| 14 | The planning request crashed the server: **llama.cpp compiles a tool's schema into a grammar and expands `maxLength: 4096` into nested repetition past its recursion limit, and aborts.** The detailed plan schema from run 10 onward carried those bounds. This was a regression caused by the schema change, found only because the deadline left `propose_plan` as almost the only tool. | The plan schema has no `maxLength` or `maxItems` any more (the parsers still enforce every bound), with a test that keeps it so. |
+| 15 | **The first plan any run got approved.** After 10 tool turns the deadline left the plan's own tools; the model proposed 3 gaps and 5 tasks that name the planted defect (`rule.py` closes the loop on the last step, evidence cited), the plan was approved (`--batch`), it recorded three findings (two flagged: `-0.5` and `-1` are in the README, which those findings do not cite), **ran `python3 experiment.py` inside the sandbox (exit 0)**, wrote `rule.py`, ran the experiment again (a traceback), looked for results that did not exist, and finished. Committed as `evidence/live-model/qwen3-4b-run15/`; it verifies with `aporia agent report`. | |
+
+What run 15 is, exactly: a real model driving the whole chain (inspect, plan, approval, a program run in the
+view, a change to the workspace, a re-run, a closing summary) with the host's checks in place. What it is not:
+**a verified fix.** The model replaced the 33-line `rule.py` with a 5-line function of a different shape
+(`integrate(samples)`), the experiment then failed, and it finished without reading its own change back or
+getting the experiment to pass. The issue's acceptance (a demonstration driven to a *verified fix*) is still
+not met, so #87 stays open; what changed is that the remaining distance is the model's competence on the
+task and not the harness's ability to get it that far.
+
 ## What this establishes, and what it does not
 
 **Established:**
@@ -80,12 +99,14 @@ nothing ran, and the cause of ending is the machine, not the model. #87 stays op
   committed record is what showed it.
 
 **Not established:**
-- **No run got a plan approved, so no run changed the project or ran a program.** A 4-billion-parameter
-  model on a CPU did not get through `propose_plan`, whose schema is demanding. The issue's acceptance
-  (a demonstration driven to a verified fix by a live model) is therefore **not met**, and #87 stays open.
+- **No run produced a verified fix.** One run (15) got a plan approved, ran a program in the sandbox and
+  changed the workspace, and its change broke the experiment. The issue's acceptance (a demonstration
+  driven to a *verified fix* by a live model) is therefore **not met**, and #87 stays open. Runs 1 to 14 did
+  not get a plan approved at all; run 15 did only after the plan deadline existed, so the deadline, and not
+  the model alone, is what carried it there (one run, one model: that is an observation, not a rate).
 - Nothing is claimed about any hosted or larger model; a stronger one may do better on the very first run,
   and the harness above is what to point at it.
-- One model family, one project, eleven runs (the last three at a quantisation too small to judge the
+- One model family, one project, fifteen runs (the last three at a quantisation too small to judge the
   model by), no repetition at temperature 0 beyond what the server does. The
   numbers are observations, not a benchmark.
 

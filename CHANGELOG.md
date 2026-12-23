@@ -9,6 +9,18 @@ those are read later, possibly by another build.
 
 ### Changed behaviour you can see
 
+- **A plan deadline: a model that only looks is left with the plan's own tools (#87).** After a third of
+  the turn budget (at least six turns) with no `propose_plan` or `revise_plan` attempted, every tool except
+  `propose_plan`, `revise_plan`, `record_finding`, `propose_experiment`, `finish` and `echo` is left out of
+  the request, once told why (`Planning notice:`); any attempt, even a refused one, returns the tools. A
+  repeated-tool check could not see a model that alternates two tools, which a 4B and a 30B both did for
+  their whole budget. A pure function of the conversation, so a resume agrees. **With it, run 15 was the
+  first live-model run to get a plan approved**, run a program in the sandbox and change the workspace
+  (committed: `documentation/evidence/live-model/qwen3-4b-run15`); its change broke the experiment, so it is
+  not a verified fix and #87 stays open.
+- **The plan schema no longer carries `maxLength` or `maxItems`.** llama.cpp compiles a tool's schema into a
+  grammar and expands `maxLength: 4096` into nested repetition past its recursion limit; the server
+  aborted. The parsers still enforce every bound, and a test keeps the schema free of them.
 - **`aporia agent --allow-host`: a program gets named hosts, not the whole network (Linux and macOS, #86).**
   `--allow-host crates.io` (repeatable; `*.host` for subdomains, `host:8443`; `--allow-private-addresses` to
   let a name resolve to a private address) gives a plan's programs those hosts and nothing else. The view

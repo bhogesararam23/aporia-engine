@@ -99,6 +99,49 @@ pub fn stalled_note(messages: &[Message]) -> Option<String> {
     ))
 }
 
+/// The only tools offered while a plan is overdue: the plan itself, and what a model can do without more
+/// looking. Everything else (every tool that reads, searches, inspects, compares or runs) is left out;
+/// a list of what to withhold missed `read_results` and `compare_results` in the first live run.
+pub const PLAN_PHASE_TOOLS: [&str; 6] = [
+    "propose_plan",
+    "revise_plan",
+    "record_finding",
+    "propose_experiment",
+    "finish",
+    "echo",
+];
+
+/// The prefix of the planning notice, which is how it is recognised in the conversation.
+pub const PLANNING_PREFIX: &str = "Planning notice:";
+
+/// Whether the model has spent `limit` turns on tools and has not once called `propose_plan` or
+/// `revise_plan`.
+///
+/// Real models (#87: a 4B and a 30B in a dozen runs) read and searched until the budget ended and never
+/// proposed a plan, and a notice about *one repeated tool* does not see a model that alternates between
+/// two. Every investigation is meant to end in a plan a person can approve, so a plan that is overdue
+/// is the one thing worth forcing: every tool but [`PLAN_PHASE_TOOLS`] is withheld until it is proposed. A pure function
+/// of the messages, so a resume reaches the same verdict. Any attempt counts, a refused one included:
+/// the model is then in the business of correcting it, and reading more is allowed again.
+#[must_use]
+pub fn planning_due(messages: &[Message], limit: usize) -> bool {
+    let mut turns = 0;
+    for message in messages {
+        if message.role != Role::Assistant || message.tool_calls.is_empty() {
+            continue;
+        }
+        if message
+            .tool_calls
+            .iter()
+            .any(|call| matches!(call.name.as_str(), "propose_plan" | "revise_plan"))
+        {
+            return false;
+        }
+        turns += 1;
+    }
+    turns >= limit
+}
+
 /// The tool to leave out of the next request, if the model has used it and nothing else on each of its
 /// last [`WITHHOLD_TURNS`] turns, ignoring the notice at [`STALL_TURNS`].
 ///
@@ -252,5 +295,41 @@ mod tests {
         assert_eq!(messages[0].content.len(), 10_000);
         assert_eq!(messages[1].content.len(), 10_000);
         assert_eq!(messages[2].content.len(), 10_000);
+    }
+
+    #[test]
+    fn a_plan_is_due_after_the_limit_in_turns_of_tools_and_never_once_one_was_attempted() {
+        let names = ["read_file", "search_text"];
+        let looking: Vec<&str> = (0..6).map(|n| names[n % 2]).collect();
+        // Five turns of looking: not yet. Six: due.
+        assert!(!planning_due(&conversation(&looking[..5]), 6));
+        assert!(planning_due(&conversation(&looking), 6));
+        // Alternating tools do not hide it (the stall notice needs one tool six times).
+        assert!(stalled_note(&conversation(&looking)).is_none());
+        // Any attempt at a plan, even a refused one, ends it, whenever it was made.
+        for plan in ["propose_plan", "revise_plan"] {
+            let mut with_plan = looking.clone();
+            with_plan.insert(2, plan);
+            assert!(!planning_due(&conversation(&with_plan), 6), "{plan}");
+        }
+        // A conversation of messages without tool calls is not turns of tools.
+        assert!(!planning_due(
+            &[Message::system("rules"), Message::user("go")],
+            1
+        ));
+        // What stays offered is the plan and what needs no more looking, and nothing that reads.
+        for kept in ["propose_plan", "finish", "record_finding"] {
+            assert!(PLAN_PHASE_TOOLS.contains(&kept), "{kept}");
+        }
+        for left_out in [
+            "read_file",
+            "search_text",
+            "read_results",
+            "compare_results",
+            "run_command",
+            "source_git",
+        ] {
+            assert!(!PLAN_PHASE_TOOLS.contains(&left_out), "{left_out}");
+        }
     }
 }

@@ -978,12 +978,24 @@ impl Engine {
         // A tool the model has called on every one of its last turns, notice or not, is not offered this
         // turn (see `context::withheld_tool`).
         let withheld = crate::context::withheld_tool(&self.messages);
+        // A plan that is overdue leaves out every tool but the plan's own (see `context::planning_due`).
+        let planning = self.planning_due();
         self.registry
             .schemas()
             .into_iter()
             .filter(|schema| self.tool_permitted(&schema.name))
             .filter(|schema| withheld.as_deref() != Some(schema.name.as_str()))
+            .filter(|schema| {
+                !planning || crate::context::PLAN_PHASE_TOOLS.contains(&schema.name.as_str())
+            })
             .collect()
+    }
+
+    /// Turns of looking allowed before a plan is due: a third of the budget, and never fewer than six.
+    fn planning_due(&self) -> bool {
+        let limit = (self.config.max_turns / 3).max(6);
+        // Only before a plan has been approved: afterwards the tools are the plan's to use.
+        self.scope.is_none() && crate::context::planning_due(&self.messages, limit)
     }
 
     fn tool_permitted(&self, name: &str) -> bool {
@@ -1021,6 +1033,17 @@ impl Engine {
         }
         if let Some(note) = crate::context::stalled_note(&self.messages) {
             self.host_note(note)?;
+        }
+        if self.planning_due()
+            && !self
+                .messages
+                .iter()
+                .any(|message| message.content.starts_with(crate::context::PLANNING_PREFIX))
+        {
+            self.host_note(format!(
+                "{} you have spent several turns looking at the project and have not proposed a plan. Every tool but the plan's own is withheld until you call `propose_plan`, with the gaps you have found (each citing evidence you already have, such as F1 or I2), the tasks that would close them and the scope they need. You may also `record_finding`, `propose_experiment` or `finish`.",
+                crate::context::PLANNING_PREFIX
+            ))?;
         }
         let tools = self.allowed_tools();
         let names: Vec<String> = tools.iter().map(|tool| tool.name.clone()).collect();

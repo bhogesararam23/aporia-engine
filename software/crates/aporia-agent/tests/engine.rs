@@ -846,6 +846,12 @@ fn a_tool_a_model_will_not_stop_calling_is_withheld_from_its_next_request() {
             )])
         })
         .collect();
+    // A plan attempt first (refused: it is empty), so that this test is about the one repeated tool and
+    // not about a plan being overdue, which is the next test's business.
+    responses.insert(
+        0,
+        ModelResponse::calls(vec![call("plan-0", "propose_plan", "{}")]),
+    );
     // The ninth call is made against a list without the tool, so the model cannot have been offered it;
     // what it answers then is a different call.
     responses.push(ModelResponse::calls(vec![call(
@@ -876,22 +882,120 @@ fn a_tool_a_model_will_not_stop_calling_is_withheld_from_its_next_request() {
                 .collect()
         })
         .collect();
-    // Requests 1 to 8 offer the tool (the streak is still being counted); the ninth does not.
+    // Requests 1 to 8 after the plan attempt offer the tool (the streak is still being counted); the
+    // ninth does not.
     assert!(
-        offered[..8]
+        offered[..9]
             .iter()
             .all(|tools| tools.contains(&"read_file_range".to_string()))
     );
     assert!(
-        !offered[8].contains(&"read_file_range".to_string()),
+        !offered[9].contains(&"read_file_range".to_string()),
         "the ninth request still offered the tool: {:?}",
-        offered[8]
+        offered[9]
     );
     // Having made a different call, the model is offered it again.
     assert!(
-        offered[10].contains(&"read_file_range".to_string()),
+        offered[11].contains(&"read_file_range".to_string()),
         "{:?}",
-        offered[10]
+        offered[11]
+    );
+}
+
+/// The tools each recorded model request offered, in order.
+fn offered_tools(journal: &str) -> Vec<Vec<String>> {
+    journal
+        .lines()
+        .filter(|line| line.contains("\"kind\":\"model.request\""))
+        .map(|line| {
+            let event = aporia_store::Json::parse(line).expect("event");
+            event
+                .get("payload")
+                .and_then(|payload| payload.get("tools"))
+                .and_then(aporia_store::Json::as_array)
+                .expect("tools")
+                .iter()
+                .filter_map(|tool| tool.as_str().map(str::to_string))
+                .collect()
+        })
+        .collect()
+}
+
+#[test]
+fn a_model_that_only_looks_is_told_a_plan_is_due_and_then_offered_only_what_moves_it_forward() {
+    // #87: a 4B and a 30B model read and searched for their whole budget and never proposed a plan,
+    // alternating tools so that no repeated-tool check saw it. After six turns of tools and no plan
+    // attempt every tool but the plan's own is left out, once told why, and returned when a plan is attempted.
+    let source = project();
+    let workdir = Temp::new("work-plan-due");
+    let looking = [
+        "read_file",
+        "search_text",
+        "list_files",
+        "read_file_range",
+        "search_files",
+        "read_file",
+    ];
+    let mut responses: Vec<ModelResponse> = looking
+        .iter()
+        .enumerate()
+        .map(|(n, tool)| {
+            let arguments = match *tool {
+                "read_file" => r#"{"path":"notes.md"}"#.to_string(),
+                "search_text" => r#"{"query":"rule"}"#.to_string(),
+                "read_file_range" => {
+                    r#"{"path":"notes.md","start_line":1,"end_line":2}"#.to_string()
+                }
+                "search_files" => r#"{"query":"notes"}"#.to_string(),
+                _ => "{}".to_string(),
+            };
+            ModelResponse::calls(vec![call(&format!("look-{n}"), tool, &arguments)])
+        })
+        .collect();
+    // The seventh request is made without the looking tools; the model answers with a refused plan.
+    responses.push(ModelResponse::calls(vec![call(
+        "plan-1",
+        "propose_plan",
+        "{}",
+    )]));
+    responses.push(ModelResponse::calls(vec![call(
+        "call-finish",
+        "finish",
+        r#"{"summary":"planned badly","next_steps":[],"unresolved":[]}"#,
+    )]));
+    let mut engine = engine_for(&source, &workdir, responses, Vec::new());
+    assert_eq!(run_to_end(&mut engine), Outcome::Completed);
+    let journal = only_journal(&workdir);
+    let offered = offered_tools(&journal);
+    for (index, tools) in offered[..6].iter().enumerate() {
+        assert!(
+            tools.contains(&"read_file".to_string()),
+            "request {index}: {tools:?}"
+        );
+    }
+    let seventh = &offered[6];
+    for offered_tool in seventh {
+        assert!(
+            aporia_agent::context::PLAN_PHASE_TOOLS.contains(&offered_tool.as_str()),
+            "{offered_tool} is offered while a plan is overdue: {seventh:?}"
+        );
+    }
+    for moving in ["propose_plan", "record_finding", "finish"] {
+        assert!(
+            seventh.contains(&moving.to_string()),
+            "{moving} missing: {seventh:?}"
+        );
+    }
+    assert_eq!(
+        journal.matches("Planning notice:").count(),
+        1,
+        "told once: {journal}"
+    );
+    // A plan attempted, refused as it was, gives the looking tools back so the model can correct it.
+    assert!(
+        offered[7].contains(&"read_file".to_string()),
+        "{:?}",
+        offered[7]
     );
 }
 

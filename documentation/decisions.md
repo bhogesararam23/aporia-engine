@@ -181,3 +181,28 @@ host's loopback only through an exemption), so a program that asks for it there 
 more. The proxy cannot see inside the tunnel, so an allowed host that
 relays for others, or that a program can write what it read to, is a way out, and the report lists that. It
 serves `CONNECT` only: plain HTTP is refused.
+
+## D11. When a plan is overdue, the host takes the other tools away (2026-12)
+
+**Context.** Fifteen live runs, by a 4B and a 30B model, showed models that read and searched for their whole
+budget and never proposed a plan, alternating tools so that the repeated-tool notice and withholding (D8)
+never fired. Telling them (the notice said "call `propose_plan` now") did not work; the first version of
+the remedy, a list of tools to withhold, missed two that also only look.
+
+**Decision.** After a third of the turn budget (never fewer than six turns) with no plan attempted, and
+before any plan is approved, the request offers only `propose_plan`, `revise_plan`, `record_finding`,
+`propose_experiment`, `finish` and `echo`, and says why once. An allowlist and not a denylist, because a
+denylist is wrong the day a tool is added. A refused attempt counts: the model is then correcting a plan
+and may read again. It is a pure function of the conversation, so a resume reaches the same list.
+
+**What it costs and what it shows.** A model that needs more than a third of its budget to understand a
+project is forced to plan from less than it wanted: a plan is revisable and the person approves it, which is
+the point of putting a person there, but it is a real constraint and the fraction is a judgement, not a
+measurement. With it a 4B model's run 15 was the first to reach approval and run a program in the sandbox;
+that is one run, and its change then broke the experiment, so nothing is claimed about quality.
+
+**Found on the way.** The detailed plan schema that was meant to help (D8's follow-on) made a grammar
+compiler abort, because `maxLength: 4096` is expanded into nested repetition: a bound in a schema is a
+promise to the server's generator as well as to the validator, and the schema now carries none that a
+generator expands.
+
