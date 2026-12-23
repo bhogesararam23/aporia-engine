@@ -197,6 +197,7 @@ struct Replay {
 // One flat table from kind to effect: splitting it would scatter the replay contract it keeps.
 fn replay_events(text: &str) -> Result<Replay, EngineError> {
     let mut started: Option<Started> = None;
+    let mut ended: Option<String> = None;
     let mut messages: Vec<Message> = Vec::new();
     let mut invocations = InvocationTable::new();
     let mut investigation = Investigation::default();
@@ -455,16 +456,20 @@ fn replay_events(text: &str) -> Result<Replay, EngineError> {
                         .unwrap_or(0),
                 });
             }
-            "session.finished" => {
-                return Err(input(
-                    "the investigation is finished; its record is history, not work to resume"
-                        .to_string(),
-                ));
-            }
-            // session.paused, session.resumed and the approval bookkeeping kinds carry no state
+            // A conclusion is history. A `failed` ending is not one: it means the provider did not answer
+            // or answered without calls, which says something about a server and nothing about the
+            // investigation (run 23 lost 97 minutes of work to one slow reply).
+            "session.finished" => ended = Some(pstr("status")?),
+            "session.resumed" => ended = None,
+            // session.paused and the approval bookkeeping kinds carry no state
             // the replay needs beyond what the events above already gave.
             _ => {}
         }
+    }
+    if ended.is_some_and(|status| status != SessionStatus::Failed.as_str()) {
+        return Err(input(
+            "the investigation is finished; its record is history, not work to resume".to_string(),
+        ));
     }
     Ok(Replay {
         started,
@@ -533,10 +538,11 @@ pub fn resume_session(
     registry: Registry,
 ) -> Result<Engine, EngineError> {
     let root = &config.record;
-    if root.join("manifest.json").is_file() {
-        return Err(input(
-            "the investigation is finished; its record is history, not work to resume".to_string(),
-        ));
+    // A sealed record is checked against its seal before anything is taken from it; whether it may be
+    // reopened at all is the journal's to say (`replay_events`).
+    let sealed = root.join("manifest.json").is_file();
+    if sealed {
+        crate::record::verify_record(root).map_err(EngineError::Record)?;
     }
     let journal_path = root.join("journal.jsonl");
     let verified = crate::journal::verify_journal(&journal_path).map_err(EngineError::Record)?;
@@ -631,6 +637,12 @@ pub fn resume_session(
         started: started.opened,
         provider_name,
     };
+    if sealed {
+        // Last, when nothing else can refuse: from here the record is open again. The journal keeps the
+        // failure it ended with, and the next ending seals it anew.
+        std::fs::remove_file(root.join("manifest.json"))
+            .map_err(|error| input(format!("cannot reopen the record: {error}")))?;
+    }
     announce_resume(&mut engine, verified.events, synthesized)?;
     engine.checkpoint()?;
     Ok(engine)

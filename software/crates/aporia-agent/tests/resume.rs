@@ -837,3 +837,68 @@ fn a_private_home_survives_a_resume() {
     let resumed = resume_with(&root, vec![ModelResponse::calls(vec![finish_call()])]);
     assert!(resumed.private_home(), "the choice was lost on resume");
 }
+
+#[test]
+fn an_investigation_the_provider_failed_is_reopened_and_one_that_concluded_is_not() {
+    let source = project("src-outage");
+    let workdir = Temp::new("work-outage");
+    // The transcript runs out after one call: the provider stops answering, and the record is sealed.
+    let mut engine = Engine::start(
+        config(
+            &source,
+            &workdir,
+            vec![ModelResponse::calls(vec![call(
+                "call-read",
+                "read_file",
+                r#"{"path":"notes.md"}"#,
+            )])],
+            false,
+        ),
+        Box::new(AutoApprove),
+        registry(),
+    )
+    .expect("engine");
+    assert_eq!(run_to_end(&mut engine), Outcome::Failed);
+    drop(engine);
+    let root = record_dir(&workdir);
+    assert!(
+        root.join("manifest.json").is_file(),
+        "a failed ending seals the record"
+    );
+
+    // Tampering with the sealed record is caught before it is reopened, and it stays sealed.
+    let journal = fs::read_to_string(root.join("journal.jsonl")).expect("journal");
+    fs::write(
+        root.join("journal.jsonl"),
+        journal.replace("notes.md", "other.md"),
+    )
+    .expect("write");
+    let refused = resume_session(
+        ResumeConfig {
+            record: root.clone(),
+            provider: Box::new(ScriptedProvider::from_responses(Vec::new())),
+            instrument: std::env::current_exe().expect("exe"),
+        },
+        Box::new(AutoApprove),
+        registry(),
+    );
+    assert!(refused.is_err());
+    assert!(root.join("manifest.json").is_file());
+    fs::write(root.join("journal.jsonl"), &journal).expect("restore");
+
+    let mut resumed = resume_with(&root, vec![ModelResponse::calls(vec![finish_call()])]);
+    assert!(
+        !root.join("manifest.json").is_file(),
+        "the record is open while it is worked on"
+    );
+    assert!(
+        resumed.investigation().has_evidence("I1"),
+        "the work before the outage is there"
+    );
+    assert_eq!(run_to_end(&mut resumed), Outcome::Completed);
+    // Sealed again, whole, with the failure and the resume both in its history.
+    aporia_agent::verify_record(&root).expect("a verifiable record");
+    let journal = journal_text(&root);
+    assert_eq!(journal.matches("\"kind\":\"session.finished\"").count(), 2);
+    assert_eq!(journal.matches("\"kind\":\"session.resumed\"").count(), 1);
+}

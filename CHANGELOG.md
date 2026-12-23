@@ -31,6 +31,11 @@ those are read later, possibly by another build.
   recorded the same finding five times. A number written with fewer decimals than the evidence is now a
   reading of it (same sign, never a rounding to zero), each quantity is mentioned once, and the message says
   the finding stands.
+- **An investigation the provider failed can be resumed.** A provider that stopped answering ended the session as
+  `failed` and sealed its record, and a sealed record could not be reopened: a 97-minute run was lost to one
+  slow reply. `aporia agent resume` now verifies such a record against its seal, reopens it and goes on; the
+  journal keeps the failure and the resume. A record that concluded (completed, refused, cancelled, out of
+  budget) is still history. The failure message says how to continue.
 - **`edit_file`: replace one exact passage and leave the rest alone.** `write_file` replaces a whole file, so
   a model that wanted to change one line had to reproduce all of it from memory. The passage must occur
   once; if it differs from the file only in spacing the refusal quotes the file's own lines; CRLF files keep

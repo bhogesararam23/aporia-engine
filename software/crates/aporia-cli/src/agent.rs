@@ -233,6 +233,11 @@ fn run_session(engine: &mut Engine, out: &mut dyn Write, err: &mut dyn Write, ba
                 render_check(out, engine);
                 if let (Outcome::Failed, Some(reason)) = (outcome, engine.failure()) {
                     let _ = writeln!(err, "aporia agent: {reason}");
+                    let _ = writeln!(
+                        err,
+                        "nothing is lost; continue with: aporia agent resume {} --provider PROVIDER",
+                        engine.record_root().display()
+                    );
                 }
                 return exit_for(outcome, engine);
             }
@@ -260,6 +265,11 @@ fn run_batch(engine: &mut Engine, out: &mut dyn Write, err: &mut dyn Write) -> E
                 render_check(out, engine);
                 if let (Outcome::Failed, Some(reason)) = (outcome, engine.failure()) {
                     let _ = writeln!(err, "aporia agent: {reason}");
+                    let _ = writeln!(
+                        err,
+                        "nothing is lost; continue with: aporia agent resume {} --provider PROVIDER",
+                        engine.record_root().display()
+                    );
                 }
                 return exit_for(outcome, engine);
             }

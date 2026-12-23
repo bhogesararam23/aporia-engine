@@ -101,6 +101,20 @@ getting the experiment to pass. The issue's acceptance (a demonstration driven t
 not met, so #87 stays open; what changed is that the remaining distance is the model's competence on the
 task and not the harness's ability to get it that far.
 
+### Runs 21 to 23: a stronger model, on llama.cpp's own server
+
+| | |
+|---|---|
+| model | Qwen3-30B-A3B-Instruct-2507, UD-IQ2_M (10.8 GB, about 2 bits per weight), Apache-2.0 |
+| server | run 21: `llama_cpp.server --logits_all false`. Runs 22 and 23: `llama-server --jinja --temp 0 -np 1 -c 24576`, built from the llama.cpp source in the same package, which uses the model's own tool-call template |
+| machine | the same 4 CPU cores and 14.3 GB; about 25 prompt tokens and 2 to 6 generated tokens a second |
+
+| run | what happened | what it led to |
+|---|---|---|
+| 21 | Every reply was the text `functions.list_files:` and no tool call, 24 times. The server's generic chat format lets the model choose "message" and then constrains the message to a function name. Not the model. | Six replies in a row without a call now end the session, quoting the reply and naming the server's chat format. Moved to llama.cpp's own server. |
+| 22 | The model read five files in its first turn, where the 4B paged past the end of one for ten, and its **first `propose_plan` was accepted**: valid citations, and a task that says to stop at the second-to-last sample and drop the modulo. It measured the defect. It then recorded the same finding five times, because the host flagged `-0.4998` and `-0.5` as absent from evidence that says `-0.4998372395833333` and asked for a corrected finding each time. The process was **killed there and resumed from its journal** with the host fixed; the next finding was accepted and the model went on to **the right fix, two lines, with `edit_file`**, and ran the experiment again: the error falls fourfold per refinement (0.0104, 0.0026, 0.00065, 0.00016). It also added a test, never ran it, and closed. The test raises a `NameError`. | The quantity check accepts a rounded reading and speaks once per quantity. A changed test that nothing ran is its own verdict, `TEST NOT RUN`. Committed as `evidence/live-model/qwen3-30b-run22`. |
+@@RUN23@@
+
 ## What this establishes, and what it does not
 
 **Established:**
