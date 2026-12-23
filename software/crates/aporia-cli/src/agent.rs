@@ -331,6 +331,10 @@ fn render_approval(out: &mut dyn Write, title: &str, detail: &Json) {
         }
         return;
     }
+    // An export asks with what the host saw when the change was run.
+    if let Some(check) = aporia_agent::json::field(fields, "change_check").and_then(Json::as_str) {
+        let _ = writeln!(out, "changes, checked by the host: {check}");
+    }
     // What a program the plan runs will inherit, shown next to the programs it asks for.
     let child_environment =
         aporia_agent::json::field(fields, "child_environment").and_then(aporia_agent::json::fields);
@@ -953,7 +957,7 @@ fn export_command(flags: &[String], out: &mut dyn Write, err: &mut dyn Write) ->
             return Exit::Usage;
         }
     };
-    let (set, source) = match aporia_agent::tools::export::changeset_from_record(&record) {
+    let (set, source, check) = match aporia_agent::tools::export::changeset_from_record(&record) {
         Ok(pair) => pair,
         Err(error) => {
             let _ = writeln!(err, "aporia agent export: {error}");
@@ -1010,6 +1014,9 @@ fn export_command(flags: &[String], out: &mut dyn Write, err: &mut dyn Write) ->
     for file in &set.files {
         let _ = writeln!(out, "  {file}");
     }
+    // Before the question, not after it: a person deciding to take a patch home should know what the
+    // host saw when it was run.
+    let _ = writeln!(out, "checked by the host: {}", check.describe());
     if !set.binary.is_empty() {
         let _ = writeln!(
             out,
@@ -1120,6 +1127,19 @@ fn write_workspace_check(root: &Path, out: &mut dyn Write) {
             "workspace: no edits were recorded, nothing to cross-check"
         );
         return;
+    }
+    // Derived from the journal and not read from the report, so a record made before the host kept this
+    // verdict is judged by the same rule.
+    match std::fs::read_to_string(root.join("journal.jsonl"))
+        .map_err(|error| error.to_string())
+        .and_then(|text| aporia_agent::check::from_journal(&text))
+    {
+        Ok(check) => {
+            let _ = writeln!(out, "changes, checked by the host: {}", check.describe());
+        }
+        Err(error) => {
+            let _ = writeln!(out, "changes not checked: {error}");
+        }
     }
     let differing: Vec<&aporia_agent::EditCheck> = checks
         .iter()

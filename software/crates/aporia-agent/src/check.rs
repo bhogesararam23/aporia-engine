@@ -74,7 +74,10 @@ impl Ledger {
             self.close_refused |= class == Some("unsupported");
             return;
         }
-        let ran = matches!(class, None | Some("execution" | "timeout"));
+        // A program that ran and did not write what it was to write is `not_found`, like a missing directory
+        // it never ran in; only the first is an observation (seen in run 17).
+        let ran = matches!(class, None | Some("execution" | "timeout"))
+            || (class == Some("not_found") && text.contains(crate::tools::command::NOT_PRODUCED));
         let Some(command) = program_run(call).filter(|_| ran) else {
             return;
         };
@@ -142,6 +145,57 @@ impl Ledger {
              with `revert_file`, or, if it cannot be made to work, call `finish` again and say so in `unresolved`"
         ))
     }
+}
+
+/// The verdict a journal's events give, whoever wrote them: a record made before this check existed is
+/// judged by the same rule as a new one. The caller has verified the chain.
+///
+/// # Errors
+/// A line that is not an event, or an event without the fields its kind has.
+pub fn from_journal(text: &str) -> Result<ChangeCheck, String> {
+    let mut ledger = Ledger::default();
+    let mut changes: Vec<FileChange> = Vec::new();
+    let mut requested: std::collections::BTreeMap<String, ToolCall> =
+        std::collections::BTreeMap::new();
+    for line in text.lines().filter(|line| !line.is_empty()) {
+        let event = Json::parse(line).map_err(|error| error.to_string())?;
+        let fields = json::fields(&event).ok_or("a journal line is not an object")?;
+        let payload = json::required(fields, "payload")?;
+        let kind = json::string(fields, "kind")?;
+        if kind == "change.applied" {
+            let change = FileChange::from_json(payload)?;
+            if change.before != change.after {
+                ledger.changed();
+            }
+            changes.push(change);
+            continue;
+        }
+        if kind != "tool.requested" && kind != "tool.completed" {
+            continue;
+        }
+        let payload = json::fields(payload).ok_or("a tool event has no payload object")?;
+        let id = json::string(payload, "call")?;
+        if kind == "tool.requested" {
+            requested.insert(
+                id.to_string(),
+                ToolCall {
+                    id: id.to_string(),
+                    name: json::string(payload, "name")?.to_string(),
+                    arguments: json::string(payload, "arguments")?.to_string(),
+                },
+            );
+        } else if let Some(call) = requested.get(id) {
+            let ok = json::field(payload, "ok").and_then(Json::as_bool) == Some(true);
+            let class = json::optional_string(payload, "class")?.or(Some("internal"));
+            ledger.completed(
+                json::string(payload, "invocation")?,
+                call,
+                if ok { None } else { class },
+                json::string(payload, "text")?,
+            );
+        }
+    }
+    Ok(ledger.check(&changes))
 }
 
 impl ChangeCheck {

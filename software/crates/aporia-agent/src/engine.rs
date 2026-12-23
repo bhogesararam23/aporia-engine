@@ -618,6 +618,11 @@ impl Engine {
             calls.clone(),
         ));
         if calls.is_empty() {
+            if let Some(reason) = crate::context::silence(&self.messages) {
+                return Ok(Step::Finished(
+                    self.finish(SessionStatus::Failed, Some(reason)),
+                ));
+            }
             self.messages.push(Message::user(
                 "Your message contained no tool call. Use the tools you were given, or finish.",
             ));

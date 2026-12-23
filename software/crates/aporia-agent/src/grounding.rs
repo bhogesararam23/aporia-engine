@@ -95,6 +95,25 @@ fn same(a: f64, b: f64) -> bool {
     a == b || (a - b).abs() <= 1e-9 * a.abs().max(b.abs())
 }
 
+/// Whether `quantity` is `value` written with fewer decimals: `-0.4998` and `-0.5` are both readings of
+/// `-0.4998372395833333`. A competent model (#87, run 22) rounded, was told the number was nowhere in its
+/// evidence, and recorded the same finding five times trying to satisfy the host. Only a number written
+/// with a decimal point can be a rounding, the sign must agree, and nothing rounds to zero here: "the error
+/// is 0.0" is not a reading of 0.0104.
+fn rounds_to(value: f64, quantity: &Quantity) -> bool {
+    let Some((_, decimals)) = quantity.text.split_once('.') else {
+        return false;
+    };
+    if quantity.value == 0.0
+        || value.is_sign_negative() != quantity.value.is_sign_negative()
+        || !decimals.chars().all(|c| c.is_ascii_digit())
+    {
+        return false;
+    }
+    let half = 0.5 * 10f64.powi(-i32::try_from(decimals.len()).unwrap_or(i32::MAX));
+    (value - quantity.value).abs() <= half * (1.0 + 1e-9)
+}
+
 /// The significant quantities in `finding` that appear in none of `evidence` (nor in `context`, such as
 /// the objective, where a person may have stated a number). Each is reported once, as written.
 #[must_use]
@@ -107,8 +126,10 @@ pub fn unsupported(finding: &str, evidence: &[&str], context: &[&str]) -> Vec<St
         .collect();
     let mut out: Vec<String> = Vec::new();
     for quantity in numbers(finding).into_iter().filter(is_significant) {
-        if !known.iter().any(|value| same(*value, quantity.value)) && !out.contains(&quantity.text)
-        {
+        let grounded = known
+            .iter()
+            .any(|value| same(*value, quantity.value) || rounds_to(*value, &quantity));
+        if !grounded && !out.contains(&quantity.text) {
             out.push(quantity.text);
         }
     }
@@ -166,6 +187,35 @@ mod tests {
             &[],
         );
         assert_eq!(found, vec!["-0.5", "12.25"]);
+    }
+
+    #[test]
+    fn a_rounded_reading_of_the_evidence_is_not_an_invention() {
+        // Run 22's own finding, and the output it cites.
+        let evidence =
+            [r#""n": 33, "error": -0.4998372395833333, "observed_order": 0.9990231195050472"#];
+        assert!(
+            unsupported(
+                "the error is approximately -0.4998 at n = 33, very close to -0.5",
+                &evidence,
+                &[]
+            )
+            .is_empty()
+        );
+        // Not a licence: a different digit, the other sign, a rounding to nothing, and an integer are not.
+        for (claim, flagged) in [
+            ("the error is -0.4988", "-0.4988"),
+            ("the error is -0.6", "-0.6"),
+            ("the error is +0.5", "+0.5"),
+            ("the error is -0.0", "-0.0"),
+            ("it took 100 steps", "100"),
+        ] {
+            assert_eq!(unsupported(claim, &evidence, &[]), vec![flagged], "{claim}");
+        }
+        assert_eq!(
+            unsupported("the error is 0.0", &["error 0.0104"], &[]),
+            vec!["0.0"]
+        );
     }
 
     #[test]

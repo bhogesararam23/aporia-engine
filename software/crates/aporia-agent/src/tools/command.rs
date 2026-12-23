@@ -17,6 +17,8 @@ use std::fmt::Write as _;
 use std::fs;
 use std::path::Path;
 
+/// How a run that exited 0 without writing what it declared is worded; the change check knows it by this.
+pub(crate) const NOT_PRODUCED: &str = "was not produced";
 const OUTPUT_LIMIT: usize = 32 * 1024;
 const DEFAULT_TIMEOUT_MS: u64 = 60_000;
 const MAX_TIMEOUT_MS: u64 = 300_000;
@@ -347,7 +349,7 @@ fn declared_artifacts(
         if !resolved.exists() {
             return Err(ToolFailure::new(
                 ErrorClass::NotFound,
-                format!("the declared artefact `{name}` was not produced"),
+                format!("the declared artefact `{name}` {NOT_PRODUCED}"),
             ));
         }
         out.push(describe_artifact(&resolved, name));

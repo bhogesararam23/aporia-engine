@@ -359,7 +359,8 @@ is a rule the tooling enforces; each step exists because skipping it cost someth
 **Working inside a shared memory limit.** A cloud session's processes share one memory limit (14.3 GB here),
 and the kernel kills the largest process when it is exceeded: that was a local model server holding a 9.7 GB
 mapped model when a build and a test run started. Heavy builds and a loaded model do not run at the same
-time; a process that is killed is reported as killed, not as the model failing.
+time; a process that is killed is reported as killed, not as the model failing. When something is killed for memory, look at what the memory *was* before deciding what fits: three milestones
+of "this model is too large for this machine" were one default (`logits_all`) in the model server.
 
 ## Commit style
 

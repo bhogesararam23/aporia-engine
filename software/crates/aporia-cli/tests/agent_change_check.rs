@@ -91,6 +91,8 @@ struct Ended {
     journal: String,
     report: String,
     summary: Json,
+    /// The verdict derived from the finished journal alone.
+    derived: Json,
     _workdir: Temp,
 }
 
@@ -141,15 +143,24 @@ fn after_the_plan(python: &str, calls: Vec<(&str, Vec<(&str, Json)>)>) -> Ended 
         journal: read("journal.jsonl"),
         report: read("report.md"),
         summary: Json::parse(&read("investigation.json")).expect("json"),
+        derived: aporia_agent::check::from_journal(&read("journal.jsonl"))
+            .expect("a verdict")
+            .to_json(),
         _workdir: workdir,
     }
 }
 
 fn state(ended: &Ended) -> &str {
-    ended
+    let check = ended
         .summary
         .get("plan")
-        .and_then(|plan| plan.get("change_check"))
+        .and_then(|plan| plan.get("change_check"));
+    assert_eq!(
+        check,
+        Some(&ended.derived),
+        "the engine and the journal give one verdict"
+    );
+    check
         .and_then(|check| check.get("state"))
         .and_then(Json::as_str)
         .expect("a verdict on the change")
@@ -280,4 +291,25 @@ fn a_change_that_is_put_back_closes_without_ceremony() {
     );
     assert_eq!(state(&ended), "unchanged");
     assert_eq!(ended.code, Some(Exit::Clean.code()));
+}
+
+#[test]
+fn a_record_made_before_the_check_existed_is_judged_by_the_same_rule() {
+    // Run 15 itself, as it was committed: its report has no verdict, and its journal is enough for one.
+    let record = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../../documentation/evidence/live-model/qwen3-4b-run15");
+    let ran = aporia(&[
+        "agent".to_string(),
+        "report".to_string(),
+        record.display().to_string(),
+    ]);
+    assert_eq!(ran.code, Some(Exit::Clean.code()), "{}", ran.stderr);
+    assert!(
+        ran.stdout.contains("changes, checked by the host: FAILING")
+            && ran
+                .stdout
+                .contains("ImportError: cannot import name 'exact_integral'"),
+        "{}",
+        ran.stdout
+    );
 }

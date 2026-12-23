@@ -664,14 +664,26 @@ impl Tool for RecordFinding {
             );
         }
         let number = investigation.findings.len() + 1;
-        let unverified = finding.unverified.clone();
+        // Said once for each quantity. Asking again makes a diligent model record the finding again, which is
+        // flagged again (run 22 did it five times); the flag itself is on every finding that earns it.
+        let unverified: Vec<String> = finding
+            .unverified
+            .iter()
+            .filter(|quantity| {
+                !investigation
+                    .findings
+                    .iter()
+                    .any(|earlier| earlier.unverified.contains(quantity))
+            })
+            .cloned()
+            .collect();
         session.journal("finding.recorded", finding.to_json())?;
         session.investigation().findings.push(finding);
         let mut message = format!("finding {number} was recorded");
         if !unverified.is_empty() {
             let _ = write!(
                 message,
-                ", but these quantities appear in none of the evidence it cites: {}. If they come from somewhere, cite it; if they do not, record a corrected finding.",
+                ", but these quantities appear in none of the evidence it cites: {}. The finding stands and the report marks them. If a number came from somewhere else, cite that next time; if you derived it, nothing more is needed. Go on with the work.",
                 unverified.join(", ")
             );
         }

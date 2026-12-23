@@ -17,6 +17,18 @@ those are read later, possibly by another build.
   report, `investigation.json` and the end of the run state the host's verdict before the model's summary:
   `FAILING`, `NOT RUN`, no net change, or "exited 0 the last time it ran" (an exit status, and worded as
   one). A completed investigation whose change is failing exits 1.
+- **The verdict is shown wherever a person decides about a change:** `aporia agent report` (derived from the
+  journal, so records made before this are judged too), `aporia agent export` before it asks, and the approval
+  of an export the model proposed.
+- **A session whose replies never hold a tool call ends after six of them and says what came back.** A model
+  server's generic chat format returned every call as the text `functions.list_files:`, and the session spent
+  its whole budget repeating that a call was expected. The reason names the server's chat format as the
+  likely cause.
+- **The quantity check accepts a rounded reading and speaks once.** It flagged `-0.4998` and `-0.5` as absent from
+  evidence that says `-0.4998372395833333`, and asked for "a corrected finding" each time, so a competent model
+  recorded the same finding five times. A number written with fewer decimals than the evidence is now a
+  reading of it (same sign, never a rounding to zero), each quantity is mentioned once, and the message says
+  the finding stands.
 - **`edit_file`: replace one exact passage and leave the rest alone.** `write_file` replaces a whole file, so
   a model that wanted to change one line had to reproduce all of it from memory. The passage must occur
   once; if it differs from the file only in spacing the refusal quotes the file's own lines; CRLF files keep

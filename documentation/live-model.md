@@ -41,6 +41,13 @@ GB) plus the server's working memory was killed by the kernel at the first long 
 cut to 8 192 and then 6 144 tokens. At 1.6 bits the model is a degraded version of itself, so none of what
 follows says how Qwen3-30B behaves.
 
+*A correction (after run 20).* The limit was not the model's size. `llama_cpp.server` defaults `logits_all` to
+true and keeps a row of 151 936 logits for every position of the context: about 10 GB at 16 384 tokens, filling as
+the conversation grows, which is why these runs died part-way and not at the start. With `--logits_all false` the
+2-bit 30B holds a 16 384-token context in 1.7 GB of anonymous memory on the same machine. Runs 9 to 11, 17 and 18
+ended on a server default that nobody had looked at, and the paragraph above, which blames the machine, was
+written without checking what the memory was. Start the server with that flag.
+
 | run | what happened |
 |---|---|
 | 9 | The server was killed by the memory limit on the first long prompt (a tool run concurrently with it had pushed it over). Two runs before it, at 2-bit, died the same way. |
@@ -79,7 +86,7 @@ Runs 16 to 18, the same server and model:
   `--context-limit-kb 16` bounds the conversation but the system prompt and tool definitions are several
   thousand tokens of their own, and the server answered 400. At 16 384 tokens the same server was
   OOM-killed on the first long prompt (11.5 GB of anonymous memory with the context at 16 384: the server
-  keeps logits for every position), so this machine can serve neither window comfortably. Neither run is a
+  keeps logits for every position), which `--logits_all false` turns off (see the correction under runs 9 to 11); this machine could have served both. Neither run is a
   fix; both records are committed and verify (`evidence/live-model/qwen3-4b-node-run17`, `-rust-run18`).
 - What the runs added to the host: a refused read of `experiment.py.output` now says that a command's output
   is in that `run_command` call's own result and is not saved as a file (the model asked for it as if it

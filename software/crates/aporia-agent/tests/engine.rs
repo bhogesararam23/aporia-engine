@@ -1331,3 +1331,70 @@ fn a_private_home_is_shown_at_approval_and_recorded_for_a_resume() {
     assert!(detail.contains("\"home\": \"private\""), "{detail}");
     assert!(journal.contains("\"private_home\":true"), "{journal}");
 }
+
+#[test]
+fn a_server_that_never_returns_a_call_ends_the_session_and_says_what_it_returned() {
+    let source = project();
+    let workdir = Temp::new("work-silent");
+    let text = || ModelResponse {
+        content: Some("functions.list_files:".to_string()),
+        tool_calls: Vec::new(),
+    };
+    // Five silent replies, a call, then six: only an unbroken run counts.
+    let mut responses: Vec<ModelResponse> = (0..5).map(|_| text()).collect();
+    responses.push(ModelResponse::calls(vec![call("c-1", "list_files", "{}")]));
+    responses.extend((0..8).map(|_| text()));
+    let mut engine = engine_for(&source, &workdir, responses, Vec::new());
+    assert_eq!(run_to_end(&mut engine), Outcome::Failed);
+    let reason = engine.failure().expect("a reason").to_string();
+    assert!(
+        reason.contains("`functions.list_files:`") && reason.contains("--jinja"),
+        "{reason}"
+    );
+    let journal = only_journal(&workdir);
+    assert_eq!(
+        journal.matches("\"kind\":\"model.request\"").count(),
+        12,
+        "it stopped at the sixth"
+    );
+}
+
+#[test]
+fn the_same_unsupported_number_is_mentioned_once_however_often_it_is_recorded() {
+    // Run 22: told each time to record a corrected finding, a careful model recorded five.
+    let source = project();
+    let workdir = Temp::new("work-once");
+    let finding = |id: &str| {
+        ModelResponse::calls(vec![call(
+            id,
+            "record_finding",
+            r#"{"kind":"observation","severity":"high","text":"an error of -0.75 per step","evidence":["I1"],"uncertainty":"one file"}"#,
+        )])
+    };
+    let responses = vec![
+        ModelResponse::calls(vec![call("r", "read_file", r#"{"path":"notes.md"}"#)]),
+        finding("f1"),
+        finding("f2"),
+        ModelResponse::calls(vec![call(
+            "call-finish",
+            "finish",
+            r#"{"summary":"done","next_steps":[],"unresolved":[]}"#,
+        )]),
+    ];
+    let mut engine = engine_for(&source, &workdir, responses, Vec::new());
+    assert_eq!(run_to_end(&mut engine), Outcome::Completed);
+    let investigation = engine.investigation();
+    // Both carry the flag; the model heard about it once, and was not asked to record it again.
+    assert!(
+        investigation
+            .findings
+            .iter()
+            .all(|finding| finding.unverified == ["-0.75"])
+    );
+    let journal = only_journal(&workdir);
+    assert_eq!(
+        journal.matches("The finding stands").count(),
+        1,
+        "{journal}"
+    );
+}
