@@ -171,8 +171,13 @@ namespace, so the relay's threads are started first, in a pool, and drop their c
 is a separate process from the command, outside its mount and PID namespaces and inside its network
 namespace, which is why the command cannot reach the relay's own descriptors or the host socket path.
 
-**What it does not claim.** Linux only. macOS could do the same with a Seatbelt rule for the proxy's
-loopback port, and Windows cannot without widening the container; neither is built, and a program that asks
-for it there is refused, not run with more. The proxy cannot see inside the tunnel, so an allowed host that
+**macOS.** There is no namespace to empty, so the same proxy listens on a loopback port and the Seatbelt
+profile gets exactly one network rule, for that port; the probe that already checked a non-loopback address
+and another listener on the host's loopback now also requires the proxy's port to be reachable. It passed on
+a macOS runner the first time it ran.
+
+**What it does not claim.** Windows cannot do it without widening the container (an AppContainer reaches the
+host's loopback only through an exemption), so a program that asks for it there is refused, not run with
+more. The proxy cannot see inside the tunnel, so an allowed host that
 relays for others, or that a program can write what it read to, is a way out, and the report lists that. It
 serves `CONNECT` only: plain HTTP is refused.

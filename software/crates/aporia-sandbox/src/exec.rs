@@ -817,8 +817,15 @@ fn start_filter(
     Ok(None)
 }
 
-/// The variables that point a program at the relay inside the view. Nothing is exempt from the proxy:
-/// `NO_PROXY` is empty, and a program that ignores all of these has no network at all.
+/// What `NO_PROXY` is set to: a name no host has (`.invalid` is reserved, RFC 6761), so that nothing is
+/// exempt from the proxy. It is not empty because an empty entry matches every host in npm's agent, which
+/// then skips the proxy for all of them and fails to resolve a name the view has no resolver for (found by
+/// running `npm view` through the allow-list). A value inherited from the host would exempt names the
+/// host's own proxy handles directly, so it is replaced.
+const NO_PROXY_NOTHING: &str = "aporia.invalid";
+
+/// The variables that point a program at the relay inside the view. Nothing is exempt from the proxy,
+/// and a program that ignores all of these has no network at all.
 fn proxy_environment(port: u16) -> Vec<(String, String)> {
     let url = format!("http://127.0.0.1:{port}");
     let mut vars = Vec::new();
@@ -833,8 +840,23 @@ fn proxy_environment(port: u16) -> Vec<(String, String)> {
         vars.push((name.to_string(), url.clone()));
     }
     for name in ["NO_PROXY", "no_proxy"] {
-        vars.push((name.to_string(), String::new()));
+        vars.push((name.to_string(), NO_PROXY_NOTHING.to_string()));
     }
+    // Tools that read a proxy from their own configuration files prefer that to `HTTPS_PROXY` (a global
+    // `npmrc` that names the host's proxy did, found by the first run of `npm view` here), and their
+    // environment variables outrank those files: so the three whose config is most often set.
+    for name in [
+        "npm_config_proxy",
+        "npm_config_https_proxy",
+        "CARGO_HTTP_PROXY",
+        "PIP_PROXY",
+    ] {
+        vars.push((name.to_string(), url.clone()));
+    }
+    vars.push((
+        "npm_config_noproxy".to_string(),
+        NO_PROXY_NOTHING.to_string(),
+    ));
     vars
 }
 

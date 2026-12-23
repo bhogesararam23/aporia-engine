@@ -45,13 +45,14 @@ impl Risk {
 }
 
 /// A plan's hosts must be rules the filter accepts, and cannot also ask for the whole network: one of
-/// the two is the request, and a person approving should not have to guess which.
+/// the two is the request, and a person approving should not have to guess which. A preset (`@rust`) is
+/// replaced by the hosts it stands for, so what a person approves, and what the record keeps, is the hosts.
 ///
 /// # Errors
 /// The first rule that does not parse, or both kinds of request together.
-pub fn check_hosts(hosts: &[String], allow_network: bool) -> Result<(), String> {
+pub fn expand_hosts(hosts: &[String], allow_network: bool) -> Result<Vec<String>, String> {
     if hosts.is_empty() {
-        return Ok(());
+        return Ok(Vec::new());
     }
     if allow_network {
         return Err(
@@ -60,7 +61,7 @@ pub fn check_hosts(hosts: &[String], allow_network: bool) -> Result<(), String> 
         );
     }
     NetworkFilter::parse(hosts)
-        .map(|_| ())
+        .map(|filter| filter.describe())
         .map_err(|reason| format!("`network_hosts`: {reason}"))
 }
 
@@ -154,7 +155,7 @@ impl Scope {
             None => Vec::new(),
             Some(_) => json::string_array(fields, "network_hosts")?,
         };
-        check_hosts(&network_hosts, allow_network)?;
+        let network_hosts = expand_hosts(&network_hosts, allow_network)?;
         Ok(Self {
             allow_exec,
             allow_write,

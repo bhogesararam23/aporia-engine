@@ -84,7 +84,7 @@ const PLAN_SCHEMA: &str = concat!(
     r#""allow_exec":{"type":"array","maxItems":32,"items":{"type":"string"},"description":"bare program names a task may run, such as python3; empty for none"},"#,
     r#""allow_write":{"type":"boolean","description":"whether a task may change files in the workspace copy"},"#,
     r#""allow_network":{"type":"boolean","description":"the host's whole network for the programs; prefer network_hosts, and never both"},"#,
-    r#""network_hosts":{"type":"array","maxItems":32,"items":{"type":"string"},"description":"only these hosts for the programs, such as crates.io or *.crates.io; used with --ask-network"},"#,
+    r#""network_hosts":{"type":"array","maxItems":32,"items":{"type":"string"},"description":"only these hosts for the programs, such as crates.io or *.crates.io, or @rust, @python, @node or @go for a toolchain's default registry; used with --ask-network"},"#,
     r#""max_turns":{"type":"integer","minimum":1},"#,
     r#""max_tool_calls":{"type":"integer","minimum":1},"#,
     r#""timeout_ms":{"type":"integer","minimum":1}"#,
@@ -425,7 +425,7 @@ fn parse_scope(fields: &json::Fields) -> Result<ScopeRequest, ToolFailure> {
         None => Vec::new(),
         Some(_) => json::string_array(scope, "network_hosts")?,
     };
-    crate::scope::check_hosts(&network_hosts, allow_network)
+    let network_hosts = crate::scope::expand_hosts(&network_hosts, allow_network)
         .map_err(|reason| ToolFailure::new(ErrorClass::InvalidArguments, reason))?;
     Ok(ScopeRequest {
         allow_exec,

@@ -9,7 +9,7 @@ those are read later, possibly by another build.
 
 ### Changed behaviour you can see
 
-- **`aporia agent --allow-host`: a program gets named hosts, not the whole network (Linux, #86).**
+- **`aporia agent --allow-host`: a program gets named hosts, not the whole network (Linux and macOS, #86).**
   `--allow-host crates.io` (repeatable; `*.host` for subdomains, `host:8443`; `--allow-private-addresses` to
   let a name resolve to a private address) gives a plan's programs those hosts and nothing else. The view
   keeps its empty network namespace; the one way out is `127.0.0.1:3128`, relayed by the launcher to a
@@ -17,9 +17,18 @@ those are read later, possibly by another build.
   loopback, private, link-local (cloud metadata) and shared-space addresses. A program that ignores
   `HTTPS_PROXY` has no network at all. Behind a host proxy the filter chains through `HTTPS_PROXY`, with
   its credentials in the host process only. Each result reports the rules, the connections allowed and
-  denied, and the denied hosts. Exclusive with `--allow-network` and `--ask-network`; refused by name on
-  macOS and Windows. Tested from inside the view and, once by hand, with a real HTTPS client against the
+  denied, and the denied hosts. Exclusive with `--allow-network` and `--ask-network`; on macOS the Seatbelt
+  profile has one network rule, for the proxy's loopback port (measured on a macOS runner); refused by name
+  on Windows. Tested from inside the view and, once by hand, with a real HTTPS client against the
   internet (200 for the listed host, 403 for another). See decision D10.
+- **Host presets, and a failure that names the host the list refused.** `--allow-host @rust` (also
+  `@python`, `@node`, `@go`, and in a plan's `network_hosts`) stands for the hosts of that toolchain's
+  default registry; each was measured with the real toolchain fetching a real package (cargo, pip, npm and
+  go, `aporia-cli/tests/real_network.rs`), working with exactly those hosts and failing, naming the missing
+  one, without any one of them. The record keeps the hosts, not the name. The proxy variables now include
+  `npm_config_https_proxy`, `CARGO_HTTP_PROXY` and `PIP_PROXY`, and `NO_PROXY` is `aporia.invalid` instead of
+  empty (npm read an empty entry as every host and skipped the proxy). A command that fails because the
+  allow-list refused a host says so in the failure the model reads.
 - **`propose_plan` and `revise_plan` carry a complete argument schema.** Their schema said only that a gap,
   a task and the scope were objects, so a model had to guess the field names; two different models
   (Qwen3-4B and Qwen3-30B-A3B) guessed `description` for a gap in their first plan, and a server that builds a

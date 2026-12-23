@@ -230,6 +230,15 @@ impl Tool for RunCommand {
                 if outcome.isolation.level != aporia_sandbox::IsolationLevel::Enforced {
                     let _ = write!(message, " [isolation: {}]", outcome.isolation.describe());
                 }
+                // A command that failed because the host allow-list refused a host says which, where the
+                // failure is read: "failed to download" alone does not tell the model or the person that
+                // adding a name to the list is the remedy.
+                if let Some(hosts) = denied_by_the_allow_list(&outcome.isolation) {
+                    let _ = write!(
+                        message,
+                        " [network: the host allow-list refused {hosts}; a plan or --allow-host must name what the program needs]"
+                    );
+                }
                 Err(ToolFailure::new(ErrorClass::Execution, message).with_data(data))
             }
             ExecStatus::LaunchFailed(reason) => Err(ToolFailure::new(
@@ -426,5 +435,55 @@ fn merge(base: Json, extra: Json) -> Json {
             Json::Obj(fields)
         }
         (base, _) => base,
+    }
+}
+
+/// The hosts the filtering proxy refused during a command, as the report names them, if it refused any.
+fn denied_by_the_allow_list(report: &aporia_sandbox::IsolationReport) -> Option<String> {
+    report
+        .fact("net_filter_denied_hosts")
+        .filter(|hosts| !hosts.is_empty())
+        .map(|hosts| hosts.replace(',', ", "))
+}
+
+#[cfg(test)]
+mod allow_list_tests {
+    use super::*;
+    use aporia_sandbox::{IsolationReport, NetworkAccess};
+
+    fn report(facts: &[(&str, &str)]) -> IsolationReport {
+        IsolationReport::enforced(
+            facts
+                .iter()
+                .map(|(key, value)| ((*key).to_string(), (*value).to_string()))
+                .collect(),
+            NetworkAccess::Denied,
+        )
+    }
+
+    #[test]
+    fn a_refused_host_is_named_and_nothing_is_said_when_none_was() {
+        let refused = report(&[
+            ("net_filter_hosts", "index.crates.io"),
+            ("net_filter_denied", "2"),
+            (
+                "net_filter_denied_hosts",
+                "static.crates.io:443,example.org:443",
+            ),
+        ]);
+        assert_eq!(
+            denied_by_the_allow_list(&refused).as_deref(),
+            Some("static.crates.io:443, example.org:443")
+        );
+        let clean = report(&[
+            ("net_filter_hosts", "index.crates.io"),
+            ("net_filter_denied", "0"),
+        ]);
+        assert_eq!(denied_by_the_allow_list(&clean), None);
+        assert_eq!(denied_by_the_allow_list(&report(&[])), None);
+        assert_eq!(
+            denied_by_the_allow_list(&IsolationReport::not_requested()),
+            None
+        );
     }
 }

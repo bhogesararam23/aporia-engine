@@ -500,6 +500,28 @@ mod tests {
     }
 
     #[test]
+    fn a_preset_is_a_word_for_the_hosts_of_a_registry() {
+        let base = "proj --objective find --provider scripted:t.json";
+        let parsed = start(&format!(
+            "{base} --allow-host @rust --allow-host example.org"
+        ))
+        .unwrap();
+        assert_eq!(
+            parsed.isolation.network_hosts.expect("filter").describe(),
+            vec![
+                "index.crates.io".to_string(),
+                "static.crates.io".to_string(),
+                "example.org".to_string()
+            ]
+        );
+        let error = start(&format!("{base} --allow-host @ruby")).unwrap_err();
+        assert!(
+            error.contains("not a preset") && error.contains("rust, python, node, go"),
+            "{error}"
+        );
+    }
+
+    #[test]
     fn a_complete_command_line_parses_with_the_callers_defaults() {
         let parsed = start("proj --objective find --provider scripted:t.json").unwrap();
         assert_eq!(

@@ -155,6 +155,28 @@ pub fn normalise(name: &str) -> Option<String> {
     ok.then_some(lower)
 }
 
+/// Named lists of the hosts a toolchain's default registry uses, so that "this build may fetch its
+/// dependencies" is one word and not a lookup. Each was measured against the real service with the
+/// toolchain itself, from inside the view, with nothing else allowed (`aporia-cli/tests/real_network.rs`,
+/// run by hand: it needs the internet). They name the *public default registry* and nothing more: a git
+/// dependency, a private registry or a mirror needs its own host.
+pub const PRESETS: [(&str, &[&str]); 4] = [
+    ("rust", &["index.crates.io", "static.crates.io"]),
+    ("python", &["pypi.org", "files.pythonhosted.org"]),
+    ("node", &["registry.npmjs.org"]),
+    ("go", &["proxy.golang.org", "sum.golang.org"]),
+];
+
+/// The hosts of a preset (`rust`, with or without the `@`), or `None` for a name that is not one.
+#[must_use]
+pub fn preset(name: &str) -> Option<&'static [&'static str]> {
+    let name = name.strip_prefix('@').unwrap_or(name);
+    PRESETS
+        .iter()
+        .find(|(known, _)| *known == name)
+        .map(|(_, hosts)| *hosts)
+}
+
 /// An HTTP proxy the host itself must go through to reach the internet (a corporate or cloud proxy).
 /// The filter's own proxy asks it for a tunnel to each allowed host, so the allow-list still decides
 /// *which* hosts and the upstream proxy decides *how* to reach them. The credentials, if the URL had
@@ -296,9 +318,27 @@ impl NetworkFilter {
     {
         let mut parsed: Vec<HostRule> = Vec::new();
         for text in rules {
-            let rule = HostRule::parse(text.as_ref())?;
-            if !parsed.contains(&rule) {
-                parsed.push(rule);
+            let text = text.as_ref().trim();
+            // `@rust` stands for the hosts it names; the filter, the record and the report hold the
+            // hosts, so a later change to a preset cannot change what an old session was granted.
+            let expanded: Vec<&str> = if let Some(name) = text.strip_prefix('@') {
+                preset(name)
+                    .ok_or_else(|| {
+                        let known: Vec<&str> = PRESETS.iter().map(|(name, _)| *name).collect();
+                        format!(
+                            "`{text}` is not a preset (the presets are {})",
+                            known.join(", ")
+                        )
+                    })?
+                    .to_vec()
+            } else {
+                vec![text]
+            };
+            for text in expanded {
+                let rule = HostRule::parse(text)?;
+                if !parsed.contains(&rule) {
+                    parsed.push(rule);
+                }
             }
         }
         if parsed.is_empty() {
@@ -534,6 +574,44 @@ mod tests {
         assert!(!covers("crates.io", "index.crates.io"));
         assert!(!covers("crates.io", "crates.io:8443"));
         assert!(!covers("*.crates.io", "evilcrates.io"));
+    }
+
+    #[test]
+    fn a_preset_expands_to_its_hosts_and_the_filter_holds_the_hosts() {
+        let filter = NetworkFilter::parse(["@rust", "example.org"]).unwrap();
+        assert_eq!(
+            filter.describe(),
+            vec![
+                "index.crates.io".to_string(),
+                "static.crates.io".to_string(),
+                "example.org".to_string()
+            ]
+        );
+        assert!(filter.allows("static.crates.io", 443));
+        assert!(
+            !filter.allows("crates.io", 443),
+            "the preset is the registry's hosts, not every host of the project"
+        );
+        // Two presets and a host already in one collapse.
+        let both = NetworkFilter::parse(["@rust", "@rust", "index.crates.io", "@python"]).unwrap();
+        assert_eq!(both.rules.len(), 4);
+        for name in ["@nonexistent", "@", "@Rust"] {
+            let error = NetworkFilter::parse([name]).unwrap_err();
+            assert!(
+                error.contains("not a preset") && error.contains("rust"),
+                "{name}: {error}"
+            );
+        }
+        // Every preset is made of rules the grammar accepts, and no name appears twice.
+        let mut seen = Vec::new();
+        for (name, hosts) in PRESETS {
+            assert!(!seen.contains(&name), "{name} is defined twice");
+            seen.push(name);
+            assert!(preset(name).is_some() && preset(&format!("@{name}")).is_some());
+            for host in hosts {
+                assert!(HostRule::parse(host).is_ok(), "{name}: {host}");
+            }
+        }
     }
 
     #[test]

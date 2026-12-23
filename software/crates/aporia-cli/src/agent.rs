@@ -45,7 +45,7 @@ fn usage() -> &'static str {
      \x20 network. --allow-network gives every project program the host's network; --ask-network gives it\n\
      \x20 only if the plan you approve asks for it (`scope.allow_network`), so a plan that needs to fetch\n\
      \x20 dependencies says so and you decide; --allow-host HOST (repeatable) gives them only the hosts\n\
-     \x20 named (`crates.io`, `*.crates.io` for subdomains, `host:8443`), through a filtering proxy: a\n\
+     \x20 named (`crates.io`, `*.crates.io` for subdomains, `host:8443`, or `@rust`, `@python`, `@node`, `@go` for a toolchain's default registry), through a filtering proxy: a\n\
      \x20 program that honours HTTPS_PROXY reaches them and nothing else, one that does not has no network at\n\
      \x20 all. Linux only (elsewhere a program is refused, not run with more); a name that resolves to a\n\
      \x20 private address is refused unless --allow-private-addresses; --expose-ro DIR makes\n\

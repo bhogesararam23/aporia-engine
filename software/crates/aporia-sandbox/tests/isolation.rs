@@ -767,7 +767,20 @@ fn the_proxy_variables_are_set_and_nothing_is_exempt() {
     }
     for name in ["NO_PROXY", "no_proxy"] {
         let outcome = rig.run_with(policy.clone(), &["dump", name]);
-        assert_eq!(outcome.stdout.text.trim(), "", "{name} must exempt nothing");
+        assert_eq!(
+            outcome.stdout.text.trim(),
+            "aporia.invalid",
+            "{name} must exempt no real host (and must not be empty, which npm reads as every host)"
+        );
+    }
+    // The tools whose own configuration outranks the generic variables are told too.
+    for name in ["npm_config_https_proxy", "CARGO_HTTP_PROXY", "PIP_PROXY"] {
+        let outcome = rig.run_with(policy.clone(), &["dump", name]);
+        assert_eq!(
+            outcome.stdout.text.trim(),
+            "http://127.0.0.1:3128",
+            "{name}"
+        );
     }
     // Without a filter the relay's address is not invented (a host's own proxy variable may be
     // inherited, as it always was; it points at a host address the empty namespace cannot reach).

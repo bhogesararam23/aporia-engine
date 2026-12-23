@@ -334,7 +334,13 @@ A record written before this feature (no `isolation` field) resumes under the st
 - `--allow-host HOST` (repeatable) gives *project programs* only the hosts named, and nothing else
   ("this build may fetch from `crates.io` and nowhere else"). A rule is `host`, `*.host` (subdomains, not
   the apex) or either with `:port` (default 443), or an IPv4 address; `localhost`, a bare label, an IPv6
-  literal and an empty list are usage errors. It excludes `--allow-network` and `--ask-network`. **How it is
+  literal and an empty list are usage errors. `@rust`, `@python`, `@node` and `@go` stand for the hosts of that
+  toolchain's default registry (`index.crates.io` and `static.crates.io`; `pypi.org` and `files.pythonhosted.org`;
+  `registry.npmjs.org`; `proxy.golang.org` and `sum.golang.org`): each was measured with the real toolchain
+  fetching a real package from inside the view (`aporia-cli/tests/real_network.rs`, by hand, it needs the
+  internet), succeeding with exactly those hosts and failing, with the report naming the host, when any one
+  was left out. They name public registries only: a git dependency, a private registry or a mirror needs its
+  own host. The record and the report hold the hosts, not the preset's name. It excludes `--allow-network` and `--ask-network`. **How it is
   enforced (Linux):** the view keeps its empty network namespace, and the one way out is
   `127.0.0.1:3128` inside it, which the launcher relays to a Unix socket where the host runs a `CONNECT`
   proxy. The proxy judges the *name* in the request against the list before anything is looked up, resolves
@@ -345,10 +351,18 @@ A record written before this feature (no `isolation` field) resumes under the st
   through an `http://` proxy (`HTTPS_PROXY`), the filter's proxy goes through it, with its credentials held in
   the host process only; the upstream then resolves the names, which the report states. Every result
   names the rules and counts the connections allowed and denied; the denied hosts are listed.
+  **Programs that take their proxy from their own configuration** are pointed at it by their own variables as
+  well (`npm_config_proxy`, `npm_config_https_proxy`, `CARGO_HTTP_PROXY`, `PIP_PROXY`), because a global `npmrc`
+  that names another proxy outranks `HTTPS_PROXY` (found with `npm view`); `NO_PROXY` is a name no host has,
+  not empty, because npm reads an empty entry as every host. A tool configured through a file the view can
+  read and no variable (a project `.npmrc`, a `.cargo/config.toml` with `http.proxy`) still follows its file
+  and, if that names another proxy, has no network. A command that fails because the list refused a host says
+  which, in the failure the model reads.
   **What it does not do:** it does not look inside the tunnel (an allowed host receives whatever the program
   can read, and a host that relays for others is a way out), it serves `CONNECT` only (a plain-HTTP request
-  is refused), and it exists on Linux only: on macOS and Windows a program that asks for it is refused with
-  that reason, not run with more network.
+  is refused), and it exists on Linux and macOS only (on macOS the profile's one network rule is a loopback port that any
+  process of the host can reach, judged by the same list): on Windows a program that asks for it is refused
+  with that reason, not run with more network.
 - `--allow-network` gives *project programs* the host's network. It is all or nothing for the session
   (it is not per command or per host), it is recorded in `session.started`, the plan approval says so, and
   the model cannot widen it. With a network the program can send anything it can read to anywhere, and
