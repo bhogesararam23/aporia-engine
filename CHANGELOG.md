@@ -9,6 +9,9 @@ those are read later, possibly by another build.
 
 ### Changed behaviour you can see
 
+- **The arguments of old calls count towards the size of a conversation (#149).** In live run 29 they were a
+  third of the request: five versions of a script the model had since replaced. The host counted none of it. Long
+  arguments of earlier calls are now shortened like old tool output, and what the last turn asked for is cut last.
 - **A request that is too long for the model's window is shortened and sent again (#149).** It used to end the session.
   Older tool output is left out of the conversation, never out of the record, and a resume keeps the smaller limit.
   The wording of llama.cpp's own server is recognised too.

@@ -1,14 +1,13 @@
 //! Keeping the conversation bounded without losing the record.
 //!
 //! A long investigation accumulates tool outputs faster than any model's context. The host
-//! elides the *oldest* tool outputs from the conversation when their total passes a limit; the
-//! full text stays in the journal, and the elision says so. The rule is a pure function of the
+//! elides the *oldest* tool outputs, and then the long arguments of old calls, from the conversation
+//! when it passes a limit; the full text stays in the journal, and the elision says so. The rule is a pure function of the
 //! message list, so a resume that rebuilds the full conversation and prunes again arrives at
 //! exactly the same transcript -- nothing about pruning needs its own journal event.
 //!
-//! System, objective, user and assistant messages are never elided: they carry the task, the
-//! decisions and the call ids. Only tool results shrink, oldest first, and each keeps its head
-//! so a citation's context survives.
+//! System, objective and user messages, what the model said, and plans are never elided: they carry the
+//! task, the decisions and the call ids. What shrinks keeps its head, so a citation's context survives.
 
 use crate::provider::{Message, Role};
 
@@ -20,36 +19,95 @@ const KEPT_HEAD: usize = 1500;
 pub const ELISION_NOTICE: &str =
     "\n[older output elided from the conversation; the full text is in the journal]";
 
-/// Elide the oldest tool outputs until the conversation fits `limit`. Returns how many were
-/// elided. Idempotent: an already-elided message is not elided again.
+/// What a tool output keeps when shortening every one to [`KEPT_HEAD`] was not enough.
+const KEPT_LEAST: usize = 300;
+/// What stands in the place of a long argument of an earlier call. A model may copy it, so the tools that write
+/// files refuse it (see `tools::edit`).
+pub const ARGUMENT_NOTICE: &str = "[APORIA left the rest of this argument out of the conversation; the call had all of it, and the workspace has the file]";
+/// What a long argument keeps, before the notice.
+const KEPT_ARGUMENT: usize = 160;
+
+/// What a message costs: its text, and the arguments of the calls it makes. In live run 29 the arguments were
+/// a third of a request that did not fit, and nothing had counted them.
+fn weight(message: &Message) -> usize {
+    let arguments: usize = message.tool_calls.iter().map(|c| c.arguments.len()).sum();
+    message.content.len() + arguments
+}
+
+/// The start of `text`, at most `most` bytes of it.
+fn head(text: &str, most: usize) -> &str {
+    let mut end = most.min(text.len());
+    while !text.is_char_boundary(end) {
+        end -= 1;
+    }
+    &text[..end]
+}
+
+/// Cut a tool output to `most` bytes and the notice. Whether that made it any shorter.
+fn elide_output(message: &mut Message, most: usize) -> bool {
+    let whole = message.content.strip_suffix(ELISION_NOTICE);
+    let text = whole.unwrap_or(&message.content);
+    if message.role != Role::Tool || text.len() <= most + ELISION_NOTICE.len() {
+        return false;
+    }
+    message.content = format!("{}{ELISION_NOTICE}", head(text, most));
+    true
+}
+
+/// Cut the long text arguments of a message's calls. Whether that made anything shorter.
+fn elide_arguments(message: &mut Message) -> bool {
+    let mut shorter = false;
+    for call in &mut message.tool_calls {
+        let Ok(aporia_store::Json::Obj(mut fields)) = aporia_store::Json::parse(&call.arguments)
+        else {
+            continue;
+        };
+        let mut cut = false;
+        for (_, value) in &mut fields {
+            if let aporia_store::Json::Str(text) = value
+                && text.len() > 2 * (KEPT_ARGUMENT + ARGUMENT_NOTICE.len())
+            {
+                *text = format!("{}\n{ARGUMENT_NOTICE}", head(text, KEPT_ARGUMENT));
+                cut = true;
+            }
+        }
+        if cut {
+            call.arguments = aporia_store::Json::Obj(fields).to_compact();
+            shorter = true;
+        }
+    }
+    shorter
+}
+
+/// Shorten the conversation until it fits `limit`, and return how many messages were cut. In this order, the
+/// oldest first in each: the output of tools; the long arguments of earlier calls, such as the text of a file
+/// that was written; tool output again, to less. What the last turn asked for and was given is what the model
+/// has not worked with yet, so it is cut only when nothing else is left. Idempotent.
 pub fn prune(messages: &mut [Message], limit: usize) -> usize {
-    let total: usize = messages.iter().map(|m| m.content.len()).sum();
-    if total <= limit {
-        return 0;
-    }
-    let mut excess = total - limit;
-    let mut elided = 0;
-    for message in messages.iter_mut() {
-        if excess == 0 {
-            break;
+    let mut total: usize = messages.iter().map(weight).sum();
+    let latest = messages
+        .iter()
+        .rposition(|m| m.role == Role::Assistant && !m.tool_calls.is_empty())
+        .unwrap_or(messages.len());
+    let (earlier, last) = messages.split_at_mut(latest);
+    let mut cut = 0;
+    let mut pass = |messages: &mut [Message], shorten: &dyn Fn(&mut Message) -> bool| {
+        for message in messages {
+            if total <= limit {
+                return;
+            }
+            let before = weight(message);
+            if shorten(message) {
+                total = total.saturating_sub(before.saturating_sub(weight(message)));
+                cut += 1;
+            }
         }
-        if message.role != Role::Tool || message.content.ends_with(ELISION_NOTICE) {
-            continue;
-        }
-        if message.content.len() <= KEPT_HEAD + ELISION_NOTICE.len() {
-            continue;
-        }
-        let mut end = KEPT_HEAD.min(message.content.len());
-        while !message.content.is_char_boundary(end) {
-            end -= 1;
-        }
-        let mut kept = message.content[..end].to_string();
-        kept.push_str(ELISION_NOTICE);
-        excess = excess.saturating_sub(message.content.len() - kept.len());
-        message.content = kept;
-        elided += 1;
-    }
-    elided
+    };
+    pass(earlier, &|m| elide_output(m, KEPT_HEAD));
+    pass(earlier, &elide_arguments);
+    pass(earlier, &|m| elide_output(m, KEPT_LEAST));
+    pass(last, &|m| elide_output(m, KEPT_HEAD));
+    cut
 }
 
 /// The smallest limit a conversation is shortened to, which is also the smallest a person may ask for.
@@ -58,7 +116,7 @@ pub const SMALLEST_LIMIT: usize = 8 * 1024;
 /// Shorten a conversation that did not fit the model's window: the limit that elided something more, which
 /// is then the session's limit, or `None` when there is nothing left to elide.
 pub fn shorten(messages: &mut [Message], limit: usize) -> Option<usize> {
-    let held: usize = messages.iter().map(|m| m.content.len()).sum();
+    let held: usize = messages.iter().map(weight).sum();
     let mut limit = limit.min(held);
     while limit > SMALLEST_LIMIT {
         limit = (limit / 4 * 3).max(SMALLEST_LIMIT);
@@ -254,6 +312,7 @@ pub fn withheld_tool(messages: &[Message]) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use aporia_store::Json;
 
     fn tool(id: &str, bytes: usize) -> Message {
         Message::tool(id, "x".repeat(bytes))
@@ -334,6 +393,80 @@ mod tests {
         let mut broken = conversation(&["read_file_range"; STALL_TURNS]);
         broken.extend(turn("list_files", 99));
         assert!(stalled_note(&broken).is_none());
+    }
+
+    /// Six versions of a script, each written by a call and answered; as live run 29 looked.
+    fn scripts() -> Vec<Message> {
+        let mut messages = vec![Message::user("objective")];
+        for n in 0..6 {
+            let mut pair = turn("write_file", n);
+            pair[0].tool_calls[0].arguments = Json::object(vec![
+                ("path", Json::text("a.js")),
+                (
+                    "content",
+                    Json::text(format!("// {n}\n{}", "é\n".repeat(1000))),
+                ),
+            ])
+            .to_compact();
+            messages.extend(pair);
+        }
+        messages
+    }
+
+    #[test]
+    fn the_long_arguments_of_old_calls_are_counted_and_cut_and_stay_valid() {
+        let mut messages = scripts();
+        assert!(prune(&mut messages, 12_000) > 0);
+        assert!(messages.iter().map(weight).sum::<usize>() <= 12_000);
+        let sent: Vec<Json> = messages
+            .iter()
+            .flat_map(|m| &m.tool_calls)
+            .map(|call| Json::parse(&call.arguments).expect("still JSON"))
+            .collect();
+        let content = |n: usize| {
+            let fields = crate::json::fields(&sent[n]).expect("an object");
+            assert_eq!(crate::json::string(fields, "path"), Ok("a.js"));
+            crate::json::string(fields, "content")
+                .expect("text")
+                .to_string()
+        };
+        assert!(content(0).starts_with("// 0\n") && content(0).ends_with(ARGUMENT_NOTICE));
+        assert!(
+            !content(5).contains(ARGUMENT_NOTICE),
+            "the last call is whole"
+        );
+        // Again changes nothing, and neither does a limit nothing is left to meet with.
+        let once = messages.clone();
+        prune(&mut messages, 12_000);
+        assert_eq!(messages, once);
+        prune(&mut messages, 1);
+        let least = messages.clone();
+        assert_eq!(prune(&mut messages, 1), 0);
+        assert_eq!(messages, least);
+    }
+
+    #[test]
+    fn what_the_last_turn_was_given_is_cut_only_when_nothing_else_is_left() {
+        let mut messages = Vec::new();
+        for n in 0..4 {
+            let mut pair = turn("read_file", n);
+            pair[1].content = "x".repeat(6000);
+            messages.extend(pair);
+        }
+        prune(&mut messages, 8000);
+        assert_eq!(messages.last().expect("one").content.len(), 6000);
+        assert!(messages[1].content.len() < 1000);
+        prune(&mut messages, 3000);
+        assert!(messages.last().expect("one").content.len() < 2000);
+    }
+
+    #[test]
+    fn a_conversation_is_shortened_until_something_gives() {
+        let mut messages = scripts();
+        let limit = shorten(&mut messages, CONTEXT_LIMIT).expect("there is something to cut");
+        assert!(messages.iter().map(weight).sum::<usize>() <= limit);
+        while shorten(&mut messages, limit).is_some() {}
+        assert_eq!(shorten(&mut messages, limit), None);
     }
 
     #[test]

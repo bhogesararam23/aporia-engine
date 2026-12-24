@@ -108,7 +108,9 @@ function of the conversation, so a resume reaches the same verdict:
 - The objective prompt does not give the model the project's location on the host: the project is a copy in
   the workspace and file names are relative to its root.
 - `--context-limit-kb N` (8 to 4096; default 256) bounds the conversation for a model with a small window;
-  it is recorded in `session.started` when set and a resume reads it back.
+  it is recorded in `session.started` when set and a resume reads it back. When it is passed, the oldest tool
+  output is shortened first and then the long arguments of old calls. It need not be exact: when the server answers
+  that a request does not fit, the host shortens the conversation further and sends it again.
 
 ## The tools
 

@@ -130,6 +130,7 @@ impl Tool for WriteFile {
         let fields = crate::json::fields(arguments).expect("validated object");
         let path = json::string(fields, "path")?;
         let content = json::string(fields, "content")?;
+        refuse_the_notice(content)?;
         let append = json::field(fields, "append")
             .and_then(Json::as_bool)
             .unwrap_or(false);
@@ -368,6 +369,7 @@ impl Tool for EditFile {
 
     fn run(&self, context: &mut ToolContext, arguments: &Json) -> ToolResult {
         let fields = crate::json::fields(arguments).expect("validated object");
+        refuse_the_notice(json::string(fields, "new_text")?)?;
         let path = json::string(fields, "path")?;
         let resolved = editable(context, path)?;
         if !resolved.is_file() {
@@ -573,6 +575,18 @@ fn nearest(text: &str, old: &str) -> String {
         }
     }
     "old_text is not in the file; read_file shows its exact text".to_string()
+}
+
+/// A model that sees its own earlier call with the text left out may send it like that again. That is never what
+/// a file should hold.
+fn refuse_the_notice(text: &str) -> Result<(), ToolFailure> {
+    if text.contains(crate::context::ARGUMENT_NOTICE) {
+        return Err(ToolFailure::new(
+            ErrorClass::InvalidArguments,
+            "this holds the host's note that text was left out of the conversation, not the text itself; read the file with read_file and send all of what it should contain",
+        ));
+    }
+    Ok(())
 }
 
 #[cfg(test)]
