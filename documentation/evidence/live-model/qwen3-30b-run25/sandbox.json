@@ -1,0 +1,36 @@
+{
+  "files": [
+    {
+      "path": "README.md",
+      "bytes": 778,
+      "sha256": "e440286debcf507cee27e9f3c2f20e6260455a035d756b61868ad0413a1953db"
+    },
+    {
+      "path": "baseline.json",
+      "bytes": 365,
+      "sha256": "c9f73e3736be3d2bdf4024ef15de5bc44a4656d2b87eb8227e9136bc87bf9ef6"
+    },
+    {
+      "path": "experiment.py",
+      "bytes": 1540,
+      "sha256": "bf08011009c67dc8ce2ea4545d0ddf6c6b016b3ccd80cf8d49ad873b04f7cbf8"
+    },
+    {
+      "path": "params.json",
+      "bytes": 189,
+      "sha256": "5d25998fd264a3cf9d629a9bfecb73c9242370c1785be6e0bddb483ced0a346e"
+    },
+    {
+      "path": "rule.py",
+      "bytes": 1018,
+      "sha256": "436ddf0a8d0c8c18a252e4b7906268f4e8a7f79f9953d0a52505f0e3cb7b5cf5"
+    },
+    {
+      "path": "tests/test_rule.py",
+      "bytes": 995,
+      "sha256": "53948652edf4a09e56e7b207c2d630fab64b05ef0df78fe54bf64db8857c301b"
+    }
+  ],
+  "ignored": [],
+  "total_bytes": 4885
+}

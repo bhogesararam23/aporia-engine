@@ -204,6 +204,18 @@ fn a_finished_experiment_must_cite_recorded_evidence() {
             aporia_agent::tools::ErrorClass::InvalidArguments
         );
 
+        // It says where the id goes, and that there is no run to cite yet.
+        assert!(
+            failure.message.contains("inside the `result` text"),
+            "{}",
+            failure.message
+        );
+        assert!(
+            failure.message.contains("No program has been run yet"),
+            "{}",
+            failure.message
+        );
+
         // A result that cites nothing recorded is still not an outcome.
         let failure = dispatch(
             &registry,

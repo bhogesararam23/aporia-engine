@@ -126,7 +126,8 @@ fn the_complete_chain_from_imperfect_project_to_authorised_patch() {
     let workdir = root.path().join("investigations");
 
     // Split the committed transcript: six turns, then the terminal dies, then the rest resumes.
-    let committed = std::fs::read_to_string(project.join("transcript.json")).expect("transcript");
+    let committed = std::fs::read_to_string(project.join("../transcripts/agent-demo-node.json"))
+        .expect("transcript");
     let document = aporia_store::Json::parse(&committed).expect("json");
     let fields = aporia_agent::json::fields(&document).expect("object");
     let responses = aporia_agent::json::array(fields, "responses").expect("responses");

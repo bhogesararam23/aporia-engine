@@ -9,6 +9,53 @@ those are read later, possibly by another build.
 
 ### Changed behaviour you can see
 
+- **A model cannot close over a change its own record contradicts (#87).** The first live model to change a
+  project broke an import, was shown the `ImportError`, and closed with "the experiment output confirms
+  proper convergence"; the host accepted it. The host now keeps what was run since the last change. `finish`
+  is refused once while that is failing, or while nothing has run, with the failure's own words; after
+  that it closes only if `unresolved` says something, so an honest "I could not fix it" stays possible. The
+  report, `investigation.json` and the end of the run state the host's verdict before the model's summary:
+  `FAILING`, `NOT RUN`, `TEST NOT RUN` (what ran
+  was clean, and a test file that was changed was not among it: a 30B model fixed the rule correctly, added a
+  test that raises a `NameError`, and closed without running it), no net change, or "exited 0 the last time it ran" (an exit status, and worded as
+  one). A completed investigation whose change is failing exits 1.
+- **The verdict is shown wherever a person decides about a change:** `aporia agent report` (derived from the
+  journal, so records made before this are judged too), `aporia agent export` before it asks, and the approval
+  of an export the model proposed.
+- **A session whose replies never hold a tool call ends after six of them and says what came back.** A model
+  server's generic chat format returned every call as the text `functions.list_files:`, and the session spent
+  its whole budget repeating that a call was expected. The reason names the server's chat format as the
+  likely cause.
+- **The quantity check accepts a rounded reading and speaks once.** It flagged `-0.4998` and `-0.5` as absent from
+  evidence that says `-0.4998372395833333`, and asked for "a corrected finding" each time, so a competent model
+  recorded the same finding five times. A number written with fewer decimals than the evidence is now a
+  reading of it (same sign, never a rounding to zero), each quantity is mentioned once, and the message says
+  the finding stands.
+- **An investigation the provider failed can be resumed.** A provider that stopped answering ended the session as
+  `failed` and sealed its record, and a sealed record could not be reopened: a 97-minute run was lost to one
+  slow reply. `aporia agent resume` now verifies such a record against its seal, reopens it and goes on; the
+  journal keeps the failure and the resume. A record that concluded (completed, refused, cancelled, out of
+  budget) is still history. The failure message says how to continue.
+- **A live model found a defect, fixed it and measured the fix (#87).** Run 25: Qwen3-30B-A3B at 2 bits on a
+  local llama.cpp server, on a project that does not say what is wrong. One run on one project, committed with
+  its workspace (`documentation/evidence/live-model/qwen3-30b-run25`).
+- **The demonstration projects no longer tell the agent their defect (#136).** Their READMEs, comments and an
+  enclosed transcript named the faulty line and the remedy, so no live run could show a model *finding* it. The
+  answers and the scripted transcripts now live beside the projects (`software/examples/README.md`,
+  `examples/transcripts/`), and a test keeps them out. In the Python project the stated "correct" errors were
+  wrong and `observed_order` was a ratio, not an order; both are fixed.
+- **A finished experiment whose result cites nothing is told where the id goes** and which runs it could mean.
+- **`list_files` with an empty path lists the workspace root.**
+- **The Python demonstration's own test suite passes as committed (#134).** One of its tests checked a guard the
+  rule does not have, so it failed before anyone touched it, and an agent that fixed the rule and ran the
+  suite was told it had failed. Found by a live model doing exactly that. Each demonstration's suite is now run.
+- **`edit_file`: replace one exact passage and leave the rest alone.** `write_file` replaces a whole file, so
+  a model that wanted to change one line had to reproduce all of it from memory. The passage must occur
+  once; if it differs from the file only in spacing the refusal quotes the file's own lines; CRLF files keep
+  their endings. `write_file` says in its description that what is left out is gone.
+- **A write that takes away a name something still uses says so at once**, with where it is used (top-level
+  names in Python, JavaScript/TypeScript and Rust; advice from a scan, never a refusal). The result of a
+  write is now a unified diff against the text it replaced, not a line-by-line comparison by position.
 - **A plan deadline: a model that only looks is left with the plan's own tools (#87).** After a third of
   the turn budget (at least six turns) with no `propose_plan` or `revise_plan` attempted, every tool except
   `propose_plan`, `revise_plan`, `record_finding`, `propose_experiment` and `finish` is left out of
@@ -381,6 +428,9 @@ those are read later, possibly by another build.
 
 ## Record schemas
 
+- `investigation.json`'s `plan` object gains `change_check` (`state`: `unchanged`, `not_run`, `failing`,
+  `test_not_run` (with `tests`) or `ran_clean`; `runs`: the programs run since the last change, with their evidence ids), only when something was
+  changed. It is derived from the journal, whose events are unchanged; a resume derives the same value.
 - `session.started`'s `isolation` object gains `network_hosts` (and `network_private_addresses` when set), and an
   approved or proposed plan's `scope` gains `network_hosts`: each only when `--allow-host` was given or the
   plan asked for named hosts, so every earlier record reads as before. The hosts are written expanded (a

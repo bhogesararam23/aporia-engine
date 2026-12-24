@@ -41,6 +41,13 @@ GB) plus the server's working memory was killed by the kernel at the first long 
 cut to 8 192 and then 6 144 tokens. At 1.6 bits the model is a degraded version of itself, so none of what
 follows says how Qwen3-30B behaves.
 
+*A correction (after run 20).* The limit was not the model's size. `llama_cpp.server` defaults `logits_all` to
+true and keeps a row of 151 936 logits for every position of the context: about 10 GB at 16 384 tokens, filling as
+the conversation grows, which is why these runs died part-way and not at the start. With `--logits_all false` the
+2-bit 30B holds a 16 384-token context in 1.7 GB of anonymous memory on the same machine. Runs 9 to 11, 17 and 18
+ended on a server default that nobody had looked at, and the paragraph above, which blames the machine, was
+written without checking what the memory was. Start the server with that flag.
+
 | run | what happened |
 |---|---|
 | 9 | The server was killed by the memory limit on the first long prompt (a tool run concurrently with it had pushed it over). Two runs before it, at 2-bit, died the same way. |
@@ -79,7 +86,7 @@ Runs 16 to 18, the same server and model:
   `--context-limit-kb 16` bounds the conversation but the system prompt and tool definitions are several
   thousand tokens of their own, and the server answered 400. At 16 384 tokens the same server was
   OOM-killed on the first long prompt (11.5 GB of anonymous memory with the context at 16 384: the server
-  keeps logits for every position), so this machine can serve neither window comfortably. Neither run is a
+  keeps logits for every position), which `--logits_all false` turns off (see the correction under runs 9 to 11); this machine could have served both. Neither run is a
   fix; both records are committed and verify (`evidence/live-model/qwen3-4b-node-run17`, `-rust-run18`).
 - What the runs added to the host: a refused read of `experiment.py.output` now says that a command's output
   is in that `run_command` call's own result and is not saved as a file (the model asked for it as if it
@@ -91,8 +98,55 @@ view, a change to the workspace, a re-run, a closing summary) with the host's ch
 **a verified fix.** The model replaced the 33-line `rule.py` with a 5-line function of a different shape
 (`integrate(samples)`), the experiment then failed, and it finished without reading its own change back or
 getting the experiment to pass. The issue's acceptance (a demonstration driven to a *verified fix*) is still
-not met, so #87 stays open; what changed is that the remaining distance is the model's competence on the
+not met by this run; what changed is that the remaining distance is the model's competence on the
 task and not the harness's ability to get it that far.
+
+### Runs 21 to 24: a stronger model, on llama.cpp's own server
+
+| | |
+|---|---|
+| model | Qwen3-30B-A3B-Instruct-2507, UD-IQ2_M (10.8 GB, about 2 bits per weight), Apache-2.0 |
+| server | run 21: `llama_cpp.server --logits_all false`. Runs 22 to 25: `llama-server --jinja --temp 0 -np 1 -c 18432` to `24576`, built from the llama.cpp source in the same package, which uses the model's own tool-call template |
+| machine | the same 4 CPU cores and 14.3 GB; about 25 prompt tokens and 2 to 6 generated tokens a second |
+
+| run | what happened | what it led to |
+|---|---|---|
+| 21 | Every reply was the text `functions.list_files:` and no tool call, 24 times. The server's generic chat format lets the model choose "message" and then constrains the message to a function name. Not the model. | Six replies in a row without a call now end the session, quoting the reply and naming the server's chat format. Moved to llama.cpp's own server. |
+| 22 | The model read five files in its first turn, where the 4B paged past the end of one for ten, and its **first `propose_plan` was accepted**: valid citations, and a task that says to stop at the second-to-last sample and drop the modulo. It measured the defect. It then recorded the same finding five times, because the host flagged `-0.4998` and `-0.5` as absent from evidence that says `-0.4998372395833333` and asked for a corrected finding each time. The process was **killed there and resumed from its journal** with the host fixed; the next finding was accepted and the model went on to **the right fix, two lines, with `edit_file`**, and ran the experiment again: the error falls fourfold per refinement (0.0104, 0.0026, 0.00065, 0.00016). It also added a test, never ran it, and closed. The test raises a `NameError`. | The quantity check accepts a rounded reading and speaks once per quantity. A changed test that nothing ran is its own verdict, `TEST NOT RUN`. Committed as `evidence/live-model/qwen3-30b-run22`. |
+| 23 | A fresh start. The same right fix, byte for byte, and no finding loop. After it, one reply exceeded the 25-minute limit (the server had slowed to under one token a second as the context grew) and the session was sealed as `failed`. The sealed record was **reopened and resumed**. The model then called `finish` with a changed test it had never run, and **was refused with the reason; it ran the test, saw it fail** (it demanded 1e-6 where second order gives 1.6e-4), put the test back, and ran the project's own suite, which **also failed: the demonstration had shipped with a broken test** since it was written. It ran out of turns there. | A record the provider failed can be resumed. The demonstration's test is fixed and each demonstration's suite is run here (#134). Committed as `evidence/live-model/qwen3-30b-run23`. |
+| 24 | A fresh start on the corrected demonstration, 49 turns. The plan was accepted on the first attempt, the fix is right (an `if`/`else` around the last sample, clumsier than before), and the sweep showed it. It sent the same uncited experiment result six times. `finish` was **refused over the unrun test; it ran the test, saw it fail** (it demanded 1e-3 where the right answer is 2.6e-3 away), put it back, called `finish` again and was told to run something after that change. The next request was 18,489 tokens against a server started with 18,432. Not resumed: see below. | A refused result now says where the id goes and names the last runs. Committed as `evidence/live-model/qwen3-30b-run24`. |
+
+**What runs 1 to 24 could not show.** The demonstration's `README.md` had a section called "The defect" that
+said which line was wrong and what to change, `rule.py`'s docstring said the rule was wrong, and
+`baseline.json` said why. The model read all three before it did anything. So runs 22 to 24 show a live model
+**carrying out and measuring a fix it had been told**, and the host holding it to its tests. They do not show it
+finding a defect. The Node.js and Rust projects had the same flaw, and also contained the scripted transcript
+with the whole solution. Two more errors were in the Python project: the README's "correct" errors were wrong
+(0.0083 and 0.0005; they are 0.0026 and 0.00016), and `observed_order` held the ratio of two errors and not the
+order, which is why run 24 reports "order 4" for a second-order rule. The projects now read as ordinary ones,
+the answers are in `software/examples/README.md`, and a test keeps them out. **Run 25 is the first blind run.**
+
+### Run 25: a defect found, fixed and measured, blind
+
+Same model, server and machine, with nothing in the project that says what is wrong; the objective says only that
+the estimate is wrong. 85 minutes, 37 turns, 37 tool calls, none refused, no interruption, no resume.
+
+1. It read every file, and at first concluded that the rule "is mathematically correct". (In runs 22 to 24, with
+   the answer in the README, it never said that.) From `baseline.json` it saw that the estimates cannot be right.
+2. Its first plan was accepted. The gaps are questions: is the sampler correct, the formula, the exact integral?
+3. It **ran** the sampler alone and the exact integral alone, and both were right; then the sweep, which
+   reproduced the bad numbers. That left the loop, and it withdrew its first conclusion: `(index + 1) %
+   len(samples)` "causes the last point to wrap around to the first point, creating a closed loop that includes
+   an invalid segment from (1.0, 1.0) back to (0.0, 0.0)".
+4. It made the two-line fix with `edit_file`, ran the sweep again, and closed on the measurement.
+
+**Checked separately, by hand and not by the model:** the error falls 0.0104, 0.0026, 0.00065, 0.00016 and the
+observed order is 2.000 at each step; the project's tests pass; and the fixed rule is right for a sine, an
+exponential, a line and an uneven grid, which the project does not try. Committed with its workspace as
+`evidence/live-model/qwen3-30b-run25`.
+
+**What it did not do.** It neither ran the project's tests nor added one (its summary lists both as next steps),
+so the gap that let the defect through is still open. The host's verdict says what was run and claims no more.
 
 ## What this establishes, and what it does not
 
@@ -118,20 +172,21 @@ task and not the harness's ability to get it that far.
   committed record is what showed it.
 
 **Not established:**
-- **No run produced a verified fix.** One run (15) got a plan approved, ran a program in the sandbox and
-  changed the workspace, and its change broke the experiment. The issue's acceptance (a demonstration
-  driven to a *verified fix* by a live model) is therefore **not met**, and #87 stays open. Runs 1 to 14 did
-  not get a plan approved at all; run 15 did only after the plan deadline existed, so the deadline, and not
-  the model alone, is what carried it there (one run, one model: that is an observation, not a rate).
-- Nothing is claimed about any hosted or larger model; a stronger one may do better on the very first run,
-  and the harness above is what to point at it.
-- One model family, one project, fifteen runs (the last three at a quantisation too small to judge the
-  model by), no repetition at temperature 0 beyond what the server does. The
-  numbers are observations, not a benchmark.
+- **A rate.** One blind run found and fixed one defect. It is one model, one small project and one attempt, and
+  says nothing about how often it would succeed. Runs 1 to 24 are not attempts at the same thing: the project told
+  them the answer.
+- **A small model.** The 4B model never got a plan approved without the plan deadline, and its one change (run 15)
+  broke the experiment.
+- **A hosted model.** No vendor's endpoint has been used; every run here is a local server.
+- **A fix in Node.js or Rust.** Those demonstrations have had one live run each (17 and 18, the 4B model, not
+  blind); both got a plan approved and ended on the server's window before any fix.
+- **That a closed investigation is a correct one.** In runs 22 to 24 a model wrote a test that failed and did not
+  run it. The host now insists that it is run. It cannot tell whether a test, or a fix, is the right one.
 
 ## Next
 
-A run with a stronger model (any OpenAI-compatible endpoint: `live-model.sh`), and the two other
-demonstration projects. And a check for the thing the quantity check cannot see: a finding whose *claims*
+The Node.js and Rust demonstrations, blind, with this model; more projects or a sampling temperature
+above 0, for a rate (at temperature 0 run 16 repeated run 15 to the byte, so repetition alone gives none); a hosted model
+(any OpenAI-compatible endpoint: `live-model.sh`). And a check for the thing the quantity check cannot see: a finding whose *claims*
 about a file are not in what the model read (run 2). That needs a comparison of statements with text, which
 is a research question, not a patch.

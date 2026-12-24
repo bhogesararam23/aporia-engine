@@ -1,8 +1,4 @@
-"""The tests this project has.
-
-They check that the rule runs and that the estimate moves in the right direction. They do not
-check that the estimate is *right* -- which is the gap an investigation is expected to find.
-"""
+"""Tests of the integration rule and its sampling helper."""
 
 from __future__ import annotations
 
@@ -25,10 +21,10 @@ def test_a_larger_grid_gives_a_different_estimate():
     assert small != large
 
 
-def test_integrate_refuses_a_single_sample():
+def test_sampling_refuses_a_single_sample():
     try:
-        integrate([(0.0, 0.0)])
-    except Exception:
+        samples_for(0.0, 1.0, 1, lambda x: x)
+    except ValueError:
         return
     raise AssertionError("a single sample should not be accepted")
 

@@ -1,0 +1,41 @@
+{
+  "files": [
+    {
+      "path": "README.md",
+      "bytes": 2282,
+      "sha256": "e6b2eb2fb3f76e05e720044c968e1fb23340f291a6776eb4689d153eb0717e67"
+    },
+    {
+      "path": "baseline.json",
+      "bytes": 681,
+      "sha256": "278fcba061f8a6e973af7bc4544a9f9b4302b687786c34e7cc50e2a61d59c87c"
+    },
+    {
+      "path": "experiment.py",
+      "bytes": 1474,
+      "sha256": "45315604e7cdf3695d2139b4b171a873fc60f8a9481602d9e7941b7a9b24a6c4"
+    },
+    {
+      "path": "params.json",
+      "bytes": 189,
+      "sha256": "5d25998fd264a3cf9d629a9bfecb73c9242370c1785be6e0bddb483ced0a346e"
+    },
+    {
+      "path": "rule.py",
+      "bytes": 1166,
+      "sha256": "836c8bad0ed9be14d429cee9efda03b8ddf4362d6d4da1165d3c72254345465d"
+    },
+    {
+      "path": "tests/test_rule.py",
+      "bytes": 1157,
+      "sha256": "414eb2f13b92555884a9161e4173e489380bb941a40bb9820e1221faebe4f9b6"
+    },
+    {
+      "path": "transcript.json",
+      "bytes": 7854,
+      "sha256": "fe1db387d6d6e49bede07ab813a800fe26f4cd38cad2a66160d0264537cb91f2"
+    }
+  ],
+  "ignored": [],
+  "total_bytes": 14803
+}

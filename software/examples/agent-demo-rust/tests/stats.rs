@@ -1,4 +1,4 @@
-//! The tests the project has: they check the mean and the median of an odd window, not the even case.
+//! Tests of the summary statistics.
 
 use windowstats::{mean, median};
 

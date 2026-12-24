@@ -26,7 +26,12 @@ fn base_flags(workdir: &Path) -> Vec<String> {
         "--objective".to_string(),
         "find out why the variance is wrong, fix the estimator, and check the fix".to_string(),
         "--provider".to_string(),
-        format!("scripted:{}", project.join("transcript.json").display()),
+        format!(
+            "scripted:{}",
+            project
+                .join("../transcripts/agent-demo-node.json")
+                .display()
+        ),
         "--allow-exec".to_string(),
         "node".to_string(),
         "--allow-write".to_string(),
@@ -111,7 +116,8 @@ fn a_network_grant_is_recorded_and_shown_on_every_result() {
 /// The demonstration's transcript, with the plan's scope also asking for the host's network.
 fn transcript_asking_for_the_network(into: &Path) -> PathBuf {
     let original =
-        std::fs::read_to_string(demo_project().join("transcript.json")).expect("transcript");
+        std::fs::read_to_string(demo_project().join("../transcripts/agent-demo-node.json"))
+            .expect("transcript");
     let asked = original.replacen(
         "\"scope\": {",
         "\"scope\": {\n                \"allow_network\": true,",
@@ -126,7 +132,8 @@ fn transcript_asking_for_the_network(into: &Path) -> PathBuf {
 /// The demonstration's transcript, with the plan's scope asking for named hosts only.
 fn transcript_asking_for_hosts(into: &Path, hosts: &str) -> PathBuf {
     let original =
-        std::fs::read_to_string(demo_project().join("transcript.json")).expect("transcript");
+        std::fs::read_to_string(demo_project().join("../transcripts/agent-demo-node.json"))
+            .expect("transcript");
     let asked = original.replacen(
         "\"scope\": {",
         &format!("\"scope\": {{\n                \"network_hosts\": {hosts},"),

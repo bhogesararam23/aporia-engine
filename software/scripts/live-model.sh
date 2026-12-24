@@ -9,6 +9,10 @@
 # llama.cpp, vLLM or llama-cpp-python server, or an `https://.../v1` service). MODEL is the name the server
 # lists. PROJECT is one of examples/agent-demo (Python, the default), agent-demo-node, agent-demo-rust.
 #
+# With llama.cpp, use its own server and the model's own chat template: `llama-server -m MODEL.gguf --jinja
+# --temp 0 -np 1 -c 20480`, and pass `-- --context-limit-kb 52` so that the conversation fits (about 4 bytes to a
+# token, plus the tool descriptions). llama-cpp-python's server can return a call as text (run 21).
+#
 # A key, if the endpoint needs one, goes in the environment variable named by APORIA_LIVE_KEY_ENV (default
 # APORIA_LIVE_KEY); it is passed by NAME to --api-key-env and is never printed or written to the record.
 #
@@ -38,8 +42,8 @@ set +e
 ./target/release/aporia agent "$project" --objective "$objective" \
   --provider "$endpoint" --model "$model" "${key_flags[@]}" \
   --allow-exec "$exec_program" --allow-write --batch \
-  --max-turns "${APORIA_LIVE_TURNS:-30}" --max-tool-calls "${APORIA_LIVE_CALLS:-80}" \
-  --timeout "${APORIA_LIVE_TIMEOUT_MS:-3000000}" --provider-timeout "${APORIA_LIVE_PROVIDER_TIMEOUT_MS:-600000}" \
+  --max-turns "${APORIA_LIVE_TURNS:-45}" --max-tool-calls "${APORIA_LIVE_CALLS:-80}" \
+  --timeout "${APORIA_LIVE_TIMEOUT_MS:-14400000}" --provider-timeout "${APORIA_LIVE_PROVIDER_TIMEOUT_MS:-1500000}" \
   --workdir "$out/inv" "$@" | tee "$out/console.txt"
 status=$?
 set -e

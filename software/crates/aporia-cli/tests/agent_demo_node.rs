@@ -35,7 +35,7 @@ fn the_node_pipeline_workflow_runs_end_to_end() {
     }
     let project = demo_project();
     let workdir = Temp::new("work");
-    let transcript = project.join("transcript.json");
+    let transcript = project.join("../transcripts/agent-demo-node.json");
 
     let mut flags: Vec<String> = vec![
         "agent".to_string(),

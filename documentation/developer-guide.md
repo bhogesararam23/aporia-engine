@@ -351,15 +351,16 @@ is a rule the tooling enforces; each step exists because skipping it cost someth
    report (an allowed connection counted only when it closed) and one widening (a degraded run had the whole
    network): both fixed and tested.
 7. **Say what is not established, in the same commit as what is.** `documentation/live-model.md` records
-   that the larger-model runs ended on the session's memory limit and that no plan was approved; the
-   roadmap keeps #87 open. A correction to an earlier claim is made where the claim was, with the reason.
+   that its first twenty-four runs were not blind, because the project told the model the answer (#136), next to
+   what those runs do show. A correction to an earlier claim is made where the claim was, with the reason.
 8. **Merge with a merge commit** after the checks are green, so the history keeps the units, and write the
    issue references and the authorship trailers into it.
 
 **Working inside a shared memory limit.** A cloud session's processes share one memory limit (14.3 GB here),
 and the kernel kills the largest process when it is exceeded: that was a local model server holding a 9.7 GB
 mapped model when a build and a test run started. Heavy builds and a loaded model do not run at the same
-time; a process that is killed is reported as killed, not as the model failing.
+time; a process that is killed is reported as killed, not as the model failing. When something is killed for memory, look at what the memory *was* before deciding what fits: three milestones
+of "this model is too large for this machine" were one default (`logits_all`) in the model server.
 
 ## Commit style
 

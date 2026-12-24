@@ -37,8 +37,8 @@ fn interpreter() -> Option<&'static str> {
 
 /// The committed transcript, with the interpreter this machine has.
 fn transcript_for(python: &str) -> String {
-    let committed =
-        std::fs::read_to_string(demo_project().join("transcript.json")).expect("transcript");
+    let committed = std::fs::read_to_string(demo_project().join("../transcripts/agent-demo.json"))
+        .expect("transcript");
     committed.replace("\"python\"", &format!("\"{python}\""))
 }
 
@@ -204,4 +204,91 @@ fn assert_record(root: &Path, project: &Path) {
     );
     let changes = aporia_agent::json::array(plan_fields, "changes").expect("changes");
     assert_eq!(changes.len(), 1, "one change was applied");
+}
+
+/// Each demonstration's premise is that its own tests pass and miss the defect. An agent that makes the right
+/// fix and runs a suite that never passed is told that it failed (#134: the Python one did not, and nothing
+/// here ran it). The Rust suite runs in `agent_demo_rust.rs`.
+#[test]
+fn the_demonstrations_own_tests_pass_as_committed_with_the_command_their_readme_gives() {
+    let examples = demo_project().join("..");
+    let node = Command::new("node")
+        .arg("--version")
+        .output()
+        .is_ok_and(|out| out.status.success());
+    let mut suites: Vec<(&str, Vec<&str>)> = Vec::new();
+    if let Some(python) = interpreter() {
+        // `-B`: no bytecode is written into the committed project.
+        suites.push(("agent-demo", vec![python, "-B", "tests/test_rule.py"]));
+    }
+    if node {
+        suites.push((
+            "agent-demo-node",
+            vec!["node", "--test", "tests/test_pipeline.js"],
+        ));
+    }
+    for (project, command) in suites {
+        let ran = Command::new(command[0])
+            .args(&command[1..])
+            .current_dir(examples.join(project))
+            .output()
+            .expect("the suite starts");
+        assert!(
+            ran.status.success(),
+            "{project}: {command:?}\n{}{}",
+            String::from_utf8_lossy(&ran.stdout),
+            String::from_utf8_lossy(&ran.stderr)
+        );
+    }
+}
+
+/// An agent reads everything in the project it is given. Until live run 25 (#136) the projects told it their own
+/// defect, in the README, in comments and in the recorded transcript, so a run could not show that a model had
+/// found one. The answers are in `examples/README.md`, outside every project.
+#[test]
+fn the_demonstrations_do_not_give_their_defect_away() {
+    fn files(directory: &Path, into: &mut Vec<PathBuf>) {
+        for entry in std::fs::read_dir(directory).expect("read the project") {
+            let path = entry.expect("entry").path();
+            let name = path
+                .file_name()
+                .unwrap_or_default()
+                .to_string_lossy()
+                .into_owned();
+            // What a local run leaves behind, not the project.
+            if name == "target" || name == "__pycache__" || name == "Cargo.lock" {
+                continue;
+            }
+            if path.is_dir() {
+                files(&path, into);
+            } else {
+                into.push(path);
+            }
+        }
+    }
+    let examples = demo_project().join("..");
+    for project in ["agent-demo", "agent-demo-node", "agent-demo-rust"] {
+        let mut found = Vec::new();
+        files(&examples.join(project), &mut found);
+        assert!(found.len() >= 5, "{project}: {found:?}");
+        for path in found {
+            assert_ne!(path.file_name().unwrap_or_default(), "transcript.json");
+            let text = std::fs::read_to_string(&path).expect("text").to_lowercase();
+            for word in [
+                "defect",
+                "bug",
+                "wrong",
+                "investigat",
+                "closing segment",
+                "closes the loop",
+                "population",
+                "upper middle",
+                "nothing notices",
+                "does not shrink",
+                "instead of",
+            ] {
+                assert!(!text.contains(word), "{} says `{word}`", path.display());
+            }
+        }
+    }
 }

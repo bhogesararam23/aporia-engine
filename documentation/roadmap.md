@@ -23,18 +23,14 @@ integrity check of the record (`software/crates/aporia-cli/tests/agent_*.rs`).
 - [x] interruption and resume; a corrupt journal is a named refusal; a record altered afterwards is an
       integrity failure and not printed as verified
 - [x] provider through an HTTPS proxy (#84), a ranked backlog (#114), a Rust demonstration (#117)
-- [ ] **a real model driving it (#87), mostly done.** The agent has been run against real model servers
-      (Qwen3-4B-Instruct and, at 1.6 bits, Qwen3-30B-A3B on `llama-cpp-python`, local, CPU): fifteen runs on
-      the Python demonstration, two committed as verifiable records. They found a real incompatibility (a
-      strict server refused the second request, #128, fixed), a schema that told a model nothing about a
-      plan's fields, a schema that crashed a grammar compiler, and several behaviours a script cannot show,
-      each now defended against (see [live-model.md](live-model.md)). **Run 15 is the first to get a plan
-      approved** (after the plan deadline: a model that only looks has every tool but the plan's own taken
-      away), run programs in the sandbox and change the workspace; its change broke the experiment, so the
-      acceptance (a demonstration driven to a *verified fix* by a live model) is **not met**.
-      Next: the same harness (`scripts/live-model.sh`) against a stronger model, then the Node.js and Rust
-      demonstrations. A finding's quantities are checked against the evidence it cites (#129); a check for
-      invented *content* without numbers is a research question.
+- [x] **a real model driving it (#87).** Twenty-five runs of the demonstrations against local servers, eight of
+      them committed as verifiable records. They found defects no script could show, in the provider, the tool schemas,
+      the host's checks and the demonstrations themselves, which told the agent the answer until run 25 (#136).
+      **Run 25 was blind**: a 30B model at 2 bits, on four CPU cores, found the defect, fixed it and measured the
+      fix (see [live-model.md](live-model.md)). One run, one model, one project: an observation, not a rate.
+- [ ] a blind fix in the Node.js and Rust demonstrations, and enough different runs for a rate. A finding's quantities are
+      checked against the evidence it cites (#129); a check for invented *content* without numbers is a research
+      question.
 - [x] per-host network (`aporia agent --allow-host`, Linux): see §2, item 5
 - [x] ask-before-network (`aporia agent --ask-network`): a plan asks for the host's network in its scope, a
       person approves it with the rest, and a revision that newly asks is put to them again. Tested through

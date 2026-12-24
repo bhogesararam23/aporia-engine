@@ -528,6 +528,7 @@ pub struct V2Summary<'a> {
     pub findings: &'a [Finding],
     pub experiments: Vec<&'a Experiment>,
     pub changes: &'a [FileChange],
+    pub change_check: crate::check::ChangeCheck,
     pub failure: Option<&'a str>,
     pub root: &'a std::path::Path,
     pub delivery: Option<&'a Delivery>,
@@ -599,6 +600,11 @@ pub fn render_v2_report(summary: &V2Summary<'_>) -> String {
                 change.after.as_deref().unwrap_or("absent")
             );
         }
+        let _ = writeln!(
+            out,
+            "\nChecked by the host: {}.",
+            summary.change_check.describe()
+        );
         out.push_str(
             "\nThe original project was never written. To take these changes home, review and\n\
              authorise an export: `aporia agent export <this-directory> --out <patch-file>`.\n",

@@ -230,8 +230,9 @@ fn run_session(engine: &mut Engine, out: &mut dyn Write, err: &mut dyn Write, ba
             }
             Ok(aporia_agent::engine::Step::Finished(outcome)) => {
                 let _ = writeln!(out, "\ninvestigation {}", outcome.as_str());
+                render_check(out, engine);
                 if let (Outcome::Failed, Some(reason)) = (outcome, engine.failure()) {
-                    let _ = writeln!(err, "aporia agent: {reason}");
+                    render_failure(err, engine, reason);
                 }
                 return exit_for(outcome, engine);
             }
@@ -256,8 +257,9 @@ fn run_batch(engine: &mut Engine, out: &mut dyn Write, err: &mut dyn Write) -> E
             }
             Ok(Wait::Done(outcome)) => {
                 let _ = writeln!(out, "\ninvestigation {}", outcome.as_str());
+                render_check(out, engine);
                 if let (Outcome::Failed, Some(reason)) = (outcome, engine.failure()) {
-                    let _ = writeln!(err, "aporia agent: {reason}");
+                    render_failure(err, engine, reason);
                 }
                 return exit_for(outcome, engine);
             }
@@ -328,6 +330,10 @@ fn render_approval(out: &mut dyn Write, title: &str, detail: &Json) {
             let _ = writeln!(out, "reason: {reason}");
         }
         return;
+    }
+    // An export asks with what the host saw when the change was run.
+    if let Some(check) = aporia_agent::json::field(fields, "change_check").and_then(Json::as_str) {
+        let _ = writeln!(out, "changes, checked by the host: {check}");
     }
     // What a program the plan runs will inherit, shown next to the programs it asks for.
     let child_environment =
@@ -417,7 +423,41 @@ pub fn render_changes(investigation: &aporia_agent::investigation::Investigation
             short(&change.after)
         );
     }
+    let _ = writeln!(
+        out,
+        "checked by the host: {}",
+        investigation.change_check().describe()
+    );
     out
+}
+
+/// Why the investigation stopped, and how to go on when there is anything left to go on with.
+fn render_failure(err: &mut dyn Write, engine: &Engine, reason: &str) {
+    let _ = writeln!(err, "aporia agent: {reason}");
+    let record = engine.record_root().display();
+    if engine.can_go_on() {
+        let _ = writeln!(
+            err,
+            "nothing is lost; continue with: aporia agent resume {record} --provider PROVIDER"
+        );
+    } else {
+        let _ = writeln!(
+            err,
+            "the turn or tool-call budget is used up, so it cannot be continued; the record is {record}"
+        );
+    }
+}
+
+/// What the host can say about the changes, printed as the investigation ends and before anyone reads the
+/// model's own summary of them.
+fn render_check(out: &mut dyn Write, engine: &Engine) {
+    if !engine.investigation().changes.is_empty() {
+        let _ = writeln!(
+            out,
+            "changes, checked by the host: {}",
+            engine.investigation().change_check().describe()
+        );
+    }
 }
 
 fn ask_approval(out: &mut dyn Write, err: &mut dyn Write) -> Option<Decision> {
@@ -645,7 +685,12 @@ fn exit_for(outcome: Outcome, engine: &Engine) -> Exit {
                     aporia_agent::Severity::Critical | aporia_agent::Severity::High
                 )
             });
-            if severe {
+            // A change that fails what was run after it is not a clean ending, whatever was recorded.
+            let failing = matches!(
+                engine.investigation().change_check(),
+                aporia_agent::check::ChangeCheck::Failing(_)
+            );
+            if severe || failing {
                 Exit::Suspicious
             } else {
                 Exit::Clean
@@ -929,7 +974,7 @@ fn export_command(flags: &[String], out: &mut dyn Write, err: &mut dyn Write) ->
             return Exit::Usage;
         }
     };
-    let (set, source) = match aporia_agent::tools::export::changeset_from_record(&record) {
+    let (set, source, check) = match aporia_agent::tools::export::changeset_from_record(&record) {
         Ok(pair) => pair,
         Err(error) => {
             let _ = writeln!(err, "aporia agent export: {error}");
@@ -986,6 +1031,9 @@ fn export_command(flags: &[String], out: &mut dyn Write, err: &mut dyn Write) ->
     for file in &set.files {
         let _ = writeln!(out, "  {file}");
     }
+    // Before the question, not after it: a person deciding to take a patch home should know what the
+    // host saw when it was run.
+    let _ = writeln!(out, "checked by the host: {}", check.describe());
     if !set.binary.is_empty() {
         let _ = writeln!(
             out,
@@ -1096,6 +1144,19 @@ fn write_workspace_check(root: &Path, out: &mut dyn Write) {
             "workspace: no edits were recorded, nothing to cross-check"
         );
         return;
+    }
+    // Derived from the journal and not read from the report, so a record made before the host kept this
+    // verdict is judged by the same rule.
+    match std::fs::read_to_string(root.join("journal.jsonl"))
+        .map_err(|error| error.to_string())
+        .and_then(|text| aporia_agent::check::from_journal(&text))
+    {
+        Ok(check) => {
+            let _ = writeln!(out, "changes, checked by the host: {}", check.describe());
+        }
+        Err(error) => {
+            let _ = writeln!(out, "changes not checked: {error}");
+        }
     }
     let differing: Vec<&aporia_agent::EditCheck> = checks
         .iter()

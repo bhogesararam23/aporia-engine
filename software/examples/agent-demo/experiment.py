@@ -7,6 +7,7 @@ the observed convergence order between consecutive grids.
 from __future__ import annotations
 
 import json
+import math
 import sys
 from pathlib import Path
 
@@ -27,7 +28,8 @@ def run(parameters: dict) -> dict:
         error = estimate - exact
         order = None
         if previous is not None and error != 0 and previous[1] != 0:
-            order = abs((previous[1] / error)) if previous[1] != 0 else None
+            refinement = (n - 1) / (previous[0] - 1)
+            order = math.log(abs(previous[1] / error)) / math.log(refinement)
         rows.append(
             {
                 "n": n,

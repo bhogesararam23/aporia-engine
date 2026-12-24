@@ -26,9 +26,11 @@ pub fn register(registry: &mut super::Registry) -> Result<(), String> {
 pub const PATCH_ARTEFACT: &str = "changeset.patch";
 
 /// The changeset a record's workspace holds against its source, read from the journal alone,
-/// with the source path the record was opened against. The chain is verified first: an export
+/// with the source path the record was opened against and what the host saw run after the last change. The chain is verified first: an export
 /// never stands on bytes that are not the ones written.
-pub fn changeset_from_record(root: &Path) -> Result<(crate::diff::Changeset, PathBuf), String> {
+pub fn changeset_from_record(
+    root: &Path,
+) -> Result<(crate::diff::Changeset, PathBuf, crate::check::ChangeCheck), String> {
     let journal_path = root.join("journal.jsonl");
     crate::journal::verify_journal(&journal_path).map_err(|error| error.to_string())?;
     let text = std::fs::read_to_string(&journal_path).map_err(|error| error.to_string())?;
@@ -57,7 +59,7 @@ pub fn changeset_from_record(root: &Path) -> Result<(crate::diff::Changeset, Pat
     let source = source.ok_or_else(|| "the record has no session.started event".to_string())?;
     let set =
         changeset(&source, &root.join("workspace"), &paths).map_err(|error| error.to_string())?;
-    Ok((set, source))
+    Ok((set, source, crate::check::from_journal(&text)?))
 }
 
 struct ExportChangeset {
@@ -120,6 +122,7 @@ impl Tool for ExportChangeset {
         session
             .write_record_text(PATCH_ARTEFACT, &set.patch)
             .map_err(|reason| ToolFailure::new(ErrorClass::Internal, reason))?;
+        let check = session.investigation().change_check().describe();
         session.request_approval(ApprovalRequest {
             kind: ApprovalKind::ChangesetExport,
             title: format!(
@@ -131,6 +134,7 @@ impl Tool for ExportChangeset {
                 ("destination", Json::text(resolved.display().to_string())),
                 ("files", Json::count(set.files.len() as u64)),
                 ("sha256", Json::text(&digest)),
+                ("change_check", Json::text(check)),
                 (
                     "binary",
                     Json::Arr(set.binary.iter().map(Json::text).collect()),

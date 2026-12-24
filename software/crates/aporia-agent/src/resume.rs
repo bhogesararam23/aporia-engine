@@ -197,6 +197,7 @@ struct Replay {
 // One flat table from kind to effect: splitting it would scatter the replay contract it keeps.
 fn replay_events(text: &str) -> Result<Replay, EngineError> {
     let mut started: Option<Started> = None;
+    let mut ended: Option<String> = None;
     let mut messages: Vec<Message> = Vec::new();
     let mut invocations = InvocationTable::new();
     let mut investigation = Investigation::default();
@@ -206,6 +207,7 @@ fn replay_events(text: &str) -> Result<Replay, EngineError> {
     let mut requested: BTreeMap<String, ToolCall> = BTreeMap::new();
     let mut failed_signatures: BTreeMap<String, u32> = BTreeMap::new();
     let mut turns = 0usize;
+    let mut unanswered = false;
     let mut calls = 0usize;
     let mut phase = Phase::Inspecting;
 
@@ -238,9 +240,14 @@ fn replay_events(text: &str) -> Result<Replay, EngineError> {
                 messages.push(Message::user(pstr("text")?));
             }
             "model.request" => {
-                turns += 1;
+                // One nobody answered (the provider failed, or the process ended) is not a turn.
+                if !unanswered {
+                    turns += 1;
+                }
+                unanswered = true;
             }
             "model.response" => {
+                unanswered = false;
                 let content = pfields
                     .and_then(|fields| json::optional_string(fields, "content").ok())
                     .flatten()
@@ -304,6 +311,9 @@ fn replay_events(text: &str) -> Result<Replay, EngineError> {
                     let signature = format!("{}:{}", requested_call.name, requested_call.arguments);
                     *failed_signatures.entry(signature).or_insert(0) += 1;
                 }
+                if crate::engine::is_program(&name) {
+                    failed_signatures.retain(|signature, _| !signature.starts_with("finish:"));
+                }
                 // The per-path count, kept exactly as the engine kept it while it ran.
                 if let Some(requested_call) = requested.get(&call)
                     && let Some(key) = crate::engine::missing_path_key(requested_call)
@@ -326,6 +336,14 @@ fn replay_events(text: &str) -> Result<Replay, EngineError> {
                 // The same full text the running engine kept, so a finding recorded after a resume is
                 // compared with exactly what one recorded before it would have been.
                 investigation.keep_output(&evidence_id, &completion_text);
+                if let Some(requested_call) = requested.get(&call) {
+                    investigation.ledger.completed(
+                        &evidence_id,
+                        requested_call,
+                        if ok { None } else { class.or(Some("internal")) },
+                        &completion_text,
+                    );
+                }
                 messages.push(Message::tool(
                     &call,
                     format!("[{invocation}] {completion_text}"),
@@ -427,9 +445,11 @@ fn replay_events(text: &str) -> Result<Replay, EngineError> {
                 }
             }
             "change.applied" => {
-                investigation
-                    .changes
-                    .push(FileChange::from_json(payload).map_err(input)?);
+                let change = FileChange::from_json(payload).map_err(input)?;
+                if change.before != change.after {
+                    crate::engine::forget_failures_a_change_may_cure(&mut failed_signatures);
+                }
+                investigation.apply_change(change);
             }
             "finding.recorded" => {
                 investigation
@@ -449,16 +469,23 @@ fn replay_events(text: &str) -> Result<Replay, EngineError> {
                         .unwrap_or(0),
                 });
             }
-            "session.finished" => {
-                return Err(input(
-                    "the investigation is finished; its record is history, not work to resume"
-                        .to_string(),
-                ));
-            }
-            // session.paused, session.resumed and the approval bookkeeping kinds carry no state
+            // A conclusion is history. A `failed` ending is not one: it means the provider did not answer
+            // or answered without calls, which says something about a server and nothing about the
+            // investigation (run 23 lost 97 minutes of work to one slow reply).
+            "session.finished" => ended = Some(pstr("status")?),
+            "session.resumed" => ended = None,
+            // session.paused and the approval bookkeeping kinds carry no state
             // the replay needs beyond what the events above already gave.
             _ => {}
         }
+    }
+    if ended.is_some_and(|status| status != SessionStatus::Failed.as_str()) {
+        return Err(input(
+            "the investigation is finished; its record is history, not work to resume".to_string(),
+        ));
+    }
+    if unanswered {
+        turns -= 1;
     }
     Ok(Replay {
         started,
@@ -527,20 +554,15 @@ pub fn resume_session(
     registry: Registry,
 ) -> Result<Engine, EngineError> {
     let root = &config.record;
-    if root.join("manifest.json").is_file() {
-        return Err(input(
-            "the investigation is finished; its record is history, not work to resume".to_string(),
-        ));
+    // A sealed record is checked against its seal before anything is taken from it; whether it may be
+    // reopened at all is the journal's to say (`replay_events`).
+    let sealed = root.join("manifest.json").is_file();
+    if sealed {
+        crate::record::verify_record(root).map_err(EngineError::Record)?;
     }
     let journal_path = root.join("journal.jsonl");
     let verified = crate::journal::verify_journal(&journal_path).map_err(EngineError::Record)?;
-    let text = std::fs::read_to_string(&journal_path).map_err(|source| {
-        EngineError::Record(crate::journal::RecordError::Io {
-            path: journal_path.clone(),
-            action: "read the journal",
-            source,
-        })
-    })?;
+    let text = read_journal(&journal_path)?;
 
     let mut replay = replay_events(&text)?;
     let started = replay
@@ -598,6 +620,7 @@ pub fn resume_session(
         instrument: config.instrument,
     };
     let deadline = Instant::now() + Duration::from_millis(started.timeout_ms.max(1));
+    let opened_with = messages.len();
     let mut engine = Engine {
         config: engine_config,
         record,
@@ -614,6 +637,7 @@ pub fn resume_session(
         pending: replay.pending,
         resume_calls,
         failed_signatures: replay.failed_signatures,
+        opened_with,
         offered: None,
         turns: replay.turns,
         calls: replay.calls,
@@ -625,9 +649,25 @@ pub fn resume_session(
         started: started.opened,
         provider_name,
     };
+    if sealed {
+        // Last, when nothing else can refuse: from here the record is open again. The journal keeps the
+        // failure it ended with, and the next ending seals it anew.
+        std::fs::remove_file(root.join("manifest.json"))
+            .map_err(|error| input(format!("cannot reopen the record: {error}")))?;
+    }
     announce_resume(&mut engine, verified.events, synthesized)?;
     engine.checkpoint()?;
     Ok(engine)
+}
+
+fn read_journal(path: &std::path::Path) -> Result<String, EngineError> {
+    std::fs::read_to_string(path).map_err(|source| {
+        EngineError::Record(crate::journal::RecordError::Io {
+            path: path.to_path_buf(),
+            action: "read the journal",
+            source,
+        })
+    })
 }
 
 /// The system and objective messages, rebuilt from what the record says the session was opened

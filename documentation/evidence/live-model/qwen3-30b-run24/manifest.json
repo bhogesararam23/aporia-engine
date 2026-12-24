@@ -1,0 +1,38 @@
+{
+  "schema": 2,
+  "tool": "aporia agent 0.1.0",
+  "started": "2026-12-23T22:24:29Z",
+  "finished": "2026-12-24T00:06:09Z",
+  "outcome": "failed",
+  "objective": "find out why the estimate is wrong, fix it, and check the fix",
+  "provider": "openai-compatible http://127.0.0.1:8081/v1/chat/completions model qwen3-30b (timeout 3000000 ms)",
+  "budgets": {
+    "allow_exec": [
+      "python3"
+    ],
+    "allow_write": true,
+    "max_turns": 60,
+    "max_tool_calls": 80,
+    "total_timeout_ms": 14400000
+  },
+  "counts": {
+    "workspace_files": 7,
+    "turns": 49,
+    "tool_calls": 48,
+    "findings": 9,
+    "experiments": 1,
+    "artifacts": 0
+  },
+  "journal": {
+    "events": 275,
+    "head": "6016c0b9dd84551d72189e54f91f73c9f8e05ba26a40d5c7abf3253040e638ed"
+  },
+  "failure": "the provider did not answer: the provider answered 400: {\"error\":{\"code\":400,\"message\":\"request (18489 tokens) exceeds the available context size (18432 tokens), try increasing it\",\"type\":\"exceed_context_size_error\",\"n_prompt_tokens\":18489,\"n_ctx\":18432}}",
+  "workspace": "workspace",
+  "derived": {
+    "report_sha256": "c2dd32ffb7b4280d532bf982039c6689d480b2abeade128f8a915ecfaf38526f",
+    "summary_sha256": "9e9ce3779efdd32a196ed1923598ea1a34249f90e1898c33a34d6e9181380f1a",
+    "sandbox_sha256": "ee207d35ff8d6af077223696f4e0b9631a5fd55fbfe6ef725a6572ae7e03c6b3",
+    "inspection_sha256": "190176c671f574f6ee8324a7ac2e3eb662d5105dea02c9a19ca4b2d7b0f3e896"
+  }
+}

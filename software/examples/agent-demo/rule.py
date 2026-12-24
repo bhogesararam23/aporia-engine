@@ -1,8 +1,4 @@
-"""Trapezoidal integration over sampled points.
-
-The project exists so an investigation has something true to find: the rule below is wrong in a
-way no test notices, and the error is measurable.
-"""
+"""Trapezoidal integration over sampled points."""
 
 from __future__ import annotations
 

@@ -99,6 +99,45 @@ pub fn stalled_note(messages: &[Message]) -> Option<String> {
     ))
 }
 
+/// How many replies in a row without a tool call end the session. Each one is answered with what is
+/// expected, so this many say that no call is coming.
+pub const SILENT_REPLIES: usize = 6;
+
+/// Why a session should stop asking, when the model's last [`SILENT_REPLIES`] replies held no tool call.
+///
+/// A real server (#87) turned every call into the text `functions.list_files:`, because of a fault in its
+/// generic chat format; the session spent its whole budget being told the same thing and the record did
+/// not say why. That is usually the server and not the model, so the reason names both and quotes the
+/// reply, which is what tells them apart.
+#[must_use]
+pub fn silence(messages: &[Message]) -> Option<String> {
+    let replies: Vec<&Message> = messages
+        .iter()
+        .filter(|message| message.role == Role::Assistant)
+        .collect();
+    let recent = replies.get(replies.len().checked_sub(SILENT_REPLIES)?..)?;
+    if recent.iter().any(|reply| !reply.tool_calls.is_empty()) {
+        return None;
+    }
+    let last = recent.last()?.content.trim();
+    let said = if last.is_empty() {
+        "nothing at all".to_string()
+    } else {
+        format!(
+            "`{}`",
+            last.chars()
+                .take(160)
+                .collect::<String>()
+                .replace('\n', " ")
+        )
+    };
+    Some(format!(
+        "the last {SILENT_REPLIES} replies held no tool call; the last one said {said}. Either the model does not call \
+         tools or the server is not turning its calls into `tool_calls`: check that the server is started with \
+         a tool-calling chat format for this model (llama.cpp's own server: `--jinja`)"
+    ))
+}
+
 /// The only tools offered while a plan is overdue: the plan itself, and what a model can do without more
 /// looking. Everything else (every tool that reads, searches, inspects, compares or runs) is left out;
 /// a list of what to withhold missed `read_results` and `compare_results` in the first live run.

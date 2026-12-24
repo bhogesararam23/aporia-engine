@@ -664,14 +664,26 @@ impl Tool for RecordFinding {
             );
         }
         let number = investigation.findings.len() + 1;
-        let unverified = finding.unverified.clone();
+        // Said once for each quantity. Asking again makes a diligent model record the finding again, which is
+        // flagged again (run 22 did it five times); the flag itself is on every finding that earns it.
+        let unverified: Vec<String> = finding
+            .unverified
+            .iter()
+            .filter(|quantity| {
+                !investigation
+                    .findings
+                    .iter()
+                    .any(|earlier| earlier.unverified.contains(quantity))
+            })
+            .cloned()
+            .collect();
         session.journal("finding.recorded", finding.to_json())?;
         session.investigation().findings.push(finding);
         let mut message = format!("finding {number} was recorded");
         if !unverified.is_empty() {
             let _ = write!(
                 message,
-                ", but these quantities appear in none of the evidence it cites: {}. If they come from somewhere, cite it; if they do not, record a corrected finding.",
+                ", but these quantities appear in none of the evidence it cites: {}. The finding stands and the report marks them. If a number came from somewhere else, cite that next time; if you derived it, nothing more is needed. Go on with the work.",
                 unverified.join(", ")
             );
         }
@@ -848,7 +860,7 @@ impl Tool for UpdateExperiment {
             if !cites {
                 return Err(ToolFailure::new(
                     ErrorClass::InvalidArguments,
-                    "a finished experiment needs a result that cites recorded evidence (an F, I or E id); an outcome without evidence is not an outcome",
+                    cite_in_result(&session.investigation().evidence),
                 ));
             }
         }
@@ -867,6 +879,37 @@ impl Tool for UpdateExperiment {
             stored.status.as_str()
         )))
     }
+}
+
+/// What a result without a citation is told: where the id goes, and the runs it could mean. Run 24 (#87) had
+/// a true result and sent it six times, because the refusal named the rule and not the place.
+fn cite_in_result(evidence: &[crate::investigation::Evidence]) -> String {
+    let runs: Vec<String> = evidence
+        .iter()
+        .rev()
+        .filter(|item| {
+            item.detail.starts_with("run_command:") || item.detail.starts_with("instrument_run:")
+        })
+        .take(3)
+        .map(|item| {
+            let what: String = item
+                .detail
+                .lines()
+                .next()
+                .unwrap_or("")
+                .chars()
+                .take(80)
+                .collect();
+            format!("{} ({what})", item.id)
+        })
+        .collect();
+    let mut text = "a finished experiment needs evidence: write the id of what shows it inside the `result` text itself, for example \"... [I7]\"".to_string();
+    if runs.is_empty() {
+        text.push_str(". No program has been run yet, so there is no run to cite; run it first, or cite the file read that settles it");
+    } else {
+        let _ = write!(text, ". The last programs run: {}", runs.join("; "));
+    }
+    text
 }
 
 struct UpdateTask {
@@ -959,7 +1002,7 @@ impl Finish {
         Self {
             meta: ToolMeta::new(
                 "finish",
-                "Close the investigation with a summary, the next steps, and an explicit list of what is still unresolved. Use it only when the work is done or when nothing more is warranted.",
+                "Close the investigation with a summary, the next steps, and an explicit list of what is still unresolved. Use it only when the work is done or when nothing more is warranted. If the workspace was changed, run what shows the change works first: closing over a change that failed or was never run is refused until it is corrected, reverted or admitted in `unresolved`.",
                 r#"{"type":"object","properties":{"summary":{"type":"string"},"next_steps":{"type":"array","items":{"type":"string"}},"unresolved":{"type":"array","items":{"type":"string"}}},"required":["summary","next_steps","unresolved"],"additionalProperties":false}"#,
                 Risk::ReadOnly,
                 OUTPUT_LIMIT,
@@ -987,6 +1030,22 @@ impl Tool for Finish {
         let summary = text(fields, "summary")?;
         let next_steps = list(fields, "next_steps")?;
         let unresolved = list(fields, "unresolved")?;
+        // A closing summary is held to what the host saw after the last change (see `crate::check`).
+        let investigation = session.investigation();
+        let can_run = investigation
+            .scope
+            .as_ref()
+            .is_some_and(|scope| !scope.allow_exec.is_empty());
+        let refusal =
+            investigation
+                .ledger
+                .close_refusal(&investigation.changes, can_run, &unresolved);
+        // A refusal nobody can answer would only lose the summary. The verdict is in the report either way.
+        if let Some(refusal) = refusal
+            && session.can_answer()
+        {
+            return Err(ToolFailure::new(ErrorClass::Unsupported, refusal));
+        }
         let delivery = crate::orchestrator::Delivery {
             summary,
             next_steps,

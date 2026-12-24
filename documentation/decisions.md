@@ -208,3 +208,37 @@ compiler abort, because `maxLength: 4096` is expanded into nested repetition: a 
 promise to the server's generator as well as to the validator, and the schema now carries none that a
 generator expands.
 
+## D12. A closing summary is held to what ran after the last change (2026-12)
+
+**Context.** Live run 15 rewrote `rule.py` from memory and lost two functions the experiment imports. The
+experiment was run, failed with an `ImportError`, and the model closed two calls later with a summary saying
+the experiment confirmed the fix. The journal held everything needed to contradict it. A person reading the
+report would have had to notice.
+
+**Decision.** The host follows two things it already records, in order: the changes, and the programs run after
+the last one. From them it derives one of five verdicts and prints it ahead of the model's words. `finish` is
+refused once while the verdict is `failing` or `not_run`; the second time it is accepted only with something in
+`unresolved`. The refusal is not permanent, because an investigation that ends in "this does not work" is a
+result and must be possible to deliver; and it is not skippable on the first call by an unrelated
+`unresolved` entry, because the model has then not been told what is wrong.
+
+**A changed test that nothing ran** is its own verdict, `test_not_run`. Run 22 fixed the rule correctly, measured
+it, added a test that raises a `NameError`, and closed; everything that had run was clean, and saying only that
+would have been true and misleading. A test is the one kind of file whose only purpose is to be run. It is known
+by the names runners use, and a runner (`pytest`, `cargo test`, `npm test`) is taken at its word.
+
+**What counts as a run** was narrowed after a review found the check calling correct fixes `FAILING`. A command
+that never started, or was given a script that is not there, says nothing about the change (unless the change is
+what removed the script). A run under another environment is another run, except that a module
+found once `PYTHONPATH` or the like is set takes back the failure to find it. The latest instrument run of a model
+stands. A test counts as run only when something *executes* it: reading or compiling it does not. An exact call
+that failed twice may be made again after a file has changed, since it is the run the host asks for. And a
+`finish` on the last turn is accepted, with the verdict beside it, because refusing it would only lose the
+summary.
+
+**What it does not claim.** Exit 0 is not correctness, and the wording says so. A program that tests nothing
+passes. A command can itself alter files, which the ledger does not see (the workspace check at report time
+does). A change that is put back needs nothing run.
+
+**Why not judge the summary's text.** Whether a sentence agrees with a traceback is a comprehension problem, and
+the thing that would judge it is the thing being judged. The order of two recorded facts is not.

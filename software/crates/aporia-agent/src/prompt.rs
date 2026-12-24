@@ -219,7 +219,11 @@ pub fn system_v2(allow_exec: &[String], allow_write: bool, ask_network: bool) ->
         )
     };
     let write = if allow_write {
-        "A plan may ask to edit the workspace copy. The original project is never written."
+        "A plan may ask to edit the workspace copy. The original project is never written. To change \
+         part of a file use edit_file, which replaces one exact passage and leaves the rest alone; \
+         write_file replaces the whole file, so anything you leave out of it is gone. After a change, \
+         run what shows it works and read the result: finish is refused while what ran since the last \
+         change is failing, or while nothing has run."
     } else {
         "A plan may not ask to edit the workspace in this session; only reading and running are \
          available."

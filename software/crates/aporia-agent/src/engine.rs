@@ -273,6 +273,9 @@ pub struct Engine {
     /// How many times each exact (name, arguments) call has failed. A third identical attempt
     /// is refused: the model must change its approach, not burn the budget repeating itself.
     pub(crate) failed_signatures: std::collections::BTreeMap<String, u32>,
+    /// How many messages this process began with. Replies from before a resume came from a server that may
+    /// have been restarted since, so they are not held against this one.
+    pub(crate) opened_with: usize,
     /// The tools the last request offered, so that a call to one that was left out (withheld for a
     /// stall, or while a plan is overdue) is refused and not run. `None` before the first request.
     pub(crate) offered: Option<Vec<String>>,
@@ -399,6 +402,7 @@ impl Engine {
             pending: None,
             resume_calls: Vec::new(),
             failed_signatures: std::collections::BTreeMap::new(),
+            opened_with: 0,
             offered: None,
             turns: 0,
             calls: 0,
@@ -618,6 +622,11 @@ impl Engine {
             calls.clone(),
         ));
         if calls.is_empty() {
+            if let Some(reason) = crate::context::silence(&self.messages[self.opened_with..]) {
+                return Ok(Step::Finished(
+                    self.finish(SessionStatus::Failed, Some(reason)),
+                ));
+            }
             self.messages.push(Message::user(
                 "Your message contained no tool call. Use the tools you were given, or finish.",
             ));
@@ -886,6 +895,7 @@ impl Engine {
             findings: &self.investigation.findings,
             experiments,
             changes: &self.investigation.changes,
+            change_check: self.investigation.change_check(),
             failure: self.failure.as_deref(),
             root: self.record.root(),
             delivery: self.investigation.delivery.as_ref(),
@@ -1084,6 +1094,8 @@ impl Engine {
                 Ok(Some(response))
             }
             Err(error) => {
+                // A request nobody answered is not a turn the model had. `resume` counts the same way.
+                self.turns -= 1;
                 self.failure = Some(format!("the provider did not answer: {error}"));
                 Ok(None)
             }
@@ -1150,15 +1162,9 @@ impl Engine {
             ]),
         )?;
 
+        let changes = self.investigation.changes.len();
         let (outcome, delivered, requested) = self.dispatch(call);
-        if outcome.is_err() {
-            let signature = call_signature(call);
-            if self.failed_signatures.len() < 1024
-                || self.failed_signatures.contains_key(&signature)
-            {
-                *self.failed_signatures.entry(signature).or_insert(0) += 1;
-            }
-        }
+        self.note_failures(call, &outcome, changes);
         self.note_path_outcome(call, &outcome);
         if let Some(request) = requested {
             self.raise_approval(request)?;
@@ -1186,6 +1192,9 @@ impl Engine {
             .investigation
             .add_evidence("invocation", format!("{name}: {detail}"));
         self.investigation.keep_output(&evidence_id, &text);
+        self.investigation
+            .ledger
+            .completed(&evidence_id, call, class.as_deref(), &text);
         self.journal(
             "tool.completed",
             Json::object(vec![
@@ -1382,6 +1391,28 @@ impl Engine {
         Ok(())
     }
 
+    /// Keep the count of exact calls that failed, given how many changes there were before this one ran.
+    fn note_failures(&mut self, call: &ToolCall, outcome: &ToolResult, changes: usize) {
+        let altered = self.investigation.changes[changes..]
+            .iter()
+            .any(|change| change.before != change.after);
+        if altered {
+            forget_failures_a_change_may_cure(&mut self.failed_signatures);
+        }
+        if outcome.is_err() {
+            let signature = call_signature(call);
+            if self.failed_signatures.len() < 1024
+                || self.failed_signatures.contains_key(&signature)
+            {
+                *self.failed_signatures.entry(signature).or_insert(0) += 1;
+            }
+        }
+        if is_program(&call.name) {
+            self.failed_signatures
+                .retain(|signature, _| !signature.starts_with("finish:"));
+        }
+    }
+
     /// Keep the per-path count of "this path does not exist". A path that was missing and is then read or
     /// created successfully is no longer missing, so success clears it. `resume` rebuilds the same count
     /// from the journal, and the two must stay the same rule.
@@ -1460,6 +1491,7 @@ impl Engine {
         }
         let scope = self.scope.clone();
         let limits = self.limits();
+        let can_answer = self.can_go_on();
         let mut pending: Option<ApprovalRequest> = None;
         let mut delivered = false;
         let outcome = {
@@ -1484,6 +1516,7 @@ impl Engine {
                 limits,
                 pending: &mut pending,
                 delivered: &mut delivered,
+                can_answer,
             };
             let mut context = ToolContext::new(
                 sandbox,
@@ -1515,6 +1548,13 @@ impl Engine {
             .map_err(EngineError::Record)
     }
 
+    /// Whether the turn and call budgets leave room for more: what decides if a session that stopped can be
+    /// continued, since a resume restores both.
+    #[must_use]
+    pub fn can_go_on(&self) -> bool {
+        self.turns < self.config.max_turns && self.calls < self.config.max_tool_calls
+    }
+
     fn budget_available(&mut self) -> bool {
         if self.status != SessionStatus::Active {
             return false;
@@ -1535,6 +1575,23 @@ impl Engine {
     }
 }
 
+/// Whether a tool runs a program, whose outcome depends on the workspace and not only on its arguments.
+pub(crate) fn is_program(name: &str) -> bool {
+    matches!(name, "run_command" | "instrument_run")
+}
+
+/// An exact call that failed twice is not made a third time, because it would fail again. After a file has
+/// changed that is no longer known for a program, or for a `finish` that was refused over the change: the
+/// check the host asks for must be one it lets the model run. `resume` applies the same rule.
+pub(crate) fn forget_failures_a_change_may_cure(
+    failed: &mut std::collections::BTreeMap<String, u32>,
+) {
+    failed.retain(|signature, _| {
+        let name = signature.split(':').next().unwrap_or_default();
+        !is_program(name) && name != "finish"
+    });
+}
+
 /// The session the control tools act on.
 struct EngineSession<'a> {
     private_home: bool,
@@ -1545,9 +1602,14 @@ struct EngineSession<'a> {
     limits: ScopeLimits,
     pending: &'a mut Option<ApprovalRequest>,
     delivered: &'a mut bool,
+    can_answer: bool,
 }
 
 impl Session for EngineSession<'_> {
+    fn can_answer(&self) -> bool {
+        self.can_answer
+    }
+
     fn investigation(&mut self) -> &mut Investigation {
         self.investigation
     }

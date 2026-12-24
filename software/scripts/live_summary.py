@@ -60,6 +60,12 @@ def main(argv):
     print(f"plan             proposed={plan['proposed']} approved={plan['approved']}")
     print(f"tasks run        {tasks if tasks else 'none'}")
     print(f"findings         {len(findings)}")
+    summary = Path(argv[1]) / "investigation.json"
+    if summary.is_file():
+        check = json.loads(summary.read_text()).get("plan", {}).get("change_check")
+        if check:
+            runs = "; ".join(f"{r['command']} -> {'ok' if r['ok'] else r['said']}" for r in check["runs"])
+            print(f"change check     {check['state']}  {runs}"[:300])
     if ended is not None:
         print(f"ended            {json.dumps(ended)[:200]}")
     return 0

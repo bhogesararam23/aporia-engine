@@ -1,6 +1,6 @@
 "use strict";
 // The measurement pipeline: mean and variance of a CSV column.
-// The project documents the SAMPLE variance (n - 1). The divisor below is the defect.
+// The variance reported is the sample variance.
 
 const fs = require("fs");
 const path = require("path");
