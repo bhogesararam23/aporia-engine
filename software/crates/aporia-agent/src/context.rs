@@ -60,6 +60,11 @@ fn elide_arguments(message: &mut Message) -> bool {
     for call in &mut message.tool_calls {
         let Ok(aporia_store::Json::Obj(mut fields)) = aporia_store::Json::parse(&call.arguments)
         else {
+            // Not JSON, as when the reply was cut off. Only its start is sent (see `provider::wire`).
+            if call.arguments.len() > 2 * KEPT_ARGUMENT {
+                call.arguments = head(&call.arguments, KEPT_ARGUMENT).to_string();
+                shorter = true;
+            }
             continue;
         };
         let mut cut = false;
@@ -439,7 +444,9 @@ mod tests {
         let once = messages.clone();
         prune(&mut messages, 12_000);
         assert_eq!(messages, once);
+        messages[1].tool_calls[0].arguments = format!("{{\"content\":\"{}", "y".repeat(9000));
         prune(&mut messages, 1);
+        assert!(messages[1].tool_calls[0].arguments.len() < 200);
         let least = messages.clone();
         assert_eq!(prune(&mut messages, 1), 0);
         assert_eq!(messages, least);

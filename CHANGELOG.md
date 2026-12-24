@@ -9,6 +9,9 @@ those are read later, possibly by another build.
 
 ### Changed behaviour you can see
 
+- **A reply that was cut off no longer ends a session for good (#150).** Its broken tool call stayed in the conversation, and
+  llama.cpp's server refuses every request that holds one, also after a resume. The server is now sent valid JSON in
+  its place; the record keeps what the model sent. The model is told that the reply was too long.
 - **The arguments of old calls count towards the size of a conversation (#149).** In live run 29 they were a
   third of the request: five versions of a script the model had since replaced. The host counted none of it. Long
   arguments of earlier calls are now shortened like old tool output, and what the last turn asked for is cut last.

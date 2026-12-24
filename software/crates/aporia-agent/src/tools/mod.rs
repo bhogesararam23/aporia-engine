@@ -63,7 +63,9 @@ pub fn dispatch(registry: &Registry, context: &mut ToolContext, call: &ToolCall)
     let arguments = Json::parse(&call.arguments).map_err(|error| {
         ToolFailure::new(
             ErrorClass::InvalidArguments,
-            format!("the arguments are not JSON: {error}"),
+            format!(
+                "the arguments are not JSON: {error}. If the reply was cut off, it was too long: send a shorter call, and write a long file in parts"
+            ),
         )
     })?;
     schema::validate(&tool.meta().parameters, &arguments, "arguments")
