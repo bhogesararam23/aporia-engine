@@ -6,8 +6,8 @@
 //! leaves room for an honest file comes too late.
 //!
 //! What is measured: every run of digits counts as one digit, and each 16 bytes of the reply either
-//! occurred in it before or did not. A loop is a stretch of [`STRETCH`] bytes of which at least
-//! [`PER_MILLE`] in a thousand did. That reply reaches it after 6 384 of its 11 816 bytes. Of 554 source files
+//! occurred in it before or did not. A loop is a stretch of 4 KiB of which at least
+//! 980 in a thousand did. That reply reaches it after 6 384 of its 11 816 bytes. Of 554 source files
 //! that people wrote (this repository, Python's standard library, npm packages; the first 60 KB of each)
 //! none does, and the nearest, a table of character widths, has 935 in a thousand. Long tables of numbers
 //! do reach it, and a model should write a program for those.

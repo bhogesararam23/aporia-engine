@@ -30,6 +30,7 @@ fn request(stream: &mut TcpStream) -> String {
 
 /// The first reply writes a file without end; every later one reads a file. The requests come back.
 fn server() -> (String, Receiver<String>) {
+    const READS: &str = r#"{"choices":[{"delta":{"tool_calls":[{"index":0,"id":"r","function":{"name":"read_file","arguments":"{\"path\":\"rule.py\"}"}}]},"finish_reason":"tool_calls"}]}"#;
     const HEAD: &str = "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n\r\n";
     let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
     let base = format!("http://{}/v1", listener.local_addr().expect("address"));
@@ -52,11 +53,7 @@ fn server() -> (String, Receiver<String>) {
         for stream in listener.incoming() {
             let mut stream = stream.expect("connection");
             let _ = tell.send(request(&mut stream));
-            let _ = write!(
-                stream,
-                "{HEAD}data: {}\n\ndata: [DONE]\n\n",
-                r#"{"choices":[{"delta":{"tool_calls":[{"index":0,"id":"r","function":{"name":"read_file","arguments":"{\"path\":\"rule.py\"}"}}]},"finish_reason":"tool_calls"}]}"#
-            );
+            let _ = write!(stream, "{HEAD}data: {READS}\n\ndata: [DONE]\n\n");
         }
     });
     (base, told)
