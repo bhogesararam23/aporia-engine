@@ -1,26 +1,55 @@
 //! Which files are tests, and which commands run them.
 //!
-//! The question [`crate::check`] asks is narrow: a test was changed; did anything since *execute* it? A
-//! command that only names the file (reads it, compiles it, formats it) does not count, which is how run 22
-//! of #87 would otherwise have been called clean. Both answers go by the names the common runners use, so
-//! both can be wrong about an unusual project; the verdict they feed says "nothing run since names it" and
-//! not that the test fails.
+//! The question [`crate::check`] asks is narrow: a test was changed; did anything since *execute* it? There is
+//! no end to the ways a test is started (`uv run --frozen pytest`, `make test`, `manage.py test`), so this does
+//! not parse them. It looks through the words of a command for the test's own name or for a runner, and
+//! rules out what is known not to execute anything: a program that reads or checks files, a compile-only
+//! flag, a runner pointed at other tests. A runner is taken at its word about what it discovers.
 
-/// Programs whose whole purpose is to run tests.
+/// Programs, modules and script names that run tests.
 const RUNNERS: [&str; 14] = [
     "pytest", "py.test", "unittest", "nose2", "tox", "nox", "jest", "vitest", "mocha", "ava",
-    "nextest", "ctest", "rspec", "phpunit",
+    "ctest", "rspec", "phpunit", "nextest",
+];
+
+/// Programs that are given a test's name without running it.
+const READERS: [&str; 34] = [
+    "cat", "head", "tail", "less", "more", "grep", "rg", "wc", "ls", "stat", "file", "find", "sed",
+    "awk", "diff", "git", "cp", "mv", "rm", "touch", "chmod", "echo", "printf", "black", "ruff",
+    "flake8", "mypy", "pylint", "eslint", "prettier", "tsc", "rustc", "rustfmt", "test",
+];
+
+/// Words that say a command does not execute what it names.
+const NOT_EXECUTED: [&str; 10] = [
+    "py_compile",
+    "compileall",
+    "json.tool",
+    "tokenize",
+    "--collect-only",
+    "--co",
+    "--listTests",
+    "--check",
+    "--help",
+    "--version",
+];
+
+/// Files beside the tests that the tests use.
+const SUPPORT: [&str; 14] = [
+    "helper", "helpers", "setup", "teardown", "fixture", "fixtures", "util", "utils", "common",
+    "index", "config", "mocks", "global", "support",
 ];
 
 /// A test by the name the common runners look for. A helper beside the tests (`tests/helpers.py`,
 /// `conftest.py`, `tests/common/mod.rs`) is exercised by the tests that use it and is not one.
 pub(crate) fn is_test_file(path: &str) -> bool {
     let path = path.replace('\\', "/");
-    let (directory, name) = path.rsplit_once('/').unwrap_or(("", &path));
+    let mut parts = path.rsplit('/');
+    let name = parts.next().unwrap_or(&path);
+    let parent = parts.next().unwrap_or("");
+    let grandparent = parts.next().unwrap_or("");
     let Some((stem, extension)) = name.rsplit_once('.') else {
         return false;
     };
-    let parent = directory.rsplit('/').next().unwrap_or("");
     let named = stem == "test"
         || stem == "tests"
         || stem.starts_with("test_")
@@ -31,71 +60,103 @@ pub(crate) fn is_test_file(path: &str) -> bool {
         "py" | "sh" => named,
         "go" => stem.ends_with("_test"),
         "rb" => named || stem.ends_with("_spec"),
-        // Cargo builds every file directly in `tests/` as a test, and nothing below it.
-        "rs" => parent == "tests",
+        // Cargo builds every file directly in `tests/`, and every `tests/<name>/main.rs`, as a test.
+        "rs" => parent == "tests" || (grandparent == "tests" && stem == "main"),
+        // Mocha and node's own runner take whatever is in `test/`.
         "js" | "mjs" | "cjs" | "jsx" | "ts" | "mts" | "cts" | "tsx" => {
             named
-                || parent == "__tests__"
                 || matches!(stem.rsplit_once('.'), Some((_, "test" | "spec")))
+                || (matches!(parent, "test" | "tests" | "__tests__") && !SUPPORT.contains(&stem))
         }
         _ => false,
     }
 }
 
-/// Whether a command executes the test at `path`: an interpreter is given the file, or a runner is started
-/// that is not pointed at other files. A runner is taken at its word about what it discovers.
+/// Whether a command executes the test at `path`.
 pub(crate) fn exercises(argv: &[String], path: &str) -> bool {
-    let argv: Vec<&str> = argv.iter().map(String::as_str).collect();
-    runs(&argv, path)
+    let program = argv.first().map(|word| program_name(word));
+    if matches!(program.as_deref(), Some("sh" | "bash" | "dash" | "zsh")) {
+        if argv.iter().any(|word| word == "-n") {
+            return false;
+        }
+        if let Some(at) = argv
+            .iter()
+            .position(|word| word.starts_with('-') && word.ends_with('c'))
+        {
+            // Each command of a script is one command.
+            return argv.get(at + 1).is_some_and(|script| {
+                script
+                    .split(['\n', ';', '&', '|'])
+                    .any(|command| runs(&words(command), path))
+            });
+        }
+    }
+    let all: Vec<&str> = argv.iter().map(String::as_str).collect();
+    // The code of `python -c` is one argument with words of its own.
+    let all = match all.iter().position(|word| *word == "-c") {
+        Some(at) if at + 1 < all.len() => {
+            let mut split = all[..=at].to_vec();
+            split.extend(words(all[at + 1]));
+            split
+        }
+        _ => all,
+    };
+    runs(&all, path)
 }
 
-fn runs(argv: &[&str], path: &str) -> bool {
-    let Some((program, arguments)) = argv.split_first() else {
+fn words(text: &str) -> Vec<&str> {
+    text.split(|c: char| c.is_whitespace() || "()\"',;".contains(c))
+        .filter(|word| !word.is_empty())
+        .collect()
+}
+
+fn runs(all: &[&str], path: &str) -> bool {
+    // `NAME=value` in front of a program is not the program.
+    let from = all
+        .iter()
+        .position(|word| word.starts_with(['-', '/', '.']) || !word.contains('='))
+        .unwrap_or(all.len());
+    let all = &all[from..];
+    let Some(first) = all.first() else {
         return false;
     };
-    let program = program_name(program);
-    if names(argv[0], path) {
+    let program = program_name(first);
+    if READERS.contains(&program.as_str()) || all.iter().any(|word| NOT_EXECUTED.contains(word)) {
+        return false;
+    }
+    if all.iter().any(|word| program_name(word) == "cargo") {
+        return cargo(all, path);
+    }
+    let interpreter =
+        program.starts_with("py") || matches!(program.as_str(), "node" | "deno" | "bun");
+    if interpreter && all.contains(&"-c") && !all.contains(&"import") {
+        return false;
+    }
+    if all.iter().any(|word| names(word, path)) {
         return true;
     }
-    if RUNNERS.contains(&program.as_str()) {
-        return runner_takes(arguments, path);
-    }
-    match program.as_str() {
-        // Programs that start another one.
-        "env" | "time" | "timeout" | "nice" | "xvfb-run" | "npx" | "bunx" => {
-            let rest = arguments
-                .iter()
-                .position(|word| {
-                    !word.starts_with('-')
-                        && !word.contains('=')
-                        && !word.starts_with(|c: char| c.is_ascii_digit())
-                })
-                .map_or(&[][..], |at| &arguments[at..]);
-            runs(rest, path)
-        }
-        "uv" | "poetry" | "pipenv" | "hatch" | "rye" | "pdm"
-            if arguments.first() == Some(&"run") =>
-        {
-            runs(&arguments[1..], path)
-        }
-        "cargo" => cargo(arguments, path),
-        "node" | "deno" | "bun" | "tsx" | "ts-node" => javascript(arguments, path),
-        "ruby" | "perl" => !arguments.contains(&"-c") && interpreter(arguments, path),
-        "sh" | "bash" | "dash" | "zsh" => shell(arguments, path),
-        _ if program.starts_with("python") || program == "py" || program.starts_with("pypy") => {
-            python(arguments, path)
-        }
-        "go" | "npm" | "pnpm" | "yarn" | "make" | "just" | "gradle" | "gradlew" | "mvn"
-        | "mvnw" | "dotnet" => arguments.iter().any(|word| {
-            *word == "test" || *word == "t" || word.starts_with("test:") || RUNNERS.contains(word)
-        }),
-        // A project's own `run_tests`, by its name.
-        _ => {
-            let stem = program.split('.').next().unwrap_or(&program);
-            stem.split(['_', '-'])
-                .any(|part| matches!(part, "test" | "tests"))
-        }
-    }
+    let runner = all.iter().enumerate().any(|(at, word)| {
+        // `train.py --split test` names a data set and not a command.
+        let value = interpreter && at > 0 && all[at - 1].starts_with('-');
+        RUNNERS.contains(&program_name(word).as_str())
+            || *word == "--test"
+            || (at > 0 && !value && (*word == "test" || *word == "tests" || word.starts_with("test:")))
+            // A project's own `run_tests.sh`, by its name.
+            || (at <= 1 && program_name(word).split(['_', '-', '.']).any(|part| matches!(part, "test" | "tests")))
+    });
+    let elsewhere = all.iter().enumerate().any(|(at, word)| {
+        let pattern = at > 0 && matches!(all[at - 1], "-k" | "-t");
+        !pattern
+            && (is_test_file(word.split("::").next().unwrap_or(word)) || names_a_test_module(word))
+    });
+    runner && !elsewhere
+}
+
+/// `tests.test_rule`, as `unittest` and `python -m` are given it.
+fn names_a_test_module(word: &str) -> bool {
+    !word.starts_with('-')
+        && !word.contains(['/', '\\', '='])
+        && word.split('.').any(|part| part.starts_with("test_"))
 }
 
 fn program_name(program: &str) -> String {
@@ -106,134 +167,28 @@ fn program_name(program: &str) -> String {
         .map_or_else(|| name.clone(), str::to_string)
 }
 
-/// Whether a word is the file at `path`, whatever directory it is given from. pytest's `file::test` too.
+/// Whether a word is the file at `path`, from whatever directory, with pytest's `::test`, or as a module.
 fn names(word: &str, path: &str) -> bool {
     let base = |text: &str| text.rsplit(['/', '\\']).next().unwrap_or(text).to_string();
-    base(word.split("::").next().unwrap_or(word)) == base(path)
+    let word = word.split("::").next().unwrap_or(word);
+    base(word) == base(path)
+        || (names_a_test_module(word) && word.split('.').any(|part| part == target(path)))
 }
 
-fn stem(path: &str) -> &str {
-    let name = path.rsplit(['/', '\\']).next().unwrap_or(path);
-    name.rsplit_once('.').map_or(name, |(stem, _)| stem)
-}
-
-/// A runner that lists or is pointed only at other files does not run this one.
-fn runner_takes(arguments: &[&str], path: &str) -> bool {
-    if arguments.iter().any(|word| {
-        matches!(
-            *word,
-            "--collect-only" | "--co" | "--listTests" | "--help" | "--version"
-        )
-    }) {
-        return false;
+/// What a test is called without its directory and extension; Cargo names `tests/a/main.rs` after `a`.
+fn target(path: &str) -> &str {
+    let mut parts = path.rsplit(['/', '\\']);
+    let name = parts.next().unwrap_or(path);
+    match name.rsplit_once('.') {
+        Some(("main", "rs")) => parts.next().unwrap_or("main"),
+        Some((stem, _)) => stem,
+        None => name,
     }
-    let files: Vec<&&str> = arguments
-        .iter()
-        .filter(|word| !word.starts_with('-') && is_code(word))
-        .collect();
-    files.is_empty() || files.iter().any(|word| names(word, path))
-}
-
-fn is_code(word: &str) -> bool {
-    let file = word.split("::").next().unwrap_or(word);
-    matches!(
-        file.rsplit_once('.'),
-        Some((
-            _,
-            "py" | "js" | "mjs" | "cjs" | "jsx" | "ts" | "mts" | "cts" | "tsx" | "rb" | "sh"
-        ))
-    )
-}
-
-/// The script an interpreter is given, or a script that is itself given the test.
-fn interpreter(arguments: &[&str], path: &str) -> bool {
-    arguments
-        .iter()
-        .any(|word| !word.starts_with('-') && names(word, path))
-}
-
-fn python(arguments: &[&str], path: &str) -> bool {
-    let mut words = arguments.iter().enumerate();
-    while let Some((at, word)) = words.next() {
-        let rest = &arguments[at + 1..];
-        match *word {
-            "-W" | "-X" => {
-                words.next();
-            }
-            "-c" => {
-                let code = rest.first().copied().unwrap_or("");
-                return code.contains("import") && code.contains(stem(path));
-            }
-            "-m" => {
-                let Some((module, rest)) = rest.split_first() else {
-                    return false;
-                };
-                if *module == "coverage" && rest.first() == Some(&"run") {
-                    return python(&rest[1..], path);
-                }
-                let last = module.rsplit('.').next().unwrap_or(module);
-                if last == stem(path) {
-                    return true;
-                }
-                // `unittest tests.test_rule` names modules, not files.
-                let modules: Vec<&&str> =
-                    rest.iter().filter(|word| !word.starts_with('-')).collect();
-                return match *module {
-                    "unittest" if !modules.is_empty() && modules[0] != &"discover" => {
-                        modules.iter().any(|word| {
-                            names(word, path) || word.split('.').any(|part| part == stem(path))
-                        })
-                    }
-                    module => RUNNERS.contains(&module) && runner_takes(rest, path),
-                };
-            }
-            word if word.starts_with('-') => {}
-            _ => return interpreter(&arguments[at..], path),
-        }
-    }
-    false
-}
-
-fn javascript(arguments: &[&str], path: &str) -> bool {
-    if arguments
-        .iter()
-        .any(|word| matches!(*word, "--check" | "-c" | "check" | "fmt" | "lint"))
-    {
-        return false;
-    }
-    if arguments
-        .iter()
-        .any(|word| matches!(*word, "--test" | "test"))
-    {
-        return runner_takes(arguments, path);
-    }
-    interpreter(arguments, path)
-}
-
-fn shell(arguments: &[&str], path: &str) -> bool {
-    if arguments.contains(&"-n") {
-        return false;
-    }
-    if let Some(at) = arguments
-        .iter()
-        .position(|word| word.starts_with('-') && word.ends_with('c'))
-    {
-        return arguments.get(at + 1).is_some_and(|script| {
-            script.split(['\n', ';', '&', '|']).any(|command| {
-                let words: Vec<&str> = command
-                    .split_whitespace()
-                    .map(|word| word.trim_matches(['"', '\'']))
-                    .collect();
-                runs(&words, path)
-            })
-        });
-    }
-    interpreter(arguments, path)
 }
 
 /// `cargo test` runs every target, unless it is told which (`--test NAME`), or told not to run any.
-fn cargo(arguments: &[&str], path: &str) -> bool {
-    let own: Vec<&str> = arguments
+fn cargo(all: &[&str], path: &str) -> bool {
+    let own: Vec<&str> = all
         .iter()
         .copied()
         .take_while(|word| *word != "--")
@@ -257,7 +212,7 @@ fn cargo(arguments: &[&str], path: &str) -> bool {
     if targets.is_empty() {
         return !others || own.contains(&"--tests") || own.contains(&"--all-targets");
     }
-    targets.contains(&stem(path))
+    targets.contains(&target(path))
 }
 
 #[cfg(test)]
@@ -279,6 +234,8 @@ mod tests {
             "src/a.test.js",
             "pkg/__tests__/a.ts",
             "spec/a_spec.rb",
+            "test/rule.js",
+            "tests/deep/main.rs",
             "test/test-a.js",
             "tests\\test_rule.py",
         ] {
@@ -385,5 +342,59 @@ mod tests {
         ] {
             assert!(!exercised(command, "tests/a.test.js"), "{command}");
         }
+    }
+
+    #[test]
+    fn a_runner_is_known_behind_any_launcher() {
+        let shell = |script: &str| {
+            exercises(
+                &["bash".into(), "-c".into(), script.into()],
+                "tests/test_rule.py",
+            )
+        };
+        assert!(shell("PYTHONPATH=src python3 -m pytest"));
+        assert!(shell("(cd . && A=1 pytest -q)"));
+        assert!(!shell("cat tests/test_rule.py; python3 experiment.py"));
+        for command in [
+            "uv run --frozen pytest",
+            "poetry run -q pytest",
+            "timeout -s KILL 60 pytest",
+            "env -u NAME pytest",
+            "python3 -m coverage run --source src -m pytest",
+            "coverage run -m pytest",
+            "python3 manage.py test",
+            "bundle exec rspec",
+            "rake test",
+            "bazel test //...",
+            "make -j4 test",
+            "npm --silent test",
+            "pytest -k test_other",
+            "./run_tests.sh",
+            "python3 run_tests.py",
+            "npm run test:unit",
+        ] {
+            assert!(exercised(command, "tests/test_rule.py"), "{command}");
+        }
+        for command in [
+            "npx jest --config jest.config.js",
+            "npx mocha --require test/setup.js",
+            "node --test",
+        ] {
+            assert!(exercised(command, "src/a.test.js"), "{command}");
+        }
+        assert!(exercised("cargo test --test deep", "tests/deep/main.rs"));
+        assert!(!exercised(
+            "python3 train.py --split test",
+            "tests/test_rule.py"
+        ));
+        assert!(!exercised("npx mocha test/b.js", "test/a.js"));
+        let code = |code: &str| {
+            exercises(
+                &["python3".into(), "-c".into(), code.into()],
+                "tests/test_rule.py",
+            )
+        };
+        assert!(code("import tests.test_rule as t; t.test_a()"));
+        assert!(!code("print(open('tests/test_rule.py').read())"));
     }
 }

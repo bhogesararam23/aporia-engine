@@ -446,14 +446,14 @@ fn replace_once(text: &str, old: &str, new: &str) -> Result<String, String> {
     };
     let (start, end) = (at[place], at[place + old.len()]);
     let passage = &text[start..end];
-    let ending_here = passage
-        .find('\n')
-        .map(|index| start + index)
-        .or_else(|| text[end..].find('\n').map(|index| end + index))
-        .or_else(|| text[..start].rfind('\n'));
-    let crlf = ending_here.is_some_and(|index| text[..index].ends_with('\r'));
-    let new = if crlf {
-        lf(new).replace('\n', "\r\n")
+    // In a file with one kind of ending the new text goes in as it was given.
+    let new = if text.contains("\r\n") {
+        let new = lf(new);
+        if new == old {
+            passage.to_string()
+        } else {
+            with_endings_of(passage, &new, line_ending_near(text, start, end))
+        }
     } else {
         new.to_string()
     };
@@ -463,6 +463,68 @@ fn replace_once(text: &str, old: &str, new: &str) -> Result<String, String> {
         );
     }
     Ok(format!("{}{new}{}", &text[..start], &text[end..]))
+}
+
+/// The ending of the line `start..end` is on: the next one after it, or the last one before it.
+fn line_ending_near(text: &str, start: usize, end: usize) -> &'static str {
+    let newline = text[end..]
+        .find('\n')
+        .map(|index| end + index)
+        .or_else(|| text[..start].rfind('\n'));
+    if newline.is_some_and(|index| text[..index].ends_with('\r')) {
+        "\r\n"
+    } else {
+        "\n"
+    }
+}
+
+/// `new` (with LF endings) with the endings `passage` has: lines that did not change, at the beginning and
+/// at the end, keep their own, and the lines between take that of the first line they replace.
+fn with_endings_of(passage: &str, new: &str, otherwise: &'static str) -> String {
+    let split = |text: &str| -> Vec<(String, &'static str)> {
+        text.split_inclusive('\n')
+            .map(|line| match line.strip_suffix('\n') {
+                Some(line) => match line.strip_suffix('\r') {
+                    Some(line) => (line.to_string(), "\r\n"),
+                    None => (line.to_string(), "\n"),
+                },
+                None => (line.to_string(), ""),
+            })
+            .collect()
+    };
+    let same =
+        |a: &(String, &str), b: &(String, &str)| a.0 == b.0 && a.1.is_empty() == b.1.is_empty();
+    let old = split(passage);
+    let mut new = split(new);
+    let shorter = old.len().min(new.len());
+    let first = (0..shorter)
+        .take_while(|index| same(&old[*index], &new[*index]))
+        .count();
+    let last = (0..shorter - first)
+        .take_while(|index| same(&old[old.len() - 1 - index], &new[new.len() - 1 - index]))
+        .count();
+    let between = old[first..]
+        .iter()
+        .chain(old[..first].iter().rev())
+        .map(|(_, ending)| *ending)
+        .find(|ending| !ending.is_empty())
+        .unwrap_or(otherwise);
+    let (new_count, old_count) = (new.len(), old.len());
+    for (index, line) in new.iter_mut().enumerate() {
+        if line.1.is_empty() {
+            continue;
+        }
+        line.1 = if index < first {
+            old[index].1
+        } else if index >= new_count - last {
+            old[old_count - (new_count - index)].1
+        } else {
+            between
+        };
+    }
+    new.iter()
+        .flat_map(|(line, ending)| [line.as_str(), *ending])
+        .collect()
 }
 
 /// Why a passage was not found, with the file's own text when it differs only in spacing: a model that
@@ -565,6 +627,20 @@ mod tests {
         // A passage across the two kinds is still one passage.
         assert_eq!(replace_once(file, "a\nb\nc", "z").unwrap(), "z\nd\r\n");
         assert_eq!(replace_once(file, "a\n", "").unwrap(), "b\nc\nd\r\n");
+        // Lines that did not change keep their own ending, and no change is no change.
+        assert_eq!(
+            replace_once(file, "a\nb\nc", "a\nb\nC").unwrap(),
+            "a\r\nb\nC\nd\r\n"
+        );
+        assert_eq!(
+            replace_once(file, "b\nc\nd\n", "B\nc\nd\n").unwrap(),
+            "a\r\nB\nc\nd\r\n"
+        );
+        assert!(
+            replace_once(file, "a\nb\nc", "a\nb\nc")
+                .unwrap_err()
+                .contains("the same")
+        );
         // The same words in both regions are two places.
         assert!(
             replace_once("p\nq\r\np\r\nq\n", "p\nq", "r")

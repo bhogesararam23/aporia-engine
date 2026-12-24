@@ -28,6 +28,9 @@ struct Program {
     /// Two runs with the same key are the same check; the later one stands.
     key: String,
     argv: Vec<String>,
+    /// Where it ran, relative to the workspace root; empty for the root.
+    directory: String,
+    environment: Vec<String>,
 }
 
 /// One program run after the last change, with its latest outcome.
@@ -42,6 +45,10 @@ pub struct Run {
     pub said: String,
     key: String,
     argv: Vec<String>,
+    directory: String,
+    environment: Vec<String>,
+    /// It failed because it could not find a module, which its environment may be the reason for.
+    lacked: bool,
 }
 
 /// What the engine keeps as it goes.
@@ -70,6 +77,20 @@ pub enum ChangeCheck {
     RanClean(Vec<Run>),
 }
 
+impl Run {
+    /// Whether this failure was only the lack of what `later` adds to the environment (a `PYTHONPATH`, say):
+    /// the same command in the same place, which could not find a module and then could.
+    fn wanted_only(&self, later: &Program) -> bool {
+        self.lacked
+            && self.argv == later.argv
+            && self.directory == later.directory
+            && self
+                .environment
+                .iter()
+                .all(|entry| later.environment.contains(entry))
+    }
+}
+
 impl Ledger {
     /// A file changed: whatever ran before says nothing about the workspace as it now is.
     pub fn changed(&mut self) {
@@ -94,31 +115,42 @@ impl Ledger {
         // it never ran in; only the first is an observation (seen in run 17).
         let ran = matches!(class, None | Some("execution" | "timeout"))
             || (class == Some("not_found") && text.contains(crate::tools::command::NOT_PRODUCED));
-        let Some(Program { command, key, argv }) = program_run(call).filter(|_| ran) else {
+        let Some(program) = program_run(call).filter(|_| ran) else {
             return;
         };
-        self.runs.retain(|run| run.key != key);
-        self.unstarted.retain(|run| run.key != key);
-        let started = class.is_none() || !never_started(text);
-        if started {
-            self.close_refused = false;
-        }
+        let ok = class.is_none();
+        let started = ok || !never_started(text, &program.argv);
+        self.unstarted.retain(|run| run.key != program.key);
         let runs = if started {
+            self.close_refused = false;
+            // The later run of the same check stands. One that did not start takes nothing back.
+            self.runs
+                .retain(|run| run.key != program.key && !(ok && run.wanted_only(&program)));
             &mut self.runs
         } else {
             &mut self.unstarted
         };
         runs.push(Run {
             invocation: invocation.to_string(),
-            command,
-            key,
-            argv,
-            ok: class.is_none(),
-            said: if class.is_none() {
+            command: program.command,
+            ok,
+            said: if ok {
                 String::new()
             } else {
                 telling_line(text)
             },
+            key: program.key,
+            argv: program.argv,
+            directory: program.directory,
+            environment: program.environment,
+            lacked: !ok
+                && [
+                    "ModuleNotFoundError",
+                    "No module named",
+                    "Cannot find module",
+                ]
+                .iter()
+                .any(|words| text.contains(words)),
         });
     }
 
@@ -134,8 +166,8 @@ impl Ledger {
             changed.iter().any(|change| {
                 change.after.is_none()
                     && run.argv.iter().any(|word| {
-                        let path = workspace_path(&change.path);
-                        word == &path || workspace_path(word) == path
+                        workspace_path(&format!("{}/{word}", run.directory))
+                            == workspace_path(&change.path)
                     })
             })
         };
@@ -390,12 +422,40 @@ pub fn workspace_path(path: &str) -> String {
 /// Whether a failed run says nothing about the workspace, because the program did not start or was given a
 /// script that does not exist. `python` for `python3`, or a wrong directory, is a slip in the command: the
 /// correct command, run next, has a different text and could never have cleared it.
-fn never_started(text: &str) -> bool {
+fn never_started(text: &str, argv: &[String]) -> bool {
     let first = text.lines().next().unwrap_or_default();
-    first.contains("could not be started: ")
+    if first.contains("could not be started: ")
         || (first.contains("exited 127: ") && first.contains(": cannot start `"))
-        || (first.contains("exited 2: ") && first.contains(": can't open file "))
-        || (text.contains("Cannot find module") && text.contains("requireStack: []"))
+    {
+        return true;
+    }
+    // Only what the call itself named: a `make` or `npm` whose own recipe names a missing script did start,
+    // and is broken.
+    let Some((program, arguments)) = argv.split_first() else {
+        return false;
+    };
+    let program = program.rsplit(['/', '\\']).next().unwrap_or(program);
+    let missing = |line: &str| {
+        arguments
+            .iter()
+            .filter(|word| !word.starts_with('-'))
+            .any(|word| {
+                let name = word.rsplit(['/', '\\']).next().unwrap_or(word);
+                line.contains(&format!("{name}'"))
+            })
+    };
+    if program.starts_with("py") {
+        first
+            .split_once("can't open file ")
+            .is_some_and(|(before, file)| before.contains("exited 2: ") && missing(file))
+    } else if program.starts_with("node") {
+        text.contains("requireStack: []")
+            && text
+                .split_once("Cannot find module ")
+                .is_some_and(|(_, file)| missing(file.lines().next().unwrap_or_default()))
+    } else {
+        false
+    }
 }
 
 fn quoted(paths: &[String]) -> String {
@@ -431,16 +491,20 @@ fn program_run(call: &ToolCall) -> Option<Program> {
             if !environment.is_empty() {
                 command = format!("{} {command}", environment.join(" "));
             }
-            if let Some(cwd) = json::optional_string(fields, "cwd").ok().flatten() {
-                let cwd = workspace_path(cwd);
-                if !cwd.is_empty() {
-                    command = format!("{command} (in {cwd})");
-                }
+            let directory = json::optional_string(fields, "cwd")
+                .ok()
+                .flatten()
+                .map(workspace_path)
+                .unwrap_or_default();
+            if !directory.is_empty() {
+                command = format!("{command} (in {directory})");
             }
             Some(Program {
                 key: command.clone(),
                 command,
                 argv,
+                directory,
+                environment,
             })
         }
         "instrument_run" => Some(Program {
@@ -452,6 +516,8 @@ fn program_run(call: &ToolCall) -> Option<Program> {
                 workspace_path(json::string(fields, "model").ok()?)
             ),
             argv: Vec::new(),
+            directory: String::new(),
+            environment: Vec::new(),
         }),
         _ => None,
     }
@@ -665,7 +731,6 @@ mod tests {
             "error[execution]: `python tests/test_rule.py` could not be started: cannot start `python`: No such file [isolation: none]",
             "error[execution]: `python tests/test_rule.py` exited 127: aporia-launch: cannot start `python`: No such file",
             "error[execution]: `python3 test_rule.py` exited 2: python3: can't open file '/w/test_rule.py': [Errno 2] No such file or directory",
-            "error[execution]: `node a.js` exited 1: node:internal\nError: Cannot find module '/w/a.js'\n  requireStack: []",
         ] {
             let mut ledger = Ledger::default();
             ledger.completed("I1", &run("test_rule.py"), Some("execution"), said);
@@ -734,5 +799,51 @@ mod tests {
         ];
         assert_eq!(Ledger::default().check(&changes), ChangeCheck::Unchanged);
         assert_eq!(workspace_path("./a//b/../rule.py"), "a/rule.py");
+    }
+
+    #[test]
+    fn what_started_and_failed_is_a_failure_whoever_named_the_missing_script() {
+        let changes = [change("Makefile", Some("a"), Some("b"))];
+        let mut ledger = Ledger::default();
+        let make = command(r#"{"argv":["make","test"]}"#);
+        ledger.completed("I1", &make, Some("execution"), "error[execution]: `make test` exited 2: python3: can't open file '/w/tests/renamed.py': [Errno 2]");
+        ledger.completed("I2", &run("other.py"), None, "exited 0");
+        assert_eq!(ledger.check(&changes).as_str(), "failing");
+        // Node says the same of its own script.
+        let node = command(r#"{"argv":["node","a.js"]}"#);
+        let mut ledger = Ledger::default();
+        ledger.completed("I1", &node, Some("execution"), "error[execution]: `node a.js` exited 1: node:internal\nError: Cannot find module '/w/a.js'\n  requireStack: []");
+        assert_eq!(ledger.check(&changes).as_str(), "not_run");
+    }
+
+    #[test]
+    fn a_command_that_did_not_start_takes_no_failure_back() {
+        let changes = [change("rule.py", Some("a"), Some("b"))];
+        let mut ledger = Ledger::default();
+        ledger.completed("I1", &run("gen/check.py"), Some("execution"), TRACEBACK);
+        ledger.completed("I2", &run("gen/check.py"), Some("execution"), "error[execution]: `python3 gen/check.py` exited 2: python3: can't open file '/w/gen/check.py': [Errno 2]");
+        ledger.completed("I3", &run("other.py"), None, "exited 0");
+        assert_eq!(ledger.check(&changes).as_str(), "failing");
+    }
+
+    #[test]
+    fn a_script_the_change_removed_is_missed_from_any_directory() {
+        let removed = [change("sub/experiment.py", Some("a"), None)];
+        let mut ledger = Ledger::default();
+        let there = command(r#"{"argv":["python3","experiment.py"],"cwd":"sub"}"#);
+        ledger.completed("I1", &there, Some("execution"), "error[execution]: `python3 experiment.py` exited 2: python3: can't open file '/w/sub/experiment.py': [Errno 2]");
+        ledger.completed("I2", &run("other.py"), None, "exited 0");
+        assert_eq!(ledger.check(&removed).as_str(), "failing");
+    }
+
+    #[test]
+    fn a_module_found_once_the_environment_says_where_clears_the_failure_to_find_it() {
+        let changes = [change("src/rule.py", Some("a"), Some("b"))];
+        let bare = command(r#"{"argv":["python3","-m","pytest"]}"#);
+        let told = command(r#"{"argv":["python3","-m","pytest"],"env":{"PYTHONPATH":"src"}}"#);
+        let mut ledger = Ledger::default();
+        ledger.completed("I1", &bare, Some("execution"), "error[execution]: `python3 -m pytest` exited 1: x\nModuleNotFoundError: No module named 'rule'");
+        ledger.completed("I2", &told, None, "exited 0");
+        assert_eq!(ledger.check(&changes).as_str(), "ran_clean");
     }
 }
