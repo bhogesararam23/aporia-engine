@@ -1,0 +1,110 @@
+name: release
+
+# Builds the `aporia` binary for each platform, unpacks it somewhere else and runs it there. A tag `vX.Y.Z`
+# also puts the archives in a draft release, which a person reads and publishes. A pull request that changes
+# this file, or a manual run, does everything but the release.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+  pull_request:
+    paths: [".github/workflows/release.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: aporia for ${{ matrix.target }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # The older Ubuntu, because a binary runs on the glibc it was linked against and newer.
+          - { os: ubuntu-22.04, target: x86_64-unknown-linux-gnu }
+          - { os: ubuntu-22.04-arm, target: aarch64-unknown-linux-gnu }
+          - { os: macos-latest, target: aarch64-apple-darwin }
+          - { os: windows-latest, target: x86_64-pc-windows-msvc }
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - name: the tag is the version in Cargo.toml
+        if: github.ref_type == 'tag'
+        env:
+          TAG: ${{ github.ref_name }}
+        run: grep -qx "version = \"${TAG#v}\"" software/Cargo.toml
+      - name: build
+        working-directory: software
+        env:
+          CARGO_PROFILE_RELEASE_DEBUG: "false"
+          CARGO_PROFILE_RELEASE_STRIP: "symbols"
+        run: |
+          host=$(rustc -vV | sed -n 's/^host: //p')
+          test "$host" = "${{ matrix.target }}"
+          cargo build --release --locked -p aporia-cli --bin aporia
+      - name: package
+        run: |
+          name=aporia-${{ matrix.target }}
+          mkdir -p "dist/$name"
+          cp LICENSE README.md "dist/$name/"
+          if [ "$RUNNER_OS" = Windows ]; then
+            cp software/target/release/aporia.exe "dist/$name/"
+            (cd dist && 7z a "$name.zip" "$name" >/dev/null)
+          else
+            cp software/target/release/aporia "dist/$name/"
+            tar -C dist -czf "dist/$name.tar.gz" "$name"
+          fi
+          rm -r "dist/$name"
+          ls -l dist
+      # The demonstration ends with a critical finding, which is exit 1: anything else is a failure. On
+      # Windows no toolchain runs inside the container yet, so there it runs with resource limits only.
+      - name: unpack it elsewhere and use it
+        run: |
+          mkdir "$RUNNER_TEMP/user"
+          archives="$PWD/dist"
+          cd "$RUNNER_TEMP/user"
+          if [ "$RUNNER_OS" = Windows ]; then
+            7z x "$(cygpath -w "$archives")\\aporia-${{ matrix.target }}.zip" >/dev/null
+            degraded=--allow-degraded-sandbox
+          else
+            tar xzf "$archives/aporia-${{ matrix.target }}.tar.gz"
+            degraded=
+          fi
+          aporia="$PWD/aporia-${{ matrix.target }}/aporia"
+          "$aporia" --version
+          "$aporia" doctor || test $? = 3
+          status=0
+          "$aporia" demo --batch $degraded || status=$?
+          test "$status" = 1
+          "$aporia" agent report latest | grep -x "outcome completed"
+          "$aporia" agent diff | grep "^+++ b/"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: aporia-${{ matrix.target }}
+          path: dist/*
+          if-no-files-found: error
+
+  draft:
+    name: draft release
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: checksums, and a draft for a person to publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          cd dist
+          sha256sum aporia-* > SHA256SUMS
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --draft --verify-tag --title "APORIA $TAG" --notes "See CHANGELOG.md." aporia-* SHA256SUMS

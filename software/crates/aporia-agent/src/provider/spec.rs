@@ -57,7 +57,7 @@ impl ProviderSpec {
             return Err("--model is only used by an HTTP(S) provider".to_string());
         }
         if network && model.is_none() {
-            return Err("an HTTP(S) provider needs --model NAME".to_string());
+            return Err("an HTTP(S) provider needs --model NAME; `aporia doctor --provider URL` lists what the server has".to_string());
         }
         if api_key_env.is_some() && !matches!(self, Self::Https(_)) {
             return Err("--api-key-env is only used by an HTTPS provider".to_string());
@@ -95,25 +95,63 @@ impl ProviderSpec {
             Self::Https(base) => {
                 let model =
                     model.ok_or_else(|| "an HTTPS provider needs --model NAME".to_string())?;
-                let mut provider = HttpsProvider::new(base, model, timeout_ms)
-                    .map_err(|error| error.to_string())?;
-                if let Some(variable) = api_key_env {
-                    provider = provider
-                        .with_api_key_env(variable)
-                        .map_err(|error| error.to_string())?;
-                }
-                if let Some(path) = ca_file {
-                    let pem = std::fs::read(path).map_err(|error| {
-                        format!("cannot read --ca-file {}: {error}", path.display())
-                    })?;
-                    provider = provider
-                        .with_root_certificate_pem(&pem)
-                        .map_err(|error| error.to_string())?;
-                }
-                Ok(Box::new(provider))
+                Ok(Box::new(open_https(
+                    base,
+                    model,
+                    api_key_env,
+                    ca_file,
+                    timeout_ms,
+                )?))
             }
         }
     }
+
+    /// The models the endpoint says it has; none for a transcript.
+    ///
+    /// # Errors
+    /// The endpoint's refusal, or why it could not be asked, as one sentence.
+    pub fn models(
+        &self,
+        api_key_env: Option<&str>,
+        ca_file: Option<&Path>,
+        timeout_ms: u64,
+    ) -> Result<Vec<String>, String> {
+        // The list does not depend on a model, and opening an endpoint wants the name of one.
+        const ANY: &str = "any";
+        match self {
+            Self::Scripted(_) => Ok(Vec::new()),
+            Self::Http(base) => HttpProvider::new(base, ANY, timeout_ms)
+                .and_then(|provider| provider.models())
+                .map_err(|error| error.to_string()),
+            Self::Https(base) => open_https(base, ANY, api_key_env, ca_file, timeout_ms)?
+                .models()
+                .map_err(|error| error.to_string()),
+        }
+    }
+}
+
+fn open_https(
+    base: &str,
+    model: &str,
+    api_key_env: Option<&str>,
+    ca_file: Option<&Path>,
+    timeout_ms: u64,
+) -> Result<HttpsProvider, String> {
+    let mut provider =
+        HttpsProvider::new(base, model, timeout_ms).map_err(|error| error.to_string())?;
+    if let Some(variable) = api_key_env {
+        provider = provider
+            .with_api_key_env(variable)
+            .map_err(|error| error.to_string())?;
+    }
+    if let Some(path) = ca_file {
+        let pem = std::fs::read(path)
+            .map_err(|error| format!("cannot read --ca-file {}: {error}", path.display()))?;
+        provider = provider
+            .with_root_certificate_pem(&pem)
+            .map_err(|error| error.to_string())?;
+    }
+    Ok(provider)
 }
 
 #[cfg(test)]

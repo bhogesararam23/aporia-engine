@@ -151,7 +151,7 @@
           "arguments": {
             "kind": "observation",
             "severity": "moderate",
-            "text": "after the fix the error falls with the grid, from 8.3e-3 at n=9 to about 5e-4 at n=33",
+            "text": "after the fix the error falls with the grid, from 0.0026 at n=9 to 0.00016 at n=33",
             "evidence": [
               "I6"
             ],

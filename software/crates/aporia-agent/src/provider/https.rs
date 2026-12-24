@@ -179,6 +179,31 @@ impl HttpsProvider {
             .map_err(|error| ProviderError::Unreachable(format!("TLS handshake: {error}")))
     }
 
+    fn authorization(&self) -> Vec<(String, String)> {
+        self.api_key
+            .as_ref()
+            .map(|key| vec![("Authorization".to_string(), format!("Bearer {key}"))])
+            .unwrap_or_default()
+    }
+
+    /// The models the endpoint says it has.
+    ///
+    /// # Errors
+    /// The endpoint did not answer, refused, or answered something that is not a model list.
+    pub fn models(&self) -> Result<Vec<String>, ProviderError> {
+        self.connect(Instant::now() + self.timeout)
+            .and_then(|mut stream| {
+                wire::list_models(
+                    &mut stream,
+                    &self.host,
+                    self.port,
+                    &self.path,
+                    &self.authorization(),
+                )
+            })
+            .map_err(|error| self.redact_error(error))
+    }
+
     /// Whether trying again is honest: the request never got an answer, or the server asked
     /// for patience. A 4xx refusal (other than 429) is a decision, not a transient failure.
     fn retryable(error: &ProviderError) -> bool {
@@ -213,11 +238,7 @@ impl HttpsProvider {
 impl ModelProvider for HttpsProvider {
     fn complete(&mut self, request: &ModelRequest) -> Result<ModelResponse, ProviderError> {
         let body = wire::encode_request(&self.model, request).to_compact();
-        let headers: Vec<(String, String)> = self
-            .api_key
-            .as_ref()
-            .map(|key| vec![("Authorization".to_string(), format!("Bearer {key}"))])
-            .unwrap_or_default();
+        let headers = self.authorization();
         // One deadline for the whole call, retries included: the time a request is allowed is the
         // time the person configured, not that multiplied by the number of attempts.
         let deadline = Instant::now() + self.timeout;

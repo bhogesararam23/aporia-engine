@@ -1,6 +1,6 @@
 # The agent workbench — `aporia agent`
 
-Status: **implemented; updated 2026-11-27.** This page describes what the application does today.
+Status: **implemented; updated 2026-12-24.** This page describes what the application does today.
 The contract it was built against is [iterative-agent-spec.md](iterative-agent-spec.md); the first
 slice, `aporia investigate`, still works unchanged and is described in
 [agent-workflow.md](agent-workflow.md).
@@ -15,15 +15,20 @@ aporia agent <project-dir> --objective TEXT --provider PROVIDER \
     [--model NAME] [--api-key-env VAR] [--ca-file FILE] [--workdir DIR] \
     [--allow-exec PROGRAM]... [--allow-write] [--private-home] \
     [--allow-network | --ask-network | --allow-host HOST...] [--allow-degraded-sandbox] [--require-hardening] [--seccomp-profile denylist|allowlist] [--expose-ro DIR]... \
-    [--max-turns N] [--max-tool-calls N] [--timeout MS] [--provider-timeout MS] [--batch]
+    [--max-turns N] [--max-tool-calls N] [--timeout MS] [--provider-timeout MS] [--batch | --step]
 
-aporia agent list [--workdir DIR]
-aporia agent resume <investigation-dir> --provider PROVIDER [--model NAME] \
-    [--provider-timeout MS] [--batch]
-aporia agent status <investigation-dir>
-aporia agent export <investigation-dir> --out FILE [--yes] [--force]
-aporia agent report <investigation-dir>
+aporia agent list
+aporia agent report [RECORD]
+aporia agent status [RECORD]
+aporia agent diff [RECORD]
+aporia agent export RECORD --out FILE [--yes] [--force]
+aporia agent resume RECORD --provider PROVIDER [--model NAME] \
+    [--provider-timeout MS] [--batch | --step]
 ```
+
+RECORD is an id from `agent list`, a directory, or `latest`; `report`, `status` and `diff` take the newest
+when none is given. Each of these takes `--workdir DIR`. `aporia doctor` checks the machine and the model
+first, and `aporia demo` runs a recorded investigation without one.
 
 The agent inspects the project with real tools, proposes a plan grounded in what it read, and waits
 for approval before anything runs. After approval it works in an isolated copy of the project:
@@ -42,6 +47,9 @@ verified end to end. `no_proxy` / `NO_PROXY` (comma-separated hosts, `.suffix` a
 is never proxied. Proxy credentials travel only in `Proxy-Authorization`; the record names the proxy as
 `host:port` and never carries them. A refused tunnel (for example `407`) is reported as the proxy's answer, not
 the provider's, and is not retried; the single overall deadline covers the tunnel too.
+When `--provider` is not given, `APORIA_PROVIDER`, `APORIA_MODEL` and `APORIA_API_KEY_ENV` (the *name* of the
+variable that holds the key) are used. When it is given none of them is read, so that a key meant for one
+endpoint cannot reach another.
 `--batch` runs without asking: every approval inside the ceilings is granted automatically.
 Without it, the session asks, and the approval prompt shows the plan's gaps, tasks and scope.
 
@@ -52,8 +60,18 @@ incomplete), `13` the record could not be written.
 
 ## The conversation
 
-The session is a loop, and the person is part of it. Between turns the prompt accepts a message
-or a command:
+At a terminal the session goes on by itself and stops only for an approval. A line typed meanwhile is taken
+before the next turn, so a slow model finishes its reply first. `--step` stops after every turn instead, and
+so does a session whose input is a pipe: it reads one line per question, which is what scripts rely on.
+
+At an approval, `y` approves and `n` refuses (refusing the plan ends the investigation). Anything longer sends a
+plan back: that version is recorded as refused, the model is told what should change, and its next plan is asked
+about in turn. An empty line or a slip is asked about again, a `/command` can be used first, what was typed before
+the question appeared is a message and never its answer, and closing the terminal leaves the question for a
+resume. From a pipe, anything but a yes is a refusal, the end of the input included.
+
+What the model or the project wrote is printed as one line with control, bidirectional and zero-width characters
+spelled out, so that a plan cannot add a line to the prompt or hide one.
 
 | command | what it shows |
 |---|---|
@@ -65,9 +83,10 @@ or a command:
 | `/experiments` | the improvement backlog, most valuable first |
 | `/findings` | the findings recorded so far |
 | `/changes` | the changes made in the workspace, with their before/after identities |
-| `/cancel` | stop at the next opportunity |
+| `/diff` | those changes, line by line |
+| `/cancel` | end the investigation and write its report |
 | `/pause` | leave the session open; resume it later from its journal |
-| `/quit` | leave; the record stays on disk |
+| `/quit` | leave; the record stays open |
 
 Anything else is a message to the agent, added to the conversation and seen by the model on its
 next turn.

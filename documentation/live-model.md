@@ -148,6 +148,29 @@ exponential, a line and an uneven grid, which the project does not try. Committe
 **What it did not do.** It neither ran the project's tests nor added one (its summary lists both as next steps),
 so the gap that let the defect through is still open. The host's verdict says what was run and claims no more.
 
+### Run 26: the Node.js project, blind, in a terminal
+
+Same model, server and machine, the first live run of the Node.js demonstration with nothing that says what is
+wrong. It was also the first through the session a person uses: started in a pseudo-terminal, it asked for one
+approval, which a script answered with `y`, and otherwise ran by itself. 40 turns, 40 tool calls, 35 minutes.
+
+1. It read every file, worked out 32/7 from the data, and named the cause: the sum of squares is divided by `n`
+   and not by `n - 1`. This is an easier defect than run 25's: the README says "sample variance" and the
+   comparison states the exact value.
+2. At turn 9 the machine ran out of memory (a build was running beside the model) and the server was killed. The
+   session ended as failed and named the command to go on with; `aporia agent resume` went on, with the approval
+   still in force.
+3. It made the one-line fix with `edit_file` and ran the comparison: 4.571428571428571, error 0.
+4. It tried to finish after a later edit with nothing run since. The host refused, and it ran the project's tests.
+
+**Checked separately, by hand and not by the model:** the fixed variance is right on three other data sets, the
+project's tests pass, and the exported patch applies.
+
+**What it did wrong.** It "updated" `baseline.json`, a recorded output, by typing the new variance into it. The
+file's `variance_error` still says -0.571, so it is now something the program never printed. The host did not
+notice, the diff shows it, and [#139](https://github.com/bhogesararam23/aporia-engine/issues/139) is open for it. Committed with its workspace as
+`evidence/live-model/qwen3-30b-run26`.
+
 ## What this establishes, and what it does not
 
 **Established:**
@@ -172,20 +195,20 @@ so the gap that let the defect through is still open. The host's verdict says wh
   committed record is what showed it.
 
 **Not established:**
-- **A rate.** One blind run found and fixed one defect. It is one model, one small project and one attempt, and
-  says nothing about how often it would succeed. Runs 1 to 24 are not attempts at the same thing: the project told
+- **A rate.** Two blind runs, one on each of two small projects, each found and fixed the one defect. That is one
+  model and one attempt at each, and says nothing about how often it would succeed. Runs 1 to 24 are not attempts at the same thing: the project told
   them the answer.
 - **A small model.** The 4B model never got a plan approved without the plan deadline, and its one change (run 15)
   broke the experiment.
 - **A hosted model.** No vendor's endpoint has been used; every run here is a local server.
-- **A fix in Node.js or Rust.** Those demonstrations have had one live run each (17 and 18, the 4B model, not
-  blind); both got a plan approved and ended on the server's window before any fix.
+- **A fix in Rust.** That demonstration has had one live run (18, the 4B model, not blind), which ended on the
+  server's window before any fix.
 - **That a closed investigation is a correct one.** In runs 22 to 24 a model wrote a test that failed and did not
   run it. The host now insists that it is run. It cannot tell whether a test, or a fix, is the right one.
 
 ## Next
 
-The Node.js and Rust demonstrations, blind, with this model; more projects or a sampling temperature
+The Rust demonstration, blind, with this model; more projects or a sampling temperature
 above 0, for a rate (at temperature 0 run 16 repeated run 15 to the byte, so repetition alone gives none); a hosted model
 (any OpenAI-compatible endpoint: `live-model.sh`). And a check for the thing the quantity check cannot see: a finding whose *claims*
 about a file are not in what the model read (run 2). That needs a comparison of statements with text, which

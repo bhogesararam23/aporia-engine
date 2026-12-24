@@ -363,6 +363,31 @@ fn the_record_of_the_blind_run_verifies_and_its_fix_ran_clean() {
 }
 
 #[test]
+fn the_record_of_the_second_blind_run_verifies_across_its_resume() {
+    let record = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../../documentation/evidence/live-model/qwen3-30b-run26");
+    let ran = aporia(&[
+        "agent".to_string(),
+        "report".to_string(),
+        record.display().to_string(),
+    ]);
+    for said in [
+        "outcome completed",
+        "verified journal chain",
+        "every program run after the last change exited 0",
+        "all 2 recorded edit(s) match the files on disk",
+    ] {
+        assert!(ran.stdout.contains(said), "{said}: {}", ran.stdout);
+    }
+    let journal = std::fs::read_to_string(record.join("journal.jsonl")).expect("journal");
+    assert_eq!(journal.matches("\"kind\":\"session.resumed\"").count(), 1);
+    assert_eq!(
+        journal.matches("\"kind\":\"approval.requested\"").count(),
+        1
+    );
+}
+
+#[test]
 fn the_same_check_may_be_run_after_every_change_however_often_it_failed() {
     let Some(python) = python() else {
         eprintln!("skipped: this machine has no python interpreter");

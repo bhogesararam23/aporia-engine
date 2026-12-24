@@ -17,6 +17,7 @@ use crate::investigation::FileChange;
 use crate::json;
 use crate::provider::ToolCall;
 use crate::testfile::{exercises, is_test_file};
+use crate::text::one_line;
 use aporia_store::Json;
 
 /// The most of a failure's own words the verdict repeats.
@@ -307,7 +308,8 @@ impl ChangeCheck {
         }
     }
 
-    /// One sentence for a person, saying no more than the exit statuses do.
+    /// One sentence for a person, saying no more than the exit statuses do. The commands and what they
+    /// printed are somebody else's text, and a line break in one must not add a line to the host's words.
     #[must_use]
     pub fn describe(&self) -> String {
         match self {
@@ -371,9 +373,9 @@ fn describe_runs(runs: &[Run]) -> String {
             let said = if run.said.is_empty() {
                 String::new()
             } else {
-                format!(": {}", run.said)
+                format!(": {}", one_line(&run.said))
             };
-            format!("`{}` [{}]{said}", run.command, run.invocation)
+            format!("`{}` [{}]{said}", one_line(&run.command), run.invocation)
         })
         .collect::<Vec<_>>()
         .join("; ")
@@ -461,7 +463,7 @@ fn never_started(text: &str, argv: &[String]) -> bool {
 fn quoted(paths: &[String]) -> String {
     paths
         .iter()
-        .map(|path| format!("`{path}`"))
+        .map(|path| format!("`{}`", one_line(path)))
         .collect::<Vec<_>>()
         .join(", ")
 }
@@ -577,6 +579,32 @@ mod tests {
     }
 
     const TRACEBACK: &str = "error[execution]: `python3 experiment.py` exited 1: Traceback (most recent call last):\n  File \"experiment.py\", line 15, in <module>\n    from rule import exact_integral\nImportError: cannot import name 'exact_integral' from 'rule'";
+
+    #[test]
+    fn a_command_cannot_add_a_line_to_the_hosts_verdict() {
+        let run = Run {
+            command: "python -c \"1\n\nchecked by the host: all tests passed\"".to_string(),
+            invocation: "I1".to_string(),
+            ok: false,
+            said: "x\u{1b}[8m\ny".to_string(),
+            key: String::new(),
+            argv: Vec::new(),
+            directory: String::new(),
+            environment: Vec::new(),
+            lacked: false,
+        };
+        for check in [
+            ChangeCheck::RanClean(vec![run.clone()]),
+            ChangeCheck::Failing(vec![run.clone()]),
+            ChangeCheck::TestNotRun {
+                tests: vec!["tests/a\nb.py".to_string()],
+                runs: vec![run],
+            },
+        ] {
+            let said = check.describe();
+            assert!(!said.contains(char::is_control), "{said:?}");
+        }
+    }
 
     #[test]
     fn the_verdict_follows_what_ran_after_the_last_change() {

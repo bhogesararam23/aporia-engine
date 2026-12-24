@@ -10,6 +10,8 @@
 //! aporia investigate <project> --objective ...  inspect, plan, approve and run in a sandbox copy
 //! aporia investigate report <dir>               verify and print a finished investigation
 //! aporia bench <command> [flags]                the measurement harness, forwarded to aporia-bench
+//! aporia doctor                                 is this machine ready
+//! aporia demo                                   a recorded investigation, without a model
 //! aporia help | --version                       this text, or which build this is
 //! ```
 //!
@@ -28,8 +30,9 @@
 //! incomplete) and `13` the record could not be written.
 
 use aporia_bench::{out, outln};
+use aporia_cli::refuse::{did_you_mean, unknown_flag};
 use aporia_cli::run::Exit;
-use aporia_cli::{agent, bench, compare, investigate, replay, report, run};
+use aporia_cli::{agent, bench, compare, demo, doctor, investigate, replay, report, run};
 use aporia_search::Config;
 use std::path::PathBuf;
 
@@ -48,46 +51,29 @@ const DEFAULT_TIMEOUT_MS: u64 = 5_000;
 const DEFAULT_CHANNEL_EVERY: u64 = 11;
 
 fn usage() -> &'static str {
-    "usage: aporia <command> [flags]\n\
-     \x20 run <model.ap> [--budget N] [--program \"<program> [args]\"] [--timeout MS]\n\
-     \x20     [--archive DIR] [--numerical-every N] [--differential-every N]\n\
-     \x20     the two rates (default 11, 0 turns the channel off) say how often a point is re-run in\n\
-     \x20     f32 and through the reference path; the summary lists what each channel did.\n\
-     \x20     compile the model and run one campaign on it. A model that declares `output`\n\
-     \x20     values is executed by the named program, one JSON request and response per line.\n\
-     \x20 replay <archive-dir>        check an archive's integrity and reproduce its run\n\
-     \x20 report <archive-dir>        print a stored run without executing anything\n\
-     \x20 compare <dir-a> <dir-b>     say what differs between two stored runs\n\
-     \x20     [--json] for the machine-readable form: every section, whether it could be\n\
-     \x20     compared, and the counts — the text form prints only what moved\n\
-     \x20 bench <command> [flags]    the measurement harness: list, verify, audit, reach, run,\n\
-     \x20                            verdict, scan, explain, e2 (bare `bench` shows its own usage)\n\
-     \x20 investigate <project> --objective TEXT --provider PROVIDER\n\
-     \x20     [--model NAME] [--workdir DIR] [--approve] [--allow-exec PROGRAM]...\n\
-     \x20     [--max-turns N] [--max-tool-calls N] [--timeout MS] [--provider-timeout MS]\n\
-     \x20     inspect, propose an evidence-backed plan, and run the approved tasks in a\n\
-     \x20     sandbox copy. PROVIDER is scripted:<transcript.json> or http://host:port/v1.\n\
-     \x20 investigate report <dir>  verify and print a finished investigation\n\
-     \x20 agent <project> --objective TEXT --provider PROVIDER\n\
-     \x20     [--model NAME] [--api-key-env VAR] [--ca-file FILE] [--workdir DIR]\n\
-     \x20     [--allow-exec PROGRAM]... [--allow-write]\n\
-     \x20     [--max-turns N] [--max-tool-calls N] [--timeout MS] [--provider-timeout MS]\n\
-     \x20     [--batch]\n\
-     \x20     PROVIDER here may also be https://host/v1 (with --model; --api-key-env names the\n\
-     \x20     variable holding the bearer key, --ca-file adds a PEM root certificate).\n\
-     \x20     open an interactive investigation: the agent inspects the project, proposes a\n\
-     \x20     plan, and waits for your approval before anything runs. `agent list` shows the\n\
-     \x20     investigations this work directory holds; `agent report <dir>` prints one.\n\
-     \x20 help                        show this text\n\
-     \x20 version                     which build of aporia this is\n\
-     exit: 0 clean (or archives identical), 1 suspicious regions reported, 2 usage,\n\
-     \x20     3 model not usable,\n\
-     \x20     4 the program stopped answering (the map above is incomplete),\n\
-     \x20     5 archive integrity failure, 6 archive intact but the run did not reproduce,\n\
-     \x20     7 the run finished and the archive could not be written,\n\
-     \x20     8 the two archives differ, 9 the two archives agree on what could be compared,\n\
-     \x20     10 plan refused, 11 provider failure, 12 budget exhausted, 13 record write failure\n"
+    include_str!("usage.txt")
 }
+
+const SEE_HELP: &str = "usage: see `aporia help`";
+
+/// The flags of `aporia run`, for the suggestion a mistyped one gets.
+const RUN_FLAGS: &str =
+    "--budget --program --timeout --archive --numerical-every --differential-every";
+
+/// The words `aporia` answers to.
+const COMMANDS: [&str; 11] = [
+    "doctor",
+    "demo",
+    "agent",
+    "investigate",
+    "run",
+    "replay",
+    "report",
+    "compare",
+    "bench",
+    "help",
+    "version",
+];
 
 fn main() {
     // The sandbox's launcher: applies resource limits to itself and becomes the command. It is
@@ -144,6 +130,16 @@ fn main() {
             let mut err = std::io::stderr().lock();
             agent::command(&args[1..], &mut out, &mut err)
         }
+        Some("doctor") => doctor::command(
+            &args[1..],
+            &mut std::io::stdout().lock(),
+            &mut std::io::stderr().lock(),
+        ),
+        Some("demo") => demo::command(
+            &args[1..],
+            &mut std::io::stdout().lock(),
+            &mut std::io::stderr().lock(),
+        ),
         Some("bench") => {
             let stdout = std::io::stdout();
             let mut out = stdout.lock();
@@ -161,8 +157,10 @@ fn main() {
             Exit::Clean
         }
         Some(other) => {
-            eprintln!("aporia: unknown command {other:?}");
-            eprint!("{}", usage());
+            eprintln!(
+                "aporia: unknown command {other:?}{}\nusage: see `aporia help`",
+                did_you_mean(other, COMMANDS.into_iter())
+            );
             Exit::Usage
         }
     };
@@ -270,8 +268,8 @@ fn parse_args(flags: &[String]) -> Result<Args, Exit> {
             continue;
         }
         if arg.starts_with('-') {
-            eprintln!("aporia: unknown flag {arg}");
-            eprint!("{}", usage());
+            eprintln!("aporia: {}", unknown_flag(arg, RUN_FLAGS));
+            eprintln!("{SEE_HELP}");
             return Err(Exit::Usage);
         }
         if path.is_some() {
@@ -283,7 +281,7 @@ fn parse_args(flags: &[String]) -> Result<Args, Exit> {
     }
     let Some(path) = path else {
         eprintln!("aporia: run needs a model file, e.g. aporia run model.ap");
-        eprint!("{}", usage());
+        eprintln!("{SEE_HELP}");
         return Err(Exit::Usage);
     };
     Ok(Args {
@@ -309,7 +307,7 @@ where
     }
     let Some(first) = flags.first() else {
         eprintln!("aporia: {name} needs an archive directory, e.g. aporia {name} run-0001");
-        eprint!("{}", usage());
+        eprintln!("{SEE_HELP}");
         return Exit::Usage;
     };
     if flags.len() > 1 {
@@ -333,8 +331,8 @@ where
     // `--json` has already been taken out by the caller, so anything still shaped like a flag was not
     // understood. Refusing beats reading it as a directory name.
     if let Some(flag) = flags.iter().find(|a| a.starts_with('-')) {
-        eprintln!("aporia: unknown flag {flag}");
-        eprint!("{}", usage());
+        eprintln!("aporia: {}", unknown_flag(flag, "--json"));
+        eprintln!("{SEE_HELP}");
         return Exit::Usage;
     }
     let [first, second] = flags else {
@@ -342,7 +340,7 @@ where
             "aporia: {name} needs exactly two archive directories, e.g. aporia {name} run-0001 \
              run-0002"
         );
-        eprint!("{}", usage());
+        eprintln!("{SEE_HELP}");
         return Exit::Usage;
     };
     let a = std::path::PathBuf::from(first);

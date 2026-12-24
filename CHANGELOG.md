@@ -9,6 +9,34 @@ those are read later, possibly by another build.
 
 ### Changed behaviour you can see
 
+- **`aporia doctor` says whether a machine is ready, by trying (#137).** It runs each toolchain it finds inside the
+  same private view a plan's programs get, finds model servers on this machine, lists a server's models, and asks
+  the chosen one for a tool call: a server that chats and never calls a tool looks healthy and gets nowhere.
+- **`aporia demo` runs a complete investigation with nothing but the binary** and Python or Node.js: a recorded
+  model, and everything else for real. The project and its transcript are built in.
+- **The host's verdict on a change is one line.** A line break in a command the model ran could add a line below
+  `checked by the host:`, at the export approval too. It is now shown as `\n`.
+- **Binaries are built for Linux (x86-64, arm64), macOS (Apple silicon) and Windows**, each unpacked elsewhere and
+  used before it is kept; a version tag puts them in a draft release. The README begins with installing and
+  using, and the instrument has a page of its own.
+- `.aporia/`, the default work directory, ignores itself in git: records hold copies of the project.
+- **A session goes on by itself (#137).** At a terminal it stopped after every model turn until a line was typed,
+  so a 37-turn investigation took 37 presses. Now it stops for approvals only; a message or a `/command` typed
+  meanwhile is taken before the next turn, `--step` brings the old pace back, and a pipe still answers line by
+  line. An empty line, a slip or a `/command` at the approval question is no longer a refusal that ends the
+  investigation, and closing the terminal there leaves the question open for a resume.
+- **A plan can be sent back.** At the approval, anything longer than yes or no returns the plan to the model with
+  those words, and the revised plan is asked about in its turn.
+- **A plan could forge the approval prompt.** A line break in a task title could add a `scope:` line and an escape
+  sequence could conceal the real one. Everything a model or a project wrote is now printed as one line with
+  control, bidirectional and zero-width characters spelled out, in `agent` and in `investigate`.
+- **Records have names.** `agent report`, `status`, `diff`, `export` and `resume` take an id from `agent list` or
+  `latest`, not only a path; the first three take the newest when none is given. `agent diff` and `/diff` show
+  what was changed before anything is exported, and a session ends with its findings and the commands to run next.
+- **A wrong command line is answered in two lines**, with the flag or command that was probably meant, where it
+  used to be followed by sixty lines of usage. `aporia agent --help` is grouped by what the flags are for.
+- **`APORIA_PROVIDER`, `APORIA_MODEL` and `APORIA_API_KEY_ENV`** stand in for the flags when `--provider` is not
+  given. With `--provider`, none of them is read: a key meant for one endpoint does not reach another.
 - **A model cannot close over a change its own record contradicts (#87).** The first live model to change a
   project broke an import, was shown the `ImportError`, and closed with "the experiment output confirms
   proper convergence"; the host accepted it. The host now keeps what was run since the last change. `finish`
@@ -36,6 +64,9 @@ those are read later, possibly by another build.
   slow reply. `aporia agent resume` now verifies such a record against its seal, reopens it and goes on; the
   journal keeps the failure and the resume. A record that concluded (completed, refused, cancelled, out of
   budget) is still history. The failure message says how to continue.
+- **A second blind live run (#87).** Run 26 found, fixed and measured the defect of the Node.js demonstration in a
+  terminal session with one approval, across a killed server and a resume. It also typed a new number into a
+  recorded result, which the host did not notice.
 - **A live model found a defect, fixed it and measured the fix (#87).** Run 25: Qwen3-30B-A3B at 2 bits on a
   local llama.cpp server, on a project that does not say what is wrong. One run on one project, committed with
   its workspace (`documentation/evidence/live-model/qwen3-30b-run25`).
@@ -428,6 +459,9 @@ those are read later, possibly by another build.
 
 ## Record schemas
 
+- The agent journal gains the event `approval.returned` (`kind`, `version`): a plan sent back for changes. It is
+  followed by a `plan.decided` refusal of that version and a `user.message`, both as before. An older build
+  that resumes such a journal asks about the returned plan again.
 - `investigation.json`'s `plan` object gains `change_check` (`state`: `unchanged`, `not_run`, `failing`,
   `test_not_run` (with `tests`) or `ran_clean`; `runs`: the programs run since the last change, with their evidence ids), only when something was
   changed. It is derived from the journal, whose events are unchanged; a resume derives the same value.

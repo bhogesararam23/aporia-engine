@@ -17,6 +17,11 @@ pub const DEFAULT_WORKDIR: &str = ".aporia/investigations";
 pub const DEFAULT_PROVIDER_TIMEOUT_MS: u64 = 120_000;
 pub const MAX_PROVIDER_TIMEOUT_MS: u64 = 3_600_000;
 
+/// The provider to use when `--provider` is not given, and the two settings that go with it.
+pub const PROVIDER_VARIABLE: &str = "APORIA_PROVIDER";
+pub const MODEL_VARIABLE: &str = "APORIA_MODEL";
+pub const API_KEY_ENV_VARIABLE: &str = "APORIA_API_KEY_ENV";
+
 /// A walk over the command line: the flag, then (for flags that take one) its value.
 #[derive(Debug)]
 pub struct Cursor<'a> {
@@ -62,12 +67,6 @@ impl<'a> Cursor<'a> {
     }
 }
 
-/// `unknown flag` for a word that starts with `--` and nobody claimed.
-#[must_use]
-pub fn unknown(word: &str) -> String {
-    format!("unknown flag `{word}`")
-}
-
 /// The model-provider flags: `--provider`, `--model`, `--api-key-env`, `--ca-file`,
 /// `--provider-timeout`.
 #[derive(Debug, Default)]
@@ -109,9 +108,21 @@ impl ProviderFlags {
     /// # Errors
     /// One readable sentence.
     pub fn finish(self) -> Result<ProviderChoice, String> {
-        let spec = self
-            .spec
-            .ok_or_else(|| "--provider is required".to_string())?;
+        self.finish_with(environment)
+    }
+
+    /// [`Self::finish`] with the environment to read. A provider named on the command line takes nothing
+    /// from it: a key meant for one endpoint must not reach another.
+    fn finish_with(
+        mut self,
+        variable: impl Fn(&str) -> Option<String>,
+    ) -> Result<ProviderChoice, String> {
+        self.take_environment(variable)?;
+        let spec = self.spec.ok_or_else(|| {
+            format!(
+                "--provider is required (or set {PROVIDER_VARIABLE}): the model server to use, such as http://127.0.0.1:11434/v1. `aporia doctor` finds the ones running here"
+            )
+        })?;
         spec.check_flags(
             self.model.as_deref(),
             self.api_key_env.as_deref(),
@@ -127,17 +138,71 @@ impl ProviderFlags {
     }
 }
 
+impl ProviderFlags {
+    /// Take the provider from the environment when the command line named none.
+    fn take_environment(
+        &mut self,
+        variable: impl Fn(&str) -> Option<String>,
+    ) -> Result<(), String> {
+        if self.spec.is_none()
+            && let Some(value) = variable(PROVIDER_VARIABLE)
+        {
+            self.spec = Some(
+                ProviderSpec::parse(&value)
+                    .map_err(|reason| format!("{PROVIDER_VARIABLE}: {reason}"))?,
+            );
+            self.model = self.model.take().or_else(|| variable(MODEL_VARIABLE));
+            self.api_key_env = self
+                .api_key_env
+                .take()
+                .or_else(|| variable(API_KEY_ENV_VARIABLE));
+        }
+        Ok(())
+    }
+
+    /// The provider to look at, if one was named at all; unlike [`Self::finish`] the model may be missing.
+    ///
+    /// # Errors
+    /// The environment names something that is not a provider.
+    pub fn to_examine(mut self) -> Result<Option<ProviderChoice>, String> {
+        self.take_environment(environment)?;
+        Ok(self.spec.map(|spec| ProviderChoice {
+            spec,
+            model: self.model,
+            api_key_env: self.api_key_env,
+            ca_file: self.ca_file,
+            timeout_ms: self.timeout_ms.unwrap_or(DEFAULT_PROVIDER_TIMEOUT_MS),
+        }))
+    }
+}
+
+fn environment(name: &str) -> Option<String> {
+    std::env::var(name).ok().filter(|value| !value.is_empty())
+}
+
 /// A checked provider choice, ready to open.
 #[derive(Debug)]
 pub struct ProviderChoice {
     spec: ProviderSpec,
-    model: Option<String>,
+    pub model: Option<String>,
     api_key_env: Option<String>,
     ca_file: Option<PathBuf>,
     timeout_ms: u64,
 }
 
 impl ProviderChoice {
+    /// The models the endpoint says it has.
+    ///
+    /// # Errors
+    /// Why it could not be asked, as one sentence.
+    pub fn models(&self, timeout_ms: u64) -> Result<Vec<String>, String> {
+        self.spec.models(
+            self.api_key_env.as_deref(),
+            self.ca_file.as_deref(),
+            timeout_ms,
+        )
+    }
+
     /// Open the provider.
     ///
     /// # Errors
@@ -319,9 +384,9 @@ impl StartFlags {
         let project = self
             .project
             .ok_or_else(|| "a project directory is required".to_string())?;
-        let objective = self
-            .objective
-            .ok_or_else(|| "--objective is required".to_string())?;
+        let objective = self.objective.ok_or_else(|| {
+            "--objective is required: say in a sentence what to find out".to_string()
+        })?;
         if objective.trim().is_empty() || objective.len() > 4096 {
             return Err("--objective must be 1 to 4096 characters".to_string());
         }
@@ -450,12 +515,48 @@ mod tests {
         while let Some(word) = cursor.next_word() {
             if !start.accept(word, &mut cursor)? {
                 if word.starts_with("--") {
-                    return Err(unknown(word));
+                    return Err(format!("unknown flag `{word}`"));
                 }
                 start.positional(word)?;
             }
         }
         start.finish()
+    }
+
+    #[test]
+    fn the_environment_names_a_provider_only_when_the_command_line_does_not() {
+        let environment = |name: &str| match name {
+            PROVIDER_VARIABLE => Some("https://a.test/v1".to_string()),
+            MODEL_VARIABLE => Some("big".to_string()),
+            API_KEY_ENV_VARIABLE => Some("A_KEY".to_string()),
+            _ => None,
+        };
+        let read = |text: &str| {
+            let flags = words(text);
+            let mut provider = ProviderFlags::default();
+            let mut cursor = Cursor::new(&flags);
+            while let Some(word) = cursor.next_word() {
+                assert!(provider.accept(word, &mut cursor).unwrap());
+            }
+            provider
+        };
+        let all = read("").finish_with(environment).unwrap();
+        assert_eq!(all.model.as_deref(), Some("big"));
+        assert_eq!(all.api_key_env.as_deref(), Some("A_KEY"));
+        let other = read("--model small").finish_with(environment).unwrap();
+        assert_eq!(other.model.as_deref(), Some("small"));
+        // Another endpoint: neither the model nor, above all, the key comes along.
+        let elsewhere = read("--provider https://b.test/v1 --model x")
+            .finish_with(environment)
+            .unwrap();
+        assert_eq!(elsewhere.api_key_env, None);
+        assert!(
+            read("--provider https://b.test/v1")
+                .finish_with(environment)
+                .is_err()
+        );
+        let missing = read("").finish_with(|_| None).unwrap_err();
+        assert!(missing.contains("aporia doctor"), "{missing}");
     }
 
     #[test]
@@ -586,11 +687,12 @@ mod tests {
         assert_eq!(start(base).unwrap_err(), "a project directory is required");
         assert_eq!(
             start("proj --provider scripted:t.json").unwrap_err(),
-            "--objective is required"
+            "--objective is required: say in a sentence what to find out"
         );
-        assert_eq!(
-            start("proj --objective x").unwrap_err(),
-            "--provider is required"
+        assert!(
+            start("proj --objective x")
+                .unwrap_err()
+                .starts_with("--provider is required")
         );
         assert_eq!(
             start(&format!("a b {base}")).unwrap_err(),

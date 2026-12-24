@@ -1,0 +1,38 @@
+usage: aporia <command> [flags]
+
+Start here
+  doctor                      is this machine ready: sandbox, toolchains, model servers
+  demo                        a complete recorded investigation, run here for real; needs no model
+
+Investigate a project with a model
+  agent <project> --objective TEXT --provider PROVIDER
+                              read it, propose a plan, and once you approve it, work in a copy
+  agent list | report | status | diff | export | resume
+                              what became of it (`aporia agent --help`)
+  investigate <project> ...   the earlier one-pass form (`aporia investigate --help`)
+
+Measure where a computation can be trusted; no model involved
+  run <model.ap> [--budget N] [--program "<program> [args]"] [--timeout MS]
+      [--archive DIR] [--numerical-every N] [--differential-every N]
+      compile the model and run one campaign on it. A model that declares `output` values is
+      executed by the named program, one JSON request and response per line. The two rates
+      (default 11, 0 turns the channel off) say how often a point is re-run in f32 and through
+      the reference path; the summary lists what each channel did.
+  replay <archive-dir>        check an archive's integrity and reproduce its run
+  report <archive-dir>        print a stored run without executing anything
+  compare <dir-a> <dir-b>     say what differs between two stored runs
+      [--json] for the machine-readable form: every section, whether it could be
+      compared, and the counts — the text form prints only what moved
+  bench <command> [flags]     the measurement harness: list, verify, audit, reach, run,
+                              verdict, scan, explain, e2 (bare `bench` shows its own usage)
+
+  help                        show this text
+  version                     which build of aporia this is
+
+exit: 0 clean (or archives identical), 1 suspicious regions reported, 2 usage,
+      3 model not usable,
+      4 the program stopped answering (the map above is incomplete),
+      5 archive integrity failure, 6 archive intact but the run did not reproduce,
+      7 the run finished and the archive could not be written,
+      8 the two archives differ, 9 the two archives agree on what could be compared,
+      10 plan refused, 11 provider failure, 12 budget exhausted, 13 record write failure

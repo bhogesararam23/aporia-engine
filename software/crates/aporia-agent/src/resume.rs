@@ -404,6 +404,9 @@ fn replay_events(text: &str) -> Result<Replay, EngineError> {
                 ));
                 pending = None;
             }
+            // A plan sent back for changes: not decided, no longer waiting. The refusal of that version and
+            // the person's words are events of their own.
+            "approval.returned" => pending = None,
             "scope.expanded" => {
                 let program = pstr("program")?;
                 let limits = started

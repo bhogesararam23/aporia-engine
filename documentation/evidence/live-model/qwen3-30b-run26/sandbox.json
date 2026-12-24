@@ -1,0 +1,38 @@
+{
+  "files": [
+    {
+      "path": "README.md",
+      "bytes": 632,
+      "sha256": "45cf7d0ef848b416c66c74dc82d335e6fd14bba899df183efd16a8627eb0eda6"
+    },
+    {
+      "path": "baseline.json",
+      "bytes": 168,
+      "sha256": "5d1f92beca10c10aaf87734ece62b4e709a96c5b1a09df229d774e47aca8415f"
+    },
+    {
+      "path": "experiment.js",
+      "bytes": 691,
+      "sha256": "4d6a315981b5ef5d12992833ba32f6c1680d75f551ed9d824a9f410c5b38494d"
+    },
+    {
+      "path": "measurements.csv",
+      "bytes": 21,
+      "sha256": "a85234145e134cb0faef28792c5e25c7fab864f5bf8b074fe0ded49a968f8f2c"
+    },
+    {
+      "path": "pipeline.js",
+      "bytes": 1036,
+      "sha256": "143ab9064d459dad342034928a9ee1897628a5f226750211d3b8f0535f1cdde8"
+    },
+    {
+      "path": "tests/test_pipeline.js",
+      "bytes": 449,
+      "sha256": "6f4a412712695f3fff9046f5f2f822e5be2c1fbd2caa8641f1ad0816110c7a3e"
+    }
+  ],
+  "ignored": [
+    ".aporia"
+  ],
+  "total_bytes": 2997
+}

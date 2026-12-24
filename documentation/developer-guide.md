@@ -18,7 +18,7 @@ earlier claims in that same file.
 ## Layout
 
 ```
-software/crates/          the Rust crates, one concern each (the list is in the root README)
+software/crates/          the Rust crates, one concern each (listed below)
 software/benchmarks/      the corpus, the committed measurements (indexed in results/README.md),
                           the archives a ladder run wrote (git-ignored, regenerable)
 software/examples/        external programs in other languages, with their models
@@ -54,6 +54,54 @@ publishing none. The gate is one command and it has to print `0`:
 
 ```sh
 git ls-files | grep -c "^docs/"
+```
+
+The crates:
+
+```
+  aporia-ir         A-IR: three-address instructions, operands, counted loops, dimension algebra,
+                    canonical text form with bit-exact literals
+  aporia-dsl        the Aporia language: lexer, parser, unit checker, lowering to A-IR
+  aporia-runtime    scalar interpreter (the reference meaning),
+                    f64/f32 modes, traces, flags
+  aporia-numerics   double-double arithmetic, ulp/relative/cancellation metrics, splitmix64,
+                    a reference evaluator that shares no arithmetic with the runtime
+  aporia-properties probes, constraints, divergence, declared relations, inferred patterns,
+                    sensitivity
+  aporia-evidence   five evidence channels, calibration by excess over typical, correlation-aware
+                    noisy-OR fusion with provenance discounting
+  aporia-boundary   the Trust Atlas: adaptive bisection whose cells keep their measurements,
+                    labelling policy, boundary bands, CSV
+  aporia-search     acquisition families, Halton sampling, UCB meta-policy, the budgeted campaign
+                    driver, two-stage risk, findings
+  aporia-minimize   counterexample minimisation: ddmin over parameters, per-axis interval bisection,
+                    significant-digit reduction — each accepted only after re-verification
+  aporia-store      run archives: manifest, SHA-256 digests, fixed-record observations, findings,
+                    atlas CSV, bit-exact replay against the archive's own A-IR, and the comparison
+                    of two stored runs
+  aporia-bench      the measurement harness: corpus registry, ground truth, metrics, strategy
+                    comparison, verdict, explanation
+  aporia-adapter    the external-computation boundary: a child program, its line protocol, its
+                    failure modes, and an example solver to copy
+  aporia-sandbox    the investigation workspace and the execution boundary: a complete copy with a
+                    digest per file, path containment, argv-only execution, timeouts, output caps, a
+                    scrubbed environment and, on Linux, a measured private view (read-only toolchain,
+                    private home, no network, a seccomp filter, a Landlock ruleset and, where
+                    delegated, a cgroup), on macOS a probed Seatbelt profile, and on Windows a probed
+                    AppContainer inside a job object; each reports per protection whether it was enforced, unsupported,
+                    degraded or refused, and the view fails closed where it cannot be built
+  aporia-hardening  the platform calls the sandbox needs that have no safe wrapper: on Linux a seccomp
+                    system-call filter (denylist, and a measured allowlist) and a Landlock ruleset, on
+                    Unix closing inherited descriptors, on Windows an AppContainer profile with per-path access grants and a job object. The one crate in the
+                    workspace allowed `unsafe` (each use has a safety argument), and it depends only on
+                    `libc` and `windows-sys`; the rest of the workspace still forbids it
+  aporia-agent      the application layer: inspect, plan validation and evidence grounding, the
+                    provider boundary (scripted and local HTTP), the orchestrator, the hash-chained
+                    investigation journal and the host-generated report
+  aporia-cli        the command line: `aporia run <model.ap>` (optionally `--program`, `--archive`,
+                    `--numerical-every`, `--differential-every`),
+                    `aporia replay`, `aporia report`, `aporia compare`, `aporia bench`, and
+                    `aporia investigate`
 ```
 
 ## Build, test, gate
