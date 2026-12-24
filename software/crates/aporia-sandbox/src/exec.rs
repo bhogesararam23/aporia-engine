@@ -18,6 +18,7 @@ use crate::limits::{
     launcher_argv,
 };
 use aporia_store::digest::Sha256;
+use std::collections::VecDeque;
 use std::fmt::Write as _;
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -128,7 +129,9 @@ pub enum ExecStatus {
     Cancelled,
 }
 
-/// One captured stream: a retained prefix, a count and a digest of everything read.
+/// One captured stream, with a count and a digest of everything read. Of a stream longer than the limit the
+/// text has the beginning and the end, half of the limit each, and a line between them that says how much is
+/// missing: a test runner says what failed last, a compiler first.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Captured {
     pub text: String,
@@ -171,22 +174,65 @@ pub struct ExecOutcome {
 }
 
 struct CaptureState {
-    text: Vec<u8>,
+    head: Vec<u8>,
+    tail: VecDeque<u8>,
     bytes: u64,
     hasher: Sha256,
-    truncated: bool,
     done: bool,
 }
 
 impl CaptureState {
     fn new() -> Self {
         Self {
-            text: Vec::new(),
+            head: Vec::new(),
+            tail: VecDeque::new(),
             bytes: 0,
             hasher: Sha256::new(),
-            truncated: false,
             done: false,
         }
+    }
+
+    fn push(&mut self, read: &[u8], limit: u64) {
+        self.bytes = self.bytes.saturating_add(read.len() as u64);
+        self.hasher.update(read);
+        let limit = usize::try_from(limit).unwrap_or(usize::MAX);
+        let end = limit / 2;
+        let room = (limit - end)
+            .saturating_sub(self.head.len())
+            .min(read.len());
+        self.head.extend_from_slice(&read[..room]);
+        self.tail.extend(&read[room..]);
+        let over = self.tail.len().saturating_sub(end);
+        self.tail.drain(..over);
+    }
+
+    /// The text that was kept, and how many bytes were not.
+    fn text(&self) -> (String, u64) {
+        let kept = (self.head.len() + self.tail.len()) as u64;
+        let tail: Vec<u8> = self.tail.iter().copied().collect();
+        let missing = self.bytes - kept;
+        if missing == 0 {
+            let whole = [self.head.as_slice(), &tail].concat();
+            return (String::from_utf8_lossy(&whole).into_owned(), 0);
+        }
+        // The cuts are made at a byte, so a character split by one is dropped instead of shown as damage.
+        let head = match std::str::from_utf8(&self.head) {
+            Err(error) if error.error_len().is_none() => &self.head[..error.valid_up_to()],
+            _ => &self.head,
+        };
+        let start = tail
+            .iter()
+            .take(3)
+            .take_while(|byte| *byte & 0xC0 == 0x80)
+            .count();
+        (
+            format!(
+                "{}\n[{missing} bytes of output not kept]\n{}",
+                String::from_utf8_lossy(head),
+                String::from_utf8_lossy(&tail[start..])
+            ),
+            missing,
+        )
     }
 }
 
@@ -364,17 +410,7 @@ fn drain(mut reader: impl Read + Send + 'static, limit: u64, state: Arc<Mutex<Ca
                 Ok(0) | Err(_) => break,
                 Ok(read) => {
                     let mut state = state.lock().unwrap_or_else(PoisonError::into_inner);
-                    state.bytes = state.bytes.saturating_add(read as u64);
-                    state.hasher.update(&buffer[..read]);
-                    let room = limit.saturating_sub(state.text.len() as u64) as usize;
-                    if read <= room {
-                        state.text.extend_from_slice(&buffer[..read]);
-                    } else {
-                        if room > 0 {
-                            state.text.extend_from_slice(&buffer[..room]);
-                        }
-                        state.truncated = true;
-                    }
+                    state.push(&buffer[..read], limit);
                 }
             }
         }
@@ -389,12 +425,13 @@ fn snapshot(state: &Arc<Mutex<CaptureState>>) -> (Captured, bool) {
     for byte in digest {
         let _ = write!(sha256, "{byte:02x}");
     }
+    let (text, missing) = state.text();
     (
         Captured {
-            text: String::from_utf8_lossy(&state.text).into_owned(),
+            text,
             bytes: state.bytes,
             sha256,
-            truncated: state.truncated,
+            truncated: missing > 0,
         },
         state.done,
     )

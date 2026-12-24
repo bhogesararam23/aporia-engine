@@ -10,7 +10,9 @@ use super::result::{ArtifactRef, ErrorClass, ToolFailure, ToolOutput, ToolResult
 use super::{Tool, ToolContext, ToolMeta};
 use crate::json;
 use crate::scope::{Risk, validate_program};
-use aporia_sandbox::{ExecSpec, ExecStatus, LimitReport, ResourceLimits, exec_in_with_cancel};
+use aporia_sandbox::{
+    Captured, ExecOutcome, ExecSpec, ExecStatus, LimitReport, ResourceLimits, exec_in_with_cancel,
+};
 use aporia_store::Json;
 use aporia_store::digest::sha256_hex;
 use std::fmt::Write as _;
@@ -27,7 +29,11 @@ const MAX_OUTPUT_LIMIT: u64 = 1024 * 1024;
 const MAX_ARGV: usize = 32;
 const MAX_ENV: usize = 16;
 const MAX_ARTIFACTS: usize = 16;
-const EXCERPT: usize = 2000;
+const EXCERPT: usize = 6000;
+/// The line above a failed command's stdout, when it also wrote to stderr.
+pub(crate) const STDOUT: &str = "stdout:";
+/// What the lines about limits and isolation may take of a successful command's text.
+const HEADER: usize = 4 * 1024;
 
 /// The limits of one command as the record keeps them: what was asked, whether it was applied, and
 /// what is known not to be enforced. Never a claim of enforcement the sandbox did not make.
@@ -193,11 +199,11 @@ impl Tool for RunCommand {
                     // persisted record names the limits the command ran under.
                     let _ = writeln!(text, "limits: {}", outcome.limits.describe());
                     let _ = writeln!(text, "isolation: {}", outcome.isolation.describe());
-                    if !outcome.stdout.text.is_empty() {
-                        let _ = writeln!(text, "stdout:\n{}", outcome.stdout.text.trim_end());
-                    }
-                    if !outcome.stderr.text.is_empty() {
-                        let _ = writeln!(text, "stderr:\n{}", outcome.stderr.text.trim_end());
+                    let (stdout, stderr) = streams(&outcome, OUTPUT_LIMIT - HEADER);
+                    for (name, shown) in [("stdout", stdout), ("stderr", stderr)] {
+                        if !shown.is_empty() {
+                            let _ = writeln!(text, "{name}:\n{shown}");
+                        }
                     }
                     let artifacts = declared_artifacts(context, fields)?;
                     if !artifacts.is_empty() {
@@ -219,7 +225,7 @@ impl Tool for RunCommand {
                         artifacts,
                     });
                 }
-                let excerpt = excerpt(&outcome.stderr.text, &outcome.stdout.text);
+                let excerpt = excerpt(&outcome);
                 let mut message = format!("`{}` {}: {excerpt}", argv.join(" "), outcome.ended_by());
                 // A failing command's text is what the record keeps, so a limit that was not
                 // applied, or that is what ended the command, is named there; routine runs are not
@@ -255,9 +261,13 @@ impl Tool for RunCommand {
             ExecStatus::Timeout => Err(ToolFailure::new(
                 ErrorClass::Timeout,
                 format!(
-                    "`{}` did not finish within {timeout_ms} ms and was killed{}",
+                    "`{}` did not finish within {timeout_ms} ms and was killed{}{}",
                     argv.join(" "),
-                    longer(context, timeout_ms)
+                    longer(context, timeout_ms),
+                    match excerpt(&outcome) {
+                        said if said.trim().is_empty() => String::new(),
+                        said => format!("\nuntil then it wrote:\n{said}"),
+                    }
                 ),
             )
             .with_data(data)),
@@ -422,21 +432,27 @@ fn describe_artifact(path: &Path, display: &str) -> ArtifactRef {
     }
 }
 
-fn excerpt(stderr: &str, stdout: &str) -> String {
-    let source = if stderr.trim().is_empty() {
-        stdout
-    } else {
-        stderr
-    };
-    let trimmed = source.trim_end();
-    if trimmed.len() <= EXCERPT {
-        return trimmed.to_string();
+/// What a program wrote, stdout and stderr, in about `limit` bytes. Each gets half, and what one does not need
+/// goes to the other.
+fn streams(outcome: &ExecOutcome, limit: usize) -> (String, String) {
+    let (stdout, stderr) = (&outcome.stdout, &outcome.stderr);
+    let half = limit / 2;
+    let share = |other: &Captured| limit - other.text.trim_end().len().min(half);
+    (
+        crate::text::ends(&stdout.text, stdout.bytes, share(stderr)),
+        crate::text::ends(&stderr.text, stderr.bytes, share(stdout)),
+    )
+}
+
+/// The output of a command that failed, as its message carries it: stderr, and then stdout under its name,
+/// because a test runner reports there while its build writes to stderr.
+fn excerpt(outcome: &ExecOutcome) -> String {
+    let (stdout, stderr) = streams(outcome, EXCERPT);
+    match (stderr.trim().is_empty(), stdout.trim().is_empty()) {
+        (true, _) => stdout,
+        (false, true) => stderr,
+        (false, false) => format!("{stderr}\n{STDOUT}\n{stdout}"),
     }
-    let mut end = EXCERPT;
-    while !trimmed.is_char_boundary(end) {
-        end -= 1;
-    }
-    format!("{}\n[excerpt truncated]", &trimmed[..end])
 }
 
 fn merge(base: Json, extra: Json) -> Json {

@@ -317,3 +317,44 @@ fn a_node_program_gets_a_copy_of_node_modules_that_the_record_does_not_keep() {
     assert!(ended.journal.contains("dependencies.copied"));
     assert!(!ended.kept_modules, "the record kept node_modules");
 }
+
+#[test]
+fn a_failing_suite_says_what_failed_however_long_its_build_was() {
+    let Some(python) = installed(&["python3", "python"]) else {
+        eprintln!("skipped: this machine has no python interpreter");
+        return;
+    };
+    let temp = Temp::new("long");
+    let project = temp.path().join("project");
+    // The shape of `cargo test`: a long build on stderr, the results on stdout.
+    write(
+        &project.join("suite.py"),
+        "import sys, time\nfor n in range(3000):\n    print('Compiling part', n, file=sys.stderr)\nfor n in range(3000):\n    print('test', n, 'ok')\nprint('failures: the_one_that_matters', flush=True)\nprint('error: test failed', file=sys.stderr, flush=True)\nif len(sys.argv) > 1:\n    time.sleep(60)\nsys.exit(1)\n",
+    );
+    let ended = investigate(
+        &project,
+        &[python],
+        &[
+            (
+                "run_command",
+                format!(r#"{{"argv":["{python}","suite.py"]}}"#),
+            ),
+            (
+                "run_command",
+                format!(r#"{{"argv":["{python}","suite.py","hang"],"timeout_ms":3000}}"#),
+            ),
+        ],
+    );
+    for ran in ended.read("run_command") {
+        for expected in [
+            "Compiling part 0",
+            "error: test failed",
+            "test 0 ok",
+            "failures: the_one_that_matters",
+            "bytes not shown]",
+        ] {
+            assert!(ran.contains(expected), "no `{expected}` in {ran}");
+        }
+        assert!(ran.len() < 8000, "{}", ran.len());
+    }
+}

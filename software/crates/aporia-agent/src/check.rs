@@ -137,6 +137,9 @@ impl Ledger {
             ok,
             said: if ok {
                 String::new()
+            } else if class == Some("timeout") {
+                // Running out of time is the finding; the last thing it wrote is not.
+                telling_line(text.lines().next().unwrap_or_default())
             } else {
                 telling_line(text)
             },
@@ -528,7 +531,11 @@ fn program_run(call: &ToolCall) -> Option<Program> {
 /// The one line of a failure worth repeating. A compiler puts it first (`error...`), an interpreter's
 /// traceback puts it last.
 fn telling_line(text: &str) -> String {
+    // Where a program wrote to both, stderr comes first and says why it stopped.
+    let ending = format!("\n{}\n", crate::tools::command::STDOUT);
     let lines: Vec<&str> = text
+        .split_once(&ending)
+        .map_or(text, |(stderr, _)| stderr)
         .lines()
         .map(str::trim)
         .filter(|line| !line.is_empty() && !line.starts_with('['))

@@ -9,6 +9,10 @@ those are read later, possibly by another build.
 
 ### Changed behaviour you can see
 
+- **Long output keeps its end (#145).** The model was shown the first 2,000 bytes a failing command wrote to stderr,
+  and stdout only when stderr was empty. For a Rust crate with a few dependencies that was a list of `Compiling`
+  lines and no word of the failing tests. A failure now carries both streams, each with its beginning and its end
+  and the number of bytes missing between them, and so does a command that ran out of time.
 - **A project runs with its own dependencies (#140).** Its programs saw the packages of the machine, or none: a
   Node.js project failed on its first `require`, a Rust one could not resolve a crate, and a Python suite passed
   against another version than the project's. Programs now get the project's virtual environment, a copy of its
