@@ -1,0 +1,15 @@
+{
+  "schema": 1,
+  "id": "inv-1798111330",
+  "phase": "finished",
+  "status": "completed",
+  "objective": "find out why the reported variance is wrong, fix it, and check the fix",
+  "source": ".",
+  "provider": "openai-compatible http://127.0.0.1:8081/v1/chat/completions model qwen3-30b (timeout 3000000 ms)",
+  "started": "2026-12-24T11:22:10Z",
+  "updated": "2026-12-24T11:57:38Z",
+  "turns": 40,
+  "calls": 40,
+  "plan_version": 1,
+  "approved_version": 1
+}

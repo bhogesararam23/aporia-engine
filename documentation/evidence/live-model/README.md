@@ -12,6 +12,7 @@ says can be checked and not only read.
 | `qwen3-30b-run23/` | the same model from a fresh start: the same fix, a provider timeout that sealed the record, the record resumed, `finish` refused over a test nobody had run, the test run and found wrong, and then the project's own suite failing because the demonstration was broken (#134). Out of turns. With its workspace. |
 | `qwen3-30b-run24/` | the same model on the project with its test corrected: the right fix again, `finish` refused twice (an unrun test, which then failed; nothing run since it was put back), and the server's context window exceeded one step from the end. With its workspace. |
 | `qwen3-30b-run25/` | **the first blind run, and the first verified fix by a live model**: the project no longer says what is wrong; the model ruled out the sampler and the exact integral by running them, found the closing segment, fixed it in two lines and measured second-order convergence. 85 minutes, 37 calls, none refused. With its workspace. |
+| `qwen3-30b-run26/` | **the second blind run**, on the Node.js project and in a terminal: the divisor found, fixed in one line and measured, across a server that was killed and a resume. It also edited a recorded result by hand and left it inconsistent. 35 minutes, 40 calls. With its workspace. |
 
 **Runs 1 to 24 were not blind**: the project's own README named the defect and the remedy. Read them as evidence
 about the host and about carrying out a fix, not about finding one (`documentation/live-model.md`).

@@ -316,13 +316,9 @@ them; its own limits are in the next section, and the first slice keeps working 
 - **Approval is one-shot.** The model cannot add or change a task afterwards. A follow-up it suggests is
   recorded and reported, not executed. `aporia investigate` cannot resume an interrupted investigation
   (`aporia agent resume` can).
-- **No live language model was tested.** There was no provider key or local endpoint on the build
-  machine. The HTTP provider is tested against a local mock server, and the committed demonstration uses
-  a human-authored scripted transcript. The record labels a scripted provider as one; no live-model
-  quality claim is made. This was checked again for the isolation milestone: the environment held no
-  provider key and no OpenAI-compatible endpoint (only the coding session's own transport, which is not
-  one the provider can use), so tool calling against a real model, and how real models fail at it, remain
-  **unverified**.
+- **Live language models have been tried on local servers only**, in twenty-six runs of the demonstration
+  projects ([live-model.md](live-model.md)). The automated tests use a mock server and human-authored scripted
+  transcripts, and a record labels a scripted provider as one. No claim is made about how often a model succeeds.
 - **`aporia investigate` and `aporia agent` share one provider, and there is no vendor adapter.** `--provider`,
   `--model`, `--api-key-env` and `--ca-file` are parsed, checked and opened by one `ProviderSpec`, so the two
   commands cannot disagree about them: plain HTTP to a local endpoint, or HTTPS with a bearer key read from a
@@ -415,8 +411,8 @@ What the workbench does not claim, in the same spirit. Its contract is
   response and the retries together; a server that trickles bytes cannot extend it. A name lookup that
   blocks past the deadline is abandoned, not interrupted: its helper thread lives until the system
   resolver returns. Live models have been used only
-  on local servers over plain HTTP (`live-model.md`): one blind run found and fixed one planted defect, which
-  is an observation and not a claim about how often a model succeeds. The tests' demonstrations remain
+  on local servers over plain HTTP (`live-model.md`): two blind runs each found and fixed one planted defect,
+  which is an observation and not a claim about how often a model succeeds. The tests' demonstrations remain
   scripted transcripts.
 - **The conversation is bounded, the record is not.** Past 256 KiB of tool output the oldest results
   are elided from the conversation with a notice; the model re-reads them with the tools if it needs

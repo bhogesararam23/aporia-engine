@@ -86,9 +86,10 @@ A model on your own machine is slow, and has a small context window. If replies 
 
 - **It is early.** Version 0.1, one author.
 - **The evidence that a live model can do this is thin.** A 30B model on four CPU cores, not told what was wrong,
-  found the defect in the Python demonstration, fixed it and measured the fix, in 85 minutes. That is one run on
-  one small project, not a success rate, and the model ran none of the project's own tests. The 24 runs before it
-  were on projects whose text gave the defect away. [All of them are written up](documentation/live-model.md).
+  found the defect in the Python demonstration in 85 minutes and in the Node.js one in 35, fixed both and measured
+  the fixes. That is one run on each of two small projects, not a success rate. In the second it also edited a
+  recorded result by hand, which nothing but the diff shows. The 24 runs before were on projects whose text gave
+  the defect away. [All of them are written up](documentation/live-model.md).
 - **"Exited 0" is not "correct".** The host says what was run after a change and how it ended. Read the diff.
 - **The sandbox is strongest on Linux.** macOS has a narrower one. On Windows, toolchains do not run inside it
   yet: `--allow-degraded-sandbox` runs them with resource limits only, so use it on projects you trust.

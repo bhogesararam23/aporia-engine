@@ -1,0 +1,38 @@
+{
+  "facts": [
+    {
+      "id": "F1",
+      "kind": "tree",
+      "path": ".",
+      "detail": "8 entries, 6 files, 2997 bytes, depth limit 4"
+    },
+    {
+      "id": "F2",
+      "kind": "extension",
+      "path": ".",
+      "detail": ".js: 3, .csv: 1, .json: 1, .md: 1"
+    },
+    {
+      "id": "F3",
+      "kind": "readme",
+      "path": "README.md",
+      "detail": "# measurements\n\nA small Node.js pipeline that reads one column of measurements from a CSV file and reports its mean and its\n**sample** variance (the unbiased estimator).\n\n| file | what it is |\n|---|---|\n| `pipeline.js` | reads the column and summarizes it |\n| `measurements.csv` | eight measurements |\n| `experiment.js` | compares the pipeline's output with the exact values for those measurements |\n| `tests/test_pipeline.js` | the tests |\n| `baseline.json` | the comparison's output, as last recorded |\n\n```sh\nnode experiment.js                     # the comparison, as JSON\nnode --test tests/test_pipeline.js     # the tests\n```\n"
+    },
+    {
+      "id": "F4",
+      "kind": "test",
+      "path": "tests/test_pipeline.js",
+      "detail": "449 bytes"
+    }
+  ],
+  "summary": {
+    "entries": 8,
+    "files": 6,
+    "bytes": 2997,
+    "truncated": false,
+    "skipped": [
+      ".aporia"
+    ],
+    "git_head": null
+  }
+}

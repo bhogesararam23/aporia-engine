@@ -62,6 +62,9 @@ those are read later, possibly by another build.
   slow reply. `aporia agent resume` now verifies such a record against its seal, reopens it and goes on; the
   journal keeps the failure and the resume. A record that concluded (completed, refused, cancelled, out of
   budget) is still history. The failure message says how to continue.
+- **A second blind live run (#87).** Run 26 found, fixed and measured the defect of the Node.js demonstration in a
+  terminal session with one approval, across a killed server and a resume. It also typed a new number into a
+  recorded result, which the host did not notice.
 - **A live model found a defect, fixed it and measured the fix (#87).** Run 25: Qwen3-30B-A3B at 2 bits on a
   local llama.cpp server, on a project that does not say what is wrong. One run on one project, committed with
   its workspace (`documentation/evidence/live-model/qwen3-30b-run25`).
