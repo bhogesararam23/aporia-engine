@@ -273,13 +273,13 @@ does not is named as a divergence instead of being skipped.
 same spirit as the rest of this page. The iterative workbench (`aporia agent`) superseded several of
 them; its own limits are in the next section, and the first slice keeps working unchanged.
 
-- **The workspace copy is not isolation; the execution view is, on Linux and macOS.** The copy is path
+- **The workspace copy is not isolation; the execution view is.** The copy is path
   containment for the host's own tools. What confines an approved program is the view the launcher builds
   (a private root, the workspace writable, system and toolchain directories read-only, a private home and
   `/tmp`, no network, no capabilities, its own PID namespace), which `aporia investigate` and `aporia agent`
   now share and which is measured and reported on every command, protection by protection as
   `enforced`, `unsupported`, `degraded` or `refused`; see "The sandbox, honestly" in
-  [`agent-workbench.md`](agent-workbench.md). Where the view cannot be built (Windows, a Linux kernel
+  [`agent-workbench.md`](agent-workbench.md). Where the view cannot be built (a Windows toolchain that does not run in the container, a Linux kernel
   that refuses unprivileged user namespaces, a macOS whose Seatbelt profile does not apply) the program is **not run** unless the person started with
   `--allow-degraded-sandbox`, and then every result says `DEGRADED`. On top of the view, and alone where
   it is degraded, are the kernel resource limits (CPU time, memory, tasks, one file's size), applied by the
@@ -362,8 +362,8 @@ them; its own limits are in the next section, and the first slice keeps working 
 What the workbench does not claim, in the same spirit. Its contract is
 [`agent-workbench.md`](agent-workbench.md).
 
-- **The sandbox is a Linux user-namespace view or a macOS Seatbelt profile, not a virtual machine, and on Windows it is absent.**
-  The program runs as the user's own uid inside user, mount, PID, IPC, UTS and network namespaces with every
+- **The sandbox is a Linux user-namespace view, a macOS Seatbelt profile or a Windows AppContainer, not a virtual
+  machine, and on Windows the usual toolchains do not run in it.** On Linux the program runs as the user's own uid inside user, mount, PID, IPC, UTS and network namespaces with every
   capability dropped. The kernel is shared: a seccomp filter and a Landlock ruleset narrow what it
   will do for the program, but under the default **denylist** every system call it does not name
   (`ptrace` and the socket interface among them) still reaches the kernel, so a kernel bug there is an
@@ -375,7 +375,7 @@ What the workbench does not claim, in the same spirit. Its contract is
   `--allow-degraded-sandbox`). The paths exposed read-only are readable, and anything the program writes to
   the workspace or the private home persists for the next command. `--allow-network` is all or nothing for
   the session and hands the program the host's network, including loopback services (and abstract Unix
-  sockets, on a kernel whose Landlock is older than ABI 6). `--allow-host` narrows the grant to named hosts on Linux, through a proxy that judges the name in a `CONNECT` request and does not inspect the tunnel; there is none on macOS or Windows, where the choices are no network or the whole of it. The environment is still a name policy plus a short allowlist
+  sockets, on a kernel whose Landlock is older than ABI 6). `--allow-host` narrows the grant to named hosts on Linux and macOS, through a proxy that judges the name in a `CONNECT` request and does not inspect the tunnel; there is none on Windows, where the choices are no network or the whole of it. The environment is still a name policy plus a short allowlist
   (`PATH`, `HOME`, `LANG`, `LC_ALL`, `TMPDIR`, `TEMP`, `TMP`, `SYSTEMROOT`, `COMSPEC`, and on Windows
   `ProgramData`), and credential-shaped names are refused even when the model asks for them; a secret under
   an unrecognised name in the parent environment is a name-policy question, not a boundary.
@@ -397,7 +397,7 @@ What the workbench does not claim, in the same spirit. Its contract is
   environments that are not activated are not looked for. A Python environment is read-only, so a program that
   installs into it fails. An editable install whose build moves files about, or that has compiled parts, runs the
   parts that were built before. To download inside a session, grant the network: `--allow-network`, `--ask-network`
-  (the plan asks and you approve; still the host's whole network), or, on Linux, `--allow-host crates.io`.
+  (the plan asks and you approve), or, on Linux and macOS, `--allow-host crates.io`.
 - **Resume is journal replay, not process resurrection.** A call that started but never completed is
   reported as interrupted and never re-run; the side effects it may have had before the crash are not
   undone. A resume continues the conversation and the budgets, not the exact process state. The
@@ -430,7 +430,7 @@ What the workbench does not claim, in the same spirit. Its contract is
   not to link inside the sandbox (#118); the cause was measured on a runner (`rustc` finds `link.exe`
   through `%ProgramData%`, which the allowlist did not pass, so Git's `link` ran instead) and
   `ProgramData` alone is now on the Windows allowlist. Windows runs the demonstrations degraded, with
-  `--allow-degraded-sandbox`, because it has no enforced view.
+  `--allow-degraded-sandbox`, because toolchains do not run inside its container yet.
 
 ## Questions that come up
 

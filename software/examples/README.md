@@ -1,6 +1,14 @@
-# Example programs
+# Examples
 
-Files here are **not** part of APORIA. They are the other side of a boundary: programs that answer
+Two kinds: small projects for the agent to investigate, and programs for the instrument to question. To see the first
+kind at work without setting anything up, run `aporia demo`.
+
+- [Projects for the agent](#the-agents-demonstrations)
+- [Programs for the instrument](#programs-for-the-instrument)
+
+## Programs for the instrument
+
+These files are **not** part of APORIA. They are the other side of a boundary: programs that answer
 what APORIA asks and know nothing about why it asked. Each one demonstrates a different property of
 that boundary, which is the only reason to add a language to this repository.
 
@@ -20,7 +28,7 @@ crate's tests drive.
 `agent-demo/` (Python), `agent-demo-node/` and `agent-demo-rust/` are small projects for `aporia agent` to
 investigate. Each has a real defect that its own tests pass over. **What the defect is stands here and in
 `transcripts/`, never inside the projects**: an agent reads everything in the project it is given, and until
-run 25 (`documentation/live-model.md`) each README, a comment and a recorded transcript told it the answer.
+run 25 (`documentation/live-model.md`) each README, a comment and a scripted transcript told it the answer.
 A test, `the_demonstrations_do_not_give_their_defect_away`, keeps it that way.
 
 | project | the defect | how it shows |
@@ -33,8 +41,8 @@ A test, `the_demonstrations_do_not_give_their_defect_away`, keeps it that way.
 test double, not a model. What each leaves open for the backlog: non-uniform grids; how the two estimators
 differ as the sample grows; a window that contains `NaN` (the sort panics).
 
-**Windows:** the Rust demonstration is not run there. Inside the sandbox `cargo` compiles but `link.exe` fails,
-because the environment allowlist does not carry what the MSVC toolchain needs (#118).
+**Windows:** the demonstrations run there with `--allow-degraded-sandbox`, because toolchains such as `cargo` and `node` do not run
+inside the Windows container yet ([roadmap](../../documentation/roadmap.md)).
 
 ## Running one
 

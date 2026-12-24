@@ -41,7 +41,7 @@ integrity check of the record (`software/crates/aporia-cli/tests/agent_*.rs`).
 - [ ] a blind fix in the Rust demonstration, and enough different runs for a rate. A finding's quantities are
       checked against the evidence it cites (#129); a check for invented *content* without numbers is a research
       question.
-- [x] per-host network (`aporia agent --allow-host`, Linux): see §2, item 5
+- [x] per-host network (`aporia agent --allow-host`, Linux and macOS): see §2, item 5
 - [x] ask-before-network (`aporia agent --ask-network`): a plan asks for the host's network in its scope, a
       person approves it with the rest, and a revision that newly asks is put to them again. Tested through
       the real binary (granted when asked, denied when not asked, refused beyond the ceiling). What it does

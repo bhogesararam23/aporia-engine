@@ -1,0 +1,28 @@
+name: How it went on my project
+description: You ran an investigation. Good, bad or strange, one paragraph is enough
+labels: ["area: agent"]
+body:
+  - type: textarea
+    id: asked
+    attributes:
+      label: What did you ask, about what kind of project?
+      placeholder: A Python package of about 2,000 lines; "find out why the totals drift after a restart"
+    validations:
+      required: true
+  - type: textarea
+    id: went
+    attributes:
+      label: What did it do, and was it right?
+    validations:
+      required: true
+  - type: input
+    id: model
+    attributes:
+      label: Model, server and machine
+      placeholder: qwen3 30B on llama.cpp, 4 CPU cores
+    validations:
+      required: true
+  - type: textarea
+    id: stopped
+    attributes:
+      label: Where did you get stuck, or what would have saved you time?

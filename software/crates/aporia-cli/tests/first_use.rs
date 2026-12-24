@@ -116,13 +116,13 @@ fn the_demonstration_needs_nothing_but_the_binary() {
     }
     assert_eq!(out.status.code(), Some(1), "{shown}\n{err}");
     assert!(
-        shown.contains("the model's replies are a recording"),
+        shown.contains("no model is running, its replies are a script"),
         "{shown}"
     );
     assert!(shown.contains("investigation completed"), "{shown}");
     assert!(
         !shown.contains("none of the evidence"),
-        "the recording quotes a number it did not measure: {shown}"
+        "the script quotes a number it did not measure: {shown}"
     );
 
     // What the session suggests at its end works as printed, with nothing to fill in.

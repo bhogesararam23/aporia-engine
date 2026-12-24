@@ -34,8 +34,10 @@
 *.jsonl text eol=lf
 *.apx text eol=lf
 
+*.svg text eol=lf
 *.png binary
 *.jpg binary
+*.gif binary
 *.bin binary
 *.exe binary
 *.lib binary
@@ -53,3 +55,4 @@ LICENSE text eol=lf
 documentation/*.md text eol=lf
 software/examples/* text eol=lf
 *.yml text eol=lf
+*.cff text eol=lf

@@ -1,0 +1,33 @@
+name: Something went wrong
+description: The program did something it should not have, or did not do what it should
+labels: [bug]
+body:
+  - type: textarea
+    id: happened
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: command
+    attributes:
+      label: The command and what it printed
+      description: Never paste an API key. For an investigation, the end of `journal.jsonl` helps; it holds what the agent read from your project, so look at it first.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: doctor
+    attributes:
+      label: Output of `aporia doctor`
+      description: It names the version, the system, the toolchains and the model server.
+      render: text
+  - type: input
+    id: model
+    attributes:
+      label: Model and server, if it was an investigation
+      placeholder: qwen3 30B on llama.cpp, or none
+  - type: textarea
+    id: smallest
+    attributes:
+      label: The smallest project or model that shows it, if you can share one

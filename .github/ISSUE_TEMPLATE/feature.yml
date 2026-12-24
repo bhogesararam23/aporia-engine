@@ -1,0 +1,19 @@
+name: An idea
+description: Something it could do, or do differently
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What were you trying to do, and where did it stop you?
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like to happen?
+  - type: textarea
+    id: limit
+    attributes:
+      label: Does it touch a stated limit?
+      description: If it widens something that documentation/limitations.md says the program does not do, what evidence would show that it works?

@@ -6,14 +6,15 @@ belongs in this repository if something in it made the claim true.**
 
 ## What the repository is for
 
-APORIA looks at a scientific computation, spends an evaluation budget finding where its behaviour
-stops being trustworthy, and emits a Trust Atlas — TRUSTED / SUSPICIOUS / UNKNOWN over the parameter
-space — where every region carries replayable proof. The research question it exists to answer is
-whether a computation-aware, multi-evidence search localises regions of distrust with fewer
-executions than simpler exploration. Read
-[`software/benchmarks/results/README.md`](../software/benchmarks/results/README.md) before anything
-else: it contains the measured answer, the places the method does not work, and three corrections of
-earlier claims in that same file.
+It holds two things. The **agent** lets a language model investigate a project under rules that the program enforces:
+the model asks, a person approves, the host runs and records. The **instrument** looks at a computation, spends an
+evaluation budget finding where its behaviour stops being trustworthy, and emits a Trust Atlas, TRUSTED / SUSPICIOUS /
+UNKNOWN over the parameter space, where every region carries replayable proof.
+
+Before you change the agent, read [the agent workbench](agent-workbench.md) and what [real models did with
+it](live-model.md). Before you change the instrument, read
+[the measurements](../software/benchmarks/results/README.md): the research question, its answer, the places where the
+method does not work, and three corrections of earlier claims in that same file.
 
 ## Layout
 
@@ -95,13 +96,12 @@ The crates:
                     Unix closing inherited descriptors, on Windows an AppContainer profile with per-path access grants and a job object. The one crate in the
                     workspace allowed `unsafe` (each use has a safety argument), and it depends only on
                     `libc` and `windows-sys`; the rest of the workspace still forbids it
-  aporia-agent      the application layer: inspect, plan validation and evidence grounding, the
-                    provider boundary (scripted and local HTTP), the orchestrator, the hash-chained
-                    investigation journal and the host-generated report
-  aporia-cli        the command line: `aporia run <model.ap>` (optionally `--program`, `--archive`,
-                    `--numerical-every`, `--differential-every`),
-                    `aporia replay`, `aporia report`, `aporia compare`, `aporia bench`, and
-                    `aporia investigate`
+  aporia-agent      the application layer: the engine of `aporia agent`, its tools, scopes and approvals,
+                    plan validation and evidence grounding, the provider boundary (scripted, HTTP,
+                    HTTPS), the originals of changed files, resume, the hash-chained journal and the
+                    host-generated report; and the orchestrator of `aporia investigate`
+  aporia-cli        the command line: words, the terminal and exit statuses for every command in
+                    cli.md, and the demonstration that `aporia demo` carries inside the binary
 ```
 
 ## Build, test, gate
@@ -199,6 +199,40 @@ safety argument), clippy
 this is index-heavy numeric code and rules such as `cast_*` fire on the shape of the domain rather than on
 mistakes. CI uses current stable clippy, so a lint a newer clippy adds fails there before it surprises a
 machine on an older toolchain; `assert_is_empty` is allowed for that reason.
+
+### Documentation
+
+`documentation/` is Markdown that GitHub renders, diagrams included (Mermaid). `cargo test --release -p aporia-cli --test
+documentation` fails when a relative link, an anchor or a picture leads nowhere, when a picture has no description, when
+a page is missing from [the index](README.md), when [the command-line page](cli.md) and the program's help disagree about
+a flag, when a command in a code block uses a flag that does not exist, or when the crate diagram in
+[architecture](architecture.md#the-crates) is not what the `Cargo.toml` files say. Links to other sites are not checked.
+
+Write for somebody who does not know the project: say what a thing is before what it is called, put the command first
+and the explanation after it, and put a limit next to the claim that it limits.
+
+### Pictures and recordings
+
+Everything in `documentation/media/` is made by one command, from the real program:
+
+```sh
+cargo build --release -p aporia-cli
+python3 scripts/media/record.py             # all of them; name scenes to make only those
+```
+
+It needs node with Playwright and its Chromium, and ffmpeg. A scene is a list of shell commands in
+`scripts/media/record.py`. They run in a pseudo-terminal in a new directory, and what they print is drawn; nothing is
+typed in or coloured by hand but the prompt. The rules for a new one:
+
+- **Real output only.** A recording is slower than the program was and says so in its title bar, and a long output is
+  cut with a line that says how much is missing. A scene that uses a script in place of a model says so on the page.
+- **Nothing private.** Recording stops if the output holds the home directory or the checkout's path. The directory
+  the commands run in is visible, so give a neutral one with `--directory`.
+- **Describe it.** The text behind a picture has to tell the same to somebody who cannot see it.
+- **Record again when the output changes.** No test notices that a picture is out of date.
+
+`scripts/media/atlas.py` draws the map of a two-input model from any archive. Colours are blue and orange, which can be
+told apart with every common form of colour blindness.
 
 ## The crate edges, and why they are that way
 
