@@ -414,8 +414,9 @@ What the workbench does not claim, in the same spirit. Its contract is
   `--provider-timeout MS` (default 120 000), covering name lookup, connection, TLS handshake, request,
   response and the retries together; a server that trickles bytes cannot extend it. A name lookup that
   blocks past the deadline is abandoned, not interrupted: its helper thread lives until the system
-  resolver returns. No live model endpoint was available
-  on the build machine, so no live-model quality claim is made; the committed demonstrations remain
+  resolver returns. Live models have been used only
+  on local servers over plain HTTP (`live-model.md`): one blind run found and fixed one planted defect, which
+  is an observation and not a claim about how often a model succeeds. The tests' demonstrations remain
   scripted transcripts.
 - **The conversation is bounded, the record is not.** Past 256 KiB of tool output the oldest results
   are elided from the conversation with a notice; the model re-reads them with the tools if it needs

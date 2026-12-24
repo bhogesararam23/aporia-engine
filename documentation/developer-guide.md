@@ -351,8 +351,8 @@ is a rule the tooling enforces; each step exists because skipping it cost someth
    report (an allowed connection counted only when it closed) and one widening (a degraded run had the whole
    network): both fixed and tested.
 7. **Say what is not established, in the same commit as what is.** `documentation/live-model.md` records
-   that the larger-model runs ended on the session's memory limit and that no plan was approved; the
-   roadmap keeps #87 open. A correction to an earlier claim is made where the claim was, with the reason.
+   that its first twenty-four runs were not blind, because the project told the model the answer (#136), next to
+   what those runs do show. A correction to an earlier claim is made where the claim was, with the reason.
 8. **Merge with a merge commit** after the checks are green, so the history keeps the units, and write the
    issue references and the authorship trailers into it.
 

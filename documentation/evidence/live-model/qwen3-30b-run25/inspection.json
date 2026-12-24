@@ -1,0 +1,36 @@
+{
+  "facts": [
+    {
+      "id": "F1",
+      "kind": "tree",
+      "path": ".",
+      "detail": "7 entries, 6 files, 4885 bytes, depth limit 4"
+    },
+    {
+      "id": "F2",
+      "kind": "extension",
+      "path": ".",
+      "detail": ".py: 3, .json: 2, .md: 1"
+    },
+    {
+      "id": "F3",
+      "kind": "readme",
+      "path": "README.md",
+      "detail": "# trapezoid\n\nA small numerical integration package: a trapezoid rule over sampled points, and a convergence sweep that\nmeasures it against an integral known exactly.\n\n| file | what it is |\n|---|---|\n| `rule.py` | the trapezoidal integration rule, and the helpers that sample a function |\n| `params.json` | the parameters the sweep uses |\n| `experiment.py` | the convergence sweep: one JSON document of estimates, errors and observed order |\n| `tests/test_rule.py` | the tests |\n| `baseline.json` | the sweep's output, as last recorded |\n\nA trapezoid rule is second order: halving the step should divide the error by about four, so\n`observed_order` should be close to 2.\n\n```sh\npython experiment.py            # the sweep, as JSON\npython tests/test_rule.py       # the tests\n```\n"
+    },
+    {
+      "id": "F4",
+      "kind": "test",
+      "path": "tests/test_rule.py",
+      "detail": "995 bytes"
+    }
+  ],
+  "summary": {
+    "entries": 7,
+    "files": 6,
+    "bytes": 4885,
+    "truncated": false,
+    "skipped": [],
+    "git_head": null
+  }
+}

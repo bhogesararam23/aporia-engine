@@ -332,3 +332,32 @@ fn a_right_fix_with_a_test_nobody_ran_is_not_reported_as_clean() {
         ran.stdout
     );
 }
+
+#[test]
+fn the_record_of_the_blind_run_verifies_and_its_fix_ran_clean() {
+    let record = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../../documentation/evidence/live-model/qwen3-30b-run25");
+    let ran = aporia(&[
+        "agent".to_string(),
+        "report".to_string(),
+        record.display().to_string(),
+    ]);
+    for said in [
+        "outcome completed",
+        "verified journal chain",
+        "every program run after the last change exited 0",
+        "all 1 recorded edit(s) match the files on disk",
+    ] {
+        assert!(ran.stdout.contains(said), "{said}: {}", ran.stdout);
+    }
+    // What makes it a blind run: the project it was given does not name its defect.
+    let journal = std::fs::read_to_string(record.join("journal.jsonl")).expect("journal");
+    let before_the_plan = journal
+        .split("\"kind\":\"plan.")
+        .next()
+        .expect("a beginning")
+        .to_lowercase();
+    for word in ["the defect", "closing segment", "wrap"] {
+        assert!(!before_the_plan.contains(word), "{word}");
+    }
+}

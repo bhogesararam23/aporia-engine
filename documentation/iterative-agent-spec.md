@@ -134,12 +134,12 @@ v0.2 is done only when, through the actual application:
       loop, execution, file changes, tests and records (`software/examples/agent-demo`);
 - [x] `aporia investigate`, the instrument, the archives and all historical results still work
       and verify unchanged;
-- [ ] live-model support is tested against a real endpoint (**unverified**: no provider credential
-      or live endpoint was available on this machine. What *is* tested: the HTTPS provider runs
-      real TLS handshakes and full agent sessions against a local TLS endpoint with a test-only
-      certificate — wire shape, bearer credentials from a named environment variable, redaction of
-      echoed keys, bounded retries, and a scan proving the key never reaches the record. A live
-      vendor endpoint has not been exercised, and no live-model quality claim is made).
+- [x] live-model support is tested against a real endpoint: twenty-five sessions with real models on local
+      OpenAI-compatible servers, the last of them a defect found, fixed and measured without help
+      ([live-model.md](live-model.md)). A **hosted vendor's** endpoint has not been exercised; for HTTPS, real TLS
+      handshakes and full agent sessions run against a local endpoint with a test-only certificate (wire shape,
+      bearer credentials from a named environment variable, redaction of echoed keys, bounded retries, and a scan
+      proving the key never reaches the record).
 
 ## 6. Implementation status
 
