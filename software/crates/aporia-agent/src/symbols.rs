@@ -111,8 +111,7 @@ fn sources(root: &Path, wanted: Language) -> Vec<std::path::PathBuf> {
             };
             let path = entry.path();
             if kind.is_dir() {
-                let name = entry.file_name();
-                if !aporia_sandbox::IGNORED_DIRS.contains(&name.to_string_lossy().as_ref()) {
+                if !aporia_sandbox::is_left_out(&path) {
                     pending.push(path);
                 }
             } else if kind.is_file()

@@ -306,9 +306,10 @@ them; its own limits are in the next section, and the first slice keeps working 
   `HOME` is, so an approved interpreter run *without* the view can read the user's home directory. Under
   an enforced view `HOME` is a private directory, and `aporia agent --private-home` gives degraded-mode
   programs an empty `HOME` instead (opt-in; `investigate` has no such option).
-- **The copy is complete or refused.** Links and junctions are refused rather than followed; more than
-  20,000 files, 512 MiB total or 64 MiB in one file stops the copy. Caches, build output and version
-  control (`.git`, `target`, `node_modules`, virtual environments and tool caches) are omitted by name.
+- **The copy says what it does not have.** A link inside the project is a link in the copy. A link out of it, a
+  file over 64 MiB, a socket or a pipe is left out and named to the person, the model and the report. More than
+  20,000 files or 512 MiB in total stops the copy. Caches, build output, virtual environments and version control
+  are omitted. On Windows a link needs a privilege; without it the link is one of the things left out.
   The source itself is never written.
 - **The inspection is bounded.** Five thousand entries, four levels, and 4 KiB per manifest or model and
   2 KiB per README. The summary says when it truncated; facts are not a claim that an absent thing is

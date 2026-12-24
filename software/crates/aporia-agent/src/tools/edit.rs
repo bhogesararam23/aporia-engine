@@ -77,6 +77,32 @@ fn write_atomically(path: &Path, bytes: &[u8]) -> Result<(), String> {
     })
 }
 
+/// The file `path` names, for a tool that changes it. A path through a link is refused with the name of the
+/// real file: a change is recorded, reverted and exported under the path it was made to, so one file must
+/// not be changed under two names.
+fn editable(context: &ToolContext, path: &str) -> Result<std::path::PathBuf, ToolFailure> {
+    let sandbox = context.sandbox();
+    let resolved = sandbox
+        .resolve(path)
+        .map_err(|error| ToolFailure::new(ErrorClass::Denied, format!("{path}: {error}")))?;
+    let mut walked = sandbox.root().to_path_buf();
+    for part in Path::new(path).components() {
+        walked.push(part);
+        if fs::symlink_metadata(&walked).is_ok_and(|meta| meta.file_type().is_symlink()) {
+            let real = resolved
+                .strip_prefix(sandbox.root())
+                .unwrap_or(&resolved)
+                .to_string_lossy()
+                .replace('\\', "/");
+            return Err(ToolFailure::new(
+                ErrorClass::InvalidArguments,
+                format!("`{path}` goes through a link; the file is `{real}`, so change that"),
+            ));
+        }
+    }
+    Ok(resolved)
+}
+
 struct WriteFile {
     meta: ToolMeta,
 }
@@ -113,10 +139,7 @@ impl Tool for WriteFile {
                 format!("the content is over {MAX_CONTENT_BYTES} bytes"),
             ));
         }
-        let resolved = context
-            .sandbox()
-            .resolve(path)
-            .map_err(|error| ToolFailure::new(ErrorClass::Denied, format!("{path}: {error}")))?;
+        let resolved = editable(context, path)?;
         if resolved.is_dir() {
             return Err(ToolFailure::new(
                 ErrorClass::InvalidArguments,
@@ -185,10 +208,7 @@ impl Tool for DeleteFile {
     fn run(&self, context: &mut ToolContext, arguments: &Json) -> ToolResult {
         let fields = crate::json::fields(arguments).expect("validated object");
         let path = json::string(fields, "path")?;
-        let resolved = context
-            .sandbox()
-            .resolve(path)
-            .map_err(|error| ToolFailure::new(ErrorClass::Denied, format!("{path}: {error}")))?;
+        let resolved = editable(context, path)?;
         if !resolved.is_file() {
             return Err(ToolFailure::new(
                 ErrorClass::NotFound,
@@ -240,10 +260,7 @@ impl Tool for RevertFile {
     fn run(&self, context: &mut ToolContext, arguments: &Json) -> ToolResult {
         let fields = crate::json::fields(arguments).expect("validated object");
         let path = json::string(fields, "path")?;
-        let resolved = context
-            .sandbox()
-            .resolve(path)
-            .map_err(|error| ToolFailure::new(ErrorClass::Denied, format!("{path}: {error}")))?;
+        let resolved = editable(context, path)?;
         // The original bytes live in the source project, which the copy was made from and which
         // the agent never writes.
         let original = context.source().join(path);
@@ -352,10 +369,7 @@ impl Tool for EditFile {
     fn run(&self, context: &mut ToolContext, arguments: &Json) -> ToolResult {
         let fields = crate::json::fields(arguments).expect("validated object");
         let path = json::string(fields, "path")?;
-        let resolved = context
-            .sandbox()
-            .resolve(path)
-            .map_err(|error| ToolFailure::new(ErrorClass::Denied, format!("{path}: {error}")))?;
+        let resolved = editable(context, path)?;
         if !resolved.is_file() {
             return Err(ToolFailure::new(
                 ErrorClass::NotFound,

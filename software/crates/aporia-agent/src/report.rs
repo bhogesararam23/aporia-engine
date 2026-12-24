@@ -531,6 +531,8 @@ pub struct V2Summary<'a> {
     pub changes: &'a [FileChange],
     pub change_check: crate::check::ChangeCheck,
     pub failure: Option<&'a str>,
+    /// What the host said about the project when the session began.
+    pub notes: &'a [String],
     pub root: &'a std::path::Path,
     pub delivery: Option<&'a Delivery>,
     pub artifacts: &'a [crate::tools::ArtifactRef],
@@ -586,6 +588,13 @@ pub fn render_v2_report(summary: &V2Summary<'_>) -> String {
     }
 
     v2_backlog(&mut out, &summary.experiments);
+
+    if !summary.notes.is_empty() {
+        out.push_str("\n## The project as it was run\n");
+        for note in summary.notes {
+            let _ = writeln!(out, "\n{note}");
+        }
+    }
 
     out.push_str("\n## Changes in the workspace\n\n");
     if summary.changes.is_empty() {

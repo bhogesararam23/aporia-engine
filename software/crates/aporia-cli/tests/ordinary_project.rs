@@ -1,0 +1,172 @@
+//! A project nobody prepared for the agent (#144), through the real binary: links, directories with
+//! confusing names, and programs that need what their developer installed.
+
+use aporia_store::Json;
+use std::path::Path;
+
+mod common;
+use common::{Ran, Temp, aporia, isolation_flags};
+
+/// What an investigation of a project left behind.
+struct Ended {
+    ran: Ran,
+    /// Each completed tool call: its name and the text the model read.
+    results: Vec<(String, String)>,
+    report: String,
+    journal: String,
+}
+
+impl Ended {
+    /// The texts the model read from the calls of one tool.
+    fn read(&self, tool: &str) -> Vec<&str> {
+        self.results
+            .iter()
+            .filter(|(name, _)| name == tool)
+            .map(|(_, text)| text.as_str())
+            .collect()
+    }
+}
+
+/// A scripted investigation of `project` that has `programs` approved and then makes `calls`, each a tool
+/// name and its arguments as JSON.
+fn investigate(project: &Path, programs: &[&str], calls: &[(&str, String)]) -> Ended {
+    let list = programs
+        .iter()
+        .map(|program| format!("\"{program}\""))
+        .collect::<Vec<_>>()
+        .join(",");
+    let plan = format!(
+        r#"{{"objective":"o","gaps":[{{"id":"G1","title":"t","priority":"critical","why":"w","condition":"c","evidence":["F1"]}}],"tasks":[{{"id":"T1","title":"t","question":"q","gap_ids":["G1"],"depends_on":[],"method":"m","expected_evidence":"e","success_criteria":"s","estimated_cost":"c","risk":"r"}}],"scope":{{"allow_exec":[{list}],"allow_write":true,"max_turns":20,"max_tool_calls":30,"timeout_ms":600000}},"success_criteria":"s"}}"#
+    );
+    let finish = r#"{"summary":"s","next_steps":[],"unresolved":["u"]}"#.to_string();
+    let mut all = vec![("list_files", "{}".to_string()), ("propose_plan", plan)];
+    all.extend(calls.iter().cloned());
+    // The first close can be refused when nothing ran after a change.
+    all.extend([("finish", finish.clone()), ("finish", finish)]);
+    let responses: Vec<String> = all
+        .iter()
+        .enumerate()
+        .map(|(index, (name, arguments))| {
+            format!(
+                r#"{{"content":null,"tool_calls":[{{"id":"c{index}","name":"{name}","arguments":{arguments}}}]}}"#
+            )
+        })
+        .collect();
+    let work = Temp::new("ordinary");
+    let transcript = work.path().join("transcript.json");
+    std::fs::write(
+        &transcript,
+        format!(r#"{{"responses":[{}]}}"#, responses.join(",")),
+    )
+    .expect("transcript");
+    let mut flags: Vec<String> = [
+        "agent",
+        &project.display().to_string(),
+        "--objective",
+        "o",
+        "--allow-write",
+        "--batch",
+        "--provider",
+        &format!("scripted:{}", transcript.display()),
+        "--workdir",
+        &work.path().join("inv").display().to_string(),
+    ]
+    .iter()
+    .map(ToString::to_string)
+    .collect();
+    for program in programs {
+        flags.extend(["--allow-exec".to_string(), (*program).to_string()]);
+    }
+    flags.extend(isolation_flags());
+    let ran = aporia(&flags);
+    let record = std::fs::read_dir(work.path().join("inv"))
+        .unwrap_or_else(|_| panic!("no record: {}", ran.stderr))
+        .filter_map(Result::ok)
+        .map(|entry| entry.path())
+        .next()
+        .expect("a record");
+    let journal = std::fs::read_to_string(record.join("journal.jsonl")).expect("journal");
+    let mut results = Vec::new();
+    for line in journal.lines() {
+        let event = Json::parse(line).expect("an event");
+        if event.get("kind").and_then(Json::as_str) != Some("tool.completed") {
+            continue;
+        }
+        let text = |key: &str| {
+            event
+                .get("payload")
+                .and_then(|payload| payload.get(key))
+                .and_then(Json::as_str)
+                .unwrap_or_default()
+                .to_string()
+        };
+        results.push((text("name"), text("text")));
+    }
+    let report = std::fs::read_to_string(record.join("report.md")).unwrap_or_default();
+    Ended {
+        ran,
+        results,
+        report,
+        journal,
+    }
+}
+
+#[test]
+fn a_source_directory_called_target_is_part_of_the_project() {
+    let temp = Temp::new("target");
+    let project = temp.path().join("project");
+    std::fs::create_dir_all(project.join("src/target")).expect("directories");
+    std::fs::write(project.join("src/target/index.js"), "exports.x = 1;\n").expect("file");
+
+    let ended = investigate(
+        &project,
+        &[],
+        &[("read_file", r#"{"path":"src/target/index.js"}"#.to_string())],
+    );
+
+    let read = ended.read("read_file");
+    assert!(read[0].contains("exports.x"), "{read:?}");
+    // Nothing to say about an ordinary project, so nothing is said.
+    assert!(!ended.journal.contains("\"notes\""), "{}", ended.journal);
+    assert!(!ended.report.contains("The project as it was run"));
+    assert_eq!(ended.ran.code, Some(0), "{}", ended.ran.stderr);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_project_with_links_is_investigated_and_what_was_left_out_is_said() {
+    use std::os::unix::fs::symlink;
+    let temp = Temp::new("links");
+    let project = temp.path().join("project");
+    std::fs::create_dir_all(&project).expect("directory");
+    std::fs::write(project.join("AGENTS.md"), "be kind\n").expect("file");
+    symlink("AGENTS.md", project.join("CLAUDE.md")).expect("link");
+    symlink("/etc/hostname", project.join("host")).expect("link");
+
+    let ended = investigate(
+        &project,
+        &[],
+        &[
+            ("read_file", r#"{"path":"CLAUDE.md"}"#.to_string()),
+            (
+                "write_file",
+                r#"{"path":"CLAUDE.md","content":"be rude\n"}"#.to_string(),
+            ),
+        ],
+    );
+
+    let read = ended.read("read_file");
+    assert!(read[0].contains("be kind"), "{read:?}");
+    let refused = ended.read("write_file")[0];
+    assert!(refused.contains("the file is `AGENTS.md`"), "{refused}");
+    for told in [&ended.ran.stdout, &ended.report, &ended.journal] {
+        assert!(
+            told.contains("host: it is a link out of the project"),
+            "{told}"
+        );
+    }
+    assert_eq!(
+        std::fs::read_to_string(project.join("AGENTS.md")).expect("file"),
+        "be kind\n"
+    );
+}

@@ -9,6 +9,12 @@ those are read later, possibly by another build.
 
 ### Changed behaviour you can see
 
+- **A symbolic link no longer stops a session (#141).** One that stays inside the project is a link in the copy, and
+  a change through it is refused with the name of the real file. One that leaves the project is still never
+  followed. It is left out and named at the start, to the model and in the report, and so is a file over the size
+  limit, which also used to end the session. Any directory with a `pyvenv.cfg` counts as a virtual environment.
+- **A source directory called `target` or `venv` is copied (#142).** It was skipped by its name alone. `target` is
+  now build output only beside a manifest that produces one, or when it carries a cache marker.
 - **A program may use every core, and a slow test suite may finish (#143).** The CPU limit of a command was its
   timeout, whatever the number of cores, so four busy threads were killed after 15 of their 60 seconds. It now
   counts the cores. A command may ask for up to thirty minutes (was five) and never gets more than the session

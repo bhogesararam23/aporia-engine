@@ -9,7 +9,7 @@ use super::result::{ErrorClass, ToolFailure, ToolOutput, ToolResult};
 use super::{Tool, ToolContext, ToolMeta};
 use crate::json;
 use crate::scope::Risk;
-use aporia_sandbox::{IGNORED_DIRS, PathError};
+use aporia_sandbox::PathError;
 use aporia_store::Json;
 use aporia_store::digest::sha256_hex;
 use std::fmt::Write as _;
@@ -494,8 +494,7 @@ pub(super) fn walk_files(root: &Path, directory: &Path, cap: usize) -> (Vec<Stri
                 continue;
             }
             if metadata.is_dir() {
-                let name = entry.file_name();
-                if IGNORED_DIRS.contains(&name.to_string_lossy().as_ref()) {
+                if aporia_sandbox::is_left_out(&entry.path()) {
                     continue;
                 }
                 stack.push(entry.path());

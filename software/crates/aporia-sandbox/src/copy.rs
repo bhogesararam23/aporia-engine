@@ -2,9 +2,9 @@
 //!
 //! The copy is the isolation boundary this slice can actually guarantee: the source is read and
 //! never written, and every regular file that is project content arrives with a digest. Caches,
-//! version-control data and build output are omitted by name; anything else that cannot be copied
-//! faithfully -- a link, a socket, a file past the limit -- stops the copy instead of quietly
-//! producing a project that is not the one the user named.
+//! version-control data and build output are omitted. A link that stays inside the project is a link in
+//! the copy. What cannot be copied faithfully -- a link that leaves the project, a socket, a file past the
+//! limit -- is left out and named in the report, so that nobody takes the copy for the whole project.
 
 use crate::path::{PathError, canonical_ish, resolve};
 use aporia_store::digest::sha256_hex;
@@ -12,15 +12,12 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 /// Directory names that are never project content, at any depth.
-///
-/// The inspection stage uses the same list, so the facts a model sees describe the tree it can
-/// actually read and run.
-pub const IGNORED_DIRS: &[&str] = &[
+const ALWAYS_LEFT_OUT: &[&str] = &[
     ".git",
-    "target",
     "node_modules",
     ".venv",
-    "venv",
+    ".tox",
+    ".nox",
     "__pycache__",
     ".mypy_cache",
     ".pytest_cache",
@@ -30,6 +27,30 @@ pub const IGNORED_DIRS: &[&str] = &[
     ".scratch",
     ".bootstrap",
 ];
+
+/// Whether the directory (or the link in place of one) at `path` is a cache, an environment, build output
+/// or version-control data, and not project content.
+///
+/// The inspection and the tools ask the same question, so what a model is told describes the tree it can
+/// read and run. A name that people also give to source is judged by what is there: `target` is build
+/// output beside a manifest that produces one or when the tool that made it marked it, and any directory
+/// with a `pyvenv.cfg` is a virtual environment, whatever it is called.
+#[must_use]
+pub fn is_left_out(path: &Path) -> bool {
+    let Some(name) = path.file_name().map(|name| name.to_string_lossy()) else {
+        return false;
+    };
+    if ALWAYS_LEFT_OUT.contains(&name.as_ref()) || path.join("pyvenv.cfg").is_file() {
+        return true;
+    }
+    name == "target"
+        && (path.join("CACHEDIR.TAG").is_file()
+            || path.parent().is_some_and(|parent| {
+                ["Cargo.toml", "pom.xml", "build.sbt"]
+                    .iter()
+                    .any(|manifest| parent.join(manifest).is_file())
+            }))
+}
 
 /// How much may be copied. The defaults are the slice's limits, not a claim that larger projects
 /// are unsupported; a refusal names the number so the user can decide what to do.
@@ -63,8 +84,18 @@ pub struct FileRecord {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CopyReport {
     pub files: Vec<FileRecord>,
+    /// Directories that are not project content.
     pub ignored: Vec<String>,
+    /// Project content the copy does not have, with the reason.
+    pub left_out: Vec<LeftOut>,
     pub total_bytes: u64,
+}
+
+/// One entry of the project that is not in the copy.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LeftOut {
+    pub path: String,
+    pub reason: String,
 }
 
 /// Why the source could not become a workspace.
@@ -85,14 +116,6 @@ pub enum SandboxError {
         found: u64,
         limit: u64,
     },
-    FileTooLarge {
-        path: String,
-        bytes: u64,
-        limit: u64,
-    },
-    /// A link or junction. Following one could copy or later run content outside the source.
-    ReparsePoint(String),
-    UnsupportedFileType(String),
     Io {
         path: PathBuf,
         action: &'static str,
@@ -126,19 +149,6 @@ impl std::fmt::Display for SandboxError {
                 f,
                 "the source needs at least {found} bytes; the copy limit is {limit}"
             ),
-            Self::FileTooLarge { path, bytes, limit } => write!(
-                f,
-                "{path} is {bytes} bytes; one copied file may be at most {limit}"
-            ),
-            Self::ReparsePoint(path) => write!(
-                f,
-                "{path} is a link or junction; the copy refuses to follow content out of the source \
-                 (remove it, or move it out of the project; links named like an ignored directory, \
-                 such as .venv or node_modules, are skipped)"
-            ),
-            Self::UnsupportedFileType(path) => {
-                write!(f, "{path} is not a regular file or a directory")
-            }
             Self::Io {
                 path,
                 action,
@@ -215,12 +225,7 @@ impl Sandbox {
             .strip_prefix(&source_canonical)
             .ok()
             .and_then(|relative| relative.components().next())
-            .is_some_and(|component| match component {
-                std::path::Component::Normal(name) => {
-                    IGNORED_DIRS.contains(&name.to_string_lossy().as_ref())
-                }
-                _ => false,
-            });
+            .is_some_and(|first| is_left_out(&source_canonical.join(first)));
         if source_canonical.starts_with(&workspace_near)
             || (workspace_near.starts_with(&source_canonical) && !inside_ignored)
         {
@@ -245,10 +250,12 @@ impl Sandbox {
         })?;
 
         let mut copier = Copier {
+            root: source_canonical.clone(),
             limits,
             report: CopyReport {
                 files: Vec::new(),
                 ignored: Vec::new(),
+                left_out: Vec::new(),
                 total_bytes: 0,
             },
         };
@@ -273,6 +280,7 @@ impl Sandbox {
 }
 
 struct Copier {
+    root: PathBuf,
     limits: CopyLimits,
     report: CopyReport,
 }
@@ -313,22 +321,20 @@ impl Copier {
                 })?;
             let file_type = metadata.file_type();
             let is_link = is_reparse_point(&metadata) || file_type.is_symlink();
-            // A link with an ignored name (`.venv`, `node_modules`, `target`, …) is skipped like the
-            // directory it stands for. The refusal below is for links the copy would otherwise
-            // have to follow or reproduce, not for names it was never going to copy.
-            if is_link && IGNORED_DIRS.contains(&name.to_string_lossy().as_ref()) {
+            if (is_link || file_type.is_dir()) && is_left_out(&child_source) {
                 self.report.ignored.push(display);
                 continue;
             }
             if is_link {
-                return Err(SandboxError::ReparsePoint(display));
+                if let Err(reason) = self.copy_link(&child_source, &child_destination, relative) {
+                    self.report.left_out.push(LeftOut {
+                        path: display,
+                        reason,
+                    });
+                }
+                continue;
             }
             if file_type.is_dir() {
-                let name_text: &str = &name.to_string_lossy();
-                if IGNORED_DIRS.contains(&name_text) {
-                    self.report.ignored.push(display);
-                    continue;
-                }
                 fs::create_dir_all(&child_destination).map_err(|error| SandboxError::Io {
                     path: child_destination.clone(),
                     action: "create a directory",
@@ -338,12 +344,46 @@ impl Copier {
                 continue;
             }
             if !file_type.is_file() {
-                return Err(SandboxError::UnsupportedFileType(display));
+                self.report.left_out.push(LeftOut {
+                    path: display,
+                    reason: "it is not a regular file".to_string(),
+                });
+                continue;
             }
 
             self.copy_file(&child_source, &child_destination, display, &metadata)?;
         }
         Ok(())
+    }
+
+    /// Make the same link in the copy, when what it stands for is in the copy too. The link is written anew
+    /// from where its target really is, so no spelling of it can lead out of the workspace. `directory` is
+    /// the one holding the link, relative to the project.
+    fn copy_link(&self, source: &Path, destination: &Path, directory: &Path) -> Result<(), String> {
+        let target = source
+            .canonicalize()
+            .map_err(|_| "it is a link to something that does not exist".to_string())?;
+        let inside = target
+            .strip_prefix(&self.root)
+            .map_err(|_| "it is a link out of the project".to_string())?;
+        let mut ancestor = self.root.clone();
+        for part in inside.components() {
+            ancestor.push(part);
+            if is_left_out(&ancestor) {
+                return Err("it is a link into a directory that is not copied".to_string());
+            }
+        }
+        let mut link = PathBuf::new();
+        // Counted on the real directory: the one the link was found in was reached without a link.
+        for _ in directory.components() {
+            link.push("..");
+        }
+        link.push(inside);
+        if link.as_os_str().is_empty() {
+            link.push(".");
+        }
+        make_link(&link, destination, target.is_dir())
+            .map_err(|error| format!("this machine would not make a link: {error}"))
     }
 
     fn copy_file(
@@ -355,11 +395,14 @@ impl Copier {
     ) -> Result<(), SandboxError> {
         let bytes = metadata.len();
         if bytes > self.limits.max_file_bytes {
-            return Err(SandboxError::FileTooLarge {
+            self.report.left_out.push(LeftOut {
                 path: display,
-                bytes,
-                limit: self.limits.max_file_bytes,
+                reason: format!(
+                    "it is {bytes} bytes, and one copied file may be at most {}",
+                    self.limits.max_file_bytes
+                ),
             });
+            return Ok(());
         }
         let found = self.report.files.len() + 1;
         if found > self.limits.max_files {
@@ -412,6 +455,20 @@ impl Copier {
 
 fn display_path(path: &Path) -> String {
     path.to_string_lossy().replace('\\', "/")
+}
+
+#[cfg(unix)]
+fn make_link(target: &Path, link: &Path, _directory: bool) -> std::io::Result<()> {
+    std::os::unix::fs::symlink(target, link)
+}
+
+#[cfg(windows)]
+fn make_link(target: &Path, link: &Path, directory: bool) -> std::io::Result<()> {
+    if directory {
+        std::os::windows::fs::symlink_dir(target, link)
+    } else {
+        std::os::windows::fs::symlink_file(target, link)
+    }
 }
 
 #[cfg(windows)]

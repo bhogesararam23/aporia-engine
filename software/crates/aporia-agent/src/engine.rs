@@ -17,6 +17,7 @@ use crate::provider::{Message, ModelProvider, ModelResponse, ToolCall, ToolSchem
 use crate::record::RecordDir;
 use crate::scope::{ApprovalKind, ApprovalRequest, Decision, Risk, Scope, ScopeLimits};
 use crate::session::{Phase, SessionStatus};
+use crate::text::one_line;
 use crate::tools::{
     ArtifactRef, Begin, InvocationTable, Registry, Session, ToolContext, ToolResult,
 };
@@ -287,6 +288,8 @@ pub struct Engine {
     /// How many messages this process began with. Replies from before a resume came from a server that may
     /// have been restarted since, so they are not held against this one.
     pub(crate) opened_with: usize,
+    /// What the host said about the project when the session began (`opening_notes`).
+    pub(crate) notes: Vec<String>,
     /// The tools the last request offered, so that a call to one that was left out (withheld for a
     /// stall, or while a plan is overdue) is refused and not run. `None` before the first request.
     pub(crate) offered: Option<Vec<String>>,
@@ -355,7 +358,8 @@ impl Engine {
             );
         }
 
-        let messages = vec![
+        let notes: Vec<String> = left_out_note(&copy).into_iter().collect();
+        let mut messages = vec![
             Message::system(crate::prompt::system_v2(
                 &config.allow_exec,
                 config.allow_write,
@@ -368,6 +372,8 @@ impl Engine {
                 !config.allow_exec.is_empty(),
             )),
         ];
+
+        messages.extend(notes.iter().map(Message::user));
 
         let mut started_fields = vec![
             ("objective", Json::text(&config.objective)),
@@ -390,6 +396,9 @@ impl Engine {
         // always did.
         if config.context_limit != crate::context::CONTEXT_LIMIT {
             started_fields.push(("context_limit", Json::count(config.context_limit as u64)));
+        }
+        if !notes.is_empty() {
+            started_fields.push(("notes", Json::Arr(notes.iter().map(Json::text).collect())));
         }
         record
             .journal_mut()
@@ -414,6 +423,7 @@ impl Engine {
             resume_calls: Vec::new(),
             failed_signatures: std::collections::BTreeMap::new(),
             opened_with: 0,
+            notes,
             offered: None,
             turns: 0,
             calls: 0,
@@ -427,6 +437,12 @@ impl Engine {
         };
         engine.checkpoint()?;
         Ok(engine)
+    }
+
+    /// What the host told the model about the project before anything began, for the person to read too.
+    #[must_use]
+    pub fn opening_notes(&self) -> &[String] {
+        &self.notes
     }
 
     /// A message from the user, journalled and added to the conversation at once. The model
@@ -970,6 +986,7 @@ impl Engine {
             changes: &self.investigation.changes,
             change_check: self.investigation.change_check(),
             failure: self.failure.as_deref(),
+            notes: &self.notes,
             root: self.record.root(),
             delivery: self.investigation.delivery.as_ref(),
             artifacts: &self.artifacts,
@@ -1791,7 +1808,7 @@ fn calls_json(calls: &[ToolCall]) -> Json {
 }
 
 fn copy_json(copy: &CopyReport) -> Json {
-    Json::object(vec![
+    let mut fields = vec![
         (
             "files",
             Json::Arr(
@@ -1812,5 +1829,43 @@ fn copy_json(copy: &CopyReport) -> Json {
             Json::Arr(copy.ignored.iter().map(Json::text).collect()),
         ),
         ("total_bytes", Json::count(copy.total_bytes)),
-    ])
+    ];
+    if !copy.left_out.is_empty() {
+        fields.push((
+            "left_out",
+            Json::Arr(
+                copy.left_out
+                    .iter()
+                    .map(|entry| {
+                        Json::object(vec![
+                            ("path", Json::text(&entry.path)),
+                            ("reason", Json::text(&entry.reason)),
+                        ])
+                    })
+                    .collect(),
+            ),
+        ));
+    }
+    Json::object(fields)
+}
+
+/// What the model and the person are told about content the copy does not have; `None` when it has all.
+fn left_out_note(copy: &CopyReport) -> Option<String> {
+    const NAMED: usize = 12;
+    if copy.left_out.is_empty() {
+        return None;
+    }
+    let mut lines: Vec<String> = copy
+        .left_out
+        .iter()
+        .take(NAMED)
+        .map(|entry| format!("- {}: {}", one_line(&entry.path), entry.reason))
+        .collect();
+    if copy.left_out.len() > NAMED {
+        lines.push(format!("- and {} more", copy.left_out.len() - NAMED));
+    }
+    Some(format!(
+        "Not in the workspace, although the project has it:\n{}",
+        lines.join("\n")
+    ))
 }

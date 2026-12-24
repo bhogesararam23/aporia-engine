@@ -150,6 +150,9 @@ pub fn command(flags: &[String], out: &mut dyn Write, err: &mut dyn Write) -> Ex
         start.project.display(),
         engine.record_root().display()
     );
+    for note in engine.opening_notes() {
+        let _ = writeln!(out, "{note}");
+    }
     converse(&mut engine, args.pace, out, err)
 }
 
