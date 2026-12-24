@@ -42,6 +42,12 @@ struct Args {
 
 /// The command. `out` is for progress and reports, `err` for refusals.
 pub fn command(flags: &[String], out: &mut dyn Write, err: &mut dyn Write) -> Exit {
+    // Plans and reports hold text a model wrote; none of it may drive the terminal.
+    let (mut out, mut err) = (
+        crate::terminal::Plain::new(out),
+        crate::terminal::Plain::new(err),
+    );
+    let (out, err): (&mut dyn Write, &mut dyn Write) = (&mut out, &mut err);
     if flags.first().map(String::as_str) == Some("report") {
         return report_command(&flags[1..], out, err);
     }

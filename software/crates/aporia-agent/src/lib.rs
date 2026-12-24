@@ -36,6 +36,7 @@ pub mod scope;
 pub mod session;
 pub mod symbols;
 mod testfile;
+pub mod text;
 pub mod tools;
 
 pub use events::Event;

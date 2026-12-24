@@ -21,6 +21,7 @@
 //! `report` or `compare` requires a corpus to exist.
 
 pub mod agent;
+mod approval;
 pub mod archive;
 pub mod bench;
 pub mod compare;
@@ -29,5 +30,7 @@ pub mod investigate;
 pub mod replay;
 pub mod report;
 pub mod run;
+mod session;
+mod terminal;
 
 pub use run::Exit;

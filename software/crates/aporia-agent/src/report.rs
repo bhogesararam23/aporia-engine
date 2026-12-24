@@ -9,6 +9,7 @@ use crate::execute::{Artifact, TaskResult};
 use crate::investigation::{Experiment, FileChange};
 use crate::orchestrator::{Delivery, Outcome, RunReport, Suggestion};
 use crate::plan::{Finding, Plan, ValidatedPlan};
+use crate::text::one_line;
 use aporia_store::Json;
 use std::fmt::Write as _;
 
@@ -21,12 +22,12 @@ pub fn render_plan(plan: &Plan) -> String {
         let _ = writeln!(
             out,
             "  {} [{}] {}\n    why: {}\n    condition: {}\n    evidence: {}",
-            gap.id,
+            one_line(&gap.id),
             gap.priority.as_str(),
-            gap.title,
-            gap.why,
-            gap.condition,
-            gap.evidence.join(", ")
+            one_line(&gap.title),
+            one_line(&gap.why),
+            one_line(&gap.condition),
+            one_line(&gap.evidence.join(", "))
         );
     }
     out.push_str("Tasks:\n");
@@ -34,20 +35,20 @@ pub fn render_plan(plan: &Plan) -> String {
         let _ = writeln!(
             out,
             "  {} {} -- {}\n    question: {}\n    depends on: {}\n    method: {}\n    expected evidence: {}\n    success criteria: {}\n    cost: {}; risk: {}",
-            task.id,
+            one_line(&task.id),
             task.tool.as_str(),
-            task.title,
-            task.question,
+            one_line(&task.title),
+            one_line(&task.question),
             if task.depends_on.is_empty() {
                 "none".to_string()
             } else {
-                task.depends_on.join(", ")
+                one_line(&task.depends_on.join(", "))
             },
-            task.method,
-            task.expected_evidence,
-            task.success_criteria,
-            task.estimated_cost,
-            task.risk
+            one_line(&task.method),
+            one_line(&task.expected_evidence),
+            one_line(&task.success_criteria),
+            one_line(&task.estimated_cost),
+            one_line(&task.risk)
         );
     }
     out
