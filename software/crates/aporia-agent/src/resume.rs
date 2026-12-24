@@ -357,7 +357,7 @@ fn replay_events(text: &str) -> Result<Replay, EngineError> {
                 // compared with exactly what one recorded before it would have been.
                 investigation.keep_output(&evidence_id, &completion_text);
                 if let Some(requested_call) = requested.get(&call) {
-                    investigation.ledger.completed(
+                    investigation.completed(
                         &evidence_id,
                         requested_call,
                         if ok { None } else { class.or(Some("internal")) },

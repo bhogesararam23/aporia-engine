@@ -544,6 +544,12 @@ impl Engine {
         self.config.private_home
     }
 
+    /// What the host says about the workspace's changes.
+    #[must_use]
+    pub fn verdict(&self) -> String {
+        self.investigation.verdict(self.sandbox.root())
+    }
+
     /// The project under investigation, as it was named.
     #[must_use]
     pub fn source(&self) -> &std::path::Path {
@@ -1009,7 +1015,7 @@ impl Engine {
             findings: &self.investigation.findings,
             experiments,
             changes: &self.investigation.changes,
-            change_check: self.investigation.change_check(),
+            verdict: self.verdict(),
             failure: self.failure.as_deref(),
             notes: &self.notes,
             root: self.record.root(),
@@ -1314,7 +1320,6 @@ impl Engine {
             .add_evidence("invocation", format!("{name}: {detail}"));
         self.investigation.keep_output(&evidence_id, &text);
         self.investigation
-            .ledger
             .completed(&evidence_id, call, class.as_deref(), &text);
         self.journal(
             "tool.completed",

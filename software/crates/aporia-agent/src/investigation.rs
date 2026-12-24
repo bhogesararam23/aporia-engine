@@ -535,6 +535,8 @@ pub struct Investigation {
     pub changes: Vec<FileChange>,
     /// What has been run since the last change. In memory only: a resume rebuilds it from the journal.
     pub ledger: crate::check::Ledger,
+    /// The JSON objects programs printed, with the evidence id of the run. In memory only, like the ledger.
+    pub printed: Vec<(String, Json)>,
     pub turns: u64,
     pub calls: u64,
 }
@@ -549,6 +551,40 @@ impl Investigation {
         if altered {
             self.ledger.changed();
         }
+    }
+
+    /// A tool call completed: what the host's own account keeps of it.
+    pub fn completed(
+        &mut self,
+        invocation: &str,
+        call: &crate::provider::ToolCall,
+        class: Option<&str>,
+        text: &str,
+    ) {
+        if call.name == "run_command"
+            && let Some(object) = crate::check::printed_object(text)
+        {
+            self.printed.push((invocation.to_string(), object));
+        }
+        self.ledger.completed(invocation, call, class, text);
+    }
+
+    /// What the host says about the changes, wherever it says it: what was run since, and what it noticed.
+    #[must_use]
+    pub fn verdict(&self, workspace: &std::path::Path) -> String {
+        std::iter::once(self.change_check().describe())
+            .chain(self.edited_results(workspace))
+            .collect::<Vec<_>>()
+            .join("; ")
+    }
+
+    /// The edited JSON files that hold something no program printed, although one printed that very set of
+    /// names: a recorded result that was corrected by hand. One sentence each, for a person to judge.
+    #[must_use]
+    fn edited_results(&self, workspace: &std::path::Path) -> Vec<String> {
+        crate::check::edited_results(&self.changes, &self.printed, |path| {
+            std::fs::read_to_string(workspace.join(path)).ok()
+        })
     }
 
     /// What the host can say about the workspace's changes.

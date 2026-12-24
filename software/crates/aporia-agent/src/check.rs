@@ -254,8 +254,20 @@ impl Ledger {
 /// # Errors
 /// A line that is not an event, or an event without the fields its kind has.
 pub fn from_journal(text: &str) -> Result<ChangeCheck, String> {
-    let mut ledger = Ledger::default();
-    let mut changes: Vec<FileChange> = Vec::new();
+    Ok(replay(text)?.change_check())
+}
+
+/// [`crate::investigation::Investigation::verdict`] for a finished record: its journal and its workspace.
+///
+/// # Errors
+/// As [`from_journal`].
+pub fn verdict_of_record(text: &str, workspace: &std::path::Path) -> Result<String, String> {
+    Ok(replay(text)?.verdict(workspace))
+}
+
+/// The part of an investigation that the verdict rests on, read back from its journal.
+fn replay(text: &str) -> Result<crate::investigation::Investigation, String> {
+    let mut seen = crate::investigation::Investigation::default();
     let mut requested: std::collections::BTreeMap<String, ToolCall> =
         std::collections::BTreeMap::new();
     for line in text.lines().filter(|line| !line.is_empty()) {
@@ -264,11 +276,7 @@ pub fn from_journal(text: &str) -> Result<ChangeCheck, String> {
         let payload = json::required(fields, "payload")?;
         let kind = json::string(fields, "kind")?;
         if kind == "change.applied" {
-            let change = FileChange::from_json(payload)?;
-            if change.before != change.after {
-                ledger.changed();
-            }
-            changes.push(change);
+            seen.apply_change(FileChange::from_json(payload)?);
             continue;
         }
         if kind != "tool.requested" && kind != "tool.completed" {
@@ -288,7 +296,7 @@ pub fn from_journal(text: &str) -> Result<ChangeCheck, String> {
         } else if let Some(call) = requested.get(id) {
             let ok = json::field(payload, "ok").and_then(Json::as_bool) == Some(true);
             let class = json::optional_string(payload, "class")?.or(Some("internal"));
-            ledger.completed(
+            seen.completed(
                 json::string(payload, "invocation")?,
                 call,
                 if ok { None } else { class },
@@ -296,7 +304,7 @@ pub fn from_journal(text: &str) -> Result<ChangeCheck, String> {
             );
         }
     }
-    Ok(ledger.check(&changes))
+    Ok(seen)
 }
 
 impl ChangeCheck {
@@ -460,6 +468,98 @@ fn never_started(text: &str, argv: &[String]) -> bool {
                 .is_some_and(|(_, file)| missing(file.lines().next().unwrap_or_default()))
     } else {
         false
+    }
+}
+
+/// The JSON object a program printed, when that is all it printed to stdout.
+pub(crate) fn printed_object(text: &str) -> Option<Json> {
+    let (_, output) = text.split_once("\nstdout:\n")?;
+    let output = ["\nstderr:\n", "\nartefacts:\n"]
+        .iter()
+        .filter_map(|next| output.split_once(next))
+        .map(|(before, _)| before)
+        .min_by_key(|before| before.len())
+        .unwrap_or(output)
+        .trim();
+    if !output.starts_with('{') {
+        return None;
+    }
+    Json::parse(output)
+        .ok()
+        .filter(|value| matches!(value, Json::Obj(_)))
+}
+
+/// See [`crate::investigation::Investigation::edited_results`]. `read` gives a workspace file's text.
+pub(crate) fn edited_results(
+    changes: &[FileChange],
+    printed: &[(String, Json)],
+    read: impl Fn(&str) -> Option<String>,
+) -> Vec<String> {
+    const NAMED: usize = 5;
+    let names = |value: &Json| {
+        let mut names: Vec<String> = crate::json::fields(value)?
+            .iter()
+            .map(|(name, _)| name.clone())
+            .collect();
+        names.sort();
+        // One common name is no sign that a file is a program's output.
+        (names.len() > 1).then_some(names)
+    };
+    let mut notes = Vec::new();
+    for change in net_changed(changes) {
+        let Some(file) = read(&change.path).and_then(|text| Json::parse(&text).ok()) else {
+            continue;
+        };
+        let Some(wanted) = names(&file) else { continue };
+        let alike: Vec<&(String, Json)> = printed
+            .iter()
+            .filter(|(_, object)| names(object).as_ref() == Some(&wanted))
+            .collect();
+        let Some((run, latest)) = alike.last() else {
+            continue;
+        };
+        if alike.iter().any(|(_, object)| same(object, &file)) {
+            continue;
+        }
+        let different: Vec<String> = wanted
+            .into_iter()
+            .filter(|name| match (latest.get(name), file.get(name)) {
+                (Some(printed), Some(held)) => !same(printed, held),
+                _ => true,
+            })
+            .collect();
+        let more = different.len().saturating_sub(NAMED);
+        notes.push(format!(
+            "`{}` was edited and holds what no program printed: {}{} not as {run} printed it",
+            one_line(&change.path),
+            quoted(&different[..different.len() - more]),
+            if more > 0 {
+                format!(" and {more} more")
+            } else {
+                String::new()
+            }
+        ));
+    }
+    notes
+}
+
+/// Whether two JSON values are equal, with `5` equal to `5.0` and the order of names left aside.
+#[allow(clippy::float_cmp)] // The question is whether the same number was written.
+fn same(left: &Json, right: &Json) -> bool {
+    match (left, right) {
+        (Json::Obj(ours), Json::Obj(theirs)) => {
+            ours.len() == theirs.len()
+                && ours
+                    .iter()
+                    .all(|(name, value)| right.get(name).is_some_and(|other| same(value, other)))
+        }
+        (Json::Arr(ours), Json::Arr(theirs)) => {
+            ours.len() == theirs.len() && ours.iter().zip(theirs).all(|(a, b)| same(a, b))
+        }
+        _ => match (left.as_f64(), right.as_f64()) {
+            (Some(ours), Some(theirs)) => ours == theirs,
+            _ => left == right,
+        },
     }
 }
 
@@ -724,6 +824,43 @@ mod tests {
         assert_eq!(telling_line(text), "error[E0425]: cannot find value `m`");
         assert_eq!(telling_line("`x` did not finish"), "`x` did not finish");
         assert_eq!(telling_line(""), "");
+    }
+
+    #[test]
+    fn a_result_file_corrected_by_hand_is_noticed_and_a_recorded_one_is_not() {
+        let printed = |id: &str, output: &str| {
+            let text = format!("`node x.js` exited 0 in 3 ms\nlimits: none\nstdout:\n{output}\n");
+            (id.to_string(), printed_object(&text).expect("an object"))
+        };
+        // Live run 26: `variance` was put right in the file and `variance_error` was not.
+        let runs = [
+            printed("I9", r#"{"n":8,"variance":4.0,"variance_error":-0.57}"#),
+            printed(
+                "I23",
+                "{\n \"n\": 8,\n \"variance\": 4.57,\n \"variance_error\": 0\n}\nstderr:\nnote",
+            ),
+        ];
+        let notes = |file: &str| {
+            edited_results(
+                &[change("baseline.json", Some("a"), Some("b"))],
+                &runs,
+                |_| Some(file.to_string()),
+            )
+        };
+        assert_eq!(
+            notes(r#"{"n":8,"variance":4.57,"variance_error":-0.57}"#),
+            [
+                "`baseline.json` was edited and holds what no program printed: `variance_error` not as I23 printed it"
+            ]
+        );
+        for recorded in [
+            r#"{"variance_error":0.0,"n":8,"variance":4.57}"#,
+            r#"{"n":8,"variance":4,"variance_error":-0.57}"#,
+            r#"{"n":8,"name":"another file"}"#,
+            "not json",
+        ] {
+            assert!(notes(recorded).is_empty(), "{recorded}");
+        }
     }
 
     #[test]

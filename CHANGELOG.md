@@ -9,6 +9,10 @@ those are read later, possibly by another build.
 
 ### Changed behaviour you can see
 
+- **A recorded result that was corrected by hand is pointed out (#139).** When an edited JSON file has exactly the names
+  a program printed in the same session, and other values than any run printed, the host's verdict on the changes names
+  them, with the run to compare. It is a note and refuses nothing. In live run 26 the model changed one of two
+  numbers in a stored baseline that way.
 - **Long output keeps its end (#145).** The model was shown the first 2,000 bytes a failing command wrote to stderr,
   and stdout only when stderr was empty. For a Rust crate with a few dependencies that was a list of `Compiling`
   lines and no word of the failing tests. A failure now carries both streams, each with its beginning and its end

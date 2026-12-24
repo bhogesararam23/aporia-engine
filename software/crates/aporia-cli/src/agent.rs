@@ -309,7 +309,7 @@ fn diff_command(flags: &[String], out: &mut dyn Write, err: &mut dyn Write) -> E
             } else {
                 let _ = write!(out, "{}", set.patch);
                 // Beside the patch and not in it. This is for reading: `export` writes the exact bytes.
-                let _ = writeln!(err, "checked by the host: {}", check.describe());
+                let _ = writeln!(err, "checked by the host: {check}");
             }
             if !set.binary.is_empty() {
                 let _ = writeln!(err, "binary changes not shown: {}", set.binary.join(", "));
@@ -567,7 +567,7 @@ fn export_command(flags: &[String], out: &mut dyn Write, err: &mut dyn Write) ->
     }
     // Before the question, not after it: a person deciding to take a patch home should know what the
     // host saw when it was run.
-    let _ = writeln!(out, "checked by the host: {}", check.describe());
+    let _ = writeln!(out, "checked by the host: {check}");
     if !set.binary.is_empty() {
         let _ = writeln!(
             out,
@@ -678,10 +678,10 @@ fn write_workspace_check(root: &Path, out: &mut dyn Write) {
     // verdict is judged by the same rule.
     match std::fs::read_to_string(root.join("journal.jsonl"))
         .map_err(|error| error.to_string())
-        .and_then(|text| aporia_agent::check::from_journal(&text))
+        .and_then(|text| aporia_agent::check::verdict_of_record(&text, &root.join("workspace")))
     {
         Ok(check) => {
-            let _ = writeln!(out, "changes, checked by the host: {}", check.describe());
+            let _ = writeln!(out, "changes, checked by the host: {check}");
         }
         Err(error) => {
             let _ = writeln!(out, "changes not checked: {error}");
