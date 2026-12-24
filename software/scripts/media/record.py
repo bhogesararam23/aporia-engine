@@ -36,13 +36,14 @@ COLUMNS, ROWS = 104, 30
 LIMIT_S = 120
 
 
-def run(line, answers=(), show=None, hold=1.5, silent=False):
+def run(line, answers=(), show=None, start=None, hold=1.5, silent=False):
     """One command of a scene.
 
     `answers` are (text to wait for, what to type) pairs; `show` keeps only that many first lines;
-    `hold` is how long the last frame stays, in seconds; `silent` runs it without showing it.
+    `start` leaves out what is above the line that begins with it; `hold` is how long the last frame stays, in seconds;
+    `silent` runs it without showing it.
     """
-    return {"line": line, "answers": answers, "show": show, "hold": hold, "silent": silent}
+    return {"line": line, "answers": answers, "show": show, "start": start, "hold": hold, "silent": silent}
 
 
 LIVE = REPOSITORY / "documentation" / "evidence" / "live-model" / "qwen3-30b-run25"
@@ -59,7 +60,7 @@ SCENES = {
     },
     "plan": {
         "title": "the plan, before anything runs",
-        "steps": [run("aporia demo", answers=[("approve?", None)])],
+        "steps": [run("aporia demo", answers=[("approve?", None)], start="--- approval needed")],
     },
     "doctor": {"title": "aporia doctor", "steps": [run("aporia doctor")]},
     "report": {
@@ -83,6 +84,7 @@ SCENES = {
     "tamper": {
         "title": "changing a record afterwards",
         "animate": True,
+        "rows": 14,
         "steps": [
             run("aporia demo --batch", silent=True),
             run("aporia agent report | head -5", hold=3),
@@ -180,11 +182,16 @@ def plain(data):
     return text
 
 
-def shorten(pieces, show):
-    """Keep the first `show` lines and say how many were left out."""
-    if show is None:
+def shorten(pieces, show, start):
+    """Leave out the lines above `start` or after the first `show`, and say how many they are."""
+    if show is None and start is None:
         return pieces
-    assert len(pieces) == 1, "only a command without questions can be cut"
+    # The empty piece is what follows a question at which the scene ends.
+    assert len(pieces) == 1, "only a command without an answer can be cut"
+    if start is not None:
+        above, found, rest = pieces[0][1].partition("\n" + start)
+        assert found, f"no line begins with {start!r}"
+        return [("note", f"[picture starts here: {above.count(chr(10)) + 1} lines above]\n"), ("out", start + rest)]
     lines = pieces[0][1].splitlines()
     if len(lines) <= show:
         return pieces
@@ -209,7 +216,7 @@ def record(name, scene, work):
         if step["silent"]:
             continue
         events.append({"kind": "command", "text": step["line"]})
-        events += [{"kind": kind, "text": text} for kind, text in shorten(pieces, step["show"])]
+        events += [{"kind": kind, "text": text} for kind, text in shorten(pieces, step["show"], step["start"])]
         events.append({"kind": "hold", "seconds": step["hold"]})
     shutil.rmtree(directory)
     leak = [word for word in (str(Path.home()), str(REPOSITORY)) if word in json.dumps(events)]
@@ -220,7 +227,7 @@ def record(name, scene, work):
         "title": scene["title"],
         "animate": scene.get("animate", False),
         "columns": COLUMNS,
-        "rows": ROWS,
+        "rows": scene.get("rows", ROWS),
         "events": events,
     }
 

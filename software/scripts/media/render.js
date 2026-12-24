@@ -85,6 +85,9 @@ function frames(recording) {
   }
   // A picture ends with its last line, not with the empty one after it.
   if (!recording.animate && screen.lines.at(-1).length === 0) screen.lines.pop();
+  // The first frame is the finished screen, because it is all that a reader sees whose browser plays no
+  // animations, and what a printed page shows.
+  if (recording.animate) made.unshift({ html: screen.html(rows), seconds: 1 });
   return { made, last: screen.html(rows) };
 }
 
