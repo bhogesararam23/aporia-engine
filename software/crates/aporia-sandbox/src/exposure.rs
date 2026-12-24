@@ -6,7 +6,11 @@
 //!
 //! * the system directories (`/usr`, `/bin`, `/sbin`, `/lib*`), read-only;
 //! * each `PATH` entry outside them, read-only; for a conventional prefix (`/opt/node22/bin`) the
-//!   prefix itself, because the interpreter's libraries live beside its `bin`;
+//!   prefix itself, because the interpreter's libraries live beside its `bin`. Under the home directory,
+//!   where version managers install, the prefix is exposed only when it holds an installation (a `lib`
+//!   beside the `bin`), and never the home itself or `~/.local`, which hold other things;
+//! * the whole directory of a version manager whose shims are on `PATH`, and the variable that names it,
+//!   because a shim reads the manager's files to find the real program;
 //! * `RUSTUP_HOME`, read-only, and the variable that tells `rustup` where it is. `CARGO_HOME` is
 //!   **not** exposed: it holds registry credentials, and an empty one in the private home is what a
 //!   command gets.
@@ -101,7 +105,15 @@ pub fn toolchain(
             continue;
         }
         let under_home = home.is_some_and(|home| entry.starts_with(home));
-        let exposed = if !under_home
+        if let Some((manager, variable)) = version_manager(&entry) {
+            out.env
+                .push((variable.to_string(), manager.to_string_lossy().to_string()));
+            add(&mut out, manager);
+            continue;
+        }
+        let exposed = if let Some(prefix) = home.and_then(|home| installation(&entry, home)) {
+            prefix
+        } else if !under_home
             && entry.file_name().is_some_and(|name| name == "bin")
             && entry
                 .parent()
@@ -149,9 +161,85 @@ pub fn toolchain(
     out
 }
 
+/// The installation under `home` that `programs` (a `bin` directory) belongs to.
+fn installation(programs: &Path, home: &Path) -> Option<PathBuf> {
+    let prefix = programs.parent()?;
+    let own = programs.starts_with(home)
+        && programs.file_name().is_some_and(|name| name == "bin")
+        && prefix != home
+        && ![".local", ".cargo"]
+            .iter()
+            .any(|shared| prefix == home.join(shared));
+    (own && prefix.join("lib").is_dir()).then(|| prefix.to_path_buf())
+}
+
+/// The version manager whose shims or programs `entry` holds, and the variable it finds itself by.
+fn version_manager(entry: &Path) -> Option<(PathBuf, &'static str)> {
+    let manager = entry.parent()?;
+    let last = entry.file_name()?;
+    if last != "shims" && last != "bin" {
+        return None;
+    }
+    let variable = match manager.file_name()?.to_str()? {
+        ".pyenv" => "PYENV_ROOT",
+        ".rbenv" => "RBENV_ROOT",
+        ".nodenv" => "NODENV_ROOT",
+        ".volta" => "VOLTA_HOME",
+        ".asdf" => "ASDF_DATA_DIR",
+        _ => return None,
+    };
+    Some((manager.to_path_buf(), variable))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // Unix paths: the view they describe exists only where such paths do.
+    #[cfg(unix)]
+    #[test]
+    fn a_version_managers_installation_is_exposed_whole_and_the_home_never_is() {
+        let temp = std::env::temp_dir().join(format!("aporia-exposure-vm-{}", std::process::id()));
+        let home = temp.join("home");
+        let entries = [
+            ".nvm/versions/node/v22/bin",
+            ".nvm/versions/node/v22/lib",
+            ".pyenv/shims",
+            ".pyenv/bin",
+            ".local/bin",
+            ".local/lib",
+            "bin",
+            "lib",
+            "go/bin",
+        ];
+        for entry in entries {
+            std::fs::create_dir_all(home.join(entry)).expect("directory");
+        }
+        let path = std::env::join_paths(
+            entries
+                .iter()
+                .filter(|entry| !entry.ends_with("lib"))
+                .map(|entry| home.join(entry)),
+        )
+        .expect("path");
+        let found = toolchain(&path.to_string_lossy(), Some(&home), None, None);
+        let expected: Vec<PathBuf> = [
+            ".nvm/versions/node/v22",
+            ".pyenv",
+            ".local/bin",
+            "bin",
+            "go/bin",
+        ]
+        .iter()
+        .map(|entry| home.join(entry))
+        .collect();
+        assert_eq!(found.read_only, expected);
+        assert!(found.env.contains(&(
+            "PYENV_ROOT".to_string(),
+            home.join(".pyenv").to_string_lossy().to_string()
+        )));
+        std::fs::remove_dir_all(&temp).ok();
+    }
 
     // Unix paths: the view they describe exists only where such paths do.
     #[cfg(unix)]
