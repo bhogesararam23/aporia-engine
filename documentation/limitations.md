@@ -317,8 +317,8 @@ them; its own limits are in the next section, and the first slice keeps working 
 - **Approval is one-shot.** The model cannot add or change a task afterwards. A follow-up it suggests is
   recorded and reported, not executed. `aporia investigate` cannot resume an interrupted investigation
   (`aporia agent resume` can).
-- **Live language models have been tried on local servers only**, in twenty-six runs of the demonstration
-  projects ([live-model.md](live-model.md)). The automated tests use a mock server and human-authored scripted
+- **Live language models have been tried on local servers only**, in twenty-nine runs: twenty-six on the demonstration
+  projects and three on a published package, which none of them fixed ([live-model.md](live-model.md)). The automated tests use a mock server and human-authored scripted
   transcripts, and a record labels a scripted provider as one. No claim is made about how often a model succeeds.
 - **`aporia investigate` and `aporia agent` share one provider, and there is no vendor adapter.** `--provider`,
   `--model`, `--api-key-env` and `--ca-file` are parsed, checked and opened by one `ProviderSpec`, so the two
