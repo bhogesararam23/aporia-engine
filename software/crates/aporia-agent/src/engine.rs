@@ -290,6 +290,8 @@ pub struct Engine {
     pub(crate) opened_with: usize,
     /// What the host said about the project when the session began (`opening_notes`).
     pub(crate) notes: Vec<String>,
+    /// What is installed for the project, as this machine has it now.
+    pub(crate) dependencies: crate::dependencies::Dependencies,
     /// The tools the last request offered, so that a call to one that was left out (withheld for a
     /// stall, or while a plan is overdue) is refused and not run. `None` before the first request.
     pub(crate) offered: Option<Vec<String>>,
@@ -358,22 +360,9 @@ impl Engine {
             );
         }
 
-        let notes: Vec<String> = left_out_note(&copy).into_iter().collect();
-        let mut messages = vec![
-            Message::system(crate::prompt::system_v2(
-                &config.allow_exec,
-                config.allow_write,
-                config.isolation.ask_network,
-            )),
-            Message::user(crate::prompt::objective_v2(
-                &config.objective,
-                &config.source,
-                &inspection,
-                !config.allow_exec.is_empty(),
-            )),
-        ];
-
-        messages.extend(notes.iter().map(Message::user));
+        let dependencies = installed(&config, &copy);
+        let notes = opening_notes(&copy, &dependencies);
+        let messages = opening_messages(&config, &inspection, &notes);
 
         let mut started_fields = vec![
             ("objective", Json::text(&config.objective)),
@@ -424,6 +413,7 @@ impl Engine {
             failed_signatures: std::collections::BTreeMap::new(),
             opened_with: 0,
             notes,
+            dependencies,
             offered: None,
             turns: 0,
             calls: 0,
@@ -882,6 +872,37 @@ impl Engine {
         Ok(())
     }
 
+    /// Copy the installed directories that belong inside the workspace, once a plan may run programs and
+    /// they are not there yet.
+    pub(crate) fn bring_dependencies(&mut self) -> Result<(), EngineError> {
+        if self
+            .scope
+            .as_ref()
+            .is_none_or(|scope| scope.allow_exec.is_empty())
+        {
+            return Ok(());
+        }
+        for path in self.dependencies.to_copy().to_vec() {
+            if self.sandbox.root().join(&path).exists() {
+                continue;
+            }
+            match self.sandbox.copy_installed(&self.config.source, &path) {
+                Ok(tree) => self.journal(
+                    "dependencies.copied",
+                    Json::object(vec![
+                        ("path", Json::text(&path)),
+                        ("files", Json::count(tree.files as u64)),
+                        ("bytes", Json::count(tree.bytes)),
+                    ]),
+                )?,
+                Err(error) => {
+                    self.host_note(format!("`{path}` could not be copied: {error}"))?;
+                }
+            }
+        }
+        Ok(())
+    }
+
     /// The pending approval, if the engine is waiting for one.
     #[must_use]
     pub fn pending_approval(&self) -> Option<&ApprovalRequest> {
@@ -913,6 +934,10 @@ impl Engine {
             calls: self.calls as u64,
         };
         let _ = self.journal(event.kind(), event.payload());
+        // Hundreds of megabytes of somebody else's code are no part of the record; a resume copies them again.
+        for path in self.dependencies.to_copy() {
+            self.sandbox.remove_installed(path);
+        }
         let summary = crate::report::render_v2_report(&self.summary());
         let _ = self.record.write_text("report.md", &summary);
         let _ = self
@@ -1483,6 +1508,7 @@ impl Engine {
             self.host_note(format!(
                 "Plan version {version} is approved. The tools its scope permits are now available."
             ))?;
+            self.bring_dependencies()?;
         }
         Ok(())
     }
@@ -1531,8 +1557,8 @@ impl Engine {
         }
     }
 
-    /// Dispatch one call with the session attached.
-    fn dispatch(&mut self, call: &ToolCall) -> (ToolResult, bool, Option<ApprovalRequest>) {
+    /// Why this call is answered without running the tool, if it is.
+    fn answered_without_running(&self, call: &ToolCall) -> Option<crate::tools::ToolFailure> {
         // A tool the session permits but this request left out is not run. Leaving it out of the list is
         // all a server that builds a grammar from the list needs, and a server that does not can still be
         // sent the call: it must be refused, with the way forward, or "withheld" is only advice.
@@ -1545,45 +1571,41 @@ impl Engine {
             } else {
                 "you called it on every one of your last turns: make a different call"
             };
-            return (
-                Err(crate::tools::ToolFailure::new(
-                    crate::tools::result::ErrorClass::Denied,
-                    format!("`{}` is not offered this turn: {reason}", call.name),
-                )),
-                false,
-                None,
-            );
+            return Some(crate::tools::ToolFailure::new(
+                crate::tools::result::ErrorClass::Denied,
+                format!("`{}` is not offered this turn: {reason}", call.name),
+            ));
         }
         let signature = call_signature(call);
         if let Some(count) = self.failed_signatures.get(&signature).copied()
             && count >= 2
         {
-            return (
-                Err(crate::tools::ToolFailure::new(
-                    crate::tools::result::ErrorClass::InvalidArguments,
-                    format!(
-                        "this exact call already failed {count} times; read the recorded failure and change the approach instead of repeating it"
-                    ),
-                )),
-                false,
-                None,
-            );
+            return Some(crate::tools::ToolFailure::new(
+                crate::tools::result::ErrorClass::InvalidArguments,
+                format!(
+                    "this exact call already failed {count} times; read the recorded failure and change the approach instead of repeating it"
+                ),
+            ));
         }
         if let Some(key) = missing_path_key(call)
             && let Some(count) = self.failed_signatures.get(&key).copied()
             && count >= MISSING_PATH_LIMIT
         {
             let path = key.trim_start_matches("missing-path:");
-            return (
-                Err(crate::tools::ToolFailure::new(
-                    crate::tools::result::ErrorClass::NotFound,
-                    format!(
-                        "`{path}` was reported missing {count} times already, so this attempt was not made. Paths are relative to the workspace root: read the earlier error (it names the file that was probably meant) or call list_files to see what exists"
-                    ),
-                )),
-                false,
-                None,
-            );
+            return Some(crate::tools::ToolFailure::new(
+                crate::tools::result::ErrorClass::NotFound,
+                format!(
+                    "`{path}` was reported missing {count} times already, so this attempt was not made. Paths are relative to the workspace root: read the earlier error (it names the file that was probably meant) or call list_files to see what exists"
+                ),
+            ));
+        }
+        None
+    }
+
+    /// Dispatch one call with the session attached.
+    fn dispatch(&mut self, call: &ToolCall) -> (ToolResult, bool, Option<ApprovalRequest>) {
+        if let Some(failure) = self.answered_without_running(call) {
+            return (Err(failure), false, None);
         }
         let scope = self.scope.clone();
         let limits = self.limits();
@@ -1599,13 +1621,17 @@ impl Engine {
                 record,
                 cancel,
                 registry,
+                dependencies,
                 ..
             } = self;
             let record_root = record.root().to_path_buf();
             let isolation_root = record_root.clone();
             let private_home = config.private_home.then(|| record_root.join("home"));
             let mut session = EngineSession {
-                private_home: config.private_home,
+                // Inside the view the home is always a private one.
+                private_home: config.private_home
+                    || config.isolation.mode == aporia_sandbox::IsolationMode::Enforce,
+                installed: dependencies.sentences(),
                 isolation: config.isolation.describe(),
                 investigation,
                 journal: record.journal_mut(),
@@ -1623,11 +1649,12 @@ impl Engine {
                 cancel,
             )
             .with_deadline(deadline)
+            .with_dependencies(dependencies)
             .with_session(&mut session)
-            .with_isolation(crate::isolation::IsolationSettings::new(
-                config.isolation.clone(),
-                &isolation_root,
-            ));
+            .with_isolation(
+                crate::isolation::IsolationSettings::new(config.isolation.clone(), &isolation_root)
+                    .with_dependencies(dependencies),
+            );
             if let Some(home) = private_home {
                 // Created when first needed, so a resumed record that has none still gets one.
                 let _ = std::fs::create_dir_all(&home);
@@ -1693,6 +1720,7 @@ pub(crate) fn forget_failures_a_change_may_cure(
 /// The session the control tools act on.
 struct EngineSession<'a> {
     private_home: bool,
+    installed: Vec<String>,
     isolation: String,
     investigation: &'a mut Investigation,
     journal: &'a mut Journal,
@@ -1729,6 +1757,10 @@ impl Session for EngineSession<'_> {
 
     fn private_home(&self) -> bool {
         self.private_home
+    }
+
+    fn installed(&self) -> Vec<String> {
+        self.installed.clone()
     }
 
     fn isolation_summary(&self) -> String {
@@ -1847,6 +1879,55 @@ fn copy_json(copy: &CopyReport) -> Json {
         ));
     }
     Json::object(fields)
+}
+
+/// What is installed for the project, when the session is to give it to programs and may run any.
+pub(crate) fn installed(
+    config: &EngineConfig,
+    copy: &CopyReport,
+) -> crate::dependencies::Dependencies {
+    if config.isolation.project_dependencies && !config.allow_exec.is_empty() {
+        crate::dependencies::Dependencies::find(&config.source, copy, |name| {
+            std::env::var(name).ok().filter(|value| !value.is_empty())
+        })
+    } else {
+        crate::dependencies::Dependencies::default()
+    }
+}
+
+fn opening_messages(
+    config: &EngineConfig,
+    inspection: &crate::inspect::Inspection,
+    notes: &[String],
+) -> Vec<Message> {
+    let mut messages = vec![
+        Message::system(crate::prompt::system_v2(
+            &config.allow_exec,
+            config.allow_write,
+            config.isolation.ask_network,
+        )),
+        Message::user(crate::prompt::objective_v2(
+            &config.objective,
+            &config.source,
+            inspection,
+            !config.allow_exec.is_empty(),
+        )),
+    ];
+    messages.extend(notes.iter().map(Message::user));
+    messages
+}
+
+/// What is said before the investigation begins: what the copy lacks, and what programs will find installed.
+fn opening_notes(
+    copy: &CopyReport,
+    dependencies: &crate::dependencies::Dependencies,
+) -> Vec<String> {
+    let mut notes: Vec<String> = left_out_note(copy).into_iter().collect();
+    let installed = dependencies.sentences();
+    if !installed.is_empty() {
+        notes.push(installed.join("\n"));
+    }
+    notes
 }
 
 /// What the model and the person are told about content the copy does not have; `None` when it has all.

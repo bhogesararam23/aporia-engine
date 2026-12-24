@@ -279,6 +279,123 @@ impl Sandbox {
     }
 }
 
+/// The size of a copied directory.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Tree {
+    pub files: usize,
+    pub bytes: u64,
+}
+
+/// How much of an installed dependency tree may be copied: many small files are normal there.
+const INSTALLED_FILES: usize = 400_000;
+const INSTALLED_BYTES: u64 = 4 * 1024 * 1024 * 1024;
+
+impl Sandbox {
+    /// Copy an installed dependency directory (`node_modules`), `relative` to `source`, to the same place in
+    /// the workspace. Nothing is left out by name and no digest is taken: this is not project content.
+    /// A link is kept when it leads into the project, so a package of the same repository is the
+    /// workspace's own; any other link is dropped. Whatever was copied is removed again on an error.
+    ///
+    /// # Errors
+    /// The directory is too large, or could not be copied.
+    pub fn copy_installed(&self, source: &Path, relative: &str) -> Result<Tree, SandboxError> {
+        let failed = |path: &Path, action: &'static str, source: std::io::Error| SandboxError::Io {
+            path: path.to_path_buf(),
+            action,
+            source,
+        };
+        let root = source
+            .canonicalize()
+            .map_err(|error| failed(source, "resolve the source", error))?;
+        let destination = self.root.join(relative);
+        let mut tree = Tree::default();
+        let result = copy_tree(
+            &root,
+            &root.join(relative),
+            &destination,
+            Path::new(relative),
+            &mut tree,
+        );
+        if result.is_err() {
+            let _ = fs::remove_dir_all(&destination);
+        }
+        result.map(|()| tree)
+    }
+
+    /// Remove what [`Self::copy_installed`] made.
+    pub fn remove_installed(&self, relative: &str) {
+        let _ = fs::remove_dir_all(self.root.join(relative));
+    }
+}
+
+fn copy_tree(
+    root: &Path,
+    from: &Path,
+    to: &Path,
+    relative: &Path,
+    tree: &mut Tree,
+) -> Result<(), SandboxError> {
+    let failed = |path: &Path, action: &'static str, source: std::io::Error| SandboxError::Io {
+        path: path.to_path_buf(),
+        action,
+        source,
+    };
+    fs::create_dir_all(to).map_err(|error| failed(to, "create a directory", error))?;
+    let entries = fs::read_dir(from).map_err(|error| failed(from, "read a directory", error))?;
+    for entry in entries {
+        let entry = entry.map_err(|error| failed(from, "read a directory entry", error))?;
+        let (source, target) = (entry.path(), to.join(entry.file_name()));
+        let metadata = fs::symlink_metadata(&source)
+            .map_err(|error| failed(&source, "read metadata", error))?;
+        if is_reparse_point(&metadata) || metadata.file_type().is_symlink() {
+            if let Some((link, directory)) = inner_link(root, &source, relative) {
+                let _ = make_link(&link, &target, directory);
+            }
+        } else if metadata.is_dir() {
+            copy_tree(
+                root,
+                &source,
+                &target,
+                &relative.join(entry.file_name()),
+                tree,
+            )?;
+        } else if metadata.is_file() {
+            tree.files += 1;
+            tree.bytes = tree.bytes.saturating_add(metadata.len());
+            if tree.files > INSTALLED_FILES {
+                return Err(SandboxError::TooManyFiles {
+                    found: tree.files,
+                    limit: INSTALLED_FILES,
+                });
+            }
+            if tree.bytes > INSTALLED_BYTES {
+                return Err(SandboxError::TooManyBytes {
+                    found: tree.bytes,
+                    limit: INSTALLED_BYTES,
+                });
+            }
+            fs::copy(&source, &target).map_err(|error| failed(&source, "copy a file", error))?;
+        }
+    }
+    Ok(())
+}
+
+/// Where the link at `source` leads, written from `directory` (the one that holds it, relative to the
+/// project), and whether that is a directory. `None` when it leaves the project or leads nowhere.
+fn inner_link(root: &Path, source: &Path, directory: &Path) -> Option<(PathBuf, bool)> {
+    let target = source.canonicalize().ok()?;
+    let inside = target.strip_prefix(root).ok()?;
+    let mut link = PathBuf::new();
+    for _ in directory.components() {
+        link.push("..");
+    }
+    link.push(inside);
+    if link.as_os_str().is_empty() {
+        link.push(".");
+    }
+    Some((link, target.is_dir()))
+}
+
 struct Copier {
     root: PathBuf,
     limits: CopyLimits,
@@ -373,16 +490,9 @@ impl Copier {
                 return Err("it is a link into a directory that is not copied".to_string());
             }
         }
-        let mut link = PathBuf::new();
-        // Counted on the real directory: the one the link was found in was reached without a link.
-        for _ in directory.components() {
-            link.push("..");
-        }
-        link.push(inside);
-        if link.as_os_str().is_empty() {
-            link.push(".");
-        }
-        make_link(&link, destination, target.is_dir())
+        let (link, is_directory) = inner_link(&self.root, source, directory)
+            .ok_or_else(|| "it is a link to something that does not exist".to_string())?;
+        make_link(&link, destination, is_directory)
             .map_err(|error| format!("this machine would not make a link: {error}"))
     }
 

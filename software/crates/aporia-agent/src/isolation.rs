@@ -53,6 +53,9 @@ pub struct IsolationConfig {
     /// The system-call filter programs run under: the denylist, or (`--seccomp-profile allowlist`)
     /// the default-deny list of calls ordinary builds were measured to use.
     pub seccomp: SeccompProfile,
+    /// Whether programs get what is installed for the project (`dependencies`). False in a record written
+    /// before the host looked for it, and with `--no-dependencies`.
+    pub project_dependencies: bool,
 }
 
 impl Default for IsolationConfig {
@@ -65,6 +68,7 @@ impl Default for IsolationConfig {
             expose_read_only: Vec::new(),
             require_hardening: false,
             seccomp: SeccompProfile::Denylist,
+            project_dependencies: false,
         }
     }
 }
@@ -100,6 +104,9 @@ impl IsolationConfig {
             ("require_hardening", Json::Bool(self.require_hardening)),
             ("seccomp_profile", Json::text(self.seccomp.as_str())),
         ];
+        if self.project_dependencies {
+            fields.push(("project_dependencies", Json::Bool(true)));
+        }
         // Written only when set, so a session that does not ask for the network records exactly the
         // bytes it did before the flag existed.
         if self.ask_network {
@@ -137,6 +144,7 @@ impl IsolationConfig {
                 "ask_network",
                 "network_hosts",
                 "network_private_addresses",
+                "project_dependencies",
             ],
         )?;
         let mode = match json::string(fields, "mode")? {
@@ -206,6 +214,9 @@ impl IsolationConfig {
             expose_read_only,
             require_hardening,
             seccomp,
+            project_dependencies: json::field(fields, "project_dependencies")
+                .and_then(Json::as_bool)
+                .unwrap_or(false),
         })
     }
 
@@ -316,6 +327,7 @@ pub enum Role {
 pub struct IsolationSettings {
     pub config: IsolationConfig,
     record_root: PathBuf,
+    dependencies: crate::dependencies::Dependencies,
 }
 
 impl IsolationSettings {
@@ -324,7 +336,15 @@ impl IsolationSettings {
         Self {
             config,
             record_root: record_root.to_path_buf(),
+            dependencies: crate::dependencies::Dependencies::default(),
         }
+    }
+
+    /// Let project programs read what is installed for the project.
+    #[must_use]
+    pub fn with_dependencies(mut self, found: &crate::dependencies::Dependencies) -> Self {
+        self.dependencies = found.clone();
+        self
     }
 
     /// The view for one command, from the machine as it is now.
@@ -387,6 +407,12 @@ impl IsolationSettings {
                 }
                 for (name, value) in found.env {
                     policy = policy.with_env(&name, &value);
+                }
+                self.dependencies.furnish(&private_home).map_err(|error| {
+                    format!("cannot prepare {}: {error}", private_home.display())
+                })?;
+                for exposed in self.dependencies.read_only() {
+                    policy = policy.expose_read_only(&exposed);
                 }
                 for exposed in &self.config.expose_read_only {
                     check_exposure(exposed, home)?;
@@ -595,6 +621,7 @@ mod tests {
             expose_read_only: vec![PathBuf::from("/opt/cache")],
             require_hardening: true,
             seccomp: SeccompProfile::Allowlist,
+            project_dependencies: true,
         };
         let restored = IsolationConfig::from_json(Some(&config.to_json())).expect("parse");
         assert_eq!(restored, config);

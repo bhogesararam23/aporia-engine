@@ -14,6 +14,7 @@ struct Ended {
     results: Vec<(String, String)>,
     report: String,
     journal: String,
+    kept_modules: bool,
 }
 
 impl Ended {
@@ -30,6 +31,15 @@ impl Ended {
 /// A scripted investigation of `project` that has `programs` approved and then makes `calls`, each a tool
 /// name and its arguments as JSON.
 fn investigate(project: &Path, programs: &[&str], calls: &[(&str, String)]) -> Ended {
+    investigate_with(project, programs, calls, &[])
+}
+
+fn investigate_with(
+    project: &Path,
+    programs: &[&str],
+    calls: &[(&str, String)],
+    more: &[&str],
+) -> Ended {
     let list = programs
         .iter()
         .map(|program| format!("\"{program}\""))
@@ -77,6 +87,7 @@ fn investigate(project: &Path, programs: &[&str], calls: &[(&str, String)]) -> E
     for program in programs {
         flags.extend(["--allow-exec".to_string(), (*program).to_string()]);
     }
+    flags.extend(more.iter().map(ToString::to_string));
     flags.extend(isolation_flags());
     let ran = aporia(&flags);
     let record = std::fs::read_dir(work.path().join("inv"))
@@ -108,6 +119,7 @@ fn investigate(project: &Path, programs: &[&str], calls: &[(&str, String)]) -> E
         results,
         report,
         journal,
+        kept_modules: record.join("workspace/node_modules").exists(),
     }
 }
 
@@ -169,4 +181,139 @@ fn a_project_with_links_is_investigated_and_what_was_left_out_is_said() {
         std::fs::read_to_string(project.join("AGENTS.md")).expect("file"),
         "be kind\n"
     );
+}
+
+/// The first of `names` that runs here.
+fn installed(names: &[&'static str]) -> Option<&'static str> {
+    names.iter().copied().find(|name| {
+        std::process::Command::new(name)
+            .arg("--version")
+            .output()
+            .is_ok_and(|output| output.status.success())
+    })
+}
+
+fn write(path: &Path, text: &str) {
+    std::fs::create_dir_all(path.parent().expect("parent")).expect("directory");
+    std::fs::write(path, text).expect("file");
+}
+
+#[test]
+fn a_python_program_gets_the_projects_environment_and_the_changed_code() {
+    let Some(python) = installed(&["python3", "python"]) else {
+        eprintln!("skipped: this machine has no python interpreter");
+        return;
+    };
+    let temp = Temp::new("venv");
+    let project = temp.path().join("project");
+    write(&project.join("src/ours/__init__.py"), "answer = 1\n");
+    write(
+        &project.join("check.py"),
+        "import ours, theirs\nprint('ours', ours.answer, 'theirs', theirs.answer)\n",
+    );
+    let made = std::process::Command::new(python)
+        .args(["-m", "venv", "--without-pip", ".venv"])
+        .current_dir(&project)
+        .output()
+        .expect("venv");
+    if !made.status.success() {
+        eprintln!("skipped: this python cannot make an environment");
+        return;
+    }
+    let own = project
+        .join(".venv")
+        .join(if cfg!(windows) { "Scripts" } else { "bin" })
+        .join("python");
+    let packages = std::process::Command::new(own)
+        .args([
+            "-c",
+            "import sysconfig; print(sysconfig.get_path('purelib'))",
+        ])
+        .output()
+        .expect("the environment's python");
+    let packages = String::from_utf8(packages.stdout).expect("a path");
+    let packages = Path::new(packages.trim());
+    // A dependency only this environment has, and an editable install of the project itself.
+    write(
+        &packages.join("theirs.py"),
+        "answer = 'from the environment'\n",
+    );
+    let source = project.join("src").canonicalize().expect("source");
+    let source = source.display().to_string();
+    write(
+        &packages.join("_ours.pth"),
+        &format!("{}\n", source.strip_prefix(r"\\?\").unwrap_or(&source)),
+    );
+    // The change has another length on purpose: Python takes its cached bytecode for a file of the same size
+    // written in the same second, which a scripted model manages and a real one does not.
+    // `python` is what the environment calls its interpreter on every platform.
+    let check = r#"{"argv":["python","check.py"]}"#.to_string();
+
+    let ended = investigate(
+        &project,
+        &["python"],
+        &[
+            ("run_command", check.clone()),
+            (
+                "write_file",
+                r#"{"path":"src/ours/__init__.py","content":"answer = 2222\n"}"#.to_string(),
+            ),
+            ("run_command", check),
+        ],
+    );
+
+    let ran = ended.read("run_command");
+    assert!(
+        ran[0].contains("ours 1 theirs from the environment"),
+        "{ran:?}"
+    );
+    assert!(
+        ran[1].contains("ours 2222 theirs"),
+        "the original was measured and not the change: {ran:?}"
+    );
+    // Said before the plan was approved, and with the approval.
+    let said = "which they can read and not change";
+    assert_eq!(
+        ended.ran.stdout.matches(said).count(),
+        2,
+        "{}",
+        ended.ran.stdout
+    );
+}
+
+#[test]
+fn a_node_program_gets_a_copy_of_node_modules_that_the_record_does_not_keep() {
+    if installed(&["node"]).is_none() {
+        eprintln!("skipped: this machine has no node");
+        return;
+    }
+    let temp = Temp::new("modules");
+    let project = temp.path().join("project");
+    write(
+        &project.join("package.json"),
+        r#"{"dependencies":{"dep":"1"}}"#,
+    );
+    write(
+        &project.join("check.js"),
+        "console.log('dep', require('dep'));\nrequire('fs').writeFileSync('node_modules/.cache', 'x');\n",
+    );
+    write(
+        &project.join("node_modules/dep/index.js"),
+        "module.exports = 7;\n",
+    );
+
+    let check = [("run_command", r#"{"argv":["node","check.js"]}"#.to_string())];
+    let without = investigate_with(&project, &["node"], &check, &["--no-dependencies"]);
+    let failed = without.read("run_command");
+    assert!(failed[0].contains("Cannot find module 'dep'"), "{failed:?}");
+    let ended = investigate(&project, &["node"], &check);
+
+    let ran = ended.read("run_command");
+    assert!(ran[0].contains("dep 7"), "{ran:?}");
+    assert!(
+        !project.join("node_modules/.cache").exists(),
+        "the project's own node_modules was written to"
+    );
+    assert!(ended.journal.contains("dependencies.copied"));
+    assert!(!ended.kept_modules, "the record kept node_modules");
 }

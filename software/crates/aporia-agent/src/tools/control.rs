@@ -380,7 +380,13 @@ fn check_cycles(tasks: &[PlannedTask]) -> Result<(), ToolFailure> {
 /// is what the engine approves -- with two proposals waiting, the decision must name the one it
 /// is about, never "the first undecided".
 /// What the person is shown with a plan: the plan, and what a program it runs will inherit.
-fn approval_detail(version: u64, proposal: &Proposal, private_home: bool, isolation: &str) -> Json {
+fn approval_detail(
+    version: u64,
+    proposal: &Proposal,
+    private_home: bool,
+    isolation: &str,
+    installed: Vec<String>,
+) -> Json {
     Json::object(vec![
         ("version", Json::count(version)),
         ("plan", proposal.to_json()),
@@ -401,6 +407,10 @@ fn approval_detail(version: u64, proposal: &Proposal, private_home: bool, isolat
                     Json::text(if private_home { "private" } else { "yours" }),
                 ),
                 ("isolation", Json::text(isolation)),
+                (
+                    "installed",
+                    Json::Arr(installed.into_iter().map(Json::text).collect()),
+                ),
             ]),
         ),
     ])
@@ -512,6 +522,7 @@ impl Tool for ProposePlan {
                 &proposal,
                 private_home,
                 &session.isolation_summary(),
+                session.installed(),
             ),
         };
         session.request_approval(request);
@@ -602,6 +613,7 @@ impl Tool for RevisePlan {
                 &proposal,
                 private_home,
                 &session.isolation_summary(),
+                session.installed(),
             ),
         });
         Ok(ToolOutput::text(format!(

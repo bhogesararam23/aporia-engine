@@ -788,6 +788,7 @@ fn parse(flags: &[String]) -> Result<Args, String> {
     });
     let mut allow_write = false;
     let mut private_home = false;
+    let mut dependencies = true;
     let mut pace = Pace::default();
     let mut context_limit: Option<usize> = None;
     let mut cursor = Cursor::new(flags);
@@ -801,6 +802,7 @@ fn parse(flags: &[String]) -> Result<Args, String> {
                 context_limit = Some(kilobytes * 1024);
             }
             "--allow-write" => allow_write = true,
+            "--no-dependencies" => dependencies = false,
             "--private-home" => private_home = true,
             "--batch" => pace = pace.with(Pace::Batch)?,
             "--step" => pace = pace.with(Pace::Step)?,
@@ -809,8 +811,10 @@ fn parse(flags: &[String]) -> Result<Args, String> {
             _ => start.positional(word)?,
         }
     }
+    let mut start = start.finish()?;
+    start.isolation.project_dependencies = dependencies;
     Ok(Args {
-        start: start.finish()?,
+        start,
         allow_write,
         private_home,
         pace,

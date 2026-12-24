@@ -14,7 +14,7 @@ with it in a terminal:
 aporia agent <project-dir> --objective TEXT --provider PROVIDER \
     [--model NAME] [--api-key-env VAR] [--ca-file FILE] [--workdir DIR] \
     [--allow-exec PROGRAM]... [--allow-write] [--private-home] \
-    [--allow-network | --ask-network | --allow-host HOST...] [--allow-degraded-sandbox] [--require-hardening] [--seccomp-profile denylist|allowlist] [--expose-ro DIR]... \
+    [--allow-network | --ask-network | --allow-host HOST...] [--allow-degraded-sandbox] [--require-hardening] [--seccomp-profile denylist|allowlist] [--expose-ro DIR]... [--no-dependencies] \
     [--max-turns N] [--max-tool-calls N] [--timeout MS] [--provider-timeout MS] [--batch | --step]
 
 aporia agent list
@@ -295,12 +295,28 @@ one crate in the workspace that may use `unsafe`:
 
 Nothing else of the machine is in the view: not `~/.ssh`, `~/.aws`, `~/.cargo`, other projects, the
 investigation records, the source project, `/root`, `/var`, `/run` or host sockets. `CARGO_HOME` is never
-exposed because it holds registry credentials; `cargo` runs with a private one, so a project's
-dependencies must be vendored, or the directory holding a pre-fetched registry made readable with
-`--expose-ro DIR`. The view refuses to be built over the filesystem root, your home directory itself, or a
+exposed because it holds registry credentials; `cargo` runs with a private one. The view refuses to be built over the filesystem root, your home directory itself, or a
 credential directory (`.ssh`, `.aws`, `.gnupg`, `.kube`, `.docker`, `.netrc`, `.npmrc`, `.pypirc`,
 `.git-credentials`, `.azure`, `gcloud`, `.gh`, `.password-store`, `.config/gh`, `.cargo/credentials*`):
 `--expose-ro` on one of those is a usage error at the command line, before anything starts.
+
+#### What is installed for the project
+
+A project is measured with its own dependencies, not with whatever this machine has. At the start the host
+looks for what you have already installed, says what it found, says it again with the plan approval, and
+downloads nothing. It does this only when you allowed at least one program:
+
+| Found | What a program gets |
+|---|---|
+| a Python environment: the one your shell activated, else `.venv`, `venv` or `env` in the project, else the only one in it | the environment read-only, first on `PATH`. Packages installed from the project itself (`pip install -e .`) are imported from the **workspace**, through `PYTHONPATH`, so a change the agent makes is what gets tested |
+| `node_modules` | a copy in the workspace, made when a plan that runs programs is approved. Programs may write to it. It is removed when the investigation ends and copied again on resume |
+| a `Cargo.toml`, and crates already downloaded | the `cache` and `index` of the cargo registry, read-only, and `CARGO_NET_OFFLINE` when there is no network. Not the rest of `CARGO_HOME` |
+| a `go.mod`, and modules already downloaded | Go's download cache, read-only, as its `GOPROXY` |
+| `node`, `python` and others from a version manager in your home directory | the installation that is on your `PATH`, read-only |
+
+If the project names dependencies and nothing is installed, the session says so and goes on; install them
+first, the way you normally would. `--no-dependencies` turns all of this off except the last row, for a
+project whose environment you do not want a program to read. For anything else, `--expose-ro DIR`.
 
 The `instrument` role gets the workspace and the `aporia` binary only, and never the network. The
 `git` role gets the source read-only and never the network, because `git` executes configuration the
@@ -462,7 +478,7 @@ say whether `HOME` is "yours" or "private", and the plan approval states the iso
 Every program the agent runs for the project is started through the same launcher, which sets kernel
 limits on itself with `setrlimit` and then becomes the command, so the limits bind each process of the
 command from its first instruction and the timeout's process-group kill still reaches it. The defaults are
-ceilings for a runaway, not budgets for a build: CPU time per process equal to the timeout plus a second
+ceilings for a runaway, not budgets for a build: CPU time per process of a second more than the timeout, times the number of cores
 (`SIGXCPU`, then `SIGKILL`), memory of half of physical memory and at most 16 GiB (Linux only,
 `RLIMIT_DATA`: macOS rejects `RLIMIT_AS` outright and does not enforce `RLIMIT_DATA`, so it is not
 requested there), one written file of at most 4 GiB, and on Linux at most 1024 more tasks than the user

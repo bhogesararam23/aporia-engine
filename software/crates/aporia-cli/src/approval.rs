@@ -52,6 +52,11 @@ fn render_scope(
             "a program inherits only: {} (HOME is {home})",
             names.join(", ")
         );
+        for sentence in
+            aporia_agent::json::string_array(environment, "installed").unwrap_or_default()
+        {
+            let _ = writeln!(out, "  {}", line(&sentence));
+        }
     }
 }
 

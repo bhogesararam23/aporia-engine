@@ -142,7 +142,7 @@ impl Tool for RunCommand {
             .with_limits(ResourceLimits::standard(timeout_ms), context.instrument())
             .with_output_limit(output_limit.min(MAX_OUTPUT_LIMIT))
             .with_env_allowlist(aporia_sandbox::minimal_environment());
-        for (name, value) in extra_environment(fields)? {
+        for (name, value) in context.project_environment(extra_environment(fields)?) {
             spec = spec.with_env(&name, &value);
         }
         // Last, so that a model-supplied `HOME` cannot undo a private one.

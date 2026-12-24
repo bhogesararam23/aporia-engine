@@ -642,6 +642,7 @@ pub fn resume_session(
             .map_or_else(|| PathBuf::from("."), PathBuf::from),
         instrument: config.instrument,
     };
+    let dependencies = crate::engine::installed(&engine_config, &copy);
     let deadline = Instant::now() + Duration::from_millis(started.timeout_ms.max(1));
     let opened_with = messages.len();
     let mut engine = Engine {
@@ -662,6 +663,7 @@ pub fn resume_session(
         failed_signatures: replay.failed_signatures,
         opened_with,
         notes: started.notes,
+        dependencies,
         offered: None,
         turns: replay.turns,
         calls: replay.calls,
@@ -680,6 +682,7 @@ pub fn resume_session(
             .map_err(|error| input(format!("cannot reopen the record: {error}")))?;
     }
     announce_resume(&mut engine, verified.events, synthesized)?;
+    engine.bring_dependencies()?;
     engine.checkpoint()?;
     Ok(engine)
 }

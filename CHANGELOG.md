@@ -9,6 +9,15 @@ those are read later, possibly by another build.
 
 ### Changed behaviour you can see
 
+- **A project runs with its own dependencies (#140).** Its programs saw the packages of the machine, or none: a
+  Node.js project failed on its first `require`, a Rust one could not resolve a crate, and a Python suite passed
+  against another version than the project's. Programs now get the project's virtual environment, a copy of its
+  `node_modules`, and the crates and Go modules already downloaded, all without writing to yours. What is found is
+  said at the start and with the approval. A package installed with `pip install -e .` is imported from the
+  workspace, so the change is what is tested. Toolchains installed by `nvm`, `pyenv`, `uv` and the like now start.
+  `--no-dependencies` turns it off.
+- **The plan approval said programs see your home directory when they did not.** Inside the private view the home
+  is always an empty one, and it now says so.
 - **A symbolic link no longer stops a session (#141).** One that stays inside the project is a link in the copy, and
   a change through it is refused with the name of the real file. One that leaves the project is still never
   followed. It is left out and named at the start, to the model and in the report, and so is a file over the size
@@ -471,6 +480,11 @@ those are read later, possibly by another build.
 
 ## Record schemas
 
+- `session.started` gains `notes`, what the model was told about the copy and the installed dependencies before
+  it began, and its `isolation` object `project_dependencies`, each only when there is something to say; a record
+  without the second resumes without them. `sandbox.json` gains `left_out` (`path`, `reason`), only when
+  something was. A new event, `dependencies.copied` (`path`, `files`, `bytes`), records each `node_modules` copied.
+  A plan approval's `child_environment` gains `installed`.
 - The agent journal gains the event `approval.returned` (`kind`, `version`): a plan sent back for changes. It is
   followed by a `plan.decided` refusal of that version and a `user.message`, both as before. An older build
   that resumes such a journal asks about the returned plan again.

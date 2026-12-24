@@ -391,12 +391,13 @@ What the workbench does not claim, in the same spirit. Its contract is
   runs the command unboxed and the record says why. Every Landlock ABI from 1 to 7 is tested by capping the ruleset
   (`landlock_abi_cap`) on the one kernel the test runs on; that is the same code with a lowered ceiling,
   not an older kernel, and a kernel older than 5.13 has not been run at all.
-- **Dependencies must be vendored or pre-fetched.** `CARGO_HOME` and the user's package caches are not
-  exposed, because they hold registry credentials, and there is no network by default. A project that
-  downloads crates or packages needs `--expose-ro` on a pre-fetched cache, or the network: `--allow-network`
-  for the whole session, or `--ask-network`, with which the plan says it needs the network and you
-  approve that (still the host's whole network, with the weakened boundary that comes with it), or, on
-  Linux, `--allow-host crates.io` for just that host.
+- **Dependencies have to be installed already.** The host gives programs what it finds: a Python environment,
+  `node_modules`, downloaded crates and Go modules ([how](agent-workbench.md#what-is-installed-for-the-project)).
+  It installs nothing. Crates that come from a git repository, Ruby gems, Maven and Gradle caches and conda
+  environments that are not activated are not looked for. A Python environment is read-only, so a program that
+  installs into it fails. An editable install whose build moves files about, or that has compiled parts, runs the
+  parts that were built before. To download inside a session, grant the network: `--allow-network`, `--ask-network`
+  (the plan asks and you approve; still the host's whole network), or, on Linux, `--allow-host crates.io`.
 - **Resume is journal replay, not process resurrection.** A call that started but never completed is
   reported as interrupted and never re-run; the side effects it may have had before the crash are not
   undone. A resume continues the conversation and the budgets, not the exact process state. The
@@ -424,8 +425,7 @@ What the workbench does not claim, in the same spirit. Its contract is
 - **Three project types are demonstrated, not every language.** The Python numerical demo, the Node.js
   pipeline demo and the Rust crate demo (`cargo test` and `cargo run --example` inside the sandbox) run end
   to end; the Rust one through the real binary, under the sandbox's default resource limits. They are small
-  and dependency-free on purpose: a project that downloads crates needs the network, which the agent has no
-  tool for, and `cargo` there would have to run with `--offline` against a vendored or pre-fetched registry.
+  and dependency-free on purpose.
   Where `cargo` is not on the machine the Rust test skips itself and says so. On Windows the build used
   not to link inside the sandbox (#118); the cause was measured on a runner (`rustc` finds `link.exe`
   through `%ProgramData%`, which the allowlist did not pass, so Git's `link` ran instead) and
