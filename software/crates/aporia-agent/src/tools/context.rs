@@ -12,6 +12,7 @@ use crate::scope::{Risk, Scope};
 use aporia_sandbox::{ExecSpec, Sandbox};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Instant;
 
 /// What a control tool may do to the investigation it belongs to.
 ///
@@ -66,6 +67,7 @@ pub struct ToolContext<'a> {
     session: Option<&'a mut dyn Session>,
     private_home: Option<PathBuf>,
     isolation: Option<IsolationSettings>,
+    deadline: Option<Instant>,
 }
 
 impl std::fmt::Debug for ToolContext<'_> {
@@ -96,7 +98,24 @@ impl<'a> ToolContext<'a> {
             session: None,
             private_home: None,
             isolation: None,
+            deadline: None,
         }
+    }
+
+    /// The moment the session's own time is up. No program is given longer.
+    #[must_use]
+    pub fn with_deadline(mut self, deadline: Instant) -> Self {
+        self.deadline = Some(deadline);
+        self
+    }
+
+    /// `timeout_ms`, or what is left of the session's time when that is less.
+    #[must_use]
+    pub fn within_the_session(&self, timeout_ms: u64) -> u64 {
+        self.deadline.map_or(timeout_ms, |deadline| {
+            let left = deadline.saturating_duration_since(Instant::now());
+            timeout_ms.min(u64::try_from(left.as_millis()).unwrap_or(u64::MAX).max(1))
+        })
     }
 
     /// Run every program this context starts inside the view these settings describe. Without it a

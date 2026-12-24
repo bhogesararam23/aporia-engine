@@ -23,9 +23,9 @@ use aporia_store::Json;
 use std::io::{IsTerminal, Write};
 use std::path::{Path, PathBuf};
 
-const DEFAULT_MAX_TURNS: usize = 32;
-const DEFAULT_MAX_TOOL_CALLS: usize = 64;
-const DEFAULT_TOTAL_TIMEOUT_MS: u64 = 600_000;
+const DEFAULT_MAX_TURNS: usize = 80;
+const DEFAULT_MAX_TOOL_CALLS: usize = 160;
+const DEFAULT_TOTAL_TIMEOUT_MS: u64 = 7_200_000;
 
 fn usage() -> &'static str {
     include_str!("agent_usage.txt")

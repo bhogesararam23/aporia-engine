@@ -1571,6 +1571,7 @@ impl Engine {
         let scope = self.scope.clone();
         let limits = self.limits();
         let can_answer = self.can_go_on();
+        let deadline = self.deadline;
         let mut pending: Option<ApprovalRequest> = None;
         let mut delivered = false;
         let outcome = {
@@ -1604,6 +1605,7 @@ impl Engine {
                 scope.as_ref(),
                 cancel,
             )
+            .with_deadline(deadline)
             .with_session(&mut session)
             .with_isolation(crate::isolation::IsolationSettings::new(
                 config.isolation.clone(),

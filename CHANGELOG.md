@@ -9,6 +9,12 @@ those are read later, possibly by another build.
 
 ### Changed behaviour you can see
 
+- **A program may use every core, and a slow test suite may finish (#143).** The CPU limit of a command was its
+  timeout, whatever the number of cores, so four busy threads were killed after 15 of their 60 seconds. It now
+  counts the cores. A command may ask for up to thirty minutes (was five) and never gets more than the session
+  has left; one that runs out of time is told how much it could have asked for.
+- **An investigation has 80 turns, 160 tool calls and two hours unless told otherwise** (was 32, 64 and ten
+  minutes). Both blind live runs needed 37 to 40 turns and 35 to 85 minutes.
 - **`aporia doctor` says whether a machine is ready, by trying (#137).** It runs each toolchain it finds inside the
   same private view a plan's programs get, finds model servers on this machine, lists a server's models, and asks
   the chosen one for a tool call: a server that chats and never calls a tool looks healthy and gets nowhere.

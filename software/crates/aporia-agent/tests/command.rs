@@ -453,3 +453,46 @@ fn without_a_private_home_the_program_inherits_the_users_home() {
         "{text}"
     );
 }
+
+#[test]
+fn a_program_gets_no_longer_than_the_session_has_left_and_the_model_is_told_what_to_do() {
+    let (source, workspace, sandbox, instrument) = fixture();
+    let bin = program_dir(&workspace);
+    let mut registry = Registry::new();
+    register(&mut registry).expect("register");
+    let cancel = AtomicBool::new(false);
+    let approved = scope("agent-fixture");
+    let wait = |left_ms: u64, timeout_ms: u64| {
+        let mut context = ToolContext::new(
+            &sandbox,
+            source.path(),
+            &instrument,
+            Some(&approved),
+            &cancel,
+        )
+        .with_deadline(std::time::Instant::now() + std::time::Duration::from_millis(left_ms));
+        let call = ToolCall {
+            id: "call-1".to_string(),
+            name: "run_command".to_string(),
+            arguments: command_json(
+                "agent-fixture",
+                &bin,
+                &["sleep", "20000"],
+                &[],
+                &format!(",\"timeout_ms\":{timeout_ms}"),
+            ),
+        };
+        dispatch(&registry, &mut context, &call)
+            .expect_err("it sleeps for longer")
+            .to_string()
+    };
+    let started = std::time::Instant::now();
+    let out_of_time = wait(400, 600_000);
+    assert!(started.elapsed().as_secs() < 10, "{out_of_time}");
+    assert!(
+        out_of_time.contains("no more time to give it"),
+        "{out_of_time}"
+    );
+    let impatient = wait(600_000, 300);
+    assert!(impatient.contains("longer `timeout_ms`"), "{impatient}");
+}

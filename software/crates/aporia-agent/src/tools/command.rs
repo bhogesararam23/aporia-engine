@@ -21,7 +21,7 @@ use std::path::Path;
 pub(crate) const NOT_PRODUCED: &str = "was not produced";
 const OUTPUT_LIMIT: usize = 32 * 1024;
 const DEFAULT_TIMEOUT_MS: u64 = 60_000;
-const MAX_TIMEOUT_MS: u64 = 300_000;
+const MAX_TIMEOUT_MS: u64 = 1_800_000;
 const DEFAULT_OUTPUT_LIMIT: u64 = 256 * 1024;
 const MAX_OUTPUT_LIMIT: u64 = 1024 * 1024;
 const MAX_ARGV: usize = 32;
@@ -66,7 +66,7 @@ impl RunCommand {
             meta: ToolMeta::new(
                 "run_command",
                 "Run a project program in the workspace (argv, no shell). The program must be approved. Returns exit status, captured output, digests, duration and any declared artefacts.",
-                r#"{"type":"object","properties":{"argv":{"type":"array","items":{"type":"string"},"minItems":1,"maxItems":32},"cwd":{"type":"string","description":"directory inside the workspace; default the workspace root"},"timeout_ms":{"type":"integer","minimum":1,"maximum":300000},"output_limit":{"type":"integer","minimum":1,"maximum":1048576},"env":{"type":"object","description":"extra environment variables for this command"},"artifacts":{"type":"array","items":{"type":"string"},"maxItems":16,"description":"relative paths the command is expected to produce"}},"required":["argv"],"additionalProperties":false}"#,
+                r#"{"type":"object","properties":{"argv":{"type":"array","items":{"type":"string"},"minItems":1,"maxItems":32},"cwd":{"type":"string","description":"directory inside the workspace; default the workspace root"},"timeout_ms":{"type":"integer","minimum":1,"maximum":1800000,"description":"default 60000; ask for more for a build or a long test suite"},"output_limit":{"type":"integer","minimum":1,"maximum":1048576},"env":{"type":"object","description":"extra environment variables for this command"},"artifacts":{"type":"array","items":{"type":"string"},"maxItems":16,"description":"relative paths the command is expected to produce"}},"required":["argv"],"additionalProperties":false}"#,
                 Risk::Execute,
                 OUTPUT_LIMIT,
             ),
@@ -136,7 +136,7 @@ impl Tool for RunCommand {
         let timeout_ms = json::optional_u64(fields, "timeout_ms")?.unwrap_or(DEFAULT_TIMEOUT_MS);
         let output_limit =
             json::optional_u64(fields, "output_limit")?.unwrap_or(DEFAULT_OUTPUT_LIMIT);
-        let timeout_ms = timeout_ms.min(MAX_TIMEOUT_MS);
+        let timeout_ms = context.within_the_session(timeout_ms.min(MAX_TIMEOUT_MS));
         let mut spec = ExecSpec::new(argv.clone())
             .with_timeout(timeout_ms)
             .with_limits(ResourceLimits::standard(timeout_ms), context.instrument())
@@ -255,8 +255,9 @@ impl Tool for RunCommand {
             ExecStatus::Timeout => Err(ToolFailure::new(
                 ErrorClass::Timeout,
                 format!(
-                    "`{}` did not finish within {timeout_ms} ms and was killed",
-                    argv.join(" ")
+                    "`{}` did not finish within {timeout_ms} ms and was killed{}",
+                    argv.join(" "),
+                    longer(context, timeout_ms)
                 ),
             )
             .with_data(data)),
@@ -266,6 +267,16 @@ impl Tool for RunCommand {
             )
             .with_data(data)),
         }
+    }
+}
+
+/// What to do about a command that ran out of time.
+fn longer(context: &ToolContext, timeout_ms: u64) -> String {
+    let most = context.within_the_session(MAX_TIMEOUT_MS);
+    if most > timeout_ms {
+        format!("; run it with a longer `timeout_ms` (at most {most} now), or run a part of it")
+    } else {
+        "; there is no more time to give it, so run a part of it".to_string()
     }
 }
 
