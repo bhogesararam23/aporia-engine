@@ -20,7 +20,7 @@ crate's tests drive.
 `agent-demo/` (Python), `agent-demo-node/` and `agent-demo-rust/` are small projects for `aporia agent` to
 investigate. Each has a real defect that its own tests pass over. **What the defect is stands here and in
 `transcripts/`, never inside the projects**: an agent reads everything in the project it is given, and until
-run 25 (`documentation/live-model.md`) each README, a comment and a recorded transcript told it the answer.
+run 25 (`documentation/live-model.md`) each README, a comment and a scripted transcript told it the answer.
 A test, `the_demonstrations_do_not_give_their_defect_away`, keeps it that way.
 
 | project | the defect | how it shows |

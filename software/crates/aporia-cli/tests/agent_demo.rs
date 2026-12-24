@@ -243,7 +243,7 @@ fn the_demonstrations_own_tests_pass_as_committed_with_the_command_their_readme_
 }
 
 /// An agent reads everything in the project it is given. Until live run 25 (#136) the projects told it their own
-/// defect, in the README, in comments and in the recorded transcript, so a run could not show that a model had
+/// defect, in the README, in comments and in the scripted transcript, so a run could not show that a model had
 /// found one. The answers are in `examples/README.md`, outside every project.
 #[test]
 fn the_demonstrations_do_not_give_their_defect_away() {

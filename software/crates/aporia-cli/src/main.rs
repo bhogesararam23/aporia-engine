@@ -11,7 +11,7 @@
 //! aporia investigate report <dir>               verify and print a finished investigation
 //! aporia bench <command> [flags]                the measurement harness, forwarded to aporia-bench
 //! aporia doctor                                 is this machine ready
-//! aporia demo                                   a recorded investigation, without a model
+//! aporia demo                                   a scripted investigation, without a model
 //! aporia help | --version                       this text, or which build this is
 //! ```
 //!

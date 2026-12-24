@@ -1,6 +1,6 @@
 //! `aporia demo`: a complete investigation on a machine without a model.
 //!
-//! The model's side is a recorded transcript, and the command says so. Everything else is what any
+//! The model's side is a script written by hand, and the command says so. Everything else is what any
 //! investigation does: the plan waits for approval, the programs run in the private view, the file is
 //! changed in a copy, and the record can be verified and exported.
 
@@ -12,7 +12,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 
 const USAGE: &str = "usage: aporia demo [--batch] [--step] [--allow-degraded-sandbox]
-  Investigate a small project with a real defect, with a recorded model in place of a live one. The
+  Investigate a small project with a real defect, with a script in place of the model. The
   project is written to .aporia/demo and the record to .aporia/investigations, in this directory.
   --batch approves the plan for you; --step stops after every turn. Needs python3, python or node.
   exit: that of `aporia agent`; 1 is expected here, because the demonstration finds a critical defect
@@ -118,7 +118,7 @@ pub fn command(flags: &[String], out: &mut dyn Write, err: &mut dyn Write) -> Ex
     };
     let _ = writeln!(
         out,
-        "A demonstration: the model's replies are a recording, everything else happens here and now.\nThe project is {}. Approve the plan with y to go on.\n",
+        "A demonstration: no model is running, its replies are a script. The rest happens here and now.\nThe project is {}. Approve the plan with y to go on.\n",
         shown_path(&project)
     );
     let mut arguments = vec![
