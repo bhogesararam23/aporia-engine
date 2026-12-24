@@ -98,7 +98,7 @@ struct Ended {
 
 /// The committed demonstration up to its approved plan, then `calls`.
 fn after_the_plan(python: &str, calls: Vec<(&str, Vec<(&str, Json)>)>) -> Ended {
-    let committed = std::fs::read_to_string(demo().join("transcript.json"))
+    let committed = std::fs::read_to_string(demo().join("../transcripts/agent-demo.json"))
         .expect("transcript")
         .replace("\"python\"", &format!("\"{python}\""));
     let committed = Json::parse(&committed).expect("json");
@@ -186,7 +186,7 @@ fn a_claim_the_record_contradicts_does_not_close_and_the_report_says_failing() {
         ended
             .journal
             .contains("no longer defines names that are still used")
-            && ended.journal.contains("`exact_integral` (experiment.py:15"),
+            && ended.journal.contains("`exact_integral` (experiment.py:"),
         "{}",
         ended.journal
     );

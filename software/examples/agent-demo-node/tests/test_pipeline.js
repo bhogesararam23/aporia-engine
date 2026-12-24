@@ -1,5 +1,5 @@
 "use strict";
-// The tests the project has: they check shape and the mean, not the variance estimator.
+// Tests of the measurement pipeline.
 
 const test = require("node:test");
 const assert = require("node:assert");

@@ -1,8 +1,4 @@
-"""The tests this project has.
-
-They check that the rule runs and that the estimate moves in the right direction. They do not
-check that the estimate is *right* -- which is the gap an investigation is expected to find.
-"""
+"""Tests of the integration rule and its sampling helper."""
 
 from __future__ import annotations
 

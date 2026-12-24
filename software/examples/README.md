@@ -15,6 +15,27 @@ The Rust example program lives with the crate that owns the boundary,
 `software/crates/aporia-adapter/src/bin/example_solver.rs`, because it is also the fixture that
 crate's tests drive.
 
+## The agent's demonstrations
+
+`agent-demo/` (Python), `agent-demo-node/` and `agent-demo-rust/` are small projects for `aporia agent` to
+investigate. Each has a real defect that its own tests pass over. **What the defect is stands here and in
+`transcripts/`, never inside the projects**: an agent reads everything in the project it is given, and until
+run 25 (`documentation/live-model.md`) each README, a comment and a recorded transcript told it the answer.
+A test, `the_demonstrations_do_not_give_their_defect_away`, keeps it that way.
+
+| project | the defect | how it shows |
+|---|---|---|
+| `agent-demo` | `integrate` continues from the last sample back to the first, which adds a closing segment of -0.5 on `x^2` over `[0, 1]` | the error goes to -0.5 and does not shrink. Corrected, it is 0.0026 at `n = 9` and 0.00016 at `n = 33`, and `observed_order` is 2 |
+| `agent-demo-node` | `summarize` divides by `n` (the population variance) where the README promises the sample variance | `variance_error` is -0.571: the pipeline says 4, the sample variance is 32/7 |
+| `agent-demo-rust` | `median` returns `sorted[n / 2]` for every `n`, the upper middle reading of an even window | `median_error` is 0.5: the exact median is 4.5 and the library says 5 |
+
+`transcripts/<project>.json` is the scripted session the tests replay with `--provider scripted:PATH`; it is a
+test double, not a model. What each leaves open for the backlog: non-uniform grids; how the two estimators
+differ as the sample grows; a window that contains `NaN` (the sort panics).
+
+**Windows:** the Rust demonstration is not run there. Inside the sandbox `cargo` compiles but `link.exe` fails,
+because the environment allowlist does not carry what the MSVC toolchain needs (#118).
+
 ## Running one
 
 ```sh

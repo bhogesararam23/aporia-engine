@@ -47,7 +47,12 @@ fn the_rust_crate_workflow_runs_end_to_end_under_the_sandbox_limits() {
             "--objective",
             "find out why the median is wrong, fix the even case, and check the fix",
             "--provider",
-            &format!("scripted:{}", project.join("transcript.json").display()),
+            &format!(
+                "scripted:{}",
+                project
+                    .join("../transcripts/agent-demo-rust.json")
+                    .display()
+            ),
             "--allow-exec",
             "cargo",
             "--allow-write",

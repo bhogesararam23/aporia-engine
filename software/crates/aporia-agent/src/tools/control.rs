@@ -860,7 +860,7 @@ impl Tool for UpdateExperiment {
             if !cites {
                 return Err(ToolFailure::new(
                     ErrorClass::InvalidArguments,
-                    "a finished experiment needs a result that cites recorded evidence (an F, I or E id); an outcome without evidence is not an outcome",
+                    cite_in_result(&session.investigation().evidence),
                 ));
             }
         }
@@ -879,6 +879,37 @@ impl Tool for UpdateExperiment {
             stored.status.as_str()
         )))
     }
+}
+
+/// What a result without a citation is told: where the id goes, and the runs it could mean. Run 24 (#87) had
+/// a true result and sent it six times, because the refusal named the rule and not the place.
+fn cite_in_result(evidence: &[crate::investigation::Evidence]) -> String {
+    let runs: Vec<String> = evidence
+        .iter()
+        .rev()
+        .filter(|item| {
+            item.detail.starts_with("run_command:") || item.detail.starts_with("instrument_run:")
+        })
+        .take(3)
+        .map(|item| {
+            let what: String = item
+                .detail
+                .lines()
+                .next()
+                .unwrap_or("")
+                .chars()
+                .take(80)
+                .collect();
+            format!("{} ({what})", item.id)
+        })
+        .collect();
+    let mut text = "a finished experiment needs evidence: write the id of what shows it inside the `result` text itself, for example \"... [I7]\"".to_string();
+    if runs.is_empty() {
+        text.push_str(". No program has been run yet, so there is no run to cite; run it first, or cite the file read that settles it");
+    } else {
+        let _ = write!(text, ". The last programs run: {}", runs.join("; "));
+    }
+    text
 }
 
 struct UpdateTask {

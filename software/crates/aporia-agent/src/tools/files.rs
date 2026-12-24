@@ -58,7 +58,10 @@ impl Tool for ListFiles {
 
     fn run(&self, context: &mut ToolContext, arguments: &Json) -> ToolResult {
         let fields = crate::json::fields(arguments).expect("validated object");
-        let start = json::optional_string(fields, "path")?.unwrap_or(".");
+        // Both live models (#87) asked for `""`, meaning the root, and were told the path was empty.
+        let start = json::optional_string(fields, "path")?
+            .filter(|path| !path.is_empty())
+            .unwrap_or(".");
         let max = json::optional_u64(fields, "max_entries")?.unwrap_or(200) as usize;
         let directory = resolve_directory(context, start)?;
         let (files, truncated) = walk_files(context.sandbox().root(), &directory, max);
@@ -602,6 +605,15 @@ mod tests {
         let output = run_tool(&sandbox, &source.0, &instrument, "list_files", "{}").expect("ok");
         assert!(output.text.contains("src/main.py"));
         assert!(!output.text.contains("node_modules"));
+        let root = run_tool(
+            &sandbox,
+            &source.0,
+            &instrument,
+            "list_files",
+            r#"{"path":""}"#,
+        )
+        .expect("the root");
+        assert_eq!(root.text, output.text);
         let limited = run_tool(
             &sandbox,
             &source.0,

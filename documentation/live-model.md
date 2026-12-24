@@ -113,7 +113,19 @@ task and not the harness's ability to get it that far.
 |---|---|---|
 | 21 | Every reply was the text `functions.list_files:` and no tool call, 24 times. The server's generic chat format lets the model choose "message" and then constrains the message to a function name. Not the model. | Six replies in a row without a call now end the session, quoting the reply and naming the server's chat format. Moved to llama.cpp's own server. |
 | 22 | The model read five files in its first turn, where the 4B paged past the end of one for ten, and its **first `propose_plan` was accepted**: valid citations, and a task that says to stop at the second-to-last sample and drop the modulo. It measured the defect. It then recorded the same finding five times, because the host flagged `-0.4998` and `-0.5` as absent from evidence that says `-0.4998372395833333` and asked for a corrected finding each time. The process was **killed there and resumed from its journal** with the host fixed; the next finding was accepted and the model went on to **the right fix, two lines, with `edit_file`**, and ran the experiment again: the error falls fourfold per refinement (0.0104, 0.0026, 0.00065, 0.00016). It also added a test, never ran it, and closed. The test raises a `NameError`. | The quantity check accepts a rounded reading and speaks once per quantity. A changed test that nothing ran is its own verdict, `TEST NOT RUN`. Committed as `evidence/live-model/qwen3-30b-run22`. |
-@@RUN23@@
+| 23 | A fresh start. The same right fix, byte for byte, and no finding loop. After it, one reply exceeded the 25-minute limit (the server had slowed to under one token a second as the context grew) and the session was sealed as `failed`. The sealed record was **reopened and resumed**. The model then called `finish` with a changed test it had never run, and **was refused with the reason; it ran the test, saw it fail** (it demanded 1e-6 where second order gives 1.6e-4), put the test back, and ran the project's own suite, which **also failed: the demonstration had shipped with a broken test** since it was written. It ran out of turns there. | A record the provider failed can be resumed. The demonstration's test is fixed and each demonstration's suite is run here (#134). Committed as `evidence/live-model/qwen3-30b-run23`. |
+| 24 | A fresh start on the corrected demonstration, 49 turns. The plan was accepted on the first attempt, the fix is right (an `if`/`else` around the last sample, clumsier than before), and the sweep showed it. It sent the same uncited experiment result six times. `finish` was **refused over the unrun test; it ran the test, saw it fail** (it demanded 1e-3 where the right answer is 2.6e-3 away), put it back, called `finish` again and was told to run something after that change. The next request was 18,489 tokens against a server started with 18,432. Not resumed: see below. | A refused result now says where the id goes and names the last runs. Committed as `evidence/live-model/qwen3-30b-run24`. |
+
+**What runs 1 to 24 could not show.** The demonstration's `README.md` had a section called "The defect" that
+said which line was wrong and what to change, `rule.py`'s docstring said the rule was wrong, and
+`baseline.json` said why. The model read all three before it did anything. So runs 22 to 24 show a live model
+**carrying out and measuring a fix it had been told**, and the host holding it to its tests. They do not show it
+finding a defect. The Node.js and Rust projects had the same flaw, and also contained the scripted transcript
+with the whole solution. Two more errors were in the Python project: the README's "correct" errors were wrong
+(0.0083 and 0.0005; they are 0.0026 and 0.00016), and `observed_order` held the ratio of two errors and not the
+order, which is why run 24 reports "order 4" for a second-order rule. The projects now read as ordinary ones,
+the answers are in `software/examples/README.md`, and a test keeps them out. **Run 25 is the first blind run.**
+@@RUN25@@
 
 ## What this establishes, and what it does not
 

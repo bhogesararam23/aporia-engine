@@ -36,6 +36,13 @@ those are read later, possibly by another build.
   slow reply. `aporia agent resume` now verifies such a record against its seal, reopens it and goes on; the
   journal keeps the failure and the resume. A record that concluded (completed, refused, cancelled, out of
   budget) is still history. The failure message says how to continue.
+- **The demonstration projects no longer tell the agent their defect (#136).** Their READMEs, comments and an
+  enclosed transcript named the faulty line and the remedy, so no live run could show a model *finding* it. The
+  answers and the scripted transcripts now live beside the projects (`software/examples/README.md`,
+  `examples/transcripts/`), and a test keeps them out. In the Python project the stated "correct" errors were
+  wrong and `observed_order` was a ratio, not an order; both are fixed.
+- **A finished experiment whose result cites nothing is told where the id goes** and which runs it could mean.
+- **`list_files` with an empty path lists the workspace root.**
 - **The Python demonstration's own test suite passes as committed (#134).** One of its tests checked a guard the
   rule does not have, so it failed before anyone touched it, and an agent that fixed the rule and ran the
   suite was told it had failed. Found by a live model doing exactly that. Each demonstration's suite is now run.

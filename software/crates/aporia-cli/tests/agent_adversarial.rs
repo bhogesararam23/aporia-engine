@@ -75,7 +75,8 @@ fn an_interrupted_node_workflow_resumes_and_completes() {
     let project = node_demo();
     let root = Temp::new("interrupt");
     let workdir = root.path().join("investigations");
-    let committed = std::fs::read_to_string(project.join("transcript.json")).expect("transcript");
+    let committed = std::fs::read_to_string(project.join("../transcripts/agent-demo-node.json"))
+        .expect("transcript");
     let document = aporia_store::Json::parse(&committed).expect("json");
     let fields = aporia_agent::json::fields(&document).expect("object");
     let responses = aporia_agent::json::array(fields, "responses").expect("responses");
