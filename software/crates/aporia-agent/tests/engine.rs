@@ -1398,3 +1398,47 @@ fn the_same_unsupported_number_is_mentioned_once_however_often_it_is_recorded() 
         "{journal}"
     );
 }
+
+#[test]
+fn a_file_that_was_taken_for_a_directory_is_not_called_missing() {
+    // Live run 27: the model named a file where a directory was wanted, and the host then refused to let it
+    // read that file, saying it did not exist.
+    let source = project();
+    let workdir = Temp::new("work-not-a-directory");
+    let read = |id: &str, tool: &str, arguments: &str| {
+        ModelResponse::calls(vec![call(id, tool, arguments)])
+    };
+    let responses = vec![
+        read("a", "list_files", r#"{"path":"notes.md"}"#),
+        read("b", "search_files", r#"{"path":"notes.md","query":"x"}"#),
+        read("c", "read_file", r#"{"path":"notes.md"}"#),
+        read("d", "read_file", r#"{"path":"late.md"}"#),
+        read(
+            "e",
+            "read_file_range",
+            r#"{"path":"late.md","start_line":1,"end_line":2}"#,
+        ),
+        read(
+            "f",
+            "read_file_range",
+            r#"{"path":"late.md","start_line":1,"end_line":3}"#,
+        ),
+    ];
+    let mut engine = engine_for(&source, &workdir, responses, Vec::new());
+    while !only_journal(&workdir).contains("\"call\":\"e\",\"invocation\"") {
+        engine.step().expect("a step");
+    }
+    // What a program of the project could have written in the meantime.
+    fs::write(
+        engine.record_root().join("workspace/late.md"),
+        "made since\n",
+    )
+    .expect("file");
+    let _ = run_to_end(&mut engine);
+
+    let journal = only_journal(&workdir);
+    assert!(journal.contains("is a file, not a directory"), "{journal}");
+    assert!(journal.contains("the rule may be biased"), "{journal}");
+    assert!(journal.contains("made since"), "{journal}");
+    assert!(!journal.contains("was reported missing"), "{journal}");
+}

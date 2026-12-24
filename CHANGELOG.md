@@ -9,6 +9,8 @@ those are read later, possibly by another build.
 
 ### Changed behaviour you can see
 
+- **The host no longer calls an existing file missing (#147).** Two answers of the form "`x.js` is not a directory"
+  counted as "`x.js` does not exist", and the model was then refused when it tried to read the file.
 - **A text search can name one file.** The agent's `search_text` took only directories, and a live model that asked for
   one file was told that it "is not a directory", four times.
 - **`--expose-ro` refuses a directory that contains your home directory.** It refused the home itself, and `/home`

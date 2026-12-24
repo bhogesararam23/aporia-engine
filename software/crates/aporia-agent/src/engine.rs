@@ -1596,8 +1596,11 @@ impl Engine {
         if let Some(key) = missing_path_key(call)
             && let Some(count) = self.failed_signatures.get(&key).copied()
             && count >= MISSING_PATH_LIMIT
+            && let path = key.trim_start_matches("missing-path:")
+            // Whatever was counted, a path that is there now is not missing. In live run 27 a search that took
+            // only directories had been counted against a file, and the model was kept from reading it.
+            && !self.sandbox.resolve(path).is_ok_and(|found| found.exists())
         {
-            let path = key.trim_start_matches("missing-path:");
             return Some(crate::tools::ToolFailure::new(
                 crate::tools::result::ErrorClass::NotFound,
                 format!(

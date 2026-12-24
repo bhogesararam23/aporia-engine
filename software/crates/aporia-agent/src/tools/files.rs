@@ -427,6 +427,12 @@ fn resolve_directory(context: &ToolContext, name: &str) -> Result<PathBuf, ToolF
         .sandbox()
         .resolve(name)
         .map_err(|error| map_path_error(&error, name))?;
+    if path.is_file() {
+        return Err(ToolFailure::new(
+            ErrorClass::InvalidArguments,
+            format!("`{name}` is a file, not a directory; read_file shows what is in it"),
+        ));
+    }
     if !path.is_dir() {
         return Err(ToolFailure::new(
             ErrorClass::NotFound,
@@ -441,11 +447,15 @@ fn resolve_file(context: &ToolContext, name: &str) -> Result<PathBuf, ToolFailur
         .sandbox()
         .resolve(name)
         .map_err(|error| map_path_error(&error, name))?;
+    if path.is_dir() {
+        return Err(ToolFailure::new(
+            ErrorClass::InvalidArguments,
+            format!("`{name}` is a directory, not a file; list_files shows what is in it"),
+        ));
+    }
     if !path.is_file() {
         let mut message = format!("`{name}` is not a file in the workspace");
-        if path.is_dir() {
-            message.push_str(" (it is a directory; list_files shows what is in it)");
-        } else if let Some(better) = suggest_path(context.sandbox().root(), name) {
+        if let Some(better) = suggest_path(context.sandbox().root(), name) {
             // A model that was handed the project's path on the command line tends to put it in front
             // of every file name, and without a pointer it repeats the same wrong path until its turns
             // run out (seen with a real model, #87). Say what the workspace-relative name is.
