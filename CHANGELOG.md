@@ -9,6 +9,8 @@ those are read later, possibly by another build.
 
 ### Changed behaviour you can see
 
+- **The warning about a name that a write took away is no longer given for a name the file only imported**, or for one
+  that the using file defines itself. JavaScript's `const { a, b } = ...` is understood.
 - **A reply that was cut off no longer ends a session for good (#150).** Its broken tool call stayed in the conversation, and
   llama.cpp's server refuses every request that holds one, also after a resume. The server is now sent valid JSON in
   its place; the record keeps what the model sent. The model is told that the reply was too long.

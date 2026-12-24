@@ -59,6 +59,16 @@ fn definitions(text: &str, language: Language) -> BTreeSet<String> {
         if line.starts_with(char::is_whitespace) {
             continue;
         }
+        // What a script imports it does not define, whatever keyword stands in front.
+        if language == Language::Script && (line.contains("require(") || line.contains("import(")) {
+            continue;
+        }
+        if language == Language::Script
+            && let Some(taken_apart) = destructured(line)
+        {
+            names.extend(taken_apart);
+            continue;
+        }
         let mut words = line.split_whitespace().peekable();
         while words.next_if(|word| modifiers.contains(word)).is_some() {}
         let Some(first) = words.next() else { continue };
@@ -80,6 +90,29 @@ fn definitions(text: &str, language: Language) -> BTreeSet<String> {
         }
     }
     names
+}
+
+/// The names of `const { a, b: c } = value` or `const [a, b] = value` on one line, or `None` for any other line.
+fn destructured(line: &str) -> Option<Vec<String>> {
+    let line = line.strip_prefix("export ").unwrap_or(line);
+    let pattern = ["const", "let", "var"]
+        .iter()
+        .find_map(|keyword| line.strip_prefix(keyword))?
+        .trim_start();
+    let inside = pattern.strip_prefix(['{', '['])?.split(['}', ']']).next()?;
+    let name = |part: &str| -> String {
+        // `b: c` names `c`, `d = 1` names `d`, `...rest` names `rest`.
+        let part = part.rsplit(':').next().unwrap_or(part);
+        let part = part.trim().trim_start_matches("...");
+        part.chars().take_while(|c| is_word(*c)).collect()
+    };
+    Some(
+        inside
+            .split(',')
+            .map(name)
+            .filter(|n| !n.is_empty())
+            .collect(),
+    )
 }
 
 fn mentions(line: &str, name: &str) -> bool {
@@ -149,8 +182,13 @@ pub fn lost_names(root: &Path, path: &str, before: &str, after: &str) -> Option<
             .unwrap_or(&file)
             .to_string_lossy()
             .replace('\\', "/");
+        // A file that defines the name itself does not use this one's.
+        let own = definitions(&text, kind);
         for (number, line) in text.lines().enumerate() {
             for (index, name) in lost.iter().enumerate() {
+                if own.contains(name) {
+                    continue;
+                }
                 if places[index].len() < MAX_PLACES && mentions(line, name) {
                     places[index].push(format!("{shown}:{}", number + 1));
                 }
@@ -204,6 +242,41 @@ mod tests {
             ),
             ["Window", "median", "two"]
         );
+    }
+
+    #[test]
+    fn a_script_defines_what_it_takes_apart_and_not_what_it_imports() {
+        assert_eq!(
+            names(
+                "const f = require('./f');\nconst { g } = require('./g');\nconst h = await import('./h');\nconst { a, b: c, d = 1, ...rest } = options;\nexport const [x, y] = pair;\nlet plain = 1;\n",
+                Language::Script
+            ),
+            ["a", "c", "d", "plain", "rest", "x", "y"]
+        );
+    }
+
+    #[test]
+    fn a_file_with_a_definition_of_its_own_does_not_use_the_one_that_went() {
+        // Live run 29 was warned that its script no longer defined a function that the package's bundle has.
+        let root = std::env::temp_dir().join(format!("aporia-symbols-{}", std::process::id()));
+        std::fs::create_dir_all(&root).expect("directory");
+        std::fs::write(root.join("bundle.js"), "function mean(x) {}\nmean([1]);\n").expect("file");
+        let lost = |uses: &str| {
+            std::fs::write(root.join("user.js"), uses).expect("file");
+            lost_names(
+                &root,
+                "a.js",
+                "function mean(x) {}\n",
+                "function sum(x) {}\n",
+            )
+        };
+        assert_eq!(lost("sum([1]);\n"), None);
+        let warning = lost("import { mean } from './a.js';\n").expect("a real use");
+        assert!(
+            warning.contains("user.js:1") && !warning.contains("bundle.js"),
+            "{warning}"
+        );
+        std::fs::remove_dir_all(&root).expect("cleaned");
     }
 
     #[test]
