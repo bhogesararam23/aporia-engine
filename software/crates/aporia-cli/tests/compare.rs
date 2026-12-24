@@ -326,7 +326,10 @@ fn compare_without_arguments_shows_the_usage_it_was_missing() {
     let out = aporia().arg("compare").output().expect("aporia runs");
     assert_eq!(out.status.code(), Some(2));
     let err = text(&out.stderr);
-    assert!(err.contains("compare <dir-a> <dir-b>"), "{err}");
+    assert!(
+        err.contains("e.g. aporia compare run-0001 run-0002"),
+        "{err}"
+    );
 }
 
 /// Copy an archive directory, so a test can tamper with a copy of a committed example without
@@ -570,5 +573,5 @@ fn a_flag_that_is_not_the_json_one_is_still_refused_by_compare() {
         .expect("aporia runs");
     assert_eq!(out.status.code(), Some(2));
     let err = text(&out.stderr);
-    assert!(err.contains("unknown flag --brief"), "{err}");
+    assert!(err.contains("unknown flag `--brief`"), "{err}");
 }

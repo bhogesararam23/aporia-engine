@@ -27,6 +27,8 @@ pub mod bench;
 pub mod compare;
 pub mod flags;
 pub mod investigate;
+mod records;
+pub mod refuse;
 pub mod replay;
 pub mod report;
 pub mod run;

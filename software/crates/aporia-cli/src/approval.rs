@@ -4,7 +4,6 @@
 //! that could add a line could add a `scope:` line of its own.
 
 use crate::terminal::line;
-use aporia_agent::scope::Decision;
 use aporia_store::Json;
 use std::io::Write;
 
@@ -136,27 +135,6 @@ pub fn render_approval(out: &mut dyn Write, title: &str, detail: &Json) {
         aporia_agent::json::field(plan, "success_criteria").and_then(Json::as_str)
     {
         let _ = writeln!(out, "success: {}", line(criteria));
-    }
-}
-
-pub fn ask_approval(out: &mut dyn Write, err: &mut dyn Write) -> Option<Decision> {
-    let _ = write!(out, "approve? [y/N] ");
-    let _ = out.flush();
-    let mut line = String::new();
-    match std::io::stdin().read_line(&mut line) {
-        Ok(0) => None,
-        Ok(_) => {
-            let answer = line.trim().to_ascii_lowercase();
-            if answer == "y" || answer == "yes" {
-                Some(Decision::Approve)
-            } else {
-                Some(Decision::Refuse)
-            }
-        }
-        Err(error) => {
-            let _ = writeln!(err, "aporia agent: cannot read the answer: {error}");
-            None
-        }
     }
 }
 

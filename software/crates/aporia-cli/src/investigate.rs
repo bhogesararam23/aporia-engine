@@ -5,7 +5,8 @@
 //! logic, and the instrument path is this executable because `instrument_run` is meant to be the
 //! same binary a person would run.
 
-use crate::flags::{self, Cursor, Defaults, Start, StartFlags};
+use crate::flags::{Cursor, Defaults, Start, StartFlags};
+use crate::refuse::{refuse, unknown_flag};
 use crate::run::Exit;
 use aporia_agent::{AgentError, Approve, Outcome, RunConfig, Severity, run, verify_record};
 use std::io::{IsTerminal, Write};
@@ -58,8 +59,7 @@ pub fn command(flags: &[String], out: &mut dyn Write, err: &mut dyn Write) -> Ex
     let args = match parse(flags) {
         Ok(args) => args,
         Err(reason) => {
-            let _ = writeln!(err, "aporia investigate: {reason}");
-            let _ = write!(err, "{}", usage());
+            refuse(err, "aporia investigate", &reason);
             return Exit::Usage;
         }
     };
@@ -208,7 +208,7 @@ fn parse(flags: &[String]) -> Result<Args, String> {
             approve = true;
         } else if !start.accept(word, &mut cursor)? {
             if word.starts_with("--") {
-                return Err(flags::unknown(word));
+                return Err(unknown_flag(word, usage()));
             }
             start.positional(word)?;
         }

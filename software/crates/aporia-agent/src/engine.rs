@@ -95,6 +95,10 @@ pub enum EngineEvent {
         ok: bool,
         detail: String,
     },
+    /// What the model said beside its tool calls.
+    Said {
+        text: String,
+    },
     ApprovalRequested {
         kind: String,
         title: String,
@@ -114,6 +118,13 @@ pub enum EngineEvent {
     Finished {
         outcome: String,
     },
+}
+
+/// The plan version an approval is about, when it is about one.
+fn plan_version(request: &ApprovalRequest) -> Option<u64> {
+    let fields = crate::json::fields(&request.detail)?;
+    crate::json::field(fields, "plan")?;
+    crate::json::field(fields, "version").and_then(Json::as_u64)
 }
 
 /// Why the engine stopped asking the model.
@@ -436,6 +447,12 @@ impl Engine {
         self.cancel.store(true, Ordering::SeqCst);
     }
 
+    /// Whether a stop was asked for.
+    #[must_use]
+    pub fn cancelled(&self) -> bool {
+        self.cancel.load(Ordering::SeqCst)
+    }
+
     /// Whether the investigation is still open.
     #[must_use]
     pub fn status(&self) -> SessionStatus {
@@ -720,6 +737,56 @@ impl Engine {
             }
         }
         Ok(())
+    }
+
+    /// Whether the pending approval is a plan, which a person may send back with what should change.
+    #[must_use]
+    pub fn can_send_back(&self) -> bool {
+        self.pending
+            .as_ref()
+            .is_some_and(|request| plan_version(request).is_some())
+    }
+
+    /// Send the pending plan back: this version is not approved and the investigation goes on, with
+    /// `text` as what the person wants changed. Returns whether there was a plan to send back.
+    ///
+    /// # Errors
+    /// The record could not be written.
+    pub fn send_back(&mut self, text: &str) -> Result<bool, EngineError> {
+        let Some(version) = self.pending.as_ref().and_then(plan_version) else {
+            return Ok(false);
+        };
+        let kind = self
+            .pending
+            .take()
+            .map_or(ApprovalKind::Plan, |request| request.kind);
+        self.journal(
+            "approval.returned",
+            Json::object(vec![
+                ("kind", Json::text(kind.as_str())),
+                ("version", Json::count(version)),
+            ]),
+        )?;
+        self.journal(
+            "plan.decided",
+            Json::object(vec![
+                ("version", Json::count(version)),
+                ("decision", Json::text("refuse")),
+            ]),
+        )?;
+        if let Some(revision) = self
+            .investigation
+            .revisions
+            .iter_mut()
+            .find(|revision| revision.version == version)
+        {
+            revision.decision = Some(Decision::Refuse);
+        }
+        self.say(format!(
+            "Plan version {version} is not approved yet. Propose a revised plan. What should change: {text}"
+        ))?;
+        self.checkpoint()?;
+        Ok(true)
     }
 
     /// An export decision: the write to the user's destination happens here, only after the
@@ -1091,6 +1158,12 @@ impl Engine {
                     calls: calls_json(&response.tool_calls),
                 };
                 self.journal(event.kind(), event.payload())?;
+                if let Some(text) = &response.content
+                    && !text.trim().is_empty()
+                {
+                    self.controller
+                        .event(&EngineEvent::Said { text: text.clone() });
+                }
                 Ok(Some(response))
             }
             Err(error) => {

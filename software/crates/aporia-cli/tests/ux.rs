@@ -329,7 +329,7 @@ fn the_provider_timeout_is_a_flag_with_a_range_on_every_front_end() {
 #[test]
 fn the_usage_text_mentions_every_flag_the_agent_actually_takes() {
     // The HTTPS provider and its flags shipped while the help text still described a plain-HTTP
-    // tool. The agent's flag parser is the source of truth; this pins the help to it.
+    // tool. The agent's flag parser is the source of truth, so the flags are read out of it.
     let overview = text(&aporia().arg("help").output().expect("runs").stdout);
     let agent = text(
         &aporia()
@@ -338,16 +338,48 @@ fn the_usage_text_mentions_every_flag_the_agent_actually_takes() {
             .expect("runs")
             .stdout,
     );
-    for flag in [
-        "--api-key-env",
-        "--ca-file",
-        "--provider-timeout",
-        "--allow-write",
-        "--batch",
-    ] {
-        assert!(overview.contains(flag), "`aporia help` omits {flag}");
-        assert!(agent.contains(flag), "`aporia agent --help` omits {flag}");
+    let mut flags: Vec<String> = Vec::new();
+    for source in ["src/flags.rs", "src/agent.rs"] {
+        let code = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join(source))
+            .expect("source");
+        let parser = code.split("#[cfg(test)]").next().expect("code");
+        flags.extend(
+            parser
+                .lines()
+                .filter(|line| line.contains("=>"))
+                .filter_map(|line| line.trim().strip_prefix('"'))
+                .filter_map(|line| line.split('"').next())
+                .filter(|word| word.starts_with("--"))
+                .map(str::to_string),
+        );
     }
-    assert!(overview.contains("https://host/v1"), "{overview}");
+    assert!(flags.len() > 20, "the parser was not read: {flags:?}");
+    for flag in flags {
+        assert!(agent.contains(&flag), "`aporia agent --help` omits {flag}");
+    }
+    assert!(overview.contains("aporia agent --help"), "{overview}");
     assert!(agent.contains("https://host/v1"), "{agent}");
+}
+
+#[test]
+fn a_mistake_is_answered_in_two_lines() {
+    for (args, hint) in [
+        (vec!["agnt"], "did you mean `agent`?"),
+        (
+            vec!["agent", ".", "--objetive", "x"],
+            "did you mean `--objective`?",
+        ),
+        (vec!["agent", "lst"], "did you mean `list`?"),
+        (vec!["agent", "."], "say in a sentence what to find out"),
+        (
+            vec!["run", "model.ap", "--budgte", "4"],
+            "did you mean `--budget`?",
+        ),
+    ] {
+        let out = aporia().args(&args).output().expect("aporia runs");
+        let err = text(&out.stderr);
+        assert_eq!(out.status.code(), Some(2), "{args:?}: {err}");
+        assert!(err.contains(hint), "{args:?}: {err}");
+        assert_eq!(err.lines().count(), 2, "{args:?}: {err}");
+    }
 }

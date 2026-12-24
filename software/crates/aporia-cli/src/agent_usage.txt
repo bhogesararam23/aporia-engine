@@ -1,0 +1,65 @@
+usage: aporia agent <project-dir> --objective TEXT --provider PROVIDER [flags]
+
+Open an investigation. The agent reads the project, proposes a plan and waits for your approval before
+anything runs; then it works in its own copy, never in your project. It goes on by itself: type a message
+at any time, /help for the commands.
+
+  aporia agent . --objective "find out why the totals drift" \
+      --provider http://127.0.0.1:11434/v1 --model qwen3 --allow-exec python3 --allow-write
+
+What it may do
+  --allow-exec PROGRAM      a program a plan may run, by bare name; repeat for more (default: none)
+  --allow-write             a plan may edit the investigation's copy
+  --batch                   do not ask: grant every approval inside these limits
+  --step                    stop after every turn and wait for a line (always so when input is a pipe)
+
+The model
+  --provider PROVIDER       http://host:port/v1, https://host/v1, or scripted:<transcript.json>
+  --model NAME              the model to ask for; needed with http and https
+  --api-key-env VAR         the environment variable that holds the bearer key (https only)
+  --ca-file FILE            one more PEM root certificate to trust (https only)
+  --provider-timeout MS     the longest one reply may take (default 120000); raise it for a slow model
+  --context-limit-kb N      keep at most N KiB of conversation, 8 to 4096, eliding the oldest tool output
+                            (default 256, about 64 000 tokens at 4 bytes each); lower it for a small window
+  Without --provider, APORIA_PROVIDER, APORIA_MODEL and APORIA_API_KEY_ENV are read from the environment.
+
+Budgets
+  --max-turns N             turns the model may take (default 32)
+  --max-tool-calls N        tool calls in all (default 64)
+  --timeout MS              the whole investigation (default 600000, ten minutes)
+
+What a program may see and reach
+  Programs run in a private view: the workspace is writable, the system and toolchain directories are
+  read-only, nothing else of the machine is visible, and there is no network.
+  --allow-host HOST         let programs reach this host only, through a filtering proxy; repeat for more.
+                            `crates.io`, `*.crates.io`, `host:8443`, or a toolchain's registry: `@rust`,
+                            `@python`, `@node`, `@go`. A program that ignores HTTPS_PROXY has no network.
+                            Linux and macOS
+  --allow-private-addresses let an allowed host resolve to a private address
+  --ask-network             give programs the network only if the plan you approve asks for it
+  --allow-network           give every program the host's network
+  --expose-ro DIR           make one more directory readable, such as a dependency cache
+  --private-home            an empty HOME instead of yours; some toolchains then miss their configuration
+  --allow-degraded-sandbox  where the view cannot be built, run with resource limits only and say so on
+                            every result; without this the program is not run
+  --require-hardening       refuse to run a program unless Landlock and seccomp both applied (Linux)
+  --seccomp-profile NAME    denylist (default) or allowlist, which refuses every system call that ordinary
+                            builds were not measured to use (Linux)
+
+  --workdir DIR             where records are kept (default .aporia/investigations)
+
+Afterwards. RECORD is an id from `agent list`, a directory, or `latest`.
+  aporia agent list                          the investigations in the work directory
+  aporia agent report [RECORD]               check a finished record and print its report
+  aporia agent status [RECORD]               where an investigation stands
+  aporia agent diff [RECORD]                 what it changed, as a unified diff
+  aporia agent export RECORD --out FILE      write that diff to a file, after asking
+                                             (--yes: do not ask; --force: replace FILE)
+  aporia agent resume RECORD --provider PROVIDER [--model NAME] [--batch] [--step]
+                                             go on with an open one; finished work is not run again and the
+                                             limits it started with are kept
+  Each takes --workdir DIR. None but resume runs anything.
+
+exit: 0 finished, 1 finished with a critical or high finding or a change that fails, 2 usage,
+      3 project or workspace unusable, 5 the record failed its integrity check, 10 the plan was refused,
+      11 provider failure, 12 budget exhausted (the record is incomplete), 13 the record could not be written

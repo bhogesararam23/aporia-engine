@@ -1,17 +1,24 @@
 //! The session: the loop that drives the engine, and what a person can say to it.
 
-use crate::approval::{ask_approval, render_approval};
+use crate::approval::render_approval;
+use crate::records::{name_of, resume_command};
+use crate::refuse::did_you_mean;
 use crate::run::Exit;
 use crate::terminal::line;
-use aporia_agent::engine::{Controller, Engine, EngineEvent, Outcome, Wait};
+use aporia_agent::engine::{Controller, Engine, EngineEvent, Outcome, Step};
 use aporia_agent::scope::{ApprovalRequest, Decision};
 use aporia_bench::outln;
-use std::io::{BufRead, Write};
+use std::io::{IsTerminal, Write};
+use std::sync::mpsc::{Receiver, TryRecvError};
 
-/// The controller that never decides: the person does, at the prompt.
-pub struct Interactive;
+/// How much of what the model says beside its tool calls is shown as it happens.
+const SAID_CHARS: usize = 300;
 
-impl Controller for Interactive {
+/// The controller of every session here: it shows what happens and leaves each approval to the loop, which
+/// either asks the person or, in a batch, renders the request and grants it. The ceilings bind either way.
+pub struct Screen;
+
+impl Controller for Screen {
     fn decide(&mut self, _request: &ApprovalRequest) -> Option<Decision> {
         None
     }
@@ -21,86 +28,237 @@ impl Controller for Interactive {
     }
 }
 
-/// The controller for `--batch`: it pauses at every approval so the batch loop can render the
-/// request through the conversation writer and then grant it. The ceilings still bind: an
-/// approval outside them is refused by the engine, not by this controller.
-pub struct ApproveAll;
+/// The person at the other end of standard input. A thread reads it, so that a line can arrive while the
+/// model is being waited for.
+pub struct Person {
+    lines: Receiver<std::io::Result<String>>,
+    /// Whether standard input is a terminal. A pipe answers in order, one line per question.
+    terminal: bool,
+    /// Whether to wait for a line after every turn.
+    every_turn: bool,
+}
 
-impl Controller for ApproveAll {
-    fn decide(&mut self, _request: &ApprovalRequest) -> Option<Decision> {
-        None
+/// What a line the person typed did.
+enum Said {
+    /// Nothing the investigation needs to act on.
+    Nothing,
+    /// Something it should go on from.
+    GoOn,
+    /// The session is over.
+    Leave(Exit),
+}
+
+impl Person {
+    /// Start listening. `step` asks to stop after every turn even at a terminal.
+    pub fn at_stdin(step: bool) -> Self {
+        let (send, lines) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            for line in std::io::stdin().lines() {
+                let failed = line.is_err();
+                if send.send(line).is_err() || failed {
+                    return;
+                }
+            }
+        });
+        let terminal = std::io::stdin().is_terminal();
+        Self {
+            lines,
+            terminal,
+            every_turn: step || !terminal,
+        }
     }
 
-    fn event(&mut self, event: &EngineEvent) {
-        render_event(event);
+    /// Between two turns: wait for a line, or take what was typed meanwhile and go on.
+    fn between_turns(
+        &self,
+        engine: &mut Engine,
+        out: &mut dyn Write,
+        err: &mut dyn Write,
+    ) -> Option<Exit> {
+        if !self.every_turn {
+            return self.catch_up(engine, out, err);
+        }
+        loop {
+            let _ = write!(out, "\n> ");
+            let _ = out.flush();
+            let Ok(line) = self.lines.recv() else {
+                return Some(left_open(engine, out));
+            };
+            match heard(engine, line, out, err) {
+                Said::Nothing => {}
+                Said::GoOn => return None,
+                Said::Leave(exit) => return Some(exit),
+            }
+        }
+    }
+
+    /// Act on everything typed so far, without waiting for more.
+    fn catch_up(
+        &self,
+        engine: &mut Engine,
+        out: &mut dyn Write,
+        err: &mut dyn Write,
+    ) -> Option<Exit> {
+        loop {
+            match self.lines.try_recv() {
+                Ok(line) => {
+                    if let Said::Leave(exit) = heard(engine, line, out, err) {
+                        return Some(exit);
+                    }
+                }
+                Err(TryRecvError::Empty) => return None,
+                Err(TryRecvError::Disconnected) => return Some(left_open(engine, out)),
+            }
+        }
+    }
+
+    /// Put an approval to the person. At a terminal, what was typed before the question was on the screen
+    /// is a message and never the answer, a slip is asked about again, and anything longer than a yes or a
+    /// no sends a plan back with those words. From a pipe, only a yes approves.
+    fn approval(
+        &self,
+        engine: &mut Engine,
+        request: &ApprovalRequest,
+        out: &mut dyn Write,
+        err: &mut dyn Write,
+    ) -> Option<Exit> {
+        if self.terminal
+            && let Some(exit) = self.catch_up(engine, out, err)
+        {
+            return Some(exit);
+        }
+        render_approval(out, &request.title, &request.detail);
+        let revisable = self.terminal && engine.can_send_back();
+        loop {
+            let _ = write!(
+                out,
+                "{}",
+                if revisable {
+                    "approve? [y/n, or say what to change] "
+                } else {
+                    "approve? [y/N] "
+                }
+            );
+            let _ = out.flush();
+            let line = match self.lines.recv() {
+                Ok(Ok(line)) => line,
+                Ok(Err(error)) => {
+                    let _ = writeln!(err, "aporia agent: cannot read the answer: {error}");
+                    return decided(engine, Decision::Refuse, err);
+                }
+                // A closed terminal is not a refusal: the question is still there on resume.
+                Err(_) if self.terminal => return Some(left_open(engine, out)),
+                Err(_) => return decided(engine, Decision::Refuse, err),
+            };
+            let text = line.trim();
+            match text.to_ascii_lowercase().as_str() {
+                "y" | "yes" => return decided(engine, Decision::Approve, err),
+                "n" | "no" => return decided(engine, Decision::Refuse, err),
+                _ if !self.terminal => return decided(engine, Decision::Refuse, err),
+                "" => {}
+                _ if text.starts_with('/') => {
+                    if let Said::Leave(exit) = heard(engine, Ok(line), out, err) {
+                        return Some(exit);
+                    }
+                    if engine.cancelled() {
+                        return None;
+                    }
+                }
+                _ if revisable => {
+                    return match engine.send_back(text) {
+                        Ok(_) => None,
+                        Err(error) => {
+                            let _ = writeln!(err, "aporia agent: {error}");
+                            Some(Exit::Record)
+                        }
+                    };
+                }
+                _ => {
+                    let _ = writeln!(out, "please answer y or n");
+                }
+            }
+        }
     }
 }
 
-/// Drive the engine, answering approvals as they come.
+/// Record a decision. `Some` only when the record could not be written.
+fn decided(engine: &mut Engine, decision: Decision, err: &mut dyn Write) -> Option<Exit> {
+    match engine.decide(decision) {
+        Ok(()) => None,
+        Err(error) => {
+            let _ = writeln!(err, "aporia agent: {error}");
+            Some(Exit::Record)
+        }
+    }
+}
+
+/// The input ended or the person left: the investigation stays open, and this says how to come back.
+fn left_open(engine: &Engine, out: &mut dyn Write) -> Exit {
+    let _ = writeln!(
+        out,
+        "\nleft open; continue with: {}",
+        resume_command(engine.record_root())
+    );
+    Exit::Clean
+}
+
+/// Drive the engine to its end, or until the person leaves. `person` is absent in a batch, where every
+/// approval inside the ceilings is granted.
 pub fn run_session(
     engine: &mut Engine,
+    person: Option<&Person>,
     out: &mut dyn Write,
     err: &mut dyn Write,
-    batch: bool,
 ) -> Exit {
-    if batch {
-        return run_batch(engine, out, err);
-    }
     loop {
-        match engine.step() {
-            Ok(aporia_agent::engine::Step::Turn) => {
-                if let Some(exit) = conversation(engine, out, err) {
-                    return exit;
+        let left = match engine.step() {
+            Ok(Step::Turn) => person.and_then(|person| person.between_turns(engine, out, err)),
+            Ok(Step::Approval(request)) => {
+                if let Some(person) = person {
+                    person.approval(engine, &request, out, err)
+                } else {
+                    render_approval(out, &request.title, &request.detail);
+                    decided(engine, Decision::Approve, err)
                 }
             }
-            Ok(aporia_agent::engine::Step::Approval(request)) => {
-                render_approval(out, &request.title, &request.detail);
-                let decision = ask_approval(out, err).unwrap_or(Decision::Refuse);
-                if let Err(error) = engine.decide(decision) {
-                    let _ = writeln!(err, "aporia agent: {error}");
-                    return Exit::Record;
-                }
-            }
-            Ok(aporia_agent::engine::Step::Finished(outcome)) => {
-                let _ = writeln!(out, "\ninvestigation {}", outcome.as_str());
-                render_check(out, engine);
-                if let (Outcome::Failed, Some(reason)) = (outcome, engine.failure()) {
-                    render_failure(err, engine, reason);
-                }
+            Ok(Step::Finished(outcome)) => {
+                render_end(engine, outcome, out, err);
                 return exit_for(outcome, engine);
             }
             Err(error) => {
                 let _ = writeln!(err, "aporia agent: {error}");
                 return Exit::Record;
             }
+        };
+        if let Some(exit) = left {
+            return exit;
         }
     }
 }
 
-/// The batch path: the controller approves what the ceilings allow, and the loop runs to the end.
-fn run_batch(engine: &mut Engine, out: &mut dyn Write, err: &mut dyn Write) -> Exit {
-    loop {
-        match engine.resume() {
-            Ok(Wait::Approval(request)) => {
-                render_approval(out, &request.title, &request.detail);
-                if let Err(error) = engine.decide(Decision::Approve) {
-                    let _ = writeln!(err, "aporia agent: {error}");
-                    return Exit::Record;
-                }
-            }
-            Ok(Wait::Done(outcome)) => {
-                let _ = writeln!(out, "\ninvestigation {}", outcome.as_str());
-                render_check(out, engine);
-                if let (Outcome::Failed, Some(reason)) = (outcome, engine.failure()) {
-                    render_failure(err, engine, reason);
-                }
-                return exit_for(outcome, engine);
-            }
-            Err(error) => {
-                let _ = writeln!(err, "aporia agent: {error}");
-                return Exit::Record;
-            }
-        }
+/// The end of an investigation: how it ended, what it found, where the record is and what to do with it.
+fn render_end(engine: &Engine, outcome: Outcome, out: &mut dyn Write, err: &mut dyn Write) {
+    let _ = writeln!(out, "\ninvestigation {}", outcome.as_str());
+    let investigation = engine.investigation();
+    for finding in &investigation.findings {
+        let _ = writeln!(
+            out,
+            "  [{} / {}] {}",
+            finding.kind.as_str(),
+            finding.severity.as_str(),
+            line(&finding.text)
+        );
+    }
+    render_check(out, engine);
+    if let (Outcome::Failed, Some(reason)) = (outcome, engine.failure()) {
+        render_failure(err, engine, reason);
+    }
+    let name = name_of(engine.record_root());
+    let _ = writeln!(out, "record: {}", engine.record_root().display());
+    let _ = writeln!(out, "  aporia agent report {name}");
+    if !investigation.changes.is_empty() {
+        let _ = writeln!(out, "  aporia agent diff {name}");
+        let _ = writeln!(out, "  aporia agent export {name} --out changes.patch");
     }
 }
 
@@ -139,16 +297,16 @@ pub fn render_changes(investigation: &aporia_agent::investigation::Investigation
 /// Why the investigation stopped, and how to go on when there is anything left to go on with.
 fn render_failure(err: &mut dyn Write, engine: &Engine, reason: &str) {
     let _ = writeln!(err, "aporia agent: {reason}");
-    let record = engine.record_root().display();
     if engine.can_go_on() {
         let _ = writeln!(
             err,
-            "nothing is lost; continue with: aporia agent resume {record} --provider PROVIDER"
+            "nothing is lost; continue with: {}",
+            resume_command(engine.record_root())
         );
     } else {
         let _ = writeln!(
             err,
-            "the turn or tool-call budget is used up, so it cannot be continued; the record is {record}"
+            "the turn or tool-call budget is used up, so it cannot be continued"
         );
     }
 }
@@ -174,6 +332,14 @@ fn render_event(event: &EngineEvent) {
             let first = detail.lines().next().unwrap_or("");
             outln!("  [{mark}] {}: {}", line(name), line(first));
         }
+        EngineEvent::Turn { turn, .. } => outln!("turn {turn}"),
+        EngineEvent::Said { text } => {
+            // The whole reply is in the journal; here it is a glance at what the model is about.
+            let text = line(text.trim());
+            let shown: String = text.chars().take(SAID_CHARS).collect();
+            let more = if shown.len() < text.len() { "…" } else { "" };
+            outln!("  {shown}{more}");
+        }
         EngineEvent::PlanProposed { version } => {
             outln!("  plan version {version} was proposed");
         }
@@ -184,78 +350,80 @@ fn render_event(event: &EngineEvent) {
     }
 }
 
-/// The conversation: the person may speak, or use a command.
-fn conversation(engine: &mut Engine, out: &mut dyn Write, err: &mut dyn Write) -> Option<Exit> {
-    let stdin = std::io::stdin();
-    let mut line = String::new();
-    loop {
-        let _ = write!(out, "\n> ");
-        let _ = out.flush();
-        line.clear();
-        match stdin.lock().read_line(&mut line) {
-            Ok(0) => return Some(Exit::Clean),
-            Ok(_) => {}
-            Err(error) => {
-                let _ = writeln!(err, "aporia agent: cannot read: {error}");
-                return Some(Exit::Input);
-            }
+/// Act on one line: a `/command`, or a message to the agent.
+fn heard(
+    engine: &mut Engine,
+    line: std::io::Result<String>,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> Said {
+    let line = match line {
+        Ok(line) => line,
+        Err(error) => {
+            let _ = writeln!(err, "aporia agent: cannot read: {error}");
+            return Said::Leave(Exit::Input);
         }
-        let text = line.trim();
-        if text.is_empty() {
-            continue;
-        }
-        if let Some(command) = text.strip_prefix('/') {
-            if let Some(exit) = conversation_command(engine, command, out, err) {
-                return Some(exit);
-            }
-            continue;
-        }
-        if let Err(error) = engine.say(text.to_string()) {
-            let _ = writeln!(err, "aporia agent: {error}");
-            return Some(Exit::Record);
-        }
-        return None;
+    };
+    let text = line.trim();
+    if text.is_empty() {
+        return Said::Nothing;
     }
+    if let Some(command) = text.strip_prefix('/') {
+        return conversation_command(engine, command, out, err);
+    }
+    if let Err(error) = engine.say(text.to_string()) {
+        let _ = writeln!(err, "aporia agent: {error}");
+        return Said::Leave(Exit::Record);
+    }
+    Said::GoOn
 }
 
-/// One `/command`. `Some(exit)` means the conversation is over.
+/// One `/command`.
 fn conversation_command(
     engine: &mut Engine,
     command: &str,
     out: &mut dyn Write,
     err: &mut dyn Write,
-) -> Option<Exit> {
+) -> Said {
     match command {
         "help" => {
             let _ = write!(out, "{}", commands_help());
         }
-        "quit" | "exit" => return Some(Exit::Clean),
+        "quit" | "exit" => return Said::Leave(left_open(engine, out)),
         "cancel" => {
             engine.cancel();
-            let _ = writeln!(out, "the investigation will stop at the next opportunity");
+            let _ = writeln!(out, "the investigation stops here");
+            return Said::GoOn;
         }
         "pause" => {
             if let Err(error) = engine.pause() {
                 let _ = writeln!(err, "aporia agent: {error}");
-                return Some(Exit::Record);
+                return Said::Leave(Exit::Record);
             }
             let _ = writeln!(
                 out,
-                "paused; continue with: aporia agent resume {} --provider PROVIDER",
-                engine.record_root().display()
+                "paused; continue with: {}",
+                resume_command(engine.record_root())
             );
-            return Some(Exit::Clean);
+            return Said::Leave(Exit::Clean);
         }
         "approve" | "deny" | "save" => {
             let _ = writeln!(out, "`{command}` has nothing to do at this moment");
         }
         other => {
             if !show_state(engine, other, out) {
-                let _ = writeln!(err, "aporia agent: unknown command `/{other}`; try /help");
+                let known = commands_help()
+                    .split_whitespace()
+                    .filter_map(|word| word.strip_prefix('/'));
+                let _ = writeln!(
+                    err,
+                    "aporia agent: unknown command `/{other}`; try /help{}",
+                    did_you_mean(other, known)
+                );
             }
         }
     }
-    None
+    Said::Nothing
 }
 
 /// The commands that show the investigation's state. Returns whether the command was recognized.
@@ -320,6 +488,15 @@ fn show_state(engine: &Engine, command: &str, out: &mut dyn Write) -> bool {
         "changes" => {
             let _ = write!(out, "{}", render_changes(engine.investigation()));
         }
+        "diff" => {
+            let _ = match aporia_agent::tools::export::changeset_from_record(engine.record_root()) {
+                Ok((set, _, _)) if set.is_empty() => {
+                    writeln!(out, "no changes have been made to the workspace yet")
+                }
+                Ok((set, _, _)) => write!(out, "{}", set.patch),
+                Err(error) => writeln!(out, "the changes cannot be shown: {error}"),
+            };
+        }
         "findings" => {
             let investigation = engine.investigation();
             if investigation.findings.is_empty() {
@@ -350,11 +527,13 @@ fn commands_help() -> &'static str {
      /experiments the improvement backlog\n\
      /findings    the findings recorded so far\n\
      /changes     the changes made in the workspace\n\
-     /cancel      stop at the next opportunity\n\
+     /diff        those changes, line by line\n\
+     /cancel      end the investigation and write its report\n\
      /pause       leave the session open; resume it later from its journal\n\
-     /quit        leave; the record stays on disk\n\
+     /quit        leave without a word; the record stays open too\n\
      \n\
-     Anything else is a message to the agent, added to the conversation.\n"
+     Anything else is a message to the agent. It is read before the next turn, so a slow model\n\
+     finishes its reply first.\n"
 }
 
 fn exit_for(outcome: Outcome, engine: &Engine) -> Exit {

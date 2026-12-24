@@ -163,7 +163,7 @@ fn an_unknown_flag_is_refused_rather_than_ignored() {
         .expect("aporia runs");
     assert_eq!(out.status.code(), Some(2));
     let err = text(&out.stderr);
-    assert!(err.contains("unknown flag --precise"), "{err}");
+    assert!(err.contains("unknown flag `--precise`"), "{err}");
     assert!(err.contains("usage:"), "{err}");
 }
 

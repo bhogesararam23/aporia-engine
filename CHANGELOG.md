@@ -9,6 +9,23 @@ those are read later, possibly by another build.
 
 ### Changed behaviour you can see
 
+- **A session goes on by itself (#137).** At a terminal it stopped after every model turn until a line was typed,
+  so a 37-turn investigation took 37 presses. Now it stops for approvals only; a message or a `/command` typed
+  meanwhile is taken before the next turn, `--step` brings the old pace back, and a pipe still answers line by
+  line. An empty line, a slip or a `/command` at the approval question is no longer a refusal that ends the
+  investigation, and closing the terminal there leaves the question open for a resume.
+- **A plan can be sent back.** At the approval, anything longer than yes or no returns the plan to the model with
+  those words, and the revised plan is asked about in its turn.
+- **A plan could forge the approval prompt.** A line break in a task title could add a `scope:` line and an escape
+  sequence could conceal the real one. Everything a model or a project wrote is now printed as one line with
+  control, bidirectional and zero-width characters spelled out, in `agent` and in `investigate`.
+- **Records have names.** `agent report`, `status`, `diff`, `export` and `resume` take an id from `agent list` or
+  `latest`, not only a path; the first three take the newest when none is given. `agent diff` and `/diff` show
+  what was changed before anything is exported, and a session ends with its findings and the commands to run next.
+- **A wrong command line is answered in two lines**, with the flag or command that was probably meant, where it
+  used to be followed by sixty lines of usage. `aporia agent --help` is grouped by what the flags are for.
+- **`APORIA_PROVIDER`, `APORIA_MODEL` and `APORIA_API_KEY_ENV`** stand in for the flags when `--provider` is not
+  given. With `--provider`, none of them is read: a key meant for one endpoint does not reach another.
 - **A model cannot close over a change its own record contradicts (#87).** The first live model to change a
   project broke an import, was shown the `ImportError`, and closed with "the experiment output confirms
   proper convergence"; the host accepted it. The host now keeps what was run since the last change. `finish`
