@@ -41,6 +41,11 @@ pub trait Session {
         "no isolation requested".to_string()
     }
 
+    /// Whether the model could still answer a refusal: there is a turn and a call left after this one.
+    fn can_answer(&self) -> bool {
+        true
+    }
+
     /// Record the closing delivery. Returns whether the investigation may finish.
     fn deliver(&mut self, delivery: crate::orchestrator::Delivery) -> bool;
 

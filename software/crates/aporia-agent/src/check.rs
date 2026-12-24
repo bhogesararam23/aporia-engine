@@ -16,10 +16,19 @@
 use crate::investigation::FileChange;
 use crate::json;
 use crate::provider::ToolCall;
+use crate::testfile::{exercises, is_test_file};
 use aporia_store::Json;
 
 /// The most of a failure's own words the verdict repeats.
 const SAID: usize = 240;
+
+/// What a call ran: how it is shown, what it is compared by, and the words themselves.
+struct Program {
+    command: String,
+    /// Two runs with the same key are the same check; the later one stands.
+    key: String,
+    argv: Vec<String>,
+}
 
 /// One program run after the last change, with its latest outcome.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -31,12 +40,17 @@ pub struct Run {
     pub ok: bool,
     /// The line of the failure that says the most; empty for a run that succeeded.
     pub said: String,
+    key: String,
+    argv: Vec<String>,
 }
 
 /// What the engine keeps as it goes.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Ledger {
     runs: Vec<Run>,
+    /// Programs that never started, or were given a script that is not there: an observation only of a
+    /// script the change removed.
+    unstarted: Vec<Run>,
     /// Whether `finish` was already refused since the last change or run.
     close_refused: bool,
 }
@@ -80,14 +94,25 @@ impl Ledger {
         // it never ran in; only the first is an observation (seen in run 17).
         let ran = matches!(class, None | Some("execution" | "timeout"))
             || (class == Some("not_found") && text.contains(crate::tools::command::NOT_PRODUCED));
-        let Some(command) = program_run(call).filter(|_| ran) else {
+        let Some(Program { command, key, argv }) = program_run(call).filter(|_| ran) else {
             return;
         };
-        self.close_refused = false;
-        self.runs.retain(|run| run.command != command);
-        self.runs.push(Run {
+        self.runs.retain(|run| run.key != key);
+        self.unstarted.retain(|run| run.key != key);
+        let started = class.is_none() || !never_started(text);
+        if started {
+            self.close_refused = false;
+        }
+        let runs = if started {
+            &mut self.runs
+        } else {
+            &mut self.unstarted
+        };
+        runs.push(Run {
             invocation: invocation.to_string(),
             command,
+            key,
+            argv,
             ok: class.is_none(),
             said: if class.is_none() {
                 String::new()
@@ -100,24 +125,41 @@ impl Ledger {
     /// The verdict, given every change recorded so far.
     #[must_use]
     pub fn check(&self, changes: &[FileChange]) -> ChangeCheck {
-        if net_changed(changes).is_empty() {
+        let changed = net_changed(changes);
+        if changed.is_empty() {
             return ChangeCheck::Unchanged;
         }
-        if self.runs.is_empty() {
+        // A script that cannot be found is a mistyped command, unless the change is what took it away.
+        let took_away = |run: &&Run| {
+            changed.iter().any(|change| {
+                change.after.is_none()
+                    && run.argv.iter().any(|word| {
+                        let path = workspace_path(&change.path);
+                        word == &path || workspace_path(word) == path
+                    })
+            })
+        };
+        let failing: Vec<Run> = self
+            .runs
+            .iter()
+            .filter(|run| !run.ok)
+            .chain(self.unstarted.iter().filter(took_away))
+            .cloned()
+            .collect();
+        if self.runs.is_empty() && failing.is_empty() {
             return ChangeCheck::NotRun;
         }
-        let failing: Vec<Run> = self.runs.iter().filter(|run| !run.ok).cloned().collect();
         if !failing.is_empty() {
             return ChangeCheck::Failing(failing);
         }
-        let tests: Vec<String> = net_changed(changes)
+        let tests: Vec<String> = changed
             .into_iter()
             .filter(|change| change.after.is_some() && is_test_file(&change.path))
             .filter(|change| {
                 !self
                     .runs
                     .iter()
-                    .any(|run| exercises(&run.command, &change.path))
+                    .any(|run| exercises(&run.argv, &change.path))
             })
             .map(|change| change.path.clone())
             .collect();
@@ -307,60 +349,53 @@ fn describe_runs(runs: &[Run]) -> String {
 
 /// The last change of every path that did not end with the bytes it started with.
 fn net_changed(changes: &[FileChange]) -> Vec<&FileChange> {
+    // Records made before paths were normalized may spell one file two ways.
+    let paths: Vec<String> = changes
+        .iter()
+        .map(|change| workspace_path(&change.path))
+        .collect();
     let mut net = Vec::new();
     for (index, first) in changes.iter().enumerate() {
         // Judged once per path, at its first change.
-        if changes[..index]
-            .iter()
-            .any(|earlier| earlier.path == first.path)
-        {
+        if paths[..index].contains(&paths[index]) {
             continue;
         }
-        if let Some(last) = changes.iter().rfind(|later| later.path == first.path)
-            && last.after != first.before
+        if let Some(last) = paths.iter().rposition(|path| *path == paths[index])
+            && changes[last].after != first.before
         {
-            net.push(last);
+            net.push(&changes[last]);
         }
     }
     net
 }
 
-/// Whether a path is a test by the names the common runners look for. Run 22 (#87) fixed a rule correctly,
-/// added a test for it, never ran the test, and closed: the test raised a `NameError`. A changed test is the
-/// one file whose only purpose is to be run, so it is the one whose absence from the runs is worth a word.
-fn is_test_file(path: &str) -> bool {
-    let path = path.replace('\\', "/");
-    let (directory, name) = path.rsplit_once('/').unwrap_or(("", &path));
-    let Some((stem, extension)) = name.rsplit_once('.') else {
-        return false;
-    };
-    // Data beside the tests is read by them, not run.
-    let code = matches!(
-        extension,
-        "py" | "js" | "mjs" | "cjs" | "ts" | "tsx" | "jsx" | "rs" | "go" | "rb" | "sh"
-    );
-    code && (stem.starts_with("test_")
-        || stem.ends_with("_test")
-        || matches!(stem.rsplit_once('.'), Some((_, "test" | "spec")))
-        || directory
-            .split('/')
-            .any(|part| matches!(part, "tests" | "test" | "__tests__")))
+/// One spelling for a path inside the workspace: `./rule.py` and `a/../rule.py` are `rule.py`. By the text
+/// alone; whether the path may be used at all was the sandbox's to say.
+#[must_use]
+pub fn workspace_path(path: &str) -> String {
+    let separators: &[char] = if cfg!(windows) { &['/', '\\'] } else { &['/'] };
+    let mut parts: Vec<&str> = Vec::new();
+    for part in path.split(separators) {
+        match part {
+            "" | "." => {}
+            ".." => {
+                parts.pop();
+            }
+            part => parts.push(part),
+        }
+    }
+    parts.join("/")
 }
 
-/// Whether a command runs the test at `path`: it names the file, or it is a test runner. A runner is taken at
-/// its word (whether it discovered this file is its own output's to say).
-fn exercises(command: &str, path: &str) -> bool {
-    let name = path.rsplit(['/', '\\']).next().unwrap_or(path);
-    let stem = name.rsplit_once('.').map_or(name, |(stem, _)| stem);
-    command.split_whitespace().any(|word| {
-        let last = word.rsplit(['/', '\\', '.', ':']).next().unwrap_or(word);
-        word.contains(name)
-            || last == stem
-            || matches!(
-                word,
-                "test" | "--test" | "pytest" | "unittest" | "nextest" | "jest" | "vitest" | "mocha"
-            )
-    })
+/// Whether a failed run says nothing about the workspace, because the program did not start or was given a
+/// script that does not exist. `python` for `python3`, or a wrong directory, is a slip in the command: the
+/// correct command, run next, has a different text and could never have cleared it.
+fn never_started(text: &str) -> bool {
+    let first = text.lines().next().unwrap_or_default();
+    first.contains("could not be started: ")
+        || (first.contains("exited 127: ") && first.contains(": cannot start `"))
+        || (first.contains("exited 2: ") && first.contains(": can't open file "))
+        || (text.contains("Cannot find module") && text.contains("requireStack: []"))
 }
 
 fn quoted(paths: &[String]) -> String {
@@ -371,19 +406,53 @@ fn quoted(paths: &[String]) -> String {
         .join(", ")
 }
 
-/// The command a call ran, if it is a call that runs a program.
-fn program_run(call: &ToolCall) -> Option<String> {
+/// The program a call ran, if it is a call that runs one.
+fn program_run(call: &ToolCall) -> Option<Program> {
     let arguments = Json::parse(&call.arguments).ok()?;
     let fields = json::fields(&arguments)?;
     match call.name.as_str() {
         "run_command" => {
-            let argv = json::string_array(fields, "argv").ok()?.join(" ");
-            Some(match json::optional_string(fields, "cwd").ok().flatten() {
-                Some(cwd) if cwd != "." && !cwd.is_empty() => format!("{argv} (in {cwd})"),
-                _ => argv,
+            let argv = json::string_array(fields, "argv").ok()?;
+            let mut command = argv.join(" ");
+            // A different environment is a different run: passing with a switch set does not take back a
+            // failure without it.
+            let mut environment: Vec<String> = json::field(fields, "env")
+                .and_then(json::fields)
+                .map(|entries| {
+                    entries
+                        .iter()
+                        .map(|(name, value)| {
+                            format!("{name}={}", value.as_str().unwrap_or_default())
+                        })
+                        .collect()
+                })
+                .unwrap_or_default();
+            environment.sort();
+            if !environment.is_empty() {
+                command = format!("{} {command}", environment.join(" "));
+            }
+            if let Some(cwd) = json::optional_string(fields, "cwd").ok().flatten() {
+                let cwd = workspace_path(cwd);
+                if !cwd.is_empty() {
+                    command = format!("{command} (in {cwd})");
+                }
+            }
+            Some(Program {
+                key: command.clone(),
+                command,
+                argv,
             })
         }
-        "instrument_run" => Some(format!("instrument_run {}", arguments.to_compact())),
+        "instrument_run" => Some(Program {
+            command: format!("instrument_run {}", arguments.to_compact()),
+            // The latest run of a model stands: a retry must name another archive, because one is never
+            // replaced, and may need another budget.
+            key: format!(
+                "instrument_run {}",
+                workspace_path(json::string(fields, "model").ok()?)
+            ),
+            argv: Vec::new(),
+        }),
         _ => None,
     }
 }
@@ -585,44 +654,85 @@ mod tests {
         assert_eq!(ledger.check(&removed).as_str(), "ran_clean");
     }
 
+    fn command(arguments: &str) -> ToolCall {
+        call("run_command", arguments)
+    }
+
     #[test]
-    fn a_test_file_and_a_command_that_runs_it_are_known_by_the_usual_names() {
-        for test in [
-            "tests/test_rule.py",
-            "test_rule.py",
-            "tests/stats.rs",
-            "src/a_test.go",
-            "src/a.test.js",
-            "pkg/__tests__/a.ts",
+    fn a_mistyped_command_is_not_a_failure_of_the_change() {
+        let changes = [change("rule.py", Some("a"), Some("b"))];
+        for said in [
+            "error[execution]: `python tests/test_rule.py` could not be started: cannot start `python`: No such file [isolation: none]",
+            "error[execution]: `python tests/test_rule.py` exited 127: aporia-launch: cannot start `python`: No such file",
+            "error[execution]: `python3 test_rule.py` exited 2: python3: can't open file '/w/test_rule.py': [Errno 2] No such file or directory",
+            "error[execution]: `node a.js` exited 1: node:internal\nError: Cannot find module '/w/a.js'\n  requireStack: []",
         ] {
-            assert!(is_test_file(test), "{test}");
+            let mut ledger = Ledger::default();
+            ledger.completed("I1", &run("test_rule.py"), Some("execution"), said);
+            assert_eq!(ledger.check(&changes).as_str(), "not_run", "{said}");
+            ledger.completed("I2", &run("tests/test_rule.py"), None, "exited 0");
+            assert_eq!(ledger.check(&changes).as_str(), "ran_clean", "{said}");
         }
-        for other in [
-            "rule.py",
-            "src/latest.py",
-            "tests/data.json",
-            "contest/a.py",
-            "tests/README",
-        ] {
-            assert!(!is_test_file(other), "{other}");
-        }
-        for command in [
-            "python3 tests/test_rule.py",
-            "python3 -m pytest -q",
-            "python3 -m unittest",
-            "cargo test --offline",
-            "node --test",
-            "npm test",
-            "python3 -m tests.test_rule",
-        ] {
-            assert!(exercises(command, "tests/test_rule.py"), "{command}");
-        }
-        for command in [
-            "python3 experiment.py",
-            "node latest.js",
-            "python3 test_rule_helper_x",
-        ] {
-            assert!(!exercises(command, "tests/test_rule.py"), "{command}");
-        }
+        // Unless the change is what took the script away.
+        let removed = [change("experiment.py", Some("a"), None)];
+        let mut ledger = Ledger::default();
+        ledger.completed("I1", &run("./experiment.py"), Some("execution"), "error[execution]: `python3 ./experiment.py` exited 2: python3: can't open file '/w/experiment.py': [Errno 2]");
+        ledger.completed("I2", &run("other.py"), None, "exited 0");
+        assert_eq!(ledger.check(&removed).as_str(), "failing");
+        // A program that started and could not import a module is an observation.
+        let mut ledger = Ledger::default();
+        ledger.completed("I1", &run("a.js"), Some("execution"), "error[execution]: `node a.js` exited 1: Error: Cannot find module './b'\n requireStack: [ '/w/a.js' ]");
+        assert_eq!(ledger.check(&changes).as_str(), "failing");
+    }
+
+    #[test]
+    fn a_pass_under_another_environment_does_not_take_back_a_failure() {
+        let changes = [change("rule.py", Some("a"), Some("b"))];
+        let mut ledger = Ledger::default();
+        ledger.completed("I1", &run("t.py"), Some("execution"), TRACEBACK);
+        let skipping = command(r#"{"argv":["python3","t.py"],"env":{"SKIP_SLOW":"1"}}"#);
+        ledger.completed("I2", &skipping, None, "exited 0");
+        assert_eq!(ledger.check(&changes).as_str(), "failing");
+        ledger.completed("I3", &run("t.py"), None, "exited 0");
+        let check = ledger.check(&changes);
+        assert_eq!(check.as_str(), "ran_clean");
+        assert!(
+            check.describe().contains("`SKIP_SLOW=1 python3 t.py`"),
+            "{}",
+            check.describe()
+        );
+    }
+
+    #[test]
+    fn the_latest_instrument_run_of_a_model_stands_whatever_its_archive_and_budget() {
+        let changes = [change("m.ap", Some("a"), Some("b"))];
+        let mut ledger = Ledger::default();
+        let first = call(
+            "instrument_run",
+            r#"{"model":"m.ap","budget":9000,"archive":"a1"}"#,
+        );
+        ledger.completed(
+            "I1",
+            &first,
+            Some("timeout"),
+            "error[timeout]: the instrument did not finish",
+        );
+        assert_eq!(ledger.check(&changes).as_str(), "failing");
+        let again = call(
+            "instrument_run",
+            r#"{"model":"./m.ap","budget":60,"archive":"a2"}"#,
+        );
+        ledger.completed("I2", &again, None, "the instrument wrote the archive");
+        assert_eq!(ledger.check(&changes).as_str(), "ran_clean");
+    }
+
+    #[test]
+    fn one_file_spelled_two_ways_is_one_file() {
+        let changes = [
+            change("./rule.py", Some("a"), Some("b")),
+            change("rule.py", Some("b"), Some("a")),
+        ];
+        assert_eq!(Ledger::default().check(&changes), ChangeCheck::Unchanged);
+        assert_eq!(workspace_path("./a//b/../rule.py"), "a/rule.py");
     }
 }

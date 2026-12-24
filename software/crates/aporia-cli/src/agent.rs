@@ -232,12 +232,7 @@ fn run_session(engine: &mut Engine, out: &mut dyn Write, err: &mut dyn Write, ba
                 let _ = writeln!(out, "\ninvestigation {}", outcome.as_str());
                 render_check(out, engine);
                 if let (Outcome::Failed, Some(reason)) = (outcome, engine.failure()) {
-                    let _ = writeln!(err, "aporia agent: {reason}");
-                    let _ = writeln!(
-                        err,
-                        "nothing is lost; continue with: aporia agent resume {} --provider PROVIDER",
-                        engine.record_root().display()
-                    );
+                    render_failure(err, engine, reason);
                 }
                 return exit_for(outcome, engine);
             }
@@ -264,12 +259,7 @@ fn run_batch(engine: &mut Engine, out: &mut dyn Write, err: &mut dyn Write) -> E
                 let _ = writeln!(out, "\ninvestigation {}", outcome.as_str());
                 render_check(out, engine);
                 if let (Outcome::Failed, Some(reason)) = (outcome, engine.failure()) {
-                    let _ = writeln!(err, "aporia agent: {reason}");
-                    let _ = writeln!(
-                        err,
-                        "nothing is lost; continue with: aporia agent resume {} --provider PROVIDER",
-                        engine.record_root().display()
-                    );
+                    render_failure(err, engine, reason);
                 }
                 return exit_for(outcome, engine);
             }
@@ -439,6 +429,23 @@ pub fn render_changes(investigation: &aporia_agent::investigation::Investigation
         investigation.change_check().describe()
     );
     out
+}
+
+/// Why the investigation stopped, and how to go on when there is anything left to go on with.
+fn render_failure(err: &mut dyn Write, engine: &Engine, reason: &str) {
+    let _ = writeln!(err, "aporia agent: {reason}");
+    let record = engine.record_root().display();
+    if engine.can_go_on() {
+        let _ = writeln!(
+            err,
+            "nothing is lost; continue with: aporia agent resume {record} --provider PROVIDER"
+        );
+    } else {
+        let _ = writeln!(
+            err,
+            "the turn or tool-call budget is used up, so it cannot be continued; the record is {record}"
+        );
+    }
 }
 
 /// What the host can say about the changes, printed as the investigation ends and before anyone reads the

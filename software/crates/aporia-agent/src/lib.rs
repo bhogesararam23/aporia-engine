@@ -35,6 +35,7 @@ pub mod resume;
 pub mod scope;
 pub mod session;
 pub mod symbols;
+mod testfile;
 pub mod tools;
 
 pub use events::Event;

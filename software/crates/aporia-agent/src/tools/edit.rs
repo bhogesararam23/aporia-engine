@@ -284,6 +284,11 @@ fn record_change(
     let Some(session) = context.session_mut() else {
         return Ok(());
     };
+    // One spelling per file, so that an edit of `./a` and a revert of `a` are about the same file.
+    let change = crate::investigation::FileChange {
+        path: crate::check::workspace_path(&change.path),
+        ..change.clone()
+    };
     session.investigation().apply_change(change.clone());
     session
         .journal("change.applied", change.to_json())
@@ -399,36 +404,65 @@ impl Tool for EditFile {
     }
 }
 
-/// `text` with its one occurrence of `old` replaced by `new`, or why there is not exactly one. A file
-/// with CRLF endings is matched by a passage written with LF, and keeps its endings.
+/// `text` with its one occurrence of `old` replaced by `new`, or why there is not exactly one.
+///
+/// Line endings are not compared: `read_file` does not show them, so a passage copied from a CRLF file
+/// arrives with LF. What is put back takes the endings of the passage it replaces (or, for part of a line,
+/// of that line), so a file with one kind keeps it and a file with both keeps both.
 fn replace_once(text: &str, old: &str, new: &str) -> Result<String, String> {
-    let crlf = |passage: &str| passage.replace("\r\n", "\n").replace('\n', "\r\n");
-    let (old, new) = if text.contains("\r\n") {
-        (crlf(old), crlf(new))
-    } else {
-        (old.to_string(), new.to_string())
+    let lf = |passage: &str| passage.replace("\r\n", "\n");
+    // `shown` is the text with LF endings; `at[i]` is where its byte `i` is in the file.
+    let mut shown = String::with_capacity(text.len());
+    let mut at = Vec::with_capacity(text.len() + 1);
+    for (index, character) in text.char_indices() {
+        if character == '\r' && text[index + 1..].starts_with('\n') {
+            continue;
+        }
+        // The `\r` belongs to the newline that follows it.
+        let crlf = character == '\n' && text[..index].ends_with('\r');
+        let from = if crlf { index - 1 } else { index };
+        shown.push(character);
+        at.extend((0..character.len_utf8()).map(|offset| from + offset));
+    }
+    at.push(text.len());
+    let old = lf(old);
+    // Overlapping occurrences count too: replacing the first of them would be a guess.
+    let places: Vec<usize> = (0..shown.len())
+        .filter(|place| shown.is_char_boundary(*place) && shown[*place..].starts_with(&old))
+        .take(6)
+        .collect();
+    let place = match places.as_slice() {
+        [place] => *place,
+        [] => return Err(nearest(text, &old)),
+        many => {
+            return Err(format!(
+                "old_text occurs more than once (at lines {}); include a neighbouring line so that it names one place",
+                many.iter()
+                    .map(|place| (shown[..*place].matches('\n').count() + 1).to_string())
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ));
+        }
     };
-    if old == new {
+    let (start, end) = (at[place], at[place + old.len()]);
+    let passage = &text[start..end];
+    let ending_here = passage
+        .find('\n')
+        .map(|index| start + index)
+        .or_else(|| text[end..].find('\n').map(|index| end + index))
+        .or_else(|| text[..start].rfind('\n'));
+    let crlf = ending_here.is_some_and(|index| text[..index].ends_with('\r'));
+    let new = if crlf {
+        lf(new).replace('\n', "\r\n")
+    } else {
+        new.to_string()
+    };
+    if new == passage {
         return Err(
             "old_text and new_text are the same, so there is nothing to change".to_string(),
         );
     }
-    // Overlapping occurrences count too: replacing the first of them would be a guess.
-    let places: Vec<usize> = (0..text.len())
-        .filter(|at| text.is_char_boundary(*at) && text[*at..].starts_with(&old))
-        .take(6)
-        .collect();
-    match places.as_slice() {
-        [at] => Ok(format!("{}{new}{}", &text[..*at], &text[at + old.len()..])),
-        [] => Err(nearest(text, &old)),
-        many => Err(format!(
-            "old_text occurs more than once (at lines {}); include a neighbouring line so that it names one place",
-            many.iter()
-                .map(|at| (text[..*at].matches('\n').count() + 1).to_string())
-                .collect::<Vec<_>>()
-                .join(", ")
-        )),
-    }
+    Ok(format!("{}{new}{}", &text[..start], &text[end..]))
 }
 
 /// Why a passage was not found, with the file's own text when it differs only in spacing: a model that
@@ -509,6 +543,37 @@ mod tests {
         assert_eq!(
             replace_once("a\r\nb\r\nc\r\n", "a\nb", "x\ny").unwrap(),
             "x\r\ny\r\nc\r\n"
+        );
+    }
+
+    #[test]
+    fn a_file_with_both_line_endings_can_be_edited_anywhere_and_keeps_both() {
+        let file = "a\r\nb\nc\nd\r\n";
+        assert_eq!(
+            replace_once(file, "b\nc", "x\ny").unwrap(),
+            "a\r\nx\ny\nd\r\n"
+        );
+        // A line that grows takes the ending of the line it was on.
+        assert_eq!(
+            replace_once(file, "c", "c1\nc2").unwrap(),
+            "a\r\nb\nc1\nc2\nd\r\n"
+        );
+        assert_eq!(
+            replace_once(file, "d", "d1\nd2").unwrap(),
+            "a\r\nb\nc\nd1\r\nd2\r\n"
+        );
+        // A passage across the two kinds is still one passage.
+        assert_eq!(replace_once(file, "a\nb\nc", "z").unwrap(), "z\nd\r\n");
+        assert_eq!(replace_once(file, "a\n", "").unwrap(), "b\nc\nd\r\n");
+        // The same words in both regions are two places.
+        assert!(
+            replace_once("p\nq\r\np\r\nq\n", "p\nq", "r")
+                .unwrap_err()
+                .contains("lines 1, 3")
+        );
+        assert_eq!(
+            replace_once("\u{e9}\r\n\u{e8}\r\n", "\u{e8}", "e\ne").unwrap(),
+            "\u{e9}\r\ne\r\ne\r\n"
         );
     }
 }

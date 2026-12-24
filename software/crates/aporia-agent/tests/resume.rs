@@ -406,7 +406,8 @@ fn findings_experiments_changes_and_scope_survive_a_resume() {
 fn what_the_host_saw_after_a_change_survives_a_resume_and_so_does_the_refusal_to_close() {
     let source = project("src-check");
     let workdir = Temp::new("work-check");
-    // A program that cannot start is a failed run on every platform, and needs none installed.
+    // A program that cannot start needs none installed. It is not an observation of the change, so the
+    // change is still unrun: the command is what was wrong.
     let plan = call(
         "call-plan",
         "propose_plan",
@@ -437,7 +438,7 @@ fn what_the_host_saw_after_a_change_survives_a_resume_and_so_does_the_refusal_to
         ));
     }
     let before = engine.investigation().change_check();
-    assert_eq!(before.as_str(), "failing");
+    assert_eq!(before.as_str(), "not_run");
     let ledger = engine.investigation().ledger.clone();
     let root = record_dir(&workdir);
     drop(engine);
@@ -901,4 +902,99 @@ fn an_investigation_the_provider_failed_is_reopened_and_one_that_concluded_is_no
     let journal = journal_text(&root);
     assert_eq!(journal.matches("\"kind\":\"session.finished\"").count(), 2);
     assert_eq!(journal.matches("\"kind\":\"session.resumed\"").count(), 1);
+}
+
+fn write_plan_call() -> ToolCall {
+    call(
+        "call-plan",
+        "propose_plan",
+        r#"{"objective":"find out whether the rule is biased","gaps":[{"id":"G1","title":"no measurement of the bias","priority":"high","why":"the bias is unmeasured","condition":"an error estimate exists but no study","evidence":["F1"]}],"tasks":[{"id":"T1","title":"read the notes","question":"what does the project say?","gap_ids":["G1"],"depends_on":[],"method":"read the file","expected_evidence":"the notes","success_criteria":"the notes are read","estimated_cost":"a second","risk":"none"}],"scope":{"allow_exec":["cargo"],"allow_write":true,"max_turns":3,"max_tool_calls":16,"timeout_ms":60000},"success_criteria":"the bias is characterised"}"#,
+    )
+}
+
+#[test]
+fn a_request_nobody_answered_is_not_a_turn_so_the_last_one_can_be_asked_again() {
+    let source = project("src-last");
+    let workdir = Temp::new("work-last");
+    let mut opened = config(
+        &source,
+        &workdir,
+        vec![ModelResponse::calls(vec![call(
+            "call-read",
+            "read_file",
+            r#"{"path":"notes.md"}"#,
+        )])],
+        false,
+    );
+    opened.max_turns = 2;
+    let mut engine = Engine::start(opened, Box::new(AutoApprove), registry()).expect("engine");
+    // The provider fails on the second turn of two.
+    assert_eq!(run_to_end(&mut engine), Outcome::Failed);
+    assert!(engine.can_go_on(), "the turn was not used");
+    drop(engine);
+    let root = record_dir(&workdir);
+    // Twice: every failed attempt leaves an unanswered request in the journal.
+    let mut again = resume_with(&root, Vec::new());
+    assert_eq!(run_to_end(&mut again), Outcome::Failed);
+    drop(again);
+    let mut resumed = resume_with(&root, vec![ModelResponse::calls(vec![finish_call()])]);
+    assert_eq!(run_to_end(&mut resumed), Outcome::Completed);
+    aporia_agent::verify_record(&root).expect("a verifiable record");
+}
+
+#[test]
+fn silence_before_a_resume_is_not_held_against_the_server_after_it() {
+    let source = project("src-silent");
+    let workdir = Temp::new("work-silent");
+    let prose = || ModelResponse {
+        content: Some("functions.list_files:".to_string()),
+        tool_calls: Vec::new(),
+    };
+    let mut engine = Engine::start(
+        config(&source, &workdir, (0..6).map(|_| prose()).collect(), false),
+        Box::new(AutoApprove),
+        registry(),
+    )
+    .expect("engine");
+    assert_eq!(run_to_end(&mut engine), Outcome::Failed);
+    drop(engine);
+    let root = record_dir(&workdir);
+    let mut resumed = resume_with(
+        &root,
+        vec![prose(), ModelResponse::calls(vec![finish_call()])],
+    );
+    assert_eq!(run_to_end(&mut resumed), Outcome::Completed);
+}
+
+#[test]
+fn a_finish_with_no_turn_left_to_answer_a_refusal_keeps_its_summary() {
+    let source = project("src-end");
+    let workdir = Temp::new("work-end");
+    let mut opened = config(
+        &source,
+        &workdir,
+        vec![
+            ModelResponse::calls(vec![write_plan_call()]),
+            ModelResponse::calls(vec![call(
+                "call-write",
+                "write_file",
+                r#"{"path":"extra.txt","content":"changed\n"}"#,
+            )]),
+            ModelResponse::calls(vec![finish_call()]),
+        ],
+        true,
+    );
+    opened.allow_exec = vec!["cargo".to_string()];
+    opened.max_turns = 3;
+    let mut engine = Engine::start(opened, Box::new(AutoApprove), registry()).expect("engine");
+    assert_eq!(run_to_end(&mut engine), Outcome::Completed);
+    assert_eq!(
+        engine.investigation().changes.len(),
+        1,
+        "{}",
+        journal_text(&record_dir(&workdir))
+    );
+    // The summary is kept, and the host's verdict stands beside it.
+    assert!(engine.investigation().delivery.is_some());
+    assert_eq!(engine.investigation().change_check().as_str(), "not_run");
 }

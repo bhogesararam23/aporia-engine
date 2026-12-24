@@ -227,6 +227,14 @@ it, added a test that raises a `NameError`, and closed; everything that had run 
 would have been true and misleading. A test is the one kind of file whose only purpose is to be run. It is known
 by the names runners use, and a runner (`pytest`, `cargo test`, `npm test`) is taken at its word.
 
+**What counts as a run** was narrowed after a review found the check calling correct fixes `FAILING`. A command
+that never started, or was given a script that is not there, says nothing about the change (unless the change is
+what removed the script). A run under another environment is another run. The latest instrument run of a model
+stands. A test counts as run only when something *executes* it: reading or compiling it does not. An exact call
+that failed twice may be made again after a file has changed, since it is the run the host asks for. And a
+`finish` on the last turn is accepted, with the verdict beside it, because refusing it would only lose the
+summary.
+
 **What it does not claim.** Exit 0 is not correctness, and the wording says so. A program that tests nothing
 passes. A command can itself alter files, which the ledger does not see (the workspace check at report time
 does). A change that is put back needs nothing run.

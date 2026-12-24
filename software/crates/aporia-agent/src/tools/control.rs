@@ -1036,10 +1036,13 @@ impl Tool for Finish {
             .scope
             .as_ref()
             .is_some_and(|scope| !scope.allow_exec.is_empty());
-        if let Some(refusal) =
+        let refusal =
             investigation
                 .ledger
-                .close_refusal(&investigation.changes, can_run, &unresolved)
+                .close_refusal(&investigation.changes, can_run, &unresolved);
+        // A refusal nobody can answer would only lose the summary. The verdict is in the report either way.
+        if let Some(refusal) = refusal
+            && session.can_answer()
         {
             return Err(ToolFailure::new(ErrorClass::Unsupported, refusal));
         }

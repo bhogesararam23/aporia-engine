@@ -361,3 +361,38 @@ fn the_record_of_the_blind_run_verifies_and_its_fix_ran_clean() {
         assert!(!before_the_plan.contains(word), "{word}");
     }
 }
+
+#[test]
+fn the_same_check_may_be_run_after_every_change_however_often_it_failed() {
+    let Some(python) = python() else {
+        eprintln!("skipped: this machine has no python interpreter");
+        return;
+    };
+    // The check fails twice on two different mistakes; the third change is right. The host refuses an exact
+    // call that failed twice, and must not refuse this one: it is the run `finish` asks for.
+    let ended = after_the_plan(
+        python,
+        vec![
+            write("raise SystemExit(3)\n"),
+            experiment(python),
+            finish(&[]),
+            write("raise SystemExit(4)\n"),
+            experiment(python),
+            finish(&[]),
+            write(
+                &std::fs::read_to_string(demo().join("rule.py"))
+                    .expect("rule")
+                    .replace("range(len(samples)):", "range(len(samples) - 1):"),
+            ),
+            experiment(python),
+            finish(&[]),
+        ],
+    );
+    assert!(
+        !ended.journal.contains("already failed"),
+        "{}",
+        ended.journal
+    );
+    assert_eq!(state(&ended), "ran_clean");
+    assert_eq!(ended.journal.matches("\"kind\":\"delivery\"").count(), 1);
+}
