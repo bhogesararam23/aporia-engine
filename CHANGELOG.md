@@ -14,6 +14,8 @@ those are read later, possibly by another build.
   the chosen one for a tool call: a server that chats and never calls a tool looks healthy and gets nowhere.
 - **`aporia demo` runs a complete investigation with nothing but the binary** and Python or Node.js: a recorded
   model, and everything else for real. The project and its transcript are built in.
+- **The host's verdict on a change is one line.** A line break in a command the model ran could add a line below
+  `checked by the host:`, at the export approval too. It is now shown as `\n`.
 - **Binaries are built for Linux (x86-64, arm64), macOS (Apple silicon) and Windows**, each unpacked elsewhere and
   used before it is kept; a version tag puts them in a draft release. The README begins with installing and
   using, and the instrument has a page of its own.
