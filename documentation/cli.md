@@ -1,0 +1,214 @@
+# The command line
+
+Every command, flag, variable and exit status of `aporia`. A test compares this page with the program's own help, so
+a flag that is missing here or no longer exists fails the build. `aporia help`, and `--help` after a command, say
+the same in the terminal.
+
+| command | what it does | uses a model |
+|---|---|---|
+| [`aporia doctor`](#aporia-doctor) | checks this machine: sandbox, toolchains, model | asks it for one tool call, with `--model` |
+| [`aporia demo`](#aporia-demo) | a complete investigation of a small built-in project | no, a script |
+| [`aporia agent PROJECT`](#aporia-agent) | investigates a project | **yes** |
+| [`aporia agent list, report, status, diff, export, resume`](#after-an-investigation) | works with the record | only `resume` |
+| [`aporia run MODEL`](#aporia-run) | maps where a computation can be trusted | no |
+| [`aporia replay, report, compare`](#archives) | works with the archive of a run | no |
+| [`aporia bench`](#aporia-bench) | the measurement harness of this repository | no |
+| [`aporia investigate`](#aporia-investigate) | the earlier, one-pass form of `agent` | **yes** |
+| `aporia help`, `aporia version` | the help; which build this is | no |
+
+## `aporia doctor`
+
+```sh
+aporia doctor
+aporia doctor --provider http://127.0.0.1:8080/v1 --model qwen3
+```
+
+Starts each toolchain it finds inside the sandbox and looks for a model server on this machine (Ollama on port
+11434, LM Studio on 1234, llama.cpp on 8080, vLLM on 8000). With `--model` it asks that model for one tool call.
+Takes the [model flags](#the-model). Status `0` means ready and `3` that something is missing.
+
+## `aporia demo`
+
+```sh
+aporia demo
+```
+
+Writes a small project to `.aporia/demo` and investigates it. The model's replies are a script; the plan, the
+sandbox, the measurements and the record are real. Needs Python or Node.js. Takes `--batch`, `--step` and
+`--allow-degraded-sandbox`, as below. Status `1` is the expected end, because it finds a critical defect.
+
+## `aporia agent`
+
+```sh
+aporia agent PROJECT --objective "what to find out" --allow-exec python3 --allow-write
+```
+
+It reads the project, proposes a plan and waits for your approval, then works in a copy.
+[The agent workbench](agent-workbench.md) describes the session, its tools and its record.
+
+### What it may do
+
+| flag | meaning | default |
+|---|---|---|
+| `--objective TEXT` | what to investigate; required | |
+| `--allow-exec PROGRAM` | a program a plan may run, by bare name; repeat for more | none |
+| `--allow-write` | a plan may edit the investigation's copy | it may not |
+| `--batch` | do not ask: grant every approval inside these limits | ask |
+| `--step` | stop after every turn and wait for a line | on when input is a pipe |
+| `--workdir DIR` | where records are kept | `.aporia/investigations` |
+
+### The model
+
+| flag | meaning | default |
+|---|---|---|
+| `--provider PROVIDER` | `http://host:port/v1`, `https://host/v1`, or `scripted:FILE` | `APORIA_PROVIDER` |
+| `--model NAME` | the model to ask for; needed with `http` and `https` | `APORIA_MODEL` |
+| `--api-key-env VARIABLE` | the *name* of the variable that holds the key; `https` only | `APORIA_API_KEY_ENV` |
+| `--ca-file FILE` | one more PEM root certificate to trust; `https` only | none |
+| `--provider-timeout MS` | the longest that one reply may take; raise it for a slow model | 120000 (2 minutes) |
+| `--context-limit-kb N` | keep at most N KiB of conversation, 8 to 4096 | 256, about 64,000 tokens |
+
+The variables are read only when `--provider` is not given, so that a key meant for one server cannot reach another.
+
+### Budgets
+
+| flag | meaning | default |
+|---|---|---|
+| `--max-turns N` | turns the model may take | 80 |
+| `--max-tool-calls N` | tool calls in all | 160 |
+| `--timeout MS` | the whole investigation | 7200000 (2 hours) |
+
+### What a program may see and reach
+
+By default a program sees its workspace, the system and the toolchains, and has no network. Every flag here but the
+last two and `--private-home` gives it more. [The sandbox](agent-workbench.md#the-sandbox-honestly) says what is
+enforced on which system.
+
+| flag | meaning |
+|---|---|
+| `--allow-host HOST` | let programs reach this host only; repeat for more. `crates.io`, `*.crates.io`, `host:8443`, or a toolchain's registry: `@rust`, `@python`, `@node`, `@go`. Linux and macOS |
+| `--allow-private-addresses` | let an allowed host resolve to a private address |
+| `--ask-network` | give programs the network only if the plan you approve asks for it |
+| `--allow-network` | give every program the host's network |
+| `--expose-ro DIR` | make one more directory readable, such as a dependency cache |
+| `--no-dependencies` | do not give programs what is installed for the project |
+| `--private-home` | an empty `HOME` in degraded mode too; under the sandbox it always is |
+| `--allow-degraded-sandbox` | where the sandbox cannot be built, run programs with resource limits only and say so on every result. Without it the program is not run |
+| `--require-hardening` | refuse to run a program unless Landlock and seccomp both applied (Linux) |
+| `--seccomp-profile NAME` | `denylist` (default), or `allowlist`, which refuses every system call that ordinary builds were not measured to use (Linux) |
+
+### During a session
+
+A line you type is a message to the model and is read before its next turn. These are for the program:
+
+| | |
+|---|---|
+| `/plan` `/gaps` `/findings` `/experiments` | what it knows and intends |
+| `/changes` `/diff` | what it changed in its copy |
+| `/status` `/tools` | where it stands and what it may use |
+| `/pause` `/quit` | leave; `aporia agent resume latest` goes on |
+| `/cancel` | end the investigation and write its report |
+| `/help` | this list |
+
+### After an investigation
+
+`RECORD` is an id from `agent list`, a directory, or `latest`. `report`, `status` and `diff` take the newest when you
+name none. All take `--workdir DIR`. Only `resume` runs anything.
+
+| command | what it does |
+|---|---|
+| `aporia agent list` | the investigations in the work directory |
+| `aporia agent report [RECORD]` | checks a finished record and prints its report; status `5` if it was altered |
+| `aporia agent status [RECORD]` | where an investigation stands |
+| `aporia agent diff [RECORD]` | what it changed, as a unified diff against the files it copied |
+| `aporia agent export RECORD --out FILE` | writes that diff to a file, after asking. `--yes`: do not ask. `--force`: replace `FILE` |
+| `aporia agent resume RECORD` | goes on with an open one. Takes the [model flags](#the-model), `--batch` and `--step`; the limits it started with are kept, and finished work is not run again |
+
+## `aporia run`
+
+```sh
+aporia run model.ap --archive run-1
+```
+
+Compiles a model, spends a budget of evaluations on it, and prints a map of where its results can be trusted.
+[The instrument](instrument.md) explains the output and the language.
+
+| flag | meaning | default |
+|---|---|---|
+| `--budget N` | how many evaluations to spend | 640 |
+| `--archive DIR` | write everything the run did to a new directory | no archive |
+| `--program "PROGRAM ARGS"` | the program that computes the model's `output` values ([protocol](adapter-protocol.md)) | none |
+| `--timeout MS` | the longest that program may take for one answer | 5000 |
+| `--numerical-every N` | re-run every Nth point in 32-bit arithmetic; 0 turns it off | 11 |
+| `--differential-every N` | re-run every Nth point in higher precision; 0 turns it off | 11 |
+
+## Archives
+
+| command | what it does |
+|---|---|
+| `aporia replay DIR` | checks the archive's integrity (status `5`), then repeats its run (status `6` if a result differs) |
+| `aporia report DIR` | prints the stored run without executing anything |
+| `aporia compare A B` | says what differs between two stored runs; `--json` for a machine |
+
+## `aporia bench`
+
+The harness that produced [the measurements](../software/benchmarks/results/README.md). It needs a checkout of this
+repository.
+
+| command | what it does | flags |
+|---|---|---|
+| `list` | the corpus: entries, faults and declared regions | |
+| `verify` | checks the declarations against direct evaluation | `--grid N` |
+| `audit` | checks the corpus itself: duplicates, difficulty, values that map to nothing | `--grid N` |
+| `reach` | whether the atlas can enclose what each entry declares | |
+| `run` | sweeps, archives and writes a results file | below |
+| `verdict FILE` | the comparison from a recorded run | |
+| `scan ENTRY` | where the model's own rule switches | `--samples N` |
+| `explain ENTRY` | one run opened up | `--budget N` `--strategy NAME` `--seed N` |
+| `e2 FULL ARM...` | compares ablation arms with the full one | `--json` |
+
+`bench run` takes `--budgets`, `--strategies` (`adaptive`, `levelset`, `stratified`, `random`), `--seeds` and `--only`
+as comma-separated lists; `--grid N`, `--out DIR`, `--archive DIR`, `--numerical-every N` and `--differential-every N`;
+`--ablate` with the channels to silence; or `--plan FILE` with `--arm NAME`, and `--pilot`, for an experiment whose
+definition is frozen. With `--plan`, a flag that would change what is measured is refused.
+
+## `aporia investigate`
+
+The first form of the agent: inspect, propose one plan, run it, report. It cannot change a project or be resumed. Use
+`aporia agent` instead; this stays for scripts that call it. It takes `--approve` in place of a prompt, and of the
+flags above `--objective`, `--allow-exec`, `--workdir`, the model flags but `--context-limit-kb`, the budgets,
+`--allow-network`, `--allow-degraded-sandbox`, `--require-hardening`, `--seccomp-profile` and `--expose-ro`.
+`aporia investigate report DIR` checks and prints a record. [More](agent-workflow.md).
+
+## Environment variables
+
+| variable | read by | meaning |
+|---|---|---|
+| `APORIA_PROVIDER` | `agent`, `doctor`, `investigate` | the default for `--provider` |
+| `APORIA_MODEL` | the same | the default for `--model`, if the provider came from `APORIA_PROVIDER` |
+| `APORIA_API_KEY_ENV` | the same | the *name* of the variable that holds the key, under the same condition |
+| `HTTPS_PROXY`, `NO_PROXY` | the same | an HTTP proxy for `https` providers, and the hosts that go without it |
+| `VIRTUAL_ENV` | `agent` | the Python environment that is active in your shell |
+| `APORIA_THREADS` | `bench` | how many threads `verify` and `audit` use |
+| `APORIA_BENCHMARKS` | `bench` | where the corpus is |
+
+## Exit statuses
+
+| status | from | meaning |
+|---|---|---|
+| 0 | all | finished; nothing to report. For `compare`: identical |
+| 1 | `run` | suspicious regions were found |
+| | `agent`, `demo` | finished with a critical or high finding, or with a change whose last check failed |
+| | `bench` | nothing was measured, because a declared region did not hold |
+| 2 | all | the command line was not understood |
+| 3 | all | the model, project or workspace cannot be used, or, for `doctor`, something is missing |
+| 4 | `run` | the external program stopped answering; the map is incomplete |
+| 5 | `replay`, `compare`, `agent` | a record or archive is not the one that was written |
+| 6 | `replay` | the archive is intact and its run did not reproduce |
+| 7 | `run` | the run finished and its archive could not be written |
+| 8 | `compare` | the archives differ |
+| 9 | `compare` | nothing differed in what could be compared, and something could not be |
+| 10 | `agent`, `investigate` | the plan was refused |
+| 11 | `agent`, `investigate` | the model's server failed |
+| 12 | `agent`, `investigate` | a budget ran out; the record says it is incomplete |
+| 13 | `agent`, `investigate` | the record could not be written |
