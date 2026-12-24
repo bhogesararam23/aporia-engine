@@ -314,6 +314,10 @@ downloads nothing. It does this only when you allowed at least one program:
 | a `go.mod`, and modules already downloaded | Go's download cache, read-only, as its `GOPROXY` |
 | `node`, `python` and others from a version manager in your home directory | the installation that is on your `PATH`, read-only |
 
+The project may be somebody else's, so its files do not decide what becomes readable: a `node_modules` that is a
+link out of the project is not copied, and the interpreter an environment names is exposed only when it is one.
+An environment inside the project does decide which `python` runs, because its programs come first on `PATH`.
+
 If the project names dependencies and nothing is installed, the session says so and goes on; install them
 first, the way you normally would. `--no-dependencies` turns all of this off except the last row, for a
 project whose environment you do not want a program to read. For anything else, `--expose-ro DIR`.

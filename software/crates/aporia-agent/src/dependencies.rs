@@ -63,16 +63,27 @@ impl Dependencies {
                 .iter()
                 .any(|file| file.path.rsplit('/').next() == Some(name))
         };
+        let modules: Vec<&String> = copy
+            .ignored
+            .iter()
+            .filter(|path| {
+                path.rsplit('/').next() == Some("node_modules") && source.join(path).is_dir()
+            })
+            .collect();
+        // It can be a link the project came with, and that must not bring in whatever it leads to.
+        let inside = |path: &str| {
+            source
+                .join(path)
+                .canonicalize()
+                .is_ok_and(|real| real.starts_with(&source))
+        };
         let mut found = Self {
             python: environment_root(&source, copy, variable("VIRTUAL_ENV").as_deref())
                 .map(|root| PythonEnvironment::read(root, &source, home.as_deref())),
-            node: copy
-                .ignored
+            node: modules
                 .iter()
-                .filter(|path| {
-                    path.rsplit('/').next() == Some("node_modules") && source.join(path).is_dir()
-                })
-                .cloned()
+                .filter(|path| inside(path))
+                .map(ToString::to_string)
                 .collect(),
             ..Self::default()
         };
@@ -96,10 +107,28 @@ impl Dependencies {
                 "The project has a Python manifest and no virtual environment was found, so Python programs see the packages of this machine.".to_string(),
             );
         }
-        if found.node.is_empty() && wants_node_packages(&source) {
-            found.missing.push(
-                "`package.json` names dependencies and there is no `node_modules`, so importing one fails.".to_string(),
-            );
+        for path in modules.iter().filter(|path| !inside(path)) {
+            found.missing.push(format!(
+                "`{path}` is a link out of the project and was not copied."
+            ));
+        }
+        let packages = node_packages(&source);
+        if modules.is_empty() && !packages.is_empty() {
+            const NAMED: usize = 6;
+            let named: Vec<String> = packages
+                .iter()
+                .take(NAMED)
+                .map(|name| format!("`{name}`"))
+                .collect();
+            found.missing.push(format!(
+                "There is no `node_modules`, so what `package.json` names is not installed: {}{}.",
+                named.join(", "),
+                if packages.len() > NAMED {
+                    format!(" and {} more", packages.len() - NAMED)
+                } else {
+                    String::new()
+                }
+            ));
         }
         found
     }
@@ -282,6 +311,9 @@ impl PythonEnvironment {
 /// The installation the environment's interpreter links into, when a program could not read it anyway:
 /// a version manager keeps its interpreters in the home directory. Both the path as written and where it
 /// leads, because a manager puts a link with the short version in between.
+///
+/// The environment can be the project's, so what it says is not trusted: a `pyvenv.cfg` that names a
+/// directory of documents must not make that directory readable. Only a Python installation is.
 fn base_interpreter(root: &Path, home: Option<&Path>) -> Vec<PathBuf> {
     let written = std::fs::read_to_string(root.join("pyvenv.cfg"))
         .ok()
@@ -308,16 +340,33 @@ fn base_interpreter(root: &Path, home: Option<&Path>) -> Vec<PathBuf> {
             Some(programs)
         };
         if let Some(prefix) = prefix
-            && prefix.is_dir()
+            && let Ok(real) = prefix.canonicalize()
+            && is_interpreter(&prefix)
             && !system.iter().any(|directory| prefix.starts_with(directory))
             && home.is_none_or(|home| prefix != home.join(".local"))
             && aporia_sandbox::check_exposure(&prefix, home).is_ok()
+            && aporia_sandbox::check_exposure(&real, home).is_ok()
             && !found.contains(&prefix)
         {
             found.push(prefix);
         }
     }
     found
+}
+
+/// Whether `prefix` is the top of a Python installation: an interpreter, beside its standard library.
+fn is_interpreter(prefix: &Path) -> bool {
+    if cfg!(windows) {
+        return prefix.join("python.exe").is_file() && prefix.join("Lib").join("os.py").is_file();
+    }
+    ["python3", "python"]
+        .iter()
+        .any(|name| prefix.join("bin").join(name).is_file())
+        && std::fs::read_dir(prefix.join("lib")).is_ok_and(|entries| {
+            entries
+                .filter_map(Result::ok)
+                .any(|entry| entry.path().join("os.py").is_file())
+        })
 }
 
 /// The directories of the project an editable install put on the import path. An installer writes them
@@ -409,19 +458,17 @@ fn site_packages(root: &Path) -> Vec<PathBuf> {
         .collect()
 }
 
-/// Whether the project's own `package.json` names a dependency.
-fn wants_node_packages(source: &Path) -> bool {
-    std::fs::read_to_string(source.join("package.json"))
+/// The packages the project's own `package.json` asks for, the ones its code needs before its tools.
+fn node_packages(source: &Path) -> Vec<String> {
+    let manifest = std::fs::read_to_string(source.join("package.json"))
         .ok()
-        .and_then(|text| Json::parse(&text).ok())
-        .is_some_and(|manifest| {
-            ["dependencies", "devDependencies"].iter().any(|key| {
-                manifest
-                    .get(key)
-                    .and_then(crate::json::fields)
-                    .is_some_and(|names| !names.is_empty())
-            })
-        })
+        .and_then(|text| Json::parse(&text).ok());
+    ["dependencies", "devDependencies"]
+        .iter()
+        .filter_map(|key| manifest.as_ref()?.get(key).and_then(crate::json::fields))
+        .flatten()
+        .map(|(name, _)| name.clone())
+        .collect()
 }
 
 #[cfg(test)]
@@ -553,6 +600,34 @@ mod tests {
         );
     }
 
+    // The layout of an installation is another one on Windows, where nothing is confined by a view yet.
+    #[cfg(unix)]
+    #[test]
+    fn a_projects_environment_cannot_name_a_directory_that_is_no_interpreter() {
+        let project = Project::new(&[
+            ("home/documents/letter.txt", "private"),
+            ("home/tools/3.12/bin/python3", ""),
+            ("home/tools/3.12/lib/python3.12/os.py", ""),
+        ]);
+        let home = project.0.join("home");
+        let named = |place: &str| {
+            let programs = home.join(place).join("bin");
+            project.write(
+                ".venv/pyvenv.cfg",
+                &format!("home = {}\n", programs.display()),
+            );
+            base_interpreter(&project.0.join(".venv"), Some(&home))
+        };
+        assert_eq!(named("tools/3.12"), [home.join("tools/3.12")]);
+        assert!(named("documents").is_empty());
+        assert!(named(".").is_empty());
+        project.write(
+            ".venv/pyvenv.cfg",
+            &format!("home = {}\n", home.join("documents").display()),
+        );
+        assert!(base_interpreter(&project.0.join(".venv"), Some(&home)).is_empty());
+    }
+
     #[test]
     fn only_the_registry_of_the_cargo_home_is_read() {
         let project = Project::new(&[
@@ -583,6 +658,26 @@ mod tests {
         assert!(found.environment(Path::new("w"), None, false).is_empty());
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn modules_that_are_a_link_out_of_the_project_are_not_brought_in() {
+        let project = Project::new(&[
+            ("private/letter.txt", ""),
+            ("project/packages/a/index.js", ""),
+        ]);
+        let source = project.0.join("project");
+        let find = |target: &str| {
+            let link = source.join("node_modules");
+            let _ = std::fs::remove_file(&link);
+            std::os::unix::fs::symlink(target, link).expect("link");
+            Dependencies::find(&source, &Project::copy(&[], &["node_modules"]), |_| None)
+        };
+        let outside = find("../private");
+        assert!(outside.to_copy().is_empty());
+        assert!(outside.sentences()[0].contains("a link out of the project"));
+        assert_eq!(find("packages").to_copy(), ["node_modules"]);
+    }
+
     #[test]
     fn what_was_never_installed_is_said() {
         let project = Project::new(&[("package.json", r#"{"devDependencies":{"vitest":"^3"}}"#)]);
@@ -593,6 +688,6 @@ mod tests {
         );
         let said = found.sentences().join("\n");
         assert!(said.contains("no virtual environment was found"), "{said}");
-        assert!(said.contains("there is no `node_modules`"), "{said}");
+        assert!(said.contains("not installed: `vitest`."), "{said}");
     }
 }

@@ -307,6 +307,17 @@ impl Sandbox {
         let root = source
             .canonicalize()
             .map_err(|error| failed(source, "resolve the source", error))?;
+        let from = root.join(relative);
+        let real = from
+            .canonicalize()
+            .map_err(|error| failed(&from, "resolve a directory", error))?;
+        if !real.starts_with(&root) {
+            return Err(failed(
+                &from,
+                "copy a directory",
+                std::io::Error::other("it is a link out of the project"),
+            ));
+        }
         let destination = self.root.join(relative);
         let mut tree = Tree::default();
         let result = copy_tree(

@@ -32,7 +32,10 @@ integrity check of the record (`software/crates/aporia-cli/tests/agent_*.rs`).
 - [x] first use (#137): `aporia doctor`, `aporia demo`, a session that runs by itself and stops only to ask, a plan
       that can be sent back, records named by id, and binaries built, unpacked and used on four platforms by
       `.github/workflows/release.yml`. Open: publishing a release, and somebody else using it.
-- [ ] notice a recorded result that was edited by hand ([#139](https://github.com/bhogesararam23/aporia-engine/issues/139))
+- [x] an ordinary project (#144): packages from PyPI, npm, crates.io and the Go proxy run with the dependencies
+      installed for them (#140), links and oddly named directories are copied (#141, #142), a program may use every
+      core and a long suite may finish (#143), and the end of long output reaches the model (#145)
+- [x] notice a recorded result that was edited by hand (#139)
 - [ ] a blind fix in the Rust demonstration, and enough different runs for a rate. A finding's quantities are
       checked against the evidence it cites (#129); a check for invented *content* without numbers is a research
       question.
