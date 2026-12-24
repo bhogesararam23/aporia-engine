@@ -439,8 +439,10 @@ fn finder_map(text: &str) -> Vec<(String, String)> {
         rest = &body[end + 1..];
     }
     strings
-        .chunks_exact(2)
-        .map(|pair| (pair[0].clone(), pair[1].clone()))
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|[package, place]| (package.clone(), place.clone()))
         .collect()
 }
 

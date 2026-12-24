@@ -1,6 +1,6 @@
 //! The example program's loop, shared by every binary that wants a worked example.
 use crate::protocol::{self, Answer};
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufRead, Write};
 
 fn deflect(load: f64) -> f64 {
     if load > 60.0 { -1.4 } else { 2.1 }
@@ -10,7 +10,7 @@ pub fn serve() {
     let mode = std::env::var("APORIA_PROGRAM_MODE").unwrap_or_else(|_| "answer".to_string());
     let stdin = std::io::stdin();
     let mut out = std::io::stdout().lock();
-    let mut lines = BufReader::new(stdin.lock()).lines();
+    let mut lines = stdin.lock().lines();
 
     // A program that cannot read its own name is a program whose answers cannot be attributed.
     let _program = std::env::args().next().unwrap_or_default();

@@ -461,13 +461,12 @@ fn never_started(text: &str, argv: &[String]) -> bool {
         first
             .split_once("can't open file ")
             .is_some_and(|(before, file)| before.contains("exited 2: ") && missing(file))
-    } else if program.starts_with("node") {
-        text.contains("requireStack: []")
+    } else {
+        program.starts_with("node")
+            && text.contains("requireStack: []")
             && text
                 .split_once("Cannot find module ")
                 .is_some_and(|(_, file)| missing(file.lines().next().unwrap_or_default()))
-    } else {
-        false
     }
 }
 
