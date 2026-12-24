@@ -80,8 +80,8 @@ The variables are read only when `--provider` is not given, so that a key meant 
 
 ### What a program may see and reach
 
-By default a program sees its workspace, the system and the toolchains, and has no network. Every flag here but the
-last two and `--private-home` gives it more. [The sandbox](agent-workbench.md#the-sandbox-honestly) says what is
+By default a program sees its workspace, the system and the toolchains, and has no network. Some of these flags give it
+more and some less. [The sandbox](agent-workbench.md#the-sandbox-honestly) says what is
 enforced on which system.
 
 | flag | meaning |

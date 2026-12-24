@@ -113,6 +113,10 @@ function of the conversation, so a resume reaches the same verdict:
 - **Six turns of one tool and nothing else** earn a progress notice (use what it returned, use another
   tool, or propose the plan); **eight** take that tool out of the next request until the model makes a
   different call.
+- **A reply that does not end is cut off.** Replies are read while they are written. One that repeats itself (4 KiB
+  of which 98% occurred before in it, numbers aside) is stopped by closing the connection, and so is one of more than
+  a MiB. What was cut off is not run, the journal keeps what came, and the model is told once to take smaller steps.
+  A server that cannot stream is asked for the whole reply instead, and then nothing can be seen before it ends.
 - **An unknown field** in a tool's arguments is refused with the list of fields the object takes.
 - **An exact call that already failed twice** is refused (older than the rest).
 - The objective prompt does not give the model the project's location on the host: the project is a copy in

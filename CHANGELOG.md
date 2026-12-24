@@ -9,6 +9,11 @@ those are read later, possibly by another build.
 
 ### Changed behaviour you can see
 
+- **A reply that never ends is cut off** (#151). A model that falls into a loop used to keep the session waiting until
+  its window was full, 31 minutes in one live run. Replies are now read while they are written: one that repeats itself is
+  stopped, what was cut off is not run, and the model is told to take smaller steps. A long reply is announced every
+  half minute, and a reply that ran out of time says how much of it had come. A server that cannot stream is asked for the
+  whole reply, as before.
 - **Documentation for somebody who is new here**, with pictures and recordings of real runs: getting started, the whole
   command line, troubleshooting, a glossary and diagrams of how the parts fit. Tests keep links, pictures, flags and the
   crate diagram true. `aporia demo` now says that no model is running and that its replies are a script; it called them
@@ -562,6 +567,8 @@ Changes within a schema, with the reader's treatment of records that predate the
   archives and the benchmark's are unchanged (#39). `compare` shows it as present on one side only.
 - **Archive verification** — every file in the archive must be listed in the manifest with a matching
   digest, and a file that is present but unlisted is an integrity problem (#28, #29).
+- **Agent `model.response` events, `cut`** — an optional text, written only when a reply ended before the model ended it:
+  why (#151). A reader from before it ignores the field.
 - **Agent `context.shortened` events** — new, with one field `limit` in bytes: the size the conversation was cut to when
   the server said it did not fit (#149). A reader from before it ignores the event.
 - **Agent `finding.recorded` events, `cites_only_own_change`** — a finding gained an optional `true`, written only when
