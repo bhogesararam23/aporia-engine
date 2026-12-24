@@ -34,8 +34,10 @@
 *.jsonl text eol=lf
 *.apx text eol=lf
 
+*.svg text eol=lf
 *.png binary
 *.jpg binary
+*.gif binary
 *.bin binary
 *.exe binary
 *.lib binary
