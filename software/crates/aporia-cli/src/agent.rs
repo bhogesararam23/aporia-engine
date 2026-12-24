@@ -15,7 +15,9 @@ pub use crate::session::render_changes;
 use crate::session::{Person, Screen, run_session};
 use crate::terminal::Plain;
 use aporia_agent::engine::{Engine, EngineConfig};
-use aporia_agent::tools::export::{DestinationState, destination_state, write_export};
+use aporia_agent::tools::export::{
+    ChangesError, DestinationState, RecordedChanges, destination_state, write_export,
+};
 use aporia_agent::tools::{
     Registry, command, control, edit, export, files, instrument, intel, results, source_git,
 };
@@ -303,13 +305,15 @@ fn diff_command(flags: &[String], out: &mut dyn Write, err: &mut dyn Write) -> E
         Err(exit) => return exit,
     };
     match aporia_agent::tools::export::changeset_from_record(&root) {
-        Ok((set, _, check)) => {
+        Ok(changes) => {
+            let set = &changes.set;
             if set.is_empty() {
                 let _ = writeln!(out, "no net changes");
             } else {
                 let _ = write!(out, "{}", set.patch);
                 // Beside the patch and not in it. This is for reading: `export` writes the exact bytes.
-                let _ = writeln!(err, "checked by the host: {check}");
+                let _ = writeln!(err, "checked by the host: {}", changes.check);
+                write_changed_since(&changes.changed_since, err);
             }
             if !set.binary.is_empty() {
                 let _ = writeln!(err, "binary changes not shown: {}", set.binary.join(", "));
@@ -318,8 +322,27 @@ fn diff_command(flags: &[String], out: &mut dyn Write, err: &mut dyn Write) -> E
         }
         Err(error) => {
             let _ = writeln!(err, "aporia agent diff: {error}");
-            Exit::Integrity
+            unusable(&error)
         }
+    }
+}
+
+/// The exit status for changes that cannot be shown: the record's fault, or a file that is missing.
+fn unusable(error: &ChangesError) -> Exit {
+    match error {
+        ChangesError::Record(_) => Exit::Integrity,
+        ChangesError::Files(_) => Exit::Input,
+    }
+}
+
+/// The patch is against the files the investigation copied, so it may not fit the project of today.
+fn write_changed_since(paths: &[String], out: &mut dyn Write) {
+    for path in paths {
+        let _ = writeln!(
+            out,
+            "`{path}` in the project has changed since the investigation copied it: the patch is against the \
+             copy, and `git apply` may refuse it"
+        );
     }
 }
 
@@ -508,11 +531,16 @@ fn export_command(flags: &[String], out: &mut dyn Write, err: &mut dyn Write) ->
             return Exit::Usage;
         }
     };
-    let (set, source, check) = match aporia_agent::tools::export::changeset_from_record(&record) {
-        Ok(pair) => pair,
+    let RecordedChanges {
+        set,
+        source,
+        check,
+        changed_since,
+    } = match aporia_agent::tools::export::changeset_from_record(&record) {
+        Ok(changes) => changes,
         Err(error) => {
             let _ = writeln!(err, "aporia agent export: {error}");
-            return Exit::Integrity;
+            return unusable(&error);
         }
     };
     if set.is_empty() {
@@ -568,6 +596,7 @@ fn export_command(flags: &[String], out: &mut dyn Write, err: &mut dyn Write) ->
     // Before the question, not after it: a person deciding to take a patch home should know what the
     // host saw when it was run.
     let _ = writeln!(out, "checked by the host: {check}");
+    write_changed_since(&changed_since, out);
     if !set.binary.is_empty() {
         let _ = writeln!(
             out,

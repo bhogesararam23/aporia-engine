@@ -11,6 +11,7 @@ use super::result::{ErrorClass, ToolFailure, ToolOutput, ToolResult};
 use super::{Tool, ToolContext, ToolMeta};
 use crate::investigation::ChangeKind;
 use crate::json;
+use crate::originals::Originals;
 use crate::scope::Risk;
 use aporia_store::Json;
 use aporia_store::digest::sha256_hex;
@@ -77,7 +78,7 @@ fn write_atomically(path: &Path, bytes: &[u8]) -> Result<(), String> {
     })
 }
 
-/// The file `path` names, for a tool that changes it. A path through a link is refused with the name of the
+/// The file `path` names, for a tool that changes it, with its original kept in the record. A path through a link is refused with the name of the
 /// real file: a change is recorded, reverted and exported under the path it was made to, so one file must
 /// not be changed under two names.
 fn editable(context: &ToolContext, path: &str) -> Result<std::path::PathBuf, ToolFailure> {
@@ -100,7 +101,15 @@ fn editable(context: &ToolContext, path: &str) -> Result<std::path::PathBuf, Too
             ));
         }
     }
+    originals(context)?
+        .keep(&crate::check::workspace_path(path), sandbox.root())
+        .map_err(|reason| ToolFailure::new(ErrorClass::Io, reason))?;
     Ok(resolved)
+}
+
+fn originals(context: &ToolContext) -> Result<Originals, ToolFailure> {
+    Originals::of_workspace(context.sandbox().root(), context.source())
+        .map_err(|reason| ToolFailure::new(ErrorClass::Internal, reason))
 }
 
 struct WriteFile {
@@ -262,16 +271,13 @@ impl Tool for RevertFile {
         let fields = crate::json::fields(arguments).expect("validated object");
         let path = json::string(fields, "path")?;
         let resolved = editable(context, path)?;
-        // The original bytes live in the source project, which the copy was made from and which
-        // the agent never writes.
-        let original = context.source().join(path);
+        let original = originals(context)?
+            .read(&crate::check::workspace_path(path))
+            .map_err(|reason| ToolFailure::new(ErrorClass::Io, reason))?;
         // The identity before the revert is read before anything is written or removed; reading
         // it afterwards would record the restored state as the state that was replaced.
         let before = digest_of(&resolved);
-        let change = if original.is_file() {
-            let bytes = fs::read(&original).map_err(|error| {
-                ToolFailure::new(ErrorClass::Io, format!("cannot read the original: {error}"))
-            })?;
+        let change = if let Some(bytes) = original {
             write_atomically(&resolved, &bytes)
                 .map_err(|error| ToolFailure::new(ErrorClass::Io, format!("{path}: {error}")))?;
             crate::investigation::FileChange {

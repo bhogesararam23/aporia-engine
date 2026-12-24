@@ -27,6 +27,7 @@ pub mod isolation;
 pub mod journal;
 pub mod json;
 pub mod orchestrator;
+pub mod originals;
 pub mod plan;
 pub mod prompt;
 pub mod provider;

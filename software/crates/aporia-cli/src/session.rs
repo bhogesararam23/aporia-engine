@@ -510,10 +510,10 @@ fn show_state(engine: &Engine, command: &str, out: &mut dyn Write) -> bool {
         }
         "diff" => {
             let _ = match aporia_agent::tools::export::changeset_from_record(engine.record_root()) {
-                Ok((set, _, _)) if set.is_empty() => {
+                Ok(changes) if changes.set.is_empty() => {
                     writeln!(out, "no changes have been made to the workspace yet")
                 }
-                Ok((set, _, _)) => write!(out, "{}", set.patch),
+                Ok(changes) => write!(out, "{}", changes.set.patch),
                 Err(error) => writeln!(out, "the changes cannot be shown: {error}"),
             };
         }

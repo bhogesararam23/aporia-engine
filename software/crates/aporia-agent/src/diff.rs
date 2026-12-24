@@ -10,6 +10,7 @@
 //! hunk -- still a correct patch, just a less readable one, and the limit is stated here rather
 //! than discovered as an out-of-memory kill.
 
+use crate::originals::Originals;
 use std::fmt::Write as _;
 use std::path::Path;
 
@@ -27,6 +28,8 @@ pub enum DiffError {
         path: String,
         reason: String,
     },
+    /// What the file was before is not known, with the reason.
+    Original(String),
 }
 
 impl std::fmt::Display for DiffError {
@@ -34,6 +37,7 @@ impl std::fmt::Display for DiffError {
         match self {
             Self::Binary(path) => write!(f, "`{path}` is binary; a unified diff cannot carry it"),
             Self::Io { path, reason } => write!(f, "cannot read `{path}`: {reason}"),
+            Self::Original(reason) => write!(f, "{reason}"),
         }
     }
 }
@@ -83,10 +87,10 @@ fn read_optional(root: &Path, relative: &str) -> Result<Option<Vec<u8>>, DiffErr
     }
 }
 
-/// The changeset between the original project and the workspace, over the given relative paths.
+/// The changeset between the originals and the workspace, over the given relative paths.
 /// Paths that end up identical are skipped: a change that was reverted is not a change.
 pub fn changeset(
-    source: &Path,
+    originals: &Originals,
     workspace: &Path,
     paths: &[String],
 ) -> Result<Changeset, DiffError> {
@@ -99,7 +103,7 @@ pub fn changeset(
         binary: Vec::new(),
     };
     for relative in ordered {
-        let before = read_optional(source, relative)?;
+        let before = originals.read(relative).map_err(DiffError::Original)?;
         let after = read_optional(workspace, relative)?;
         if before == after {
             continue;
@@ -427,8 +431,12 @@ mod tests {
         std::fs::create_dir_all(dir.join("ws")).expect("dir");
         std::fs::write(dir.join("src/data.bin"), b"a\0b").expect("file");
         std::fs::write(dir.join("ws/data.bin"), b"a\0c").expect("file");
-        let set = changeset(&dir.join("src"), &dir.join("ws"), &["data.bin".to_string()])
-            .expect("changeset");
+        let set = changeset(
+            &Originals::of_project(&dir.join("src")),
+            &dir.join("ws"),
+            &["data.bin".to_string()],
+        )
+        .expect("changeset");
         assert!(set.files.is_empty());
         assert_eq!(set.binary, vec!["data.bin".to_string()]);
         assert!(set.patch.is_empty());
@@ -442,8 +450,12 @@ mod tests {
         std::fs::create_dir_all(dir.join("ws")).expect("dir");
         std::fs::write(dir.join("src/f.txt"), b"same\n").expect("file");
         std::fs::write(dir.join("ws/f.txt"), b"same\n").expect("file");
-        let set =
-            changeset(&dir.join("src"), &dir.join("ws"), &["f.txt".to_string()]).expect("set");
+        let set = changeset(
+            &Originals::of_project(&dir.join("src")),
+            &dir.join("ws"),
+            &["f.txt".to_string()],
+        )
+        .expect("set");
         assert!(set.is_empty());
         let _ = std::fs::remove_dir_all(&dir);
     }

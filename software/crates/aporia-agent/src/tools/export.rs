@@ -8,8 +8,9 @@
 
 use super::result::{ErrorClass, ToolFailure, ToolOutput, ToolResult};
 use super::{Tool, ToolContext, ToolMeta};
-use crate::diff::changeset;
+use crate::diff::{Changeset, DiffError, changeset};
 use crate::json;
+use crate::originals::Originals;
 use crate::scope::{ApprovalKind, ApprovalRequest, Risk};
 use aporia_store::Json;
 use aporia_store::digest::sha256_hex;
@@ -25,12 +26,48 @@ pub fn register(registry: &mut super::Registry) -> Result<(), String> {
 /// Where the prepared patch lives inside the record, before and after any decision.
 pub const PATCH_ARTEFACT: &str = "changeset.patch";
 
-/// The changeset a record's workspace holds against its source, read from the journal alone,
-/// with the source path the record was opened against and what the host saw run after the last change. The chain is verified first: an export
-/// never stands on bytes that are not the ones written.
-pub fn changeset_from_record(
-    root: &Path,
-) -> Result<(crate::diff::Changeset, PathBuf, String), String> {
+/// What a record's workspace changed, and what a person should know before using it.
+#[derive(Debug)]
+pub struct RecordedChanges {
+    pub set: Changeset,
+    /// The project the record was opened against.
+    pub source: PathBuf,
+    /// What the host saw run after the last change.
+    pub check: String,
+    /// The changed files that are no longer, in the project, what the investigation copied.
+    pub changed_since: Vec<String>,
+}
+
+/// Why a record's changes cannot be shown.
+#[derive(Debug)]
+pub enum ChangesError {
+    /// The record is not the one that was written, or cannot be read.
+    Record(String),
+    /// The record is intact, and a file it changed or its original cannot be read.
+    Files(DiffError),
+}
+
+impl std::fmt::Display for ChangesError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Record(reason) => write!(f, "{reason}"),
+            Self::Files(error) => write!(f, "{error}"),
+        }
+    }
+}
+
+impl From<String> for ChangesError {
+    fn from(reason: String) -> Self {
+        Self::Record(reason)
+    }
+}
+
+/// The changeset a record's workspace holds against the files it was copied from, read from the journal
+/// alone. The chain is verified first: an export never stands on bytes that are not the ones written.
+///
+/// # Errors
+/// See [`ChangesError`].
+pub fn changeset_from_record(root: &Path) -> Result<RecordedChanges, ChangesError> {
     let journal_path = root.join("journal.jsonl");
     crate::journal::verify_journal(&journal_path).map_err(|error| error.to_string())?;
     let text = std::fs::read_to_string(&journal_path).map_err(|error| error.to_string())?;
@@ -58,9 +95,21 @@ pub fn changeset_from_record(
     }
     let source = source.ok_or_else(|| "the record has no session.started event".to_string())?;
     let workspace = root.join("workspace");
-    let set = changeset(&source, &workspace, &paths).map_err(|error| error.to_string())?;
-    let verdict = crate::check::verdict_of_record(&text, &workspace)?;
-    Ok((set, source, verdict))
+    let originals = Originals::of_record(root, &source)?;
+    let set = changeset(&originals, &workspace, &paths).map_err(ChangesError::Files)?;
+    let check = crate::check::verdict_of_record(&text, &workspace)?;
+    let changed_since = set
+        .files
+        .iter()
+        .filter(|path| originals.changed_since(path))
+        .cloned()
+        .collect();
+    Ok(RecordedChanges {
+        set,
+        source,
+        check,
+        changed_since,
+    })
 }
 
 struct ExportChangeset {
@@ -90,8 +139,9 @@ impl Tool for ExportChangeset {
         let fields = crate::json::fields(arguments).expect("validated object");
         let destination = json::string(fields, "destination")?;
         let resolved = validate_destination(destination, context)?;
-        let source = context.source().to_path_buf();
         let workspace = context.sandbox().root().to_path_buf();
+        let originals = Originals::of_workspace(&workspace, context.source())
+            .map_err(|reason| ToolFailure::new(ErrorClass::Internal, reason))?;
 
         let session = context.session_mut().ok_or_else(|| {
             ToolFailure::new(
@@ -111,7 +161,7 @@ impl Tool for ExportChangeset {
                 "no changes have been recorded in this workspace; there is nothing to export",
             ));
         }
-        let set = changeset(&source, &workspace, &paths)
+        let set = changeset(&originals, &workspace, &paths)
             .map_err(|error| ToolFailure::new(ErrorClass::Io, error.to_string()))?;
         if set.is_empty() {
             return Err(ToolFailure::new(

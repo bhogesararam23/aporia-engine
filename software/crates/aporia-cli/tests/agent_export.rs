@@ -629,3 +629,89 @@ fn a_destination_below_a_link_to_the_source_is_refused_even_when_its_directories
         "directories were created inside the source through the link"
     );
 }
+
+fn diff(root: &Path) -> (Exit, String, String) {
+    let (mut out, mut err): (Vec<u8>, Vec<u8>) = (Vec::new(), Vec::new());
+    let exit = agent::command(
+        &["diff".to_string(), root.display().to_string()],
+        &mut out,
+        &mut err,
+    );
+    (
+        exit,
+        String::from_utf8(out).expect("text"),
+        String::from_utf8(err).expect("text"),
+    )
+}
+
+const CHANGE: &str =
+    "--- a/rule.txt\n+++ b/rule.txt\n@@ -1,1 +1,1 @@\n-original line\n+fixed line\n";
+
+/// The patch is what the investigation changed. It used to be the difference from the project as it is
+/// now, so a line the person edited afterwards was taken out again by the patch (#152).
+#[test]
+fn an_edit_the_person_makes_afterwards_is_not_part_of_the_patch() {
+    let (source, _workdir, root) = recorded("later-edit");
+    fs::write(source.path().join("rule.txt"), b"my own line\n").expect("edit");
+
+    let (exit, shown, notes) = diff(&root);
+    assert_eq!((exit, shown.as_str()), (Exit::Clean, CHANGE), "{notes}");
+    assert!(
+        notes.contains("`rule.txt` in the project has changed since"),
+        "{notes}"
+    );
+
+    let out = Temp::new("later-edit-out");
+    let patch = out.path().join("change.patch");
+    let (exit, shown, _) = export(&root, &patch, &["--yes"]);
+    assert_eq!(exit, Exit::Clean);
+    assert!(shown.contains("has changed since"), "{shown}");
+    assert_eq!(fs::read_to_string(&patch).expect("patch"), CHANGE);
+}
+
+#[test]
+fn the_patch_does_not_need_the_project() {
+    let (source, _workdir, root) = recorded("gone");
+    fs::remove_file(source.path().join("rule.txt")).expect("remove");
+    let (exit, shown, notes) = diff(&root);
+    assert_eq!((exit, shown.as_str()), (Exit::Clean, CHANGE), "{notes}");
+}
+
+/// A record from before the originals were kept: the project's file serves while it is still the one that
+/// was copied, and is refused by name when it is not.
+#[test]
+fn an_older_record_uses_the_project_only_while_it_is_the_same_file() {
+    let (source, _workdir, root) = recorded("older");
+    fs::remove_dir_all(root.join("originals")).expect("an older record has none");
+    let (exit, shown, notes) = diff(&root);
+    assert_eq!((exit, shown.as_str()), (Exit::Clean, CHANGE), "{notes}");
+
+    fs::write(source.path().join("rule.txt"), b"my own line\n").expect("edit");
+    let (exit, shown, notes) = diff(&root);
+    assert_eq!((exit, shown.as_str()), (Exit::Input, ""), "{notes}");
+    assert!(notes.contains("`rule.txt`"), "{notes}");
+    let out = Temp::new("older-out");
+    let patch = out.path().join("change.patch");
+    let (exit, _, notes) = export(&root, &patch, &["--yes"]);
+    assert_eq!(exit, Exit::Input, "{notes}");
+    assert!(
+        !patch.exists(),
+        "a patch was written against the wrong file"
+    );
+}
+
+/// Bytes put in the record under an original's name are not the original.
+#[test]
+fn an_altered_original_is_not_used() {
+    let (source, _workdir, root) = recorded("altered");
+    fs::remove_file(source.path().join("rule.txt")).expect("remove");
+    let kept = fs::read_dir(root.join("originals"))
+        .expect("originals")
+        .next()
+        .expect("one original")
+        .expect("entry")
+        .path();
+    fs::write(kept, b"something else\n").expect("alter");
+    let (exit, shown, notes) = diff(&root);
+    assert_eq!((exit, shown.as_str()), (Exit::Input, ""), "{notes}");
+}

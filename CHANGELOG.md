@@ -9,6 +9,13 @@ those are read later, possibly by another build.
 
 ### Changed behaviour you can see
 
+- **A patch no longer undoes what you changed in the meantime.** `aporia agent diff` and `export` compared the
+  investigation's copy with the project as it is now, so a line you edited after the run came out as a change of the
+  agent's, and with the project moved away every changed file looked new. They now compare with the files that were
+  copied, which the record keeps under `originals/` when a tool first changes them; a file that changed in the
+  project since is named. `revert_file` uses the same originals. An older record falls back to the project's file
+  while its digest still matches, and is refused with status 3 when it does not
+  ([#152](https://github.com/bhogesararam23/aporia-engine/issues/152)).
 - **The warning about a name that a write took away is no longer given for a name the file only imported**, or for one
   that the using file defines itself. JavaScript's `const { a, b } = ...` is understood.
 - **A reply that was cut off no longer ends a session for good (#150).** Its broken tool call stayed in the conversation, and

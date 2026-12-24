@@ -2,6 +2,7 @@
 //! reproduce the workspace byte for byte, and a conflicting target must be refused by git.
 
 use aporia_agent::diff::{changeset, unified_file_diff};
+use aporia_agent::originals::Originals;
 use std::fmt::Write as _;
 use std::fs;
 use std::path::Path;
@@ -70,7 +71,7 @@ fn a_changeset_applies_with_git_and_reproduces_the_workspace_bytes() {
     .iter()
     .map(|s| (*s).to_string())
     .collect();
-    let set = changeset(&source, &workspace, &paths).expect("changeset");
+    let set = changeset(&Originals::of_project(&source), &workspace, &paths).expect("changeset");
     assert_eq!(set.files.len(), 5);
     assert!(set.binary.is_empty());
 
@@ -117,7 +118,12 @@ fn a_conflicting_target_is_refused_by_git_apply() {
     fs::create_dir_all(&workspace).expect("dir");
     fs::write(source.join("f.txt"), b"a\nb\nc\n").expect("file");
     fs::write(workspace.join("f.txt"), b"a\nB\nc\n").expect("file");
-    let set = changeset(&source, &workspace, &["f.txt".to_string()]).expect("changeset");
+    let set = changeset(
+        &Originals::of_project(&source),
+        &workspace,
+        &["f.txt".to_string()],
+    )
+    .expect("changeset");
     let patch_path = root.path().join("changes.patch");
     fs::write(&patch_path, &set.patch).expect("patch");
 
