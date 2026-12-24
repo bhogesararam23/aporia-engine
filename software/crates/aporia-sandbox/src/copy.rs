@@ -318,24 +318,54 @@ impl Sandbox {
                 std::io::Error::other("it is a link out of the project"),
             ));
         }
-        let destination = self.root.join(relative);
+        let destination = self.installed_place(relative).ok_or_else(|| {
+            failed(
+                &self.root.join(relative),
+                "copy a directory",
+                std::io::Error::other("its place is not in the workspace"),
+            )
+        })?;
+        // Under another name until it is complete, so that a copy cut short is never taken for the whole one.
+        // Beside its place, because the links in it are relative.
+        let mut name = std::ffi::OsString::from(".aporia-partial-");
+        name.push(destination.file_name().unwrap_or_default());
+        let partial = destination.with_file_name(name);
+        let _ = fs::remove_dir_all(&partial);
         let mut tree = Tree::default();
-        let result = copy_tree(
-            &root,
-            &root.join(relative),
-            &destination,
-            Path::new(relative),
-            &mut tree,
-        );
+        let result =
+            copy_tree(&root, &from, &partial, Path::new(relative), &mut tree).and_then(|()| {
+                fs::rename(&partial, &destination)
+                    .map_err(|error| failed(&destination, "put a directory in place", error))
+            });
         if result.is_err() {
-            let _ = fs::remove_dir_all(&destination);
+            let _ = fs::remove_dir_all(&partial);
         }
         result.map(|()| tree)
     }
 
+    /// Where `relative` is in the workspace, when its parent really is there. A program that ran could have
+    /// put a link in place of the parent, and copying or removing through it would reach outside.
+    fn installed_place(&self, relative: &str) -> Option<PathBuf> {
+        let place = self.root.join(relative);
+        let parent = place.parent()?.canonicalize().ok()?;
+        parent
+            .starts_with(self.root.canonicalize().ok()?)
+            .then(|| parent.join(place.file_name().unwrap_or_default()))
+    }
+
+    /// Whether the directory is there already.
+    #[must_use]
+    pub fn has_installed(&self, relative: &str) -> bool {
+        self.installed_place(relative)
+            .is_some_and(|place| fs::symlink_metadata(place).is_ok())
+    }
+
     /// Remove what [`Self::copy_installed`] made.
     pub fn remove_installed(&self, relative: &str) {
-        let _ = fs::remove_dir_all(self.root.join(relative));
+        // On a link this fails and removes nothing, which is right.
+        if let Some(place) = self.installed_place(relative) {
+            let _ = fs::remove_dir_all(place);
+        }
     }
 }
 

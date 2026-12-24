@@ -889,7 +889,7 @@ impl Engine {
             return Ok(());
         }
         for path in self.dependencies.to_copy().to_vec() {
-            if self.sandbox.root().join(&path).exists() {
+            if self.sandbox.has_installed(&path) {
                 continue;
             }
             match self.sandbox.copy_installed(&self.config.source, &path) {
@@ -1457,6 +1457,7 @@ impl Engine {
             self.host_note(format!(
                 "The scope now permits `{program}`. You may call it again."
             ))?;
+            self.bring_dependencies()?;
             return Ok(());
         }
         // A plan decision names its version. Approving "the first undecided revision" would

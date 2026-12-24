@@ -322,3 +322,65 @@ fn a_link_named_like_an_ignored_directory_is_skipped_not_fatal() {
     assert!(!sandbox.root().join(".mypy_cache").exists());
     assert!(report.files.iter().all(|f| !f.path.contains("hostname")));
 }
+
+#[test]
+fn an_installed_directory_is_copied_whole_and_a_copy_cut_short_is_not_taken_for_one() {
+    let source = project();
+    write(&source.path().join("node_modules/a/index.js"), b"a");
+    let root = Temp::new("installed");
+    let workspace = root.path().join("workspace");
+    let (sandbox, _) = Sandbox::create(source.path(), &workspace).expect("copy");
+    // What a session killed in the middle of the copy leaves behind.
+    write(
+        &workspace.join(".aporia-partial-node_modules/a/half.js"),
+        b"",
+    );
+    assert!(!sandbox.has_installed("node_modules"));
+
+    let tree = sandbox
+        .copy_installed(source.path(), "node_modules")
+        .expect("copied");
+
+    assert_eq!((tree.files, tree.bytes), (1, 1));
+    assert!(sandbox.has_installed("node_modules"));
+    assert!(workspace.join("node_modules/a/index.js").is_file());
+    assert!(!workspace.join("node_modules/a/half.js").exists());
+    assert!(!workspace.join(".aporia-partial-node_modules").exists());
+    sandbox.remove_installed("node_modules");
+    assert!(!workspace.join("node_modules").exists());
+    assert!(source.path().join("node_modules/a/index.js").is_file());
+}
+
+#[cfg(unix)]
+#[test]
+fn a_link_a_program_made_leads_neither_the_copy_nor_the_removal_out() {
+    let source = project();
+    write(&source.path().join("packages/a/package.json"), b"{}");
+    write(
+        &source.path().join("packages/a/node_modules/b/index.js"),
+        b"b",
+    );
+    let root = Temp::new("led-out");
+    let workspace = root.path().join("workspace");
+    let (sandbox, _) = Sandbox::create(source.path(), &workspace).expect("copy");
+    let relative = "packages/a/node_modules";
+    // The program that ran put the person's own project in the place of the copy's.
+    std::fs::remove_dir_all(workspace.join("packages/a")).expect("remove");
+    std::os::unix::fs::symlink(
+        source.path().join("packages/a"),
+        workspace.join("packages/a"),
+    )
+    .expect("link");
+
+    assert!(sandbox.copy_installed(source.path(), relative).is_err());
+    assert!(!sandbox.has_installed(relative));
+    sandbox.remove_installed(relative);
+
+    assert!(
+        source
+            .path()
+            .join("packages/a/node_modules/b/index.js")
+            .is_file(),
+        "the person's own directory was deleted through a link"
+    );
+}

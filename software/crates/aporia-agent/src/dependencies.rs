@@ -160,15 +160,23 @@ impl Dependencies {
         &self.node
     }
 
-    /// Put into the private home what a tool looks for there. The home is new and the host's own.
+    /// Put into the private home what a tool looks for there. The programs of the session write to that home,
+    /// so a link one of them put in place of a directory is not followed: it could lead anywhere.
     ///
     /// # Errors
-    /// A link could not be made.
+    /// A directory or a link could not be made.
     pub fn furnish(&self, private_home: &Path) -> std::io::Result<()> {
         #[cfg(unix)]
         if let Some(registry) = &self.cargo_registry {
-            let own = private_home.join(".cargo/registry");
-            std::fs::create_dir_all(&own)?;
+            let mut own = private_home.to_path_buf();
+            for part in [".cargo", "registry"] {
+                own.push(part);
+                match std::fs::symlink_metadata(&own) {
+                    Ok(known) if known.is_dir() => {}
+                    Ok(_) => return Ok(()),
+                    Err(_) => std::fs::create_dir(&own)?,
+                }
+            }
             for name in ["cache", "index"] {
                 let (real, link) = (registry.join(name), own.join(name));
                 if real.is_dir() && std::fs::symlink_metadata(&link).is_err() {
@@ -658,6 +666,21 @@ mod tests {
             Some("true")
         );
         assert!(found.environment(Path::new("w"), None, false).is_empty());
+
+        #[cfg(unix)]
+        {
+            let (own, outside) = (project.0.join("private"), project.0.join("outside"));
+            std::fs::create_dir_all(&own).expect("private home");
+            std::fs::create_dir_all(&outside).expect("outside");
+            found.furnish(&own).expect("furnished");
+            found.furnish(&own).expect("and again");
+            assert!(own.join(".cargo/registry/cache/x").is_file());
+            // A program that ran put a link in the place of the directory.
+            std::fs::remove_dir_all(own.join(".cargo")).expect("remove");
+            std::os::unix::fs::symlink(&outside, own.join(".cargo")).expect("link");
+            found.furnish(&own).expect("nothing to do");
+            assert_eq!(std::fs::read_dir(&outside).expect("outside").count(), 0);
+        }
     }
 
     #[cfg(unix)]

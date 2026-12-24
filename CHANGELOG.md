@@ -9,6 +9,8 @@ those are read later, possibly by another build.
 
 ### Changed behaviour you can see
 
+- **`--expose-ro` refuses a directory that contains your home directory.** It refused the home itself, and `/home`
+  passed.
 - **A recorded result that was corrected by hand is pointed out (#139).** When an edited JSON file has exactly the names
   a program printed in the same session, and other values than any run printed, the host's verdict on the changes names
   them, with the run to compare. It is a note and refuses nothing. In live run 26 the model changed one of two
