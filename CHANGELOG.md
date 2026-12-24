@@ -9,6 +9,11 @@ those are read later, possibly by another build.
 
 ### Changed behaviour you can see
 
+- **A failed program that looked one level above the workspace is told so.** A live model imported `../src/x.js` from a
+  script in the project's root and needed four runs to see it. When the workspace has the file, the failure now says
+  how a script in the root reaches it.
+- **A directory that is not there is answered with those that are.** A live model looked for `tests` and `test` in turn,
+  four times, in a package that has neither; the answer now names the directories next to the missing one.
 - **A script that was written and not run is not evidence (#148).** In live run 28 the model's plan named no program, so
   it was never offered `run_command`, and it reported what its script "shows" without running it. A session that
   allows a program now offers it after such a plan and asks the person when it is called. A finding that cites only

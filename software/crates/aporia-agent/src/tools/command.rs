@@ -238,6 +238,14 @@ impl Tool for RunCommand {
                 if outcome.isolation.level != aporia_sandbox::IsolationLevel::Enforced {
                     let _ = write!(message, " [isolation: {}]", outcome.isolation.describe());
                 }
+                if let Some(advice) = one_level_out(
+                    context.sandbox().root(),
+                    &working_directory,
+                    &argv,
+                    &excerpt,
+                ) {
+                    let _ = write!(message, " [paths: {advice}]");
+                }
                 // A command that failed because the host allow-list refused a host says which, where the
                 // failure is read: "failed to download" alone does not tell the model or the person that
                 // adding a name to the list is the remedy.
@@ -278,6 +286,45 @@ impl Tool for RunCommand {
             .with_data(data)),
         }
     }
+}
+
+/// What to say when a failed program looked for a file one level above the workspace that is in the workspace:
+/// a script in the root that names `../src/x.js`. A live model (run 29) wrote that import and then changed
+/// everything about the script except that, four runs in a row. Said only of a file that is really there.
+fn one_level_out(root: &Path, cwd: &Path, argv: &[String], output: &str) -> Option<String> {
+    let slashed = |path: &Path| path.to_string_lossy().replace('\\', "/");
+    let output = output.replace('\\', "/");
+    let workspace = format!("{}/", root.file_name()?.to_string_lossy());
+    let above = format!("{}/", slashed(root.parent()?));
+    // `../x` is only wrong from the root itself, so it counts only when a script of the root was started there.
+    let root_script = cwd == root
+        && argv[1..]
+            .iter()
+            .any(|argument| !argument.contains(['/', '\\']) && root.join(argument).is_file());
+    let starts: &[&str] = if root_script {
+        &[above.as_str(), "\"../", "'../", "`../"]
+    } else {
+        &[above.as_str()]
+    };
+    for start in starts {
+        for (at, _) in output.match_indices(start) {
+            let named: &str = output[at + start.len()..]
+                .split(|c: char| c.is_whitespace() || "\"'`():,;<>".contains(c))
+                .next()
+                .unwrap_or("");
+            if named.is_empty()
+                || named.starts_with(&workspace)
+                || named.split('/').any(|part| part == "..")
+                || !root.join(named).is_file()
+            {
+                continue;
+            }
+            return Some(format!(
+                "the program looked for `{named}` one level above the workspace, where nothing of the project is; the workspace has it, and a file in the workspace root reaches it as `./{named}`, not `../{named}`"
+            ));
+        }
+    }
+    None
 }
 
 /// What to do about a command that ran out of time.
@@ -514,5 +561,51 @@ mod allow_list_tests {
             denied_by_the_allow_list(&IsolationReport::not_requested()),
             None
         );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_file_looked_for_one_level_too_high_is_named_only_when_the_workspace_has_it() {
+        let outer = std::env::temp_dir().join(format!("aporia-onelevel-{}", std::process::id()));
+        let root = outer.join("workspace");
+        fs::create_dir_all(root.join("src")).expect("directories");
+        fs::create_dir_all(root.join("test")).expect("directories");
+        for file in ["src/x.js", "check.js", "test/x_test.js"] {
+            fs::write(root.join(file), b"1").expect("file");
+        }
+        let said = |cwd: &Path, script: &str, output: &str| {
+            one_level_out(&root, cwd, &["node".into(), script.into()], output)
+        };
+        let above = outer.to_string_lossy().to_string();
+
+        let imported = format!(
+            "Cannot find module '{above}/src/x.js' imported from {above}/workspace/check.js"
+        );
+        let advice = said(&root, "check.js", &imported).expect("advice");
+        assert!(
+            advice.contains("`./src/x.js`, not `../src/x.js`"),
+            "{advice}"
+        );
+        assert!(said(&root, "check.js", "Cannot find module '../src/x.js'").is_some());
+
+        // Right from where the script is, so nothing is known to be wrong with it.
+        assert!(said(&root, "test/x_test.js", "bad value in '../src/x.js'").is_none());
+        assert!(
+            said(
+                &root.join("test"),
+                "x_test.js",
+                "bad value in '../src/x.js'"
+            )
+            .is_none()
+        );
+        // Not in the workspace either, or already inside it.
+        assert!(said(&root, "check.js", "Cannot find module '../src/y.js'").is_none());
+        let inside = format!("SyntaxError in {above}/workspace/src/x.js:3");
+        assert!(said(&root, "check.js", &inside).is_none());
+        fs::remove_dir_all(&outer).expect("cleaned");
     }
 }

@@ -1410,7 +1410,7 @@ fn a_file_that_was_taken_for_a_directory_is_not_called_missing() {
     };
     let responses = vec![
         read("a", "list_files", r#"{"path":"notes.md"}"#),
-        read("b", "search_files", r#"{"path":"notes.md","query":"x"}"#),
+        read("b", "search_files", r#"{"path":"notes.md","pattern":"x"}"#),
         read("c", "read_file", r#"{"path":"notes.md"}"#),
         read("d", "read_file", r#"{"path":"late.md"}"#),
         read(

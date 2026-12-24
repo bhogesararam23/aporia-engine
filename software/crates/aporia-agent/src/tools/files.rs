@@ -436,7 +436,10 @@ fn resolve_directory(context: &ToolContext, name: &str) -> Result<PathBuf, ToolF
     if !path.is_dir() {
         return Err(ToolFailure::new(
             ErrorClass::NotFound,
-            format!("`{name}` is not a directory in the workspace"),
+            format!(
+                "`{name}` is not a directory in the workspace. {}",
+                directories_near(context.sandbox().root(), &path)
+            ),
         ));
     }
     Ok(path)
@@ -469,6 +472,49 @@ fn resolve_file(context: &ToolContext, name: &str) -> Result<PathBuf, ToolFailur
         return Err(ToolFailure::new(ErrorClass::NotFound, message));
     }
     Ok(path)
+}
+
+/// The directories there are where `missing` was looked for: those directly in its nearest parent that exists.
+/// Live runs 28 and 29 searched `tests` and `test` in turn, four times, in a package that has neither.
+fn directories_near(root: &Path, missing: &Path) -> String {
+    const SHOWN: usize = 12;
+    let parent = missing
+        .ancestors()
+        .skip(1)
+        .find(|path| path.is_dir() && path.starts_with(root))
+        .unwrap_or(root);
+    let (files, _) = walk_files(root, parent, 5_000);
+    let inside = parent.strip_prefix(root).unwrap_or(Path::new(""));
+    let below = inside.to_string_lossy().replace('\\', "/");
+    let prefix = if below.is_empty() {
+        String::new()
+    } else {
+        format!("{below}/")
+    };
+    let found: std::collections::BTreeSet<&str> = files
+        .iter()
+        .filter_map(|file| file.strip_prefix(&prefix)?.split_once('/'))
+        .map(|(directory, _)| directory)
+        .collect();
+    let place = if below.is_empty() {
+        "the workspace root".to_string()
+    } else {
+        format!("`{below}`")
+    };
+    if found.is_empty() {
+        return format!("There are no directories in {place}");
+    }
+    let shown: Vec<String> = found
+        .iter()
+        .take(SHOWN)
+        .map(|directory| format!("`{prefix}{directory}`"))
+        .collect();
+    let more = if found.len() > SHOWN {
+        format!(" and {} more", found.len() - SHOWN)
+    } else {
+        String::new()
+    };
+    format!("The directories in {place} are {}{more}", shown.join(", "))
 }
 
 /// The workspace file the model most likely meant by `name`, which names none: the longest workspace
@@ -647,6 +693,26 @@ mod tests {
         )
         .expect("ok");
         assert!(limited.text.contains("truncated at 2"));
+    }
+
+    #[test]
+    fn a_directory_that_is_not_there_is_answered_with_those_that_are() {
+        let (source, _ws, sandbox, instrument) = fixture();
+        let asked = |path: &str| {
+            let arguments = format!(r#"{{"path":"{path}","pattern":"x"}}"#);
+            run_tool(&sandbox, &source.0, &instrument, "search_files", &arguments)
+                .expect_err("missing")
+                .message
+        };
+        let top = asked("tests");
+        assert!(top.contains("in the workspace root are "), "{top}");
+        assert!(top.contains("`src`"), "{top}");
+        assert!(!top.contains("node_modules"), "{top}");
+        let below = asked("src/tests");
+        assert!(
+            below.contains("There are no directories in `src`"),
+            "{below}"
+        );
     }
 
     #[test]
