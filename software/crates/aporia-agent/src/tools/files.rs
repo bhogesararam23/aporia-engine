@@ -151,7 +151,7 @@ impl SearchText {
             meta: ToolMeta::new(
                 "search_text",
                 "Search file contents for a literal substring and return path:line: text. Skips files over 1 MiB. Bounded.",
-                r#"{"type":"object","properties":{"pattern":{"type":"string","minLength":1,"maxLength":256},"path":{"type":"string"},"max_matches":{"type":"integer","minimum":1,"maximum":200},"case_sensitive":{"type":"boolean"}},"required":["pattern"],"additionalProperties":false}"#,
+                r#"{"type":"object","properties":{"pattern":{"type":"string","minLength":1,"maxLength":256},"path":{"type":"string","description":"directory or file to search; default the workspace root"},"max_matches":{"type":"integer","minimum":1,"maximum":200},"case_sensitive":{"type":"boolean"}},"required":["pattern"],"additionalProperties":false}"#,
                 Risk::ReadOnly,
                 OUTPUT_LIMIT,
             ),
@@ -177,8 +177,7 @@ impl Tool for SearchText {
         };
         let start = json::optional_string(fields, "path")?.unwrap_or(".");
         let max = json::optional_u64(fields, "max_matches")?.unwrap_or(50) as usize;
-        let directory = resolve_directory(context, start)?;
-        let (files, scan_truncated) = walk_files(context.sandbox().root(), &directory, SCAN_CAP);
+        let (files, scan_truncated) = files_to_search(context, start)?;
 
         let mut matches: Vec<Json> = Vec::new();
         let mut lines_out = String::new();
@@ -405,6 +404,22 @@ fn map_path_error(error: &PathError, name: &str) -> ToolFailure {
             format!("`{name}` does not resolve to anything in the workspace"),
         ),
     }
+}
+
+/// The files a text search of `name` reads: one, or everything below a directory.
+fn files_to_search(context: &ToolContext, name: &str) -> Result<(Vec<String>, bool), ToolFailure> {
+    let root = context.sandbox().root();
+    if let Ok(path) = context.sandbox().resolve(name)
+        && path.is_file()
+    {
+        let relative = path.strip_prefix(root).unwrap_or(&path);
+        return Ok((vec![relative.to_string_lossy().replace('\\', "/")], false));
+    }
+    Ok(walk_files(
+        root,
+        &resolve_directory(context, name)?,
+        SCAN_CAP,
+    ))
 }
 
 fn resolve_directory(context: &ToolContext, name: &str) -> Result<PathBuf, ToolFailure> {
@@ -716,6 +731,17 @@ mod tests {
         )
         .expect("ok");
         assert!(sensitive.text.contains("no match"));
+        // One file is searched when one is named (live run 27 tried it four times).
+        let one = run_tool(
+            &sandbox,
+            &source.0,
+            &instrument,
+            "search_text",
+            r#"{"pattern":"answer","path":"src/util.py"}"#,
+        )
+        .expect("ok");
+        assert!(one.text.contains("src/util.py:1:"), "{}", one.text);
+        assert!(one.text.contains("scanned 1 files"), "{}", one.text);
     }
 
     #[test]

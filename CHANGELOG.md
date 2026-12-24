@@ -9,6 +9,8 @@ those are read later, possibly by another build.
 
 ### Changed behaviour you can see
 
+- **A text search can name one file.** The agent's `search_text` took only directories, and a live model that asked for
+  one file was told that it "is not a directory", four times.
 - **`--expose-ro` refuses a directory that contains your home directory.** It refused the home itself, and `/home`
   passed.
 - **A recorded result that was corrected by hand is pointed out (#139).** When an edited JSON file has exactly the names
