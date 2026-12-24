@@ -1,5 +1,8 @@
 blank_issues_enabled: true
 contact_links:
+  - name: Troubleshooting and questions
+    url: https://github.com/bhogesararam23/aporia-engine/blob/main/documentation/troubleshooting.md
+    about: The common errors and what to do about them.
   - name: Report a security problem privately
     url: https://github.com/bhogesararam23/aporia-engine/security/advisories/new
     about: A sandbox escape, a credential leak or a forgeable record. Please do not file these as public issues.

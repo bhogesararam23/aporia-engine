@@ -1,19 +1,50 @@
 # Contributing
 
-The contributor guide is [`documentation/developer-guide.md`](documentation/developer-guide.md): the
-workspace layout, how the crates depend on each other, how a feature is added, and the commit style.
-This page is the short version.
+Thank you for looking. The project is early and has one author, so the most useful contributions right now are
+small and concrete:
 
-## Before you start
+- **Try it and say what went wrong.** `aporia doctor`, then `aporia demo`, on your machine. Systems that differ from
+  Ubuntu are the interesting ones.
+- **Run it with a model** on a project of yours, and report how it went, badly included.
+- **Fix something.** Look for
+  [`good first issue`](https://github.com/bhogesararam23/aporia-engine/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22)
+  and [`help wanted`](https://github.com/bhogesararam23/aporia-engine/issues?q=is%3Aissue+is%3Aopen+label%3A%22help+wanted%22),
+  or anything that annoyed you. Documentation counts.
 
-- Look through the open issues. Many are small and self-contained; the epic issues group them.
-- For anything larger than a fix, open an issue first and say what you intend. The project's claims
-  are deliberately narrow (see [`documentation/limitations.md`](documentation/limitations.md)), and a
-  change that widens one needs the evidence in the same pull request.
+For anything larger than a fix, open an issue first and say what you intend. The project's claims are deliberately
+narrow ([limitations](documentation/limitations.md)), and a change that widens one needs the evidence in the same
+pull request.
 
-## The gates
+## Set up
 
-Run these from `software/` before opening a pull request. All four must pass:
+You need [Rust](https://rustup.rs) 1.88 or newer and a C compiler; on Linux also `pkg-config` and `libssl-dev`.
+Python 3, Node.js and git are used by some tests, which say so and skip without them.
+
+```sh
+git clone https://github.com/bhogesararam23/aporia-engine
+cd aporia-engine/software
+cargo build --release
+./target/release/aporia demo
+```
+
+## Find your way
+
+| to change | look in `software/crates/` |
+|---|---|
+| a command, a flag, what is printed | `aporia-cli` |
+| what the agent may do, its tools, the report | `aporia-agent` |
+| what a program can reach | `aporia-sandbox`, `aporia-hardening` |
+| the model language | `aporia-dsl`, `aporia-ir` |
+| how the instrument searches and labels | `aporia-search`, `aporia-properties`, `aporia-evidence`, `aporia-boundary` |
+| the archive format | `aporia-store` |
+
+[Architecture](documentation/architecture.md) has the diagrams, and the
+[developer guide](documentation/developer-guide.md) the details: how to add a language construct, an evidence channel, a
+corpus entry or an external program.
+
+## Check it
+
+From `software/`. All four must pass; CI runs them on Linux, macOS and Windows:
 
 ```sh
 cargo check --workspace --all-targets
@@ -22,31 +53,33 @@ cargo fmt --all --check
 cargo clippy --release --workspace --all-targets
 ```
 
-`git ls-files | grep -c "^docs/"` must print `0` (working notes are not published). If a gate cannot
-run on your machine, say which one in the pull request instead of implying it passed.
+The whole test suite takes some minutes. While you work, test one crate (`cargo test --release -p aporia-cli`). If a
+check cannot run on your machine, say which one in the pull request instead of implying that it passed.
 
-The Rust toolchain is edition 2024, `rust-version = 1.88`. `unsafe` code is forbidden by the
-workspace lints, and clippy runs with the pedantic set; fix the warning or add a narrowly scoped
-`#[expect(..., reason = "...")]`.
+`unsafe` code is forbidden outside `aporia-hardening`, and clippy runs with its pedantic rules; fix the warning or add
+a narrow `#[expect(..., reason = "...")]`.
 
 ## What a good change looks like
 
-- **A test that fails without it.** A bug fix includes the regression test; a new command or flag
-  includes a test of the command line, not only of the function behind it.
-- **The behaviour change is written down where a user reads it:** the usage text in
-  `crates/aporia-cli/src/main.rs`, the README, and the relevant page under `documentation/`.
-- **Honest wording.** The tool reports evidence, not proof, and says which channels did not run. A
-  message or document that overstates what was measured will be asked to change.
-- **Record formats are contracts.** Anything written into an archive or an investigation record is
-  read later, possibly by another build; see "Record schemas" in [`CHANGELOG.md`](CHANGELOG.md)
-  before changing one, and add an entry there.
-- **Small, coherent commits** whose messages say why (see the "Commit style" section of the developer
-  guide).
+- **A test that fails without it.** A new command or flag also gets a test of the command line, not only of the
+  function behind it.
+- **It is written down where a user reads it:** the help text, [the command-line page](documentation/cli.md) (a test
+  compares the two) and the page about the feature.
+- **Honest wording.** The program reports evidence, not proof, and says what did not run.
+- **File formats are contracts.** What is written into an archive or a record is read later, perhaps by another
+  build. See "Record schemas" in the [CHANGELOG](CHANGELOG.md) before you change one.
+- **Small, coherent commits** whose messages say why.
 
-## Conduct
+A pull request from a fork needs no special setup. The template asks what changed, how it was checked and what a user
+will notice.
 
-Participation is under the short [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md).
+## Documentation
 
-## Security issues
+Pages are Markdown in `documentation/`. `cargo test -p aporia-cli --test documentation` checks every link, picture and
+flag in them. The pictures are made by a script; see
+[pictures and recordings](documentation/developer-guide.md#pictures-and-recordings).
 
-Do not file those in public: see [`SECURITY.md`](SECURITY.md).
+## Conduct and security
+
+Everybody here follows the short [code of conduct](CODE_OF_CONDUCT.md). Do not file security problems in public:
+[SECURITY.md](SECURITY.md) says how.
