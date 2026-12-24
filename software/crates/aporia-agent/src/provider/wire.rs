@@ -627,6 +627,18 @@ fn encode_message(message: &super::Message) -> Json {
     Json::object(fields)
 }
 
+/// The arguments of an earlier call as a server will take them back. A reply that was cut off leaves text that is
+/// not JSON, and llama.cpp's server answers every later request that holds it with a 500, so that one reply ended
+/// a session for good (live run 29). The record keeps what the model sent; the server is given an object that
+/// says so.
+fn sendable_arguments(arguments: &str) -> Json {
+    if let Ok(Json::Obj(_)) = Json::parse(arguments) {
+        return Json::text(arguments);
+    }
+    let start: String = arguments.chars().take(200).collect();
+    Json::text(Json::object(vec![("not_valid_json", Json::text(start))]).to_compact())
+}
+
 fn encode_call(call: &ToolCall) -> Json {
     Json::object(vec![
         ("id", Json::text(call.id.clone())),
@@ -635,7 +647,7 @@ fn encode_call(call: &ToolCall) -> Json {
             "function",
             Json::object(vec![
                 ("name", Json::text(call.name.clone())),
-                ("arguments", Json::text(call.arguments.clone())),
+                ("arguments", sendable_arguments(&call.arguments)),
             ]),
         ),
     ])

@@ -93,7 +93,7 @@ fn engine_with_turns(
 fn run_to_end(engine: &mut Engine) -> Outcome {
     match engine.resume().expect("resume") {
         Wait::Done(outcome) => outcome,
-        Wait::Approval(_) => panic!("the auto controller should have decided"),
+        Wait::Approval(request) => panic!("the auto controller should have decided: {request:?}"),
     }
 }
 
@@ -1396,5 +1396,266 @@ fn the_same_unsupported_number_is_mentioned_once_however_often_it_is_recorded() 
         journal.matches("The finding stands").count(),
         1,
         "{journal}"
+    );
+}
+
+#[test]
+fn a_file_that_was_taken_for_a_directory_is_not_called_missing() {
+    // Live run 27: the model named a file where a directory was wanted, and the host then refused to let it
+    // read that file, saying it did not exist.
+    let source = project();
+    let workdir = Temp::new("work-not-a-directory");
+    let read = |id: &str, tool: &str, arguments: &str| {
+        ModelResponse::calls(vec![call(id, tool, arguments)])
+    };
+    let responses = vec![
+        read("a", "list_files", r#"{"path":"notes.md"}"#),
+        read("b", "search_files", r#"{"path":"notes.md","pattern":"x"}"#),
+        read("c", "read_file", r#"{"path":"notes.md"}"#),
+        read("d", "read_file", r#"{"path":"late.md"}"#),
+        read(
+            "e",
+            "read_file_range",
+            r#"{"path":"late.md","start_line":1,"end_line":2}"#,
+        ),
+        read(
+            "f",
+            "read_file_range",
+            r#"{"path":"late.md","start_line":1,"end_line":3}"#,
+        ),
+    ];
+    let mut engine = engine_for(&source, &workdir, responses, Vec::new());
+    while !only_journal(&workdir).contains("\"call\":\"e\",\"invocation\"") {
+        engine.step().expect("a step");
+    }
+    // What a program of the project could have written in the meantime.
+    fs::write(
+        engine.record_root().join("workspace/late.md"),
+        "made since\n",
+    )
+    .expect("file");
+    let _ = run_to_end(&mut engine);
+
+    let journal = only_journal(&workdir);
+    assert!(journal.contains("is a file, not a directory"), "{journal}");
+    assert!(journal.contains("the rule may be biased"), "{journal}");
+    assert!(journal.contains("made since"), "{journal}");
+    assert!(!journal.contains("was reported missing"), "{journal}");
+}
+
+#[cfg(unix)]
+#[test]
+fn a_plan_that_names_no_program_can_still_ask_for_one_and_an_unrun_script_shows_nothing() {
+    // Live run 28: the plan's scope named no program although the session allowed one. The model wrote a
+    // script, never ran it, and reported what it "shows", citing the call that wrote it.
+    let source = project();
+    let workdir = Temp::new("work-unrun");
+    let one = |id: &str, tool: &str, arguments: &str| {
+        ModelResponse::calls(vec![call(id, tool, arguments)])
+    };
+    let finding = |id: &str, cited: &str| {
+        one(
+            id,
+            "record_finding",
+            &format!(
+                r#"{{"kind":"observation","severity":"info","text":"the script shows the rule is right","evidence":["{cited}"],"uncertainty":"low"}}"#
+            ),
+        )
+    };
+    let finish = |id: &str| {
+        one(
+            id,
+            "finish",
+            r#"{"summary":"done","next_steps":[],"unresolved":[]}"#,
+        )
+    };
+    let mut plan = plan_call();
+    plan.arguments = plan
+        .arguments
+        .replace("\"allow_write\":false", "\"allow_write\":true");
+    let run = |id: &str| one(id, "run_command", r#"{"argv":["cat","check.txt"]}"#);
+    let responses = vec![
+        ModelResponse::calls(vec![plan]),
+        one(
+            "w",
+            "write_file",
+            r#"{"path":"check.txt","content":"measured\n"}"#,
+        ),
+        finding("f1", "I2"),
+        finish("early"),
+        run("r1"),
+        run("r2"),
+        finding("f2", "I6"),
+        finish("late"),
+    ];
+    let config = EngineConfig {
+        source: source.0.clone(),
+        objective: "find out whether the rule is biased".to_string(),
+        provider: Box::new(ScriptedProvider::from_responses(responses)),
+        allow_exec: vec!["cat".to_string()],
+        allow_write: true,
+        max_turns: 16,
+        max_tool_calls: 64,
+        total_timeout_ms: 120_000,
+        workdir: workdir.0.clone(),
+        instrument: std::env::current_exe().expect("exe"),
+        private_home: false,
+        isolation: aporia_agent::isolation::IsolationConfig::degraded(),
+        context_limit: aporia_agent::context::CONTEXT_LIMIT,
+    };
+    let mut registry = registry();
+    aporia_agent::tools::edit::register(&mut registry).expect("edit tools");
+    let mut engine = Engine::start(
+        config,
+        Box::new(aporia_agent::engine::AutoApprove),
+        registry,
+    )
+    .expect("engine");
+    // A request for a program is handed to the caller first; the next step puts it to the controller.
+    let mut asked = 0;
+    let outcome = loop {
+        match engine.resume().expect("resume") {
+            Wait::Done(outcome) => break outcome,
+            Wait::Approval(_) => asked += 1,
+        }
+    };
+    assert_eq!((outcome, asked), (Outcome::Completed, 1));
+
+    let journal = only_journal(&workdir);
+    assert!(journal.contains("It named no program to run"), "{journal}");
+    assert!(journal.contains("nothing has been run since"), "{journal}");
+    assert!(journal.contains("\"scope.expanded\""), "{journal}");
+    let findings = engine.investigation().findings.clone();
+    assert_eq!(
+        findings.iter().map(|f| f.own_change).collect::<Vec<_>>(),
+        [true, false],
+        "{findings:?}"
+    );
+    // The mark survives the record, and a finding without it is written as it always was.
+    for finding in &findings {
+        let json = finding.to_json();
+        assert_eq!(
+            json.to_pretty().contains("cites_only_own_change"),
+            finding.own_change
+        );
+        assert_eq!(
+            &aporia_agent::plan::Finding::from_json(&json).expect("finding"),
+            finding
+        );
+    }
+}
+
+/// A server with a window of its own: a longer request is refused in llama.cpp's words, and counted.
+struct SmallWindow {
+    script: ScriptedProvider,
+    window: usize,
+    refused: std::rc::Rc<std::cell::Cell<usize>>,
+}
+
+impl aporia_agent::provider::ModelProvider for SmallWindow {
+    fn complete(
+        &mut self,
+        request: &aporia_agent::provider::ModelRequest,
+    ) -> Result<ModelResponse, aporia_agent::provider::ProviderError> {
+        let held: usize = request.messages.iter().map(|m| m.content.len()).sum();
+        if held > self.window {
+            self.refused.set(self.refused.get() + 1);
+            return Err(aporia_agent::provider::ProviderError::Status(
+                400,
+                "request (20717 tokens) exceeds the available context size (20480 tokens)".into(),
+            ));
+        }
+        self.script.complete(request)
+    }
+
+    fn describe(&self) -> String {
+        "a small window".to_string()
+    }
+}
+
+#[test]
+fn a_request_that_does_not_fit_the_window_is_shortened_and_sent_again() {
+    // Live run 29 ended on this after an hour, with a limit that nobody could have known was too high.
+    let source = project();
+    for n in 1..=6 {
+        fs::write(
+            source.0.join(format!("big{n}.txt")),
+            "some text\n".repeat(900),
+        )
+        .expect("file");
+    }
+    let workdir = Temp::new("work-window");
+    let read = |n: usize| {
+        ModelResponse::calls(vec![call(
+            &format!("r{n}"),
+            "read_file",
+            &format!(r#"{{"path":"big{n}.txt"}}"#),
+        )])
+    };
+    let refused = std::rc::Rc::new(std::cell::Cell::new(0));
+    let server = |responses: Vec<ModelResponse>, window: usize| {
+        Box::new(SmallWindow {
+            script: ScriptedProvider::from_responses(responses),
+            window,
+            refused: refused.clone(),
+        })
+    };
+    let config = |provider| EngineConfig {
+        source: source.0.clone(),
+        objective: "read".to_string(),
+        provider,
+        allow_exec: Vec::new(),
+        allow_write: false,
+        max_turns: 24,
+        max_tool_calls: 64,
+        total_timeout_ms: 120_000,
+        workdir: workdir.0.clone(),
+        instrument: std::env::current_exe().expect("exe"),
+        private_home: false,
+        isolation: aporia_agent::isolation::IsolationConfig::degraded(),
+        context_limit: aporia_agent::context::CONTEXT_LIMIT,
+    };
+    let approve = || Box::new(aporia_agent::engine::AutoApprove);
+    let mut engine = Engine::start(
+        config(server((1..=5).map(read).collect(), 40_000)),
+        approve(),
+        registry(),
+    )
+    .expect("engine");
+    // It ends because the script does, with every file read, and not because of the window.
+    assert_eq!(run_to_end(&mut engine), Outcome::Failed);
+    assert!(engine.failure().expect("reason").contains("script"));
+    assert!(refused.get() >= 1);
+    let journal = only_journal(&workdir);
+    assert!(journal.contains("\"context.shortened\""), "{journal}");
+    let record = engine.record_root().to_path_buf();
+    drop(engine);
+
+    // A resume starts from the limit that fitted, so nothing is refused again.
+    refused.set(0);
+    let mut resumed = aporia_agent::resume::resume_session(
+        aporia_agent::resume::ResumeConfig {
+            record,
+            provider: server(vec![read(6)], 40_000),
+            instrument: std::env::current_exe().expect("exe"),
+        },
+        approve(),
+        registry(),
+    )
+    .expect("resume");
+    assert_eq!(run_to_end(&mut resumed), Outcome::Failed);
+    assert_eq!(refused.get(), 0);
+
+    // When there is nothing left to shorten the refusal stands, with what to do about it.
+    let other = Temp::new("work-tiny");
+    let mut tiny = config(server(vec![read(1)], 10));
+    tiny.workdir.clone_from(&other.0);
+    let mut engine = Engine::start(tiny, approve(), registry()).expect("engine");
+    assert_eq!(run_to_end(&mut engine), Outcome::Failed);
+    assert!(
+        engine
+            .failure()
+            .expect("reason")
+            .contains("--context-limit-kb")
     );
 }

@@ -1,0 +1,15 @@
+{
+  "schema": 1,
+  "id": "inv-1798132539",
+  "phase": "finished",
+  "status": "failed",
+  "objective": "linearRegression returns a slope with the wrong sign when the x values are timestamps in milliseconds. Find out why, fix it, and check the fix.",
+  "source": ".",
+  "provider": "openai-compatible http://127.0.0.1:8081/v1/chat/completions model qwen3-30b (timeout 3000000 ms)",
+  "started": "2026-12-24T17:15:39Z",
+  "updated": "2026-12-24T17:59:34Z",
+  "turns": 27,
+  "calls": 27,
+  "plan_version": 1,
+  "approved_version": 1
+}

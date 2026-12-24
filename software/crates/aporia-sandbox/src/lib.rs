@@ -40,11 +40,14 @@ pub mod path;
 pub mod protection;
 pub mod seatbelt;
 
-pub use copy::{CopyLimits, CopyReport, FileRecord, IGNORED_DIRS, Sandbox, SandboxError};
+pub use copy::{
+    CopyLimits, CopyReport, FileRecord, LeftOut, Sandbox, SandboxError, Tree, is_left_out,
+};
 pub use exec::{
     Captured, ExecOutcome, ExecSpec, ExecStatus, exec_in, exec_in_with_cancel, is_sensitive_env,
     minimal_environment, platform_environment, signal_name,
 };
+pub use exposure::readable_system_directories;
 pub use isolation::{
     DEFAULT_TMP_BYTES, IsolationLevel, IsolationMode, IsolationPolicy, IsolationReport,
     NetworkAccess, SANDBOX_HOME, SANDBOX_TMP, SeccompProfile, check_exposure,

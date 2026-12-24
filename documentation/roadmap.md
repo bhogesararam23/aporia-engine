@@ -23,16 +23,21 @@ integrity check of the record (`software/crates/aporia-cli/tests/agent_*.rs`).
 - [x] interruption and resume; a corrupt journal is a named refusal; a record altered afterwards is an
       integrity failure and not printed as verified
 - [x] provider through an HTTPS proxy (#84), a ranked backlog (#114), a Rust demonstration (#117)
-- [x] **a real model driving it (#87).** Twenty-six runs of the demonstrations against local servers, nine of
+- [x] **a real model driving it (#87).** Twenty-nine runs against local servers, eleven of
       them committed as verifiable records. They found defects no script could show, in the provider, the tool schemas,
       the host's checks and the demonstrations themselves, which told the agent the answer until run 25 (#136).
       **Runs 25 and 26 were blind**: a 30B model at 2 bits, on four CPU cores, found the defect in the Python and
       in the Node.js demonstration, fixed it and measured the fix (see [live-model.md](live-model.md)). One run
-      each: two observations, not a rate.
+      each: two observations, not a rate. Runs 27 to 29 were on a published npm package and did not fix it; they found
+      five defects of the host (#147 to #150 among them), now fixed.
 - [x] first use (#137): `aporia doctor`, `aporia demo`, a session that runs by itself and stops only to ask, a plan
       that can be sent back, records named by id, and binaries built, unpacked and used on four platforms by
       `.github/workflows/release.yml`. Open: publishing a release, and somebody else using it.
-- [ ] notice a recorded result that was edited by hand ([#139](https://github.com/bhogesararam23/aporia-engine/issues/139))
+- [x] an ordinary project (#144): packages from PyPI, npm, crates.io and the Go proxy run with the dependencies
+      installed for them (#140), links and oddly named directories are copied (#141, #142), a program may use every
+      core and a long suite may finish (#143), and the end of long output reaches the model (#145)
+- [x] notice a recorded result that was edited by hand (#139)
+- [ ] a live model fixing a project that was not written for this repository; a limit on a reply that never ends (#151)
 - [ ] a blind fix in the Rust demonstration, and enough different runs for a rate. A finding's quantities are
       checked against the evidence it cites (#129); a check for invented *content* without numbers is a research
       question.

@@ -1,7 +1,7 @@
 //! What the copy promises: complete regular content, a digest for every file, named refusals, and
 //! no half-written workspace left behind.
 
-use aporia_sandbox::{CopyLimits, IGNORED_DIRS, Sandbox, SandboxError};
+use aporia_sandbox::{CopyLimits, Sandbox, SandboxError};
 use std::path::Path;
 
 mod common;
@@ -23,6 +23,7 @@ fn project() -> Temp {
     // Directories that are never project content, at any depth.
     write(&root.join(".git/HEAD"), b"ref: refs/heads/main\n");
     write(&root.join("target/junk.bin"), b"junk");
+    write(&root.join("target/CACHEDIR.TAG"), b"Signature: x");
     write(&root.join("node_modules/pkg/index.js"), b"module");
     write(&root.join("__pycache__/x.pyc"), b"bytecode");
     write(&root.join(".venv/pyvenv.cfg"), b"home");
@@ -80,13 +81,7 @@ fn copies_regular_files_and_records_a_digest_for_each() {
             "{ignored} was copied into the workspace"
         );
     }
-    for path in &report.ignored {
-        let name = path.rsplit('/').next().unwrap_or(path);
-        assert!(
-            IGNORED_DIRS.contains(&name),
-            "{path} was reported as ignored but is not an ignored name"
-        );
-    }
+    assert_eq!(report.ignored.len(), 6, "{:?}", report.ignored);
 }
 
 #[test]
@@ -184,26 +179,23 @@ fn limits_refuse_by_name_and_remove_the_partial_workspace() {
 }
 
 #[test]
-fn one_oversized_file_is_refused_not_silently_dropped() {
+fn an_oversized_file_is_left_out_and_named() {
     let temp = project();
     let source = temp.path().join("project");
-    let workspace = temp.path().join("work");
+    write(&source.join("data.bin"), &[7; 64]);
+    let limits = CopyLimits {
+        max_file_bytes: 40,
+        ..CopyLimits::default()
+    };
 
-    let result = Sandbox::create_with_limits(
-        &source,
-        &workspace,
-        CopyLimits {
-            max_files: usize::MAX,
-            max_bytes: u64::MAX,
-            max_file_bytes: 10,
-        },
-    );
+    let (sandbox, report) =
+        Sandbox::create_with_limits(&source, &temp.path().join("work"), limits).expect("a copy");
 
-    assert!(
-        matches!(result, Err(SandboxError::FileTooLarge { .. })),
-        "{result:?}"
-    );
-    assert!(!workspace.exists());
+    assert!(!sandbox.root().join("data.bin").exists());
+    assert_eq!(report.left_out.len(), 1, "{report:?}");
+    assert_eq!(report.left_out[0].path, "data.bin");
+    assert!(report.left_out[0].reason.contains("64 bytes"), "{report:?}");
+    assert!(report.files.iter().any(|file| file.path == "README.md"));
 }
 
 #[test]
@@ -228,31 +220,83 @@ fn total_bytes_are_enforced() {
     );
 }
 
+#[cfg(unix)]
 #[test]
-fn a_link_is_refused_rather_than_followed_out_of_the_source() {
+fn a_link_is_kept_inside_the_project_and_never_followed_out_of_it() {
+    use std::os::unix::fs::symlink;
     let temp = project();
     let source = temp.path().join("project");
-    let workspace = temp.path().join("work");
-    let link = source.join("escape.rs");
+    write(&source.join("docs/deep/page.md"), b"page\n");
+    write(&temp.path().join("secret.txt"), b"secret\n");
+    let link = |target: &str, name: &str| symlink(target, source.join(name)).expect("link");
+    link("README.md", "CLAUDE.md");
+    link("../../README.md", "docs/deep/up.md");
+    link("docs/deep", "shortcut");
+    link("..", "docs/round");
+    // Out by a relative path, out and back in, out by an absolute one, to nothing, and into what is skipped.
+    link("../secret.txt", "out.txt");
+    link("../project/README.md", "around.md");
+    link("/etc/hosts", "host");
+    link("nowhere", "broken");
+    link(".git/HEAD", "head");
+    symlink(source.join("src/lib.rs"), source.join("absolute.rs")).expect("link");
 
-    #[cfg(unix)]
-    let made = std::os::unix::fs::symlink("/etc/hostname", &link).is_ok();
-    #[cfg(windows)]
-    let made = std::os::windows::fs::symlink_file("C:\\Windows\\win.ini", &link).is_ok();
-    if !made {
-        // Creating a Windows symlink needs a privilege this machine may not grant. The refusal
-        // itself is still exercised by the reparse-point branch on any tree that contains one.
-        eprintln!("skipped: this machine would not let the test create a symlink");
-        return;
+    let (sandbox, report) = Sandbox::create(&source, &temp.path().join("work")).expect("a copy");
+
+    let root = sandbox.root();
+    for (link, file) in [
+        ("CLAUDE.md", "README.md"),
+        ("docs/deep/up.md", "README.md"),
+        ("around.md", "README.md"),
+        ("absolute.rs", "src/lib.rs"),
+        ("shortcut/page.md", "docs/deep/page.md"),
+        ("docs/round/README.md", "README.md"),
+    ] {
+        assert_eq!(
+            root.join(link).canonicalize().expect(link),
+            root.join(file),
+            "{link}"
+        );
     }
+    let mut out: Vec<&str> = report
+        .left_out
+        .iter()
+        .map(|entry| entry.path.as_str())
+        .collect();
+    out.sort_unstable();
+    assert_eq!(out, ["broken", "head", "host", "out.txt"], "{report:?}");
+    for name in out {
+        assert!(
+            std::fs::symlink_metadata(root.join(name)).is_err(),
+            "{name}"
+        );
+    }
+    assert!(report.files.iter().all(|file| file.path != "CLAUDE.md"));
+}
 
-    let result = Sandbox::create(&source, &workspace);
+#[test]
+fn a_name_that_source_also_has_is_judged_by_what_is_there() {
+    let temp = project();
+    let source = temp.path().join("project");
+    std::fs::remove_dir_all(source.join("target")).expect("remove");
+    write(&source.join("src/target/index.js"), b"exports.x = 1\n");
+    write(&source.join("lib/venv/__init__.py"), b"");
+    write(&source.join("crate/Cargo.toml"), b"[package]\n");
+    write(&source.join("crate/target/debug/x"), b"x");
+    write(&source.join("my-env/pyvenv.cfg"), b"home = /usr/bin\n");
+    write(&source.join("my-env/lib/numpy.py"), b"");
 
+    let (_, report) = Sandbox::create(&source, &temp.path().join("work")).expect("a copy");
+
+    let has = |path: &str| report.files.iter().any(|file| file.path == path);
     assert!(
-        matches!(result, Err(SandboxError::ReparsePoint(ref p)) if p == "escape.rs"),
-        "{result:?}"
+        has("src/target/index.js") && has("lib/venv/__init__.py"),
+        "{report:?}"
     );
-    assert!(!workspace.exists());
+    assert!(!has("crate/target/debug/x") && !has("my-env/lib/numpy.py"));
+    for path in ["crate/target", "my-env"] {
+        assert!(report.ignored.contains(&path.to_string()), "{report:?}");
+    }
 }
 
 #[cfg(unix)]
@@ -277,4 +321,66 @@ fn a_link_named_like_an_ignored_directory_is_skipped_not_fatal() {
     assert!(!sandbox.root().join(".venv").exists());
     assert!(!sandbox.root().join(".mypy_cache").exists());
     assert!(report.files.iter().all(|f| !f.path.contains("hostname")));
+}
+
+#[test]
+fn an_installed_directory_is_copied_whole_and_a_copy_cut_short_is_not_taken_for_one() {
+    let source = project();
+    write(&source.path().join("node_modules/a/index.js"), b"a");
+    let root = Temp::new("installed");
+    let workspace = root.path().join("workspace");
+    let (sandbox, _) = Sandbox::create(source.path(), &workspace).expect("copy");
+    // What a session killed in the middle of the copy leaves behind.
+    write(
+        &workspace.join(".aporia-partial-node_modules/a/half.js"),
+        b"",
+    );
+    assert!(!sandbox.has_installed("node_modules"));
+
+    let tree = sandbox
+        .copy_installed(source.path(), "node_modules")
+        .expect("copied");
+
+    assert_eq!((tree.files, tree.bytes), (1, 1));
+    assert!(sandbox.has_installed("node_modules"));
+    assert!(workspace.join("node_modules/a/index.js").is_file());
+    assert!(!workspace.join("node_modules/a/half.js").exists());
+    assert!(!workspace.join(".aporia-partial-node_modules").exists());
+    sandbox.remove_installed("node_modules");
+    assert!(!workspace.join("node_modules").exists());
+    assert!(source.path().join("node_modules/a/index.js").is_file());
+}
+
+#[cfg(unix)]
+#[test]
+fn a_link_a_program_made_leads_neither_the_copy_nor_the_removal_out() {
+    let source = project();
+    write(&source.path().join("packages/a/package.json"), b"{}");
+    write(
+        &source.path().join("packages/a/node_modules/b/index.js"),
+        b"b",
+    );
+    let root = Temp::new("led-out");
+    let workspace = root.path().join("workspace");
+    let (sandbox, _) = Sandbox::create(source.path(), &workspace).expect("copy");
+    let relative = "packages/a/node_modules";
+    // The program that ran put the person's own project in the place of the copy's.
+    std::fs::remove_dir_all(workspace.join("packages/a")).expect("remove");
+    std::os::unix::fs::symlink(
+        source.path().join("packages/a"),
+        workspace.join("packages/a"),
+    )
+    .expect("link");
+
+    assert!(sandbox.copy_installed(source.path(), relative).is_err());
+    assert!(!sandbox.has_installed(relative));
+    sandbox.remove_installed(relative);
+
+    assert!(
+        source
+            .path()
+            .join("packages/a/node_modules/b/index.js")
+            .is_file(),
+        "the person's own directory was deleted through a link"
+    );
 }

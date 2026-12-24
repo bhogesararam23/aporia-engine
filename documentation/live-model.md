@@ -171,6 +171,57 @@ file's `variance_error` still says -0.571, so it is now something the program ne
 notice, the diff shows it, and [#139](https://github.com/bhogesararam23/aporia-engine/issues/139) is open for it. Committed with its workspace as
 `evidence/live-model/qwen3-30b-run26`.
 
+### Runs 27 to 29: a published package, not fixed, and what the host got wrong
+
+The first runs on a project that nobody here wrote: `simple-statistics` 7.9.3 as npm serves it (ISC licence, 1.9 MB
+with its built files, no tests in the package, nothing installed), unmodified. It has a real defect, which upstream
+fixed later by centring the values: `linearRegression` loses its precision when the x values are large. Measured here
+before the runs, on points a minute apart whose slope is 0.00833:
+
+| first x | slope that 7.9.3 returns |
+|---|---|
+| 0 | 0.008333 |
+| 1.7e9 (seconds) | 0.008210 |
+| 1.7e12 (milliseconds) | **-0.00000072** |
+
+The model was told the symptom and not the cause: "linearRegression returns a slope with the wrong sign when the x
+values are timestamps in milliseconds. Find out why, fix it, and check the fix." Same model, server and machine as run 26.
+
+**None of the three runs fixed it, and in each the host was part of the reason.**
+
+- **Run 27: 26 turns, no plan.** The model read `src/linear_regression.js` and then searched for text in it. The tool
+  took only directories, and answered that the file "is not a directory". The host counted that as "does not exist" and
+  refused to let the model read the file again ([#147](https://github.com/bhogesararam23/aporia-engine/issues/147)).
+  The run was stopped there. It had also been interrupted once, at turn 12, by a build on the same machine that took
+  the server's memory.
+- **Run 28: 27 turns, four findings, two of them false.** The plan was sensible: reproduce, explain, then "use centered
+  x values". But its scope named no program, so the model was never offered `run_command`. It wrote two test scripts,
+  ran neither, and recorded as an observation that they show the function "returns a positive slope for data with a
+  positive trend ... which is correct". The evidence it cited was the call that wrote the script. The host accepted
+  that and let it mark both experiments completed ([#148](https://github.com/bhogesararam23/aporia-engine/issues/148)).
+  The run was stopped there.
+- **Run 29: 31 turns, 3 hours 24 minutes with the pauses for fixes, no change to the package.** It used the fixes
+  for the first two. This time the model asked for `node`, was given it, and ran its script seven times. The script
+  never got as far as calling the function: it imported `../src/...` from the root, then used `require` in an ES
+  module, then took the module for the function. It never came back to "use centered x values".
+  It recorded no findings, and the host's last word on it is "FAILING". What stopped the session on the way:
+  - its request outgrew the server's window by 237 tokens, and that ended the session. A third of the request was the
+    arguments of old calls, which the host did not count ([#149](https://github.com/bhogesararam23/aporia-engine/issues/149));
+  - one reply ran on for 31 minutes until the window was full, and was cut off inside a string. The host sent the broken
+    call back with every later request, and the server refused them all, so the session could not even be resumed
+    ([#150](https://github.com/bhogesararam23/aporia-engine/issues/150));
+  - the server was once killed at this machine's memory limit.
+
+  The same record was resumed after each fix and went on. It was stopped by hand during a second reply without an end,
+  which nothing limits yet ([#151](https://github.com/bhogesararam23/aporia-engine/issues/151)).
+
+Everything named here except the last is fixed, with tests. The records of runs 28 and 29 are kept as
+`evidence/live-model/qwen3-30b-run28` and `-run29`, with the scripts the model wrote and without the copy of the package.
+Run 28 is the clearest example so far of an accepted finding that is false.
+
+**What it says about the model:** this 30B model at 2 bits could name the right remedy in its plan and could not write a
+working import in seven tries. On the demonstrations (runs 25 and 26) a program to run was already there.
+
 ## What this establishes, and what it does not
 
 **Established:**
@@ -195,6 +246,7 @@ notice, the diff shows it, and [#139](https://github.com/bhogesararam23/aporia-e
   committed record is what showed it.
 
 **Not established:**
+- **A fix in a project that was not written for this repository.** Three runs on one published package (27 to 29), none fixed.
 - **A rate.** Two blind runs, one on each of two small projects, each found and fixed the one defect. That is one
   model and one attempt at each, and says nothing about how often it would succeed. Runs 1 to 24 are not attempts at the same thing: the project told
   them the answer.
@@ -208,7 +260,7 @@ notice, the diff shows it, and [#139](https://github.com/bhogesararam23/aporia-e
 
 ## Next
 
-The Rust demonstration, blind, with this model; more projects or a sampling temperature
+The same published package with a stronger model, now that the host does not get in the way; the Rust demonstration, blind, with this model; more projects or a sampling temperature
 above 0, for a rate (at temperature 0 run 16 repeated run 15 to the byte, so repetition alone gives none); a hosted model
 (any OpenAI-compatible endpoint: `live-model.sh`). And a check for the thing the quantity check cannot see: a finding whose *claims*
 about a file are not in what the model read (run 2). That needs a comparison of statements with text, which

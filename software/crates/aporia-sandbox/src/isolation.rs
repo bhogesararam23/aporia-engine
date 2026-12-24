@@ -645,10 +645,10 @@ pub fn check_exposure(path: &Path, home: Option<&Path>) -> Result<(), String> {
         return Err("the filesystem root cannot be exposed".to_string());
     }
     if let Some(home) = home
-        && path == home
+        && home.starts_with(path)
     {
         return Err(format!(
-            "`{}` is the whole home directory; name the directory a tool needs instead",
+            "`{}` holds the whole home directory; name the directory a tool needs instead",
             path.display()
         ));
     }
@@ -683,6 +683,7 @@ mod tests {
         let home = Path::new("/home/ada");
         assert!(check_exposure(Path::new("/"), Some(home)).is_err());
         assert!(check_exposure(home, Some(home)).is_err());
+        assert!(check_exposure(Path::new("/home"), Some(home)).is_err());
         assert!(check_exposure(Path::new("/home/ada/.ssh"), Some(home)).is_err());
         assert!(check_exposure(Path::new("/home/ada/.aws/config"), Some(home)).is_err());
         assert!(

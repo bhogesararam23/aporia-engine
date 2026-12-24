@@ -8,7 +8,7 @@ use aporia_cli::agent::render_changes;
 fn an_empty_workspace_says_so() {
     let investigation = Investigation::default();
     assert_eq!(
-        render_changes(&investigation),
+        render_changes(&investigation, ""),
         "no changes have been made to the workspace yet\n"
     );
 }
@@ -28,11 +28,15 @@ fn the_changes_list_names_each_change_and_its_identities() {
         before: None,
         after: Some("c".repeat(64)),
     });
-    let text = render_changes(&investigation);
+    let text = render_changes(&investigation, "ran; and more");
     assert!(text.contains("rule.py (modified)"), "{text}");
     assert!(text.contains("extra.txt (created)"), "{text}");
     assert!(text.contains("aaaaaaaaaaaa -> bbbbbbbbbbbb"), "{text}");
     assert!(text.contains("absent -> cccccccccccc"), "{text}");
+    assert!(
+        text.contains("checked by the host: ran; and more"),
+        "{text}"
+    );
     assert!(
         !text.contains("no changes"),
         "a workspace with changes was reported as unchanged: {text}"

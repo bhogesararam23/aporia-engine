@@ -24,9 +24,9 @@ The model
   Without --provider, APORIA_PROVIDER, APORIA_MODEL and APORIA_API_KEY_ENV are read from the environment.
 
 Budgets
-  --max-turns N             turns the model may take (default 32)
-  --max-tool-calls N        tool calls in all (default 64)
-  --timeout MS              the whole investigation (default 600000, ten minutes)
+  --max-turns N             turns the model may take (default 80)
+  --max-tool-calls N        tool calls in all (default 160)
+  --timeout MS              the whole investigation (default 7200000, two hours)
 
 What a program may see and reach
   Programs run in a private view: the workspace is writable, the system and toolchain directories are
@@ -39,6 +39,8 @@ What a program may see and reach
   --ask-network             give programs the network only if the plan you approve asks for it
   --allow-network           give every program the host's network
   --expose-ro DIR           make one more directory readable, such as a dependency cache
+  --no-dependencies         do not give programs what is installed for the project: its virtual environment,
+                            node_modules, downloaded crates and Go modules
   --private-home            an empty HOME instead of yours; some toolchains then miss their configuration
   --allow-degraded-sandbox  where the view cannot be built, run with resource limits only and say so on
                             every result; without this the program is not run

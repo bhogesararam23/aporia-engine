@@ -529,8 +529,11 @@ pub struct V2Summary<'a> {
     pub findings: &'a [Finding],
     pub experiments: Vec<&'a Experiment>,
     pub changes: &'a [FileChange],
-    pub change_check: crate::check::ChangeCheck,
+    /// What the host says about the changes.
+    pub verdict: String,
     pub failure: Option<&'a str>,
+    /// What the host said about the project when the session began.
+    pub notes: &'a [String],
     pub root: &'a std::path::Path,
     pub delivery: Option<&'a Delivery>,
     pub artifacts: &'a [crate::tools::ArtifactRef],
@@ -561,31 +564,15 @@ pub fn render_v2_report(summary: &V2Summary<'_>) -> String {
 
     v2_counts(&mut out, summary);
 
-    out.push_str("\n## Findings\n\n");
-    if summary.findings.is_empty() {
-        out.push_str("No findings were recorded.\n");
-    } else {
-        for finding in summary.findings {
-            let _ = writeln!(
-                out,
-                "- [{} / {}] {} (evidence: {})",
-                finding.kind.as_str(),
-                finding.severity.as_str(),
-                finding.text,
-                finding.evidence.join(", ")
-            );
-            let _ = writeln!(out, "  uncertainty: {}", finding.uncertainty);
-            if !finding.unverified.is_empty() {
-                let _ = writeln!(
-                    out,
-                    "  NOT FOUND IN THE CITED EVIDENCE: {} (the host compared the finding's numbers with the evidence it cites; these appear in none of it)",
-                    finding.unverified.join(", ")
-                );
-            }
+    v2_findings(&mut out, summary.findings);
+    v2_backlog(&mut out, &summary.experiments);
+
+    if !summary.notes.is_empty() {
+        out.push_str("\n## The project as it was run\n");
+        for note in summary.notes {
+            let _ = writeln!(out, "\n{note}");
         }
     }
-
-    v2_backlog(&mut out, &summary.experiments);
 
     out.push_str("\n## Changes in the workspace\n\n");
     if summary.changes.is_empty() {
@@ -601,11 +588,7 @@ pub fn render_v2_report(summary: &V2Summary<'_>) -> String {
                 change.after.as_deref().unwrap_or("absent")
             );
         }
-        let _ = writeln!(
-            out,
-            "\nChecked by the host: {}.",
-            summary.change_check.describe()
-        );
+        let _ = writeln!(out, "\nChecked by the host: {}.", summary.verdict);
         out.push_str(
             "\nThe original project was never written. To take these changes home, review and\n\
              authorise an export: `aporia agent export <this-directory> --out <patch-file>`.\n",
@@ -679,6 +662,38 @@ fn v2_counts(out: &mut String, summary: &V2Summary<'_>) {
         summary.artifacts.len(),
         summary.changes.len()
     );
+}
+
+/// The findings, with what the host noticed about the evidence each one cites.
+fn v2_findings(out: &mut String, findings: &[crate::plan::Finding]) {
+    out.push_str("\n## Findings\n\n");
+    if findings.is_empty() {
+        out.push_str("No findings were recorded.\n");
+    } else {
+        for finding in findings {
+            let _ = writeln!(
+                out,
+                "- [{} / {}] {} (evidence: {})",
+                finding.kind.as_str(),
+                finding.severity.as_str(),
+                finding.text,
+                finding.evidence.join(", ")
+            );
+            let _ = writeln!(out, "  uncertainty: {}", finding.uncertainty);
+            if !finding.unverified.is_empty() {
+                let _ = writeln!(
+                    out,
+                    "  NOT FOUND IN THE CITED EVIDENCE: {} (the host compared the finding's numbers with the evidence it cites; these appear in none of it)",
+                    finding.unverified.join(", ")
+                );
+            }
+            if finding.own_change {
+                out.push_str(
+                    "  CITES ONLY THE AGENT'S OWN CHANGE: that shows what was written, not what happens when it runs\n",
+                );
+            }
+        }
+    }
 }
 
 /// The backlog section: every item with its method and success criterion, not just its title.

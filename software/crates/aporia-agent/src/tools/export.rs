@@ -30,7 +30,7 @@ pub const PATCH_ARTEFACT: &str = "changeset.patch";
 /// never stands on bytes that are not the ones written.
 pub fn changeset_from_record(
     root: &Path,
-) -> Result<(crate::diff::Changeset, PathBuf, crate::check::ChangeCheck), String> {
+) -> Result<(crate::diff::Changeset, PathBuf, String), String> {
     let journal_path = root.join("journal.jsonl");
     crate::journal::verify_journal(&journal_path).map_err(|error| error.to_string())?;
     let text = std::fs::read_to_string(&journal_path).map_err(|error| error.to_string())?;
@@ -57,9 +57,10 @@ pub fn changeset_from_record(
         }
     }
     let source = source.ok_or_else(|| "the record has no session.started event".to_string())?;
-    let set =
-        changeset(&source, &root.join("workspace"), &paths).map_err(|error| error.to_string())?;
-    Ok((set, source, crate::check::from_journal(&text)?))
+    let workspace = root.join("workspace");
+    let set = changeset(&source, &workspace, &paths).map_err(|error| error.to_string())?;
+    let verdict = crate::check::verdict_of_record(&text, &workspace)?;
+    Ok((set, source, verdict))
 }
 
 struct ExportChangeset {
@@ -122,7 +123,7 @@ impl Tool for ExportChangeset {
         session
             .write_record_text(PATCH_ARTEFACT, &set.patch)
             .map_err(|reason| ToolFailure::new(ErrorClass::Internal, reason))?;
-        let check = session.investigation().change_check().describe();
+        let check = session.investigation().verdict(&workspace);
         session.request_approval(ApprovalRequest {
             kind: ApprovalKind::ChangesetExport,
             title: format!(

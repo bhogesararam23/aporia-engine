@@ -41,3 +41,49 @@ fn a_tool_calling_assistant_message_is_sent_with_a_string_content() {
         "the tool call must still be there"
     );
 }
+
+#[test]
+fn a_call_that_was_cut_off_is_sent_back_as_valid_json() {
+    // Live run 29: a reply ended inside a string, and llama.cpp's server answered every later request that held
+    // the call with "Failed to parse tool call arguments as JSON".
+    use aporia_agent::provider::{Message, ModelRequest, ToolCall};
+    let sent = |arguments: &str| {
+        let request = ModelRequest {
+            messages: vec![Message::assistant(
+                "",
+                vec![ToolCall {
+                    id: "call-1".to_string(),
+                    name: "write_file".to_string(),
+                    arguments: arguments.to_string(),
+                }],
+            )],
+            tools: Vec::new(),
+        };
+        let encoded = aporia_agent::provider::wire::encode_request("m", &request).to_compact();
+        let document = Json::parse(&encoded).expect("a request");
+        let call = &document
+            .get("messages")
+            .and_then(Json::as_array)
+            .expect("messages")[0]
+            .get("tool_calls")
+            .and_then(Json::as_array)
+            .expect("calls")[0];
+        call.get("function")
+            .and_then(|function| function.get("arguments"))
+            .and_then(Json::as_str)
+            .expect("arguments")
+            .to_string()
+    };
+    let whole = r#"{ "path": "a.js", "content": "x" }"#;
+    assert_eq!(sent(whole), whole, "a good call is sent exactly as it was");
+    for broken in [
+        format!(r#"{{"path":"a.js","content":"{}"#, "é".repeat(5000)),
+        String::new(),
+        "[1]".to_string(),
+    ] {
+        let arguments = sent(&broken);
+        assert!(arguments.len() < 600, "{}", arguments.len());
+        let object = Json::parse(&arguments).expect("valid JSON");
+        assert!(object.get("not_valid_json").is_some(), "{arguments}");
+    }
+}

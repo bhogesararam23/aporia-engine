@@ -472,6 +472,7 @@ impl StartFlags {
             expose_read_only,
             require_hardening: self.require_hardening,
             seccomp: self.seccomp,
+            project_dependencies: false,
         };
         Ok(Start {
             project,

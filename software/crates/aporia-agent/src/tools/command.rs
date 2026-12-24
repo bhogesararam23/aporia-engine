@@ -10,7 +10,9 @@ use super::result::{ArtifactRef, ErrorClass, ToolFailure, ToolOutput, ToolResult
 use super::{Tool, ToolContext, ToolMeta};
 use crate::json;
 use crate::scope::{Risk, validate_program};
-use aporia_sandbox::{ExecSpec, ExecStatus, LimitReport, ResourceLimits, exec_in_with_cancel};
+use aporia_sandbox::{
+    Captured, ExecOutcome, ExecSpec, ExecStatus, LimitReport, ResourceLimits, exec_in_with_cancel,
+};
 use aporia_store::Json;
 use aporia_store::digest::sha256_hex;
 use std::fmt::Write as _;
@@ -21,13 +23,17 @@ use std::path::Path;
 pub(crate) const NOT_PRODUCED: &str = "was not produced";
 const OUTPUT_LIMIT: usize = 32 * 1024;
 const DEFAULT_TIMEOUT_MS: u64 = 60_000;
-const MAX_TIMEOUT_MS: u64 = 300_000;
+const MAX_TIMEOUT_MS: u64 = 1_800_000;
 const DEFAULT_OUTPUT_LIMIT: u64 = 256 * 1024;
 const MAX_OUTPUT_LIMIT: u64 = 1024 * 1024;
 const MAX_ARGV: usize = 32;
 const MAX_ENV: usize = 16;
 const MAX_ARTIFACTS: usize = 16;
-const EXCERPT: usize = 2000;
+const EXCERPT: usize = 6000;
+/// The line above a failed command's stdout, when it also wrote to stderr.
+pub(crate) const STDOUT: &str = "stdout:";
+/// What the lines about limits and isolation may take of a successful command's text.
+const HEADER: usize = 4 * 1024;
 
 /// The limits of one command as the record keeps them: what was asked, whether it was applied, and
 /// what is known not to be enforced. Never a claim of enforcement the sandbox did not make.
@@ -66,7 +72,7 @@ impl RunCommand {
             meta: ToolMeta::new(
                 "run_command",
                 "Run a project program in the workspace (argv, no shell). The program must be approved. Returns exit status, captured output, digests, duration and any declared artefacts.",
-                r#"{"type":"object","properties":{"argv":{"type":"array","items":{"type":"string"},"minItems":1,"maxItems":32},"cwd":{"type":"string","description":"directory inside the workspace; default the workspace root"},"timeout_ms":{"type":"integer","minimum":1,"maximum":300000},"output_limit":{"type":"integer","minimum":1,"maximum":1048576},"env":{"type":"object","description":"extra environment variables for this command"},"artifacts":{"type":"array","items":{"type":"string"},"maxItems":16,"description":"relative paths the command is expected to produce"}},"required":["argv"],"additionalProperties":false}"#,
+                r#"{"type":"object","properties":{"argv":{"type":"array","items":{"type":"string"},"minItems":1,"maxItems":32},"cwd":{"type":"string","description":"directory inside the workspace; default the workspace root"},"timeout_ms":{"type":"integer","minimum":1,"maximum":1800000,"description":"default 60000; ask for more for a build or a long test suite"},"output_limit":{"type":"integer","minimum":1,"maximum":1048576},"env":{"type":"object","description":"extra environment variables for this command"},"artifacts":{"type":"array","items":{"type":"string"},"maxItems":16,"description":"relative paths the command is expected to produce"}},"required":["argv"],"additionalProperties":false}"#,
                 Risk::Execute,
                 OUTPUT_LIMIT,
             ),
@@ -136,13 +142,13 @@ impl Tool for RunCommand {
         let timeout_ms = json::optional_u64(fields, "timeout_ms")?.unwrap_or(DEFAULT_TIMEOUT_MS);
         let output_limit =
             json::optional_u64(fields, "output_limit")?.unwrap_or(DEFAULT_OUTPUT_LIMIT);
-        let timeout_ms = timeout_ms.min(MAX_TIMEOUT_MS);
+        let timeout_ms = context.within_the_session(timeout_ms.min(MAX_TIMEOUT_MS));
         let mut spec = ExecSpec::new(argv.clone())
             .with_timeout(timeout_ms)
             .with_limits(ResourceLimits::standard(timeout_ms), context.instrument())
             .with_output_limit(output_limit.min(MAX_OUTPUT_LIMIT))
             .with_env_allowlist(aporia_sandbox::minimal_environment());
-        for (name, value) in extra_environment(fields)? {
+        for (name, value) in context.project_environment(extra_environment(fields)?) {
             spec = spec.with_env(&name, &value);
         }
         // Last, so that a model-supplied `HOME` cannot undo a private one.
@@ -193,11 +199,11 @@ impl Tool for RunCommand {
                     // persisted record names the limits the command ran under.
                     let _ = writeln!(text, "limits: {}", outcome.limits.describe());
                     let _ = writeln!(text, "isolation: {}", outcome.isolation.describe());
-                    if !outcome.stdout.text.is_empty() {
-                        let _ = writeln!(text, "stdout:\n{}", outcome.stdout.text.trim_end());
-                    }
-                    if !outcome.stderr.text.is_empty() {
-                        let _ = writeln!(text, "stderr:\n{}", outcome.stderr.text.trim_end());
+                    let (stdout, stderr) = streams(&outcome, OUTPUT_LIMIT - HEADER);
+                    for (name, shown) in [("stdout", stdout), ("stderr", stderr)] {
+                        if !shown.is_empty() {
+                            let _ = writeln!(text, "{name}:\n{shown}");
+                        }
                     }
                     let artifacts = declared_artifacts(context, fields)?;
                     if !artifacts.is_empty() {
@@ -219,7 +225,7 @@ impl Tool for RunCommand {
                         artifacts,
                     });
                 }
-                let excerpt = excerpt(&outcome.stderr.text, &outcome.stdout.text);
+                let excerpt = excerpt(&outcome);
                 let mut message = format!("`{}` {}: {excerpt}", argv.join(" "), outcome.ended_by());
                 // A failing command's text is what the record keeps, so a limit that was not
                 // applied, or that is what ended the command, is named there; routine runs are not
@@ -231,6 +237,14 @@ impl Tool for RunCommand {
                 // read, so a command that failed *because* it could not see a file is explainable.
                 if outcome.isolation.level != aporia_sandbox::IsolationLevel::Enforced {
                     let _ = write!(message, " [isolation: {}]", outcome.isolation.describe());
+                }
+                if let Some(advice) = one_level_out(
+                    context.sandbox().root(),
+                    &working_directory,
+                    &argv,
+                    &excerpt,
+                ) {
+                    let _ = write!(message, " [paths: {advice}]");
                 }
                 // A command that failed because the host allow-list refused a host says which, where the
                 // failure is read: "failed to download" alone does not tell the model or the person that
@@ -255,8 +269,13 @@ impl Tool for RunCommand {
             ExecStatus::Timeout => Err(ToolFailure::new(
                 ErrorClass::Timeout,
                 format!(
-                    "`{}` did not finish within {timeout_ms} ms and was killed",
-                    argv.join(" ")
+                    "`{}` did not finish within {timeout_ms} ms and was killed{}{}",
+                    argv.join(" "),
+                    longer(context, timeout_ms),
+                    match excerpt(&outcome) {
+                        said if said.trim().is_empty() => String::new(),
+                        said => format!("\nuntil then it wrote:\n{said}"),
+                    }
                 ),
             )
             .with_data(data)),
@@ -266,6 +285,55 @@ impl Tool for RunCommand {
             )
             .with_data(data)),
         }
+    }
+}
+
+/// What to say when a failed program looked for a file one level above the workspace that is in the workspace:
+/// a script in the root that names `../src/x.js`. A live model (run 29) wrote that import and then changed
+/// everything about the script except that, four runs in a row. Said only of a file that is really there.
+fn one_level_out(root: &Path, cwd: &Path, argv: &[String], output: &str) -> Option<String> {
+    let slashed = |path: &Path| path.to_string_lossy().replace('\\', "/");
+    let output = output.replace('\\', "/");
+    let workspace = format!("{}/", root.file_name()?.to_string_lossy());
+    let above = format!("{}/", slashed(root.parent()?));
+    // `../x` is only wrong from the root itself, so it counts only when a script of the root was started there.
+    let root_script = cwd == root
+        && argv[1..]
+            .iter()
+            .any(|argument| !argument.contains(['/', '\\']) && root.join(argument).is_file());
+    let starts: &[&str] = if root_script {
+        &[above.as_str(), "\"../", "'../", "`../"]
+    } else {
+        &[above.as_str()]
+    };
+    for start in starts {
+        for (at, _) in output.match_indices(start) {
+            let named: &str = output[at + start.len()..]
+                .split(|c: char| c.is_whitespace() || "\"'`():,;<>".contains(c))
+                .next()
+                .unwrap_or("");
+            if named.is_empty()
+                || named.starts_with(&workspace)
+                || named.split('/').any(|part| part == "..")
+                || !root.join(named).is_file()
+            {
+                continue;
+            }
+            return Some(format!(
+                "the program looked for `{named}` one level above the workspace, where nothing of the project is; the workspace has it, and a file in the workspace root reaches it as `./{named}`, not `../{named}`"
+            ));
+        }
+    }
+    None
+}
+
+/// What to do about a command that ran out of time.
+fn longer(context: &ToolContext, timeout_ms: u64) -> String {
+    let most = context.within_the_session(MAX_TIMEOUT_MS);
+    if most > timeout_ms {
+        format!("; run it with a longer `timeout_ms` (at most {most} now), or run a part of it")
+    } else {
+        "; there is no more time to give it, so run a part of it".to_string()
     }
 }
 
@@ -411,21 +479,27 @@ fn describe_artifact(path: &Path, display: &str) -> ArtifactRef {
     }
 }
 
-fn excerpt(stderr: &str, stdout: &str) -> String {
-    let source = if stderr.trim().is_empty() {
-        stdout
-    } else {
-        stderr
-    };
-    let trimmed = source.trim_end();
-    if trimmed.len() <= EXCERPT {
-        return trimmed.to_string();
+/// What a program wrote, stdout and stderr, in about `limit` bytes. Each gets half, and what one does not need
+/// goes to the other.
+fn streams(outcome: &ExecOutcome, limit: usize) -> (String, String) {
+    let (stdout, stderr) = (&outcome.stdout, &outcome.stderr);
+    let half = limit / 2;
+    let share = |other: &Captured| limit - other.text.trim_end().len().min(half);
+    (
+        crate::text::ends(&stdout.text, stdout.bytes, share(stderr)),
+        crate::text::ends(&stderr.text, stderr.bytes, share(stdout)),
+    )
+}
+
+/// The output of a command that failed, as its message carries it: stderr, and then stdout under its name,
+/// because a test runner reports there while its build writes to stderr.
+fn excerpt(outcome: &ExecOutcome) -> String {
+    let (stdout, stderr) = streams(outcome, EXCERPT);
+    match (stderr.trim().is_empty(), stdout.trim().is_empty()) {
+        (true, _) => stdout,
+        (false, true) => stderr,
+        (false, false) => format!("{stderr}\n{STDOUT}\n{stdout}"),
     }
-    let mut end = EXCERPT;
-    while !trimmed.is_char_boundary(end) {
-        end -= 1;
-    }
-    format!("{}\n[excerpt truncated]", &trimmed[..end])
 }
 
 fn merge(base: Json, extra: Json) -> Json {
@@ -487,5 +561,51 @@ mod allow_list_tests {
             denied_by_the_allow_list(&IsolationReport::not_requested()),
             None
         );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_file_looked_for_one_level_too_high_is_named_only_when_the_workspace_has_it() {
+        let outer = std::env::temp_dir().join(format!("aporia-onelevel-{}", std::process::id()));
+        let root = outer.join("workspace");
+        fs::create_dir_all(root.join("src")).expect("directories");
+        fs::create_dir_all(root.join("test")).expect("directories");
+        for file in ["src/x.js", "check.js", "test/x_test.js"] {
+            fs::write(root.join(file), b"1").expect("file");
+        }
+        let said = |cwd: &Path, script: &str, output: &str| {
+            one_level_out(&root, cwd, &["node".into(), script.into()], output)
+        };
+        let above = outer.to_string_lossy().to_string();
+
+        let imported = format!(
+            "Cannot find module '{above}/src/x.js' imported from {above}/workspace/check.js"
+        );
+        let advice = said(&root, "check.js", &imported).expect("advice");
+        assert!(
+            advice.contains("`./src/x.js`, not `../src/x.js`"),
+            "{advice}"
+        );
+        assert!(said(&root, "check.js", "Cannot find module '../src/x.js'").is_some());
+
+        // Right from where the script is, so nothing is known to be wrong with it.
+        assert!(said(&root, "test/x_test.js", "bad value in '../src/x.js'").is_none());
+        assert!(
+            said(
+                &root.join("test"),
+                "x_test.js",
+                "bad value in '../src/x.js'"
+            )
+            .is_none()
+        );
+        // Not in the workspace either, or already inside it.
+        assert!(said(&root, "check.js", "Cannot find module '../src/y.js'").is_none());
+        let inside = format!("SyntaxError in {above}/workspace/src/x.js:3");
+        assert!(said(&root, "check.js", &inside).is_none());
+        fs::remove_dir_all(&outer).expect("cleaned");
     }
 }

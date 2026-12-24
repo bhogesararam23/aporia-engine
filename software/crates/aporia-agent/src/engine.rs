@@ -17,11 +17,13 @@ use crate::provider::{Message, ModelProvider, ModelResponse, ToolCall, ToolSchem
 use crate::record::RecordDir;
 use crate::scope::{ApprovalKind, ApprovalRequest, Decision, Risk, Scope, ScopeLimits};
 use crate::session::{Phase, SessionStatus};
+use crate::text::one_line;
 use crate::tools::{
     ArtifactRef, Begin, InvocationTable, Registry, Session, ToolContext, ToolResult,
 };
 use aporia_sandbox::{CopyReport, Sandbox};
 use aporia_store::Json;
+use std::fmt::Write as _;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -94,6 +96,10 @@ pub enum EngineEvent {
         name: String,
         ok: bool,
         detail: String,
+    },
+    /// The request did not fit the model's window, so older tool output was left out of the conversation.
+    Shortened {
+        limit: u64,
     },
     /// What the model said beside its tool calls.
     Said {
@@ -287,6 +293,10 @@ pub struct Engine {
     /// How many messages this process began with. Replies from before a resume came from a server that may
     /// have been restarted since, so they are not held against this one.
     pub(crate) opened_with: usize,
+    /// What the host said about the project when the session began (`opening_notes`).
+    pub(crate) notes: Vec<String>,
+    /// What is installed for the project, as this machine has it now.
+    pub(crate) dependencies: crate::dependencies::Dependencies,
     /// The tools the last request offered, so that a call to one that was left out (withheld for a
     /// stall, or while a plan is overdue) is refused and not run. `None` before the first request.
     pub(crate) offered: Option<Vec<String>>,
@@ -355,19 +365,9 @@ impl Engine {
             );
         }
 
-        let messages = vec![
-            Message::system(crate::prompt::system_v2(
-                &config.allow_exec,
-                config.allow_write,
-                config.isolation.ask_network,
-            )),
-            Message::user(crate::prompt::objective_v2(
-                &config.objective,
-                &config.source,
-                &inspection,
-                !config.allow_exec.is_empty(),
-            )),
-        ];
+        let dependencies = installed(&config, &copy);
+        let notes = opening_notes(&copy, &dependencies);
+        let messages = opening_messages(&config, &inspection, &notes);
 
         let mut started_fields = vec![
             ("objective", Json::text(&config.objective)),
@@ -390,6 +390,9 @@ impl Engine {
         // always did.
         if config.context_limit != crate::context::CONTEXT_LIMIT {
             started_fields.push(("context_limit", Json::count(config.context_limit as u64)));
+        }
+        if !notes.is_empty() {
+            started_fields.push(("notes", Json::Arr(notes.iter().map(Json::text).collect())));
         }
         record
             .journal_mut()
@@ -414,6 +417,8 @@ impl Engine {
             resume_calls: Vec::new(),
             failed_signatures: std::collections::BTreeMap::new(),
             opened_with: 0,
+            notes,
+            dependencies,
             offered: None,
             turns: 0,
             calls: 0,
@@ -427,6 +432,12 @@ impl Engine {
         };
         engine.checkpoint()?;
         Ok(engine)
+    }
+
+    /// What the host told the model about the project before anything began, for the person to read too.
+    #[must_use]
+    pub fn opening_notes(&self) -> &[String] {
+        &self.notes
     }
 
     /// A message from the user, journalled and added to the conversation at once. The model
@@ -536,6 +547,12 @@ impl Engine {
     #[must_use]
     pub fn private_home(&self) -> bool {
         self.config.private_home
+    }
+
+    /// What the host says about the workspace's changes.
+    #[must_use]
+    pub fn verdict(&self) -> String {
+        self.investigation.verdict(self.sandbox.root())
     }
 
     /// The project under investigation, as it was named.
@@ -866,6 +883,37 @@ impl Engine {
         Ok(())
     }
 
+    /// Copy the installed directories that belong inside the workspace, once a plan may run programs and
+    /// they are not there yet.
+    pub(crate) fn bring_dependencies(&mut self) -> Result<(), EngineError> {
+        if self
+            .scope
+            .as_ref()
+            .is_none_or(|scope| scope.allow_exec.is_empty())
+        {
+            return Ok(());
+        }
+        for path in self.dependencies.to_copy().to_vec() {
+            if self.sandbox.has_installed(&path) {
+                continue;
+            }
+            match self.sandbox.copy_installed(&self.config.source, &path) {
+                Ok(tree) => self.journal(
+                    "dependencies.copied",
+                    Json::object(vec![
+                        ("path", Json::text(&path)),
+                        ("files", Json::count(tree.files as u64)),
+                        ("bytes", Json::count(tree.bytes)),
+                    ]),
+                )?,
+                Err(error) => {
+                    self.host_note(format!("`{path}` could not be copied: {error}"))?;
+                }
+            }
+        }
+        Ok(())
+    }
+
     /// The pending approval, if the engine is waiting for one.
     #[must_use]
     pub fn pending_approval(&self) -> Option<&ApprovalRequest> {
@@ -897,6 +945,10 @@ impl Engine {
             calls: self.calls as u64,
         };
         let _ = self.journal(event.kind(), event.payload());
+        // Hundreds of megabytes of somebody else's code are no part of the record; a resume copies them again.
+        for path in self.dependencies.to_copy() {
+            self.sandbox.remove_installed(path);
+        }
         let summary = crate::report::render_v2_report(&self.summary());
         let _ = self.record.write_text("report.md", &summary);
         let _ = self
@@ -968,8 +1020,9 @@ impl Engine {
             findings: &self.investigation.findings,
             experiments,
             changes: &self.investigation.changes,
-            change_check: self.investigation.change_check(),
+            verdict: self.verdict(),
             failure: self.failure.as_deref(),
+            notes: &self.notes,
             root: self.record.root(),
             delivery: self.investigation.delivery.as_ref(),
             artifacts: &self.artifacts,
@@ -1100,11 +1153,48 @@ impl Engine {
             Some(Risk::WorkspaceWrite) => {
                 self.scope.as_ref().is_some_and(|scope| scope.allow_write)
             }
-            Some(Risk::Execute) => self
-                .scope
-                .as_ref()
-                .is_some_and(|scope| !scope.allow_exec.is_empty()),
+            // Also when the plan named no program and the session allows one: calling it is how the model
+            // asks, and a tool it is not offered is one it does not know to ask for (live run 28).
+            Some(Risk::Execute) => self.scope.as_ref().is_some_and(|scope| {
+                !scope.allow_exec.is_empty() || !self.config.allow_exec.is_empty()
+            }),
             None => false,
+        }
+    }
+
+    /// Send the conversation. When the server says that it does not fit the model's window, leave more of the
+    /// older tool output out and ask again: nobody can know a model's bytes per token beforehand, and a
+    /// session of an hour ended on it in live run 29. The new limit is journalled, so a resume keeps it.
+    fn complete(
+        &mut self,
+        tools: Vec<ToolSchema>,
+    ) -> Result<Result<ModelResponse, crate::provider::ProviderError>, EngineError> {
+        let mut request = crate::provider::ModelRequest {
+            messages: self.messages.clone(),
+            tools,
+        };
+        loop {
+            let answer = self.config.provider.complete(&request);
+            if !answer
+                .as_ref()
+                .is_err_and(crate::provider::ProviderError::is_too_long)
+            {
+                return Ok(answer);
+            }
+            let Some(limit) =
+                crate::context::shorten(&mut self.messages, self.config.context_limit)
+            else {
+                return Ok(answer);
+            };
+            self.config.context_limit = limit;
+            self.journal(
+                "context.shortened",
+                Json::object(vec![("limit", Json::count(limit as u64))]),
+            )?;
+            self.controller.event(&EngineEvent::Shortened {
+                limit: limit as u64,
+            });
+            request.messages.clone_from(&self.messages);
         }
     }
 
@@ -1153,11 +1243,8 @@ impl Engine {
             turn: self.turns as u64,
             tools: names,
         });
-        let request = crate::provider::ModelRequest {
-            messages: self.messages.clone(),
-            tools,
-        };
-        match self.config.provider.complete(&request) {
+        let answer = self.complete(tools)?;
+        match answer {
             Ok(response) => {
                 let event = Event::ModelResponse {
                     content: response.content.clone(),
@@ -1272,7 +1359,6 @@ impl Engine {
             .add_evidence("invocation", format!("{name}: {detail}"));
         self.investigation.keep_output(&evidence_id, &text);
         self.investigation
-            .ledger
             .completed(&evidence_id, call, class.as_deref(), &text);
         self.journal(
             "tool.completed",
@@ -1368,6 +1454,22 @@ impl Engine {
         })
     }
 
+    /// What the model is told when a plan is approved. A plan that names no program can still ask for one the
+    /// session allows; live run 28 did not know that.
+    fn approval_note(&self, version: u64, names_no_program: bool) -> String {
+        let mut note = format!(
+            "Plan version {version} is approved. The tools its scope permits are now available."
+        );
+        if names_no_program && !self.config.allow_exec.is_empty() {
+            let _ = write!(
+                note,
+                " It named no program to run, so nothing it does can be measured yet. This session allows `{}`: call run_command when you need it, and the person is asked.",
+                self.config.allow_exec.join("`, `")
+            );
+        }
+        note
+    }
+
     /// Apply an approved plan or an approved expansion.
     fn apply_approval(&mut self, request: &ApprovalRequest) -> Result<(), EngineError> {
         let detail = crate::json::fields(&request.detail);
@@ -1410,6 +1512,7 @@ impl Engine {
             self.host_note(format!(
                 "The scope now permits `{program}`. You may call it again."
             ))?;
+            self.bring_dependencies()?;
             return Ok(());
         }
         // A plan decision names its version. Approving "the first undecided revision" would
@@ -1454,6 +1557,7 @@ impl Engine {
             };
             self.investigation.scope = Some(scope.clone());
             self.investigation.approved_version = Some(version);
+            let names_no_program = scope.allow_exec.is_empty();
             self.scope = Some(scope);
             self.phase = Phase::Working;
             self.journal(
@@ -1463,9 +1567,8 @@ impl Engine {
                     ("decision", Json::text("approve")),
                 ]),
             )?;
-            self.host_note(format!(
-                "Plan version {version} is approved. The tools its scope permits are now available."
-            ))?;
+            self.host_note(self.approval_note(version, names_no_program))?;
+            self.bring_dependencies()?;
         }
         Ok(())
     }
@@ -1514,8 +1617,8 @@ impl Engine {
         }
     }
 
-    /// Dispatch one call with the session attached.
-    fn dispatch(&mut self, call: &ToolCall) -> (ToolResult, bool, Option<ApprovalRequest>) {
+    /// Why this call is answered without running the tool, if it is.
+    fn answered_without_running(&self, call: &ToolCall) -> Option<crate::tools::ToolFailure> {
         // A tool the session permits but this request left out is not run. Leaving it out of the list is
         // all a server that builds a grammar from the list needs, and a server that does not can still be
         // sent the call: it must be refused, with the way forward, or "withheld" is only advice.
@@ -1528,49 +1631,49 @@ impl Engine {
             } else {
                 "you called it on every one of your last turns: make a different call"
             };
-            return (
-                Err(crate::tools::ToolFailure::new(
-                    crate::tools::result::ErrorClass::Denied,
-                    format!("`{}` is not offered this turn: {reason}", call.name),
-                )),
-                false,
-                None,
-            );
+            return Some(crate::tools::ToolFailure::new(
+                crate::tools::result::ErrorClass::Denied,
+                format!("`{}` is not offered this turn: {reason}", call.name),
+            ));
         }
         let signature = call_signature(call);
         if let Some(count) = self.failed_signatures.get(&signature).copied()
             && count >= 2
         {
-            return (
-                Err(crate::tools::ToolFailure::new(
-                    crate::tools::result::ErrorClass::InvalidArguments,
-                    format!(
-                        "this exact call already failed {count} times; read the recorded failure and change the approach instead of repeating it"
-                    ),
-                )),
-                false,
-                None,
-            );
+            return Some(crate::tools::ToolFailure::new(
+                crate::tools::result::ErrorClass::InvalidArguments,
+                format!(
+                    "this exact call already failed {count} times; read the recorded failure and change the approach instead of repeating it"
+                ),
+            ));
         }
         if let Some(key) = missing_path_key(call)
             && let Some(count) = self.failed_signatures.get(&key).copied()
             && count >= MISSING_PATH_LIMIT
+            && let path = key.trim_start_matches("missing-path:")
+            // Whatever was counted, a path that is there now is not missing. In live run 27 a search that took
+            // only directories had been counted against a file, and the model was kept from reading it.
+            && !self.sandbox.resolve(path).is_ok_and(|found| found.exists())
         {
-            let path = key.trim_start_matches("missing-path:");
-            return (
-                Err(crate::tools::ToolFailure::new(
-                    crate::tools::result::ErrorClass::NotFound,
-                    format!(
-                        "`{path}` was reported missing {count} times already, so this attempt was not made. Paths are relative to the workspace root: read the earlier error (it names the file that was probably meant) or call list_files to see what exists"
-                    ),
-                )),
-                false,
-                None,
-            );
+            return Some(crate::tools::ToolFailure::new(
+                crate::tools::result::ErrorClass::NotFound,
+                format!(
+                    "`{path}` was reported missing {count} times already, so this attempt was not made. Paths are relative to the workspace root: read the earlier error (it names the file that was probably meant) or call list_files to see what exists"
+                ),
+            ));
+        }
+        None
+    }
+
+    /// Dispatch one call with the session attached.
+    fn dispatch(&mut self, call: &ToolCall) -> (ToolResult, bool, Option<ApprovalRequest>) {
+        if let Some(failure) = self.answered_without_running(call) {
+            return (Err(failure), false, None);
         }
         let scope = self.scope.clone();
         let limits = self.limits();
         let can_answer = self.can_go_on();
+        let deadline = self.deadline;
         let mut pending: Option<ApprovalRequest> = None;
         let mut delivered = false;
         let outcome = {
@@ -1581,13 +1684,17 @@ impl Engine {
                 record,
                 cancel,
                 registry,
+                dependencies,
                 ..
             } = self;
             let record_root = record.root().to_path_buf();
             let isolation_root = record_root.clone();
             let private_home = config.private_home.then(|| record_root.join("home"));
             let mut session = EngineSession {
-                private_home: config.private_home,
+                // Inside the view the home is always a private one.
+                private_home: config.private_home
+                    || config.isolation.mode == aporia_sandbox::IsolationMode::Enforce,
+                installed: dependencies.sentences(),
                 isolation: config.isolation.describe(),
                 investigation,
                 journal: record.journal_mut(),
@@ -1604,11 +1711,13 @@ impl Engine {
                 scope.as_ref(),
                 cancel,
             )
+            .with_deadline(deadline)
+            .with_dependencies(dependencies)
             .with_session(&mut session)
-            .with_isolation(crate::isolation::IsolationSettings::new(
-                config.isolation.clone(),
-                &isolation_root,
-            ));
+            .with_isolation(
+                crate::isolation::IsolationSettings::new(config.isolation.clone(), &isolation_root)
+                    .with_dependencies(dependencies),
+            );
             if let Some(home) = private_home {
                 // Created when first needed, so a resumed record that has none still gets one.
                 let _ = std::fs::create_dir_all(&home);
@@ -1674,6 +1783,7 @@ pub(crate) fn forget_failures_a_change_may_cure(
 /// The session the control tools act on.
 struct EngineSession<'a> {
     private_home: bool,
+    installed: Vec<String>,
     isolation: String,
     investigation: &'a mut Investigation,
     journal: &'a mut Journal,
@@ -1710,6 +1820,10 @@ impl Session for EngineSession<'_> {
 
     fn private_home(&self) -> bool {
         self.private_home
+    }
+
+    fn installed(&self) -> Vec<String> {
+        self.installed.clone()
     }
 
     fn isolation_summary(&self) -> String {
@@ -1789,7 +1903,7 @@ fn calls_json(calls: &[ToolCall]) -> Json {
 }
 
 fn copy_json(copy: &CopyReport) -> Json {
-    Json::object(vec![
+    let mut fields = vec![
         (
             "files",
             Json::Arr(
@@ -1810,5 +1924,92 @@ fn copy_json(copy: &CopyReport) -> Json {
             Json::Arr(copy.ignored.iter().map(Json::text).collect()),
         ),
         ("total_bytes", Json::count(copy.total_bytes)),
-    ])
+    ];
+    if !copy.left_out.is_empty() {
+        fields.push((
+            "left_out",
+            Json::Arr(
+                copy.left_out
+                    .iter()
+                    .map(|entry| {
+                        Json::object(vec![
+                            ("path", Json::text(&entry.path)),
+                            ("reason", Json::text(&entry.reason)),
+                        ])
+                    })
+                    .collect(),
+            ),
+        ));
+    }
+    Json::object(fields)
+}
+
+/// What is installed for the project, when the session is to give it to programs and may run any.
+pub(crate) fn installed(
+    config: &EngineConfig,
+    copy: &CopyReport,
+) -> crate::dependencies::Dependencies {
+    if config.isolation.project_dependencies && !config.allow_exec.is_empty() {
+        crate::dependencies::Dependencies::find(&config.source, copy, |name| {
+            std::env::var(name).ok().filter(|value| !value.is_empty())
+        })
+    } else {
+        crate::dependencies::Dependencies::default()
+    }
+}
+
+fn opening_messages(
+    config: &EngineConfig,
+    inspection: &crate::inspect::Inspection,
+    notes: &[String],
+) -> Vec<Message> {
+    let mut messages = vec![
+        Message::system(crate::prompt::system_v2(
+            &config.allow_exec,
+            config.allow_write,
+            config.isolation.ask_network,
+        )),
+        Message::user(crate::prompt::objective_v2(
+            &config.objective,
+            &config.source,
+            inspection,
+            !config.allow_exec.is_empty(),
+        )),
+    ];
+    messages.extend(notes.iter().map(Message::user));
+    messages
+}
+
+/// What is said before the investigation begins: what the copy lacks, and what programs will find installed.
+fn opening_notes(
+    copy: &CopyReport,
+    dependencies: &crate::dependencies::Dependencies,
+) -> Vec<String> {
+    let mut notes: Vec<String> = left_out_note(copy).into_iter().collect();
+    let installed = dependencies.sentences();
+    if !installed.is_empty() {
+        notes.push(installed.join("\n"));
+    }
+    notes
+}
+
+/// What the model and the person are told about content the copy does not have; `None` when it has all.
+fn left_out_note(copy: &CopyReport) -> Option<String> {
+    const NAMED: usize = 12;
+    if copy.left_out.is_empty() {
+        return None;
+    }
+    let mut lines: Vec<String> = copy
+        .left_out
+        .iter()
+        .take(NAMED)
+        .map(|entry| format!("- {}: {}", one_line(&entry.path), entry.reason))
+        .collect();
+    if copy.left_out.len() > NAMED {
+        lines.push(format!("- and {} more", copy.left_out.len() - NAMED));
+    }
+    Some(format!(
+        "Not in the workspace, although the project has it:\n{}",
+        lines.join("\n")
+    ))
 }

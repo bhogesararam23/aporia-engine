@@ -1,0 +1,38 @@
+{
+  "schema": 2,
+  "tool": "aporia agent 0.1.0",
+  "started": "2026-12-24T18:04:54Z",
+  "finished": "2026-12-24T21:28:46Z",
+  "outcome": "failed",
+  "objective": "linearRegression returns a slope with the wrong sign when the x values are timestamps in milliseconds. Find out why, fix it, and check the fix.",
+  "provider": "openai-compatible http://127.0.0.1:8081/v1/chat/completions model qwen3-30b (timeout 3000000 ms)",
+  "budgets": {
+    "allow_exec": [
+      "node"
+    ],
+    "allow_write": true,
+    "max_turns": 80,
+    "max_tool_calls": 160,
+    "total_timeout_ms": 14400000
+  },
+  "counts": {
+    "workspace_files": 202,
+    "turns": 31,
+    "tool_calls": 31,
+    "findings": 0,
+    "experiments": 0,
+    "artifacts": 0
+  },
+  "journal": {
+    "events": 188,
+    "head": "8e0f450fdaf3e778f5625ecb1df40e744aaf5da5ba5c3b80fc31bfd9aa2d2f08"
+  },
+  "failure": "the provider did not answer: the provider's answer is not usable: the endpoint closed before the response headers were complete",
+  "workspace": "workspace",
+  "derived": {
+    "report_sha256": "73c13b14d16fee3a7e0a1cb59554fed01ecf5bf77c1b27b91e502cf065f896cc",
+    "summary_sha256": "c9c449601f659a04284d3b4b0c8c24977a6484a398803eafba5d84875c1391a7",
+    "sandbox_sha256": "9e789985618ad4abcd1cf4aa1acd0ac307dc24efae4e852142cbefb7fe369bd6",
+    "inspection_sha256": "8f6e8d9611e611002d6ee63e0ebe4cf591bfbaab8bb37e0c422466c3413731ea"
+  }
+}

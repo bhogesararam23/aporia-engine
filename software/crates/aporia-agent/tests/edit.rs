@@ -325,3 +325,52 @@ fn a_write_never_consumes_a_project_file_that_looks_like_its_temporary() {
     );
     assert_eq!(session.investigation.changes.len(), 2);
 }
+
+#[test]
+fn the_hosts_note_about_text_it_left_out_is_never_written_to_a_file() {
+    let source = Temp::new("src");
+    fs::write(source.path().join("rule.py"), b"original\n").expect("file");
+    let workspace = Temp::new("ws");
+    let (sandbox, _) =
+        Sandbox::create(source.path(), &workspace.path().join("copy")).expect("sandbox");
+    let instrument = std::env::current_exe().expect("exe");
+    let scope = Scope {
+        allow_exec: Vec::new(),
+        allow_write: true,
+        allow_network: false,
+        network_hosts: Vec::new(),
+        max_turns: 8,
+        max_tool_calls: 16,
+        timeout_ms: 60_000,
+    };
+    let mut registry = Registry::new();
+    edit::register(&mut registry).expect("edit tools");
+    let mut session = TestSession {
+        investigation: Investigation::default(),
+        events: Vec::new(),
+    };
+    let cancel = AtomicBool::new(false);
+    let mut context = ToolContext::new(&sandbox, source.path(), &instrument, Some(&scope), &cancel)
+        .with_session(&mut session);
+
+    let note = aporia_agent::context::ARGUMENT_NOTICE;
+    for (tool, arguments) in [
+        (
+            "write_file",
+            format!(r#"{{"path":"rule.py","content":"orig\n{note}"}}"#),
+        ),
+        (
+            "edit_file",
+            format!(r#"{{"path":"rule.py","old_text":"original","new_text":"{note}"}}"#),
+        ),
+    ] {
+        let refused = dispatch(&registry, &mut context, &call(tool, &arguments)).expect_err(tool);
+        assert!(
+            refused.message.contains("host's note"),
+            "{}",
+            refused.message
+        );
+    }
+    let kept = fs::read_to_string(workspace.path().join("copy/rule.py")).expect("read");
+    assert_eq!(kept, "original\n");
+}

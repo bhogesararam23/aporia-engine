@@ -535,9 +535,27 @@ pub struct Investigation {
     pub changes: Vec<FileChange>,
     /// What has been run since the last change. In memory only: a resume rebuilds it from the journal.
     pub ledger: crate::check::Ledger,
+    /// The JSON objects programs printed, with the evidence id of the run. In memory only, like the ledger.
+    pub printed: Vec<(String, Json)>,
+    /// The successful calls by which the model wrote something. In memory only, like the ledger.
+    pub written: std::collections::BTreeSet<String>,
     pub turns: u64,
     pub calls: u64,
 }
+
+/// The tools by which the model writes something: a file of the workspace, or its own notes.
+const WRITES: &[&str] = &[
+    "write_file",
+    "edit_file",
+    "delete_file",
+    "revert_file",
+    "propose_plan",
+    "revise_plan",
+    "record_finding",
+    "propose_experiment",
+    "update_experiment",
+    "update_task",
+];
 
 impl Investigation {
     /// Record a change to the workspace. The only way one is added, so that what ran before it can never
@@ -551,10 +569,57 @@ impl Investigation {
         }
     }
 
+    /// A tool call completed: what the host's own account keeps of it.
+    pub fn completed(
+        &mut self,
+        invocation: &str,
+        call: &crate::provider::ToolCall,
+        class: Option<&str>,
+        text: &str,
+    ) {
+        if call.name == "run_command"
+            && let Some(object) = crate::check::printed_object(text)
+        {
+            self.printed.push((invocation.to_string(), object));
+        }
+        if class.is_none() && WRITES.contains(&call.name.as_str()) {
+            self.written.insert(invocation.to_string());
+        }
+        self.ledger.completed(invocation, call, class, text);
+    }
+
+    /// What the host says about the changes, wherever it says it: what was run since, and what it noticed.
+    #[must_use]
+    pub fn verdict(&self, workspace: &std::path::Path) -> String {
+        std::iter::once(self.change_check().describe())
+            .chain(self.edited_results(workspace))
+            .collect::<Vec<_>>()
+            .join("; ")
+    }
+
+    /// The edited JSON files that hold something no program printed, although one printed that very set of
+    /// names: a recorded result that was corrected by hand. One sentence each, for a person to judge.
+    #[must_use]
+    fn edited_results(&self, workspace: &std::path::Path) -> Vec<String> {
+        crate::check::edited_results(&self.changes, &self.printed, |path| {
+            std::fs::read_to_string(workspace.join(path)).ok()
+        })
+    }
+
     /// What the host can say about the workspace's changes.
     #[must_use]
     pub fn change_check(&self) -> crate::check::ChangeCheck {
         self.ledger.check(&self.changes)
+    }
+
+    /// Whether every one of these evidence ids is a call by which the model wrote something: a file of the
+    /// workspace, or its own notes. None of them is an observation. In live run 28 a model wrote a script,
+    /// never ran it, and reported what it "shows" with the writing of it as the evidence. A call that failed
+    /// is an observation: it shows the failure.
+    #[must_use]
+    pub fn only_own_changes<'a>(&self, ids: impl IntoIterator<Item = &'a str>) -> bool {
+        let mut ids = ids.into_iter().peekable();
+        ids.peek().is_some() && ids.all(|id| self.written.contains(id))
     }
 
     /// Record an evidence item and return its id. Ids are `F<n>` for inspection facts, `I<n>`

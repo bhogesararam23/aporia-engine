@@ -67,6 +67,10 @@ aporia agent . --objective "find out why the totals drift after a restart" \
     --allow-exec python3 --allow-write
 ```
 
+Install what the project needs first, as you normally do: its virtual environment, `node_modules` and downloaded
+crates are found and used, and nothing is installed for you
+([how](documentation/agent-workbench.md#what-is-installed-for-the-project)).
+
 It reads, then shows you a plan. Answer `y`, `n`, or say what to change. After that it works by itself; type a
 message whenever you like, or `/help`. Leaving loses nothing: `aporia agent resume latest` goes on.
 
@@ -79,17 +83,17 @@ git apply ../fix.patch
 ```
 
 A model on your own machine is slow, and has a small context window. If replies time out, raise
-`--provider-timeout` and `--timeout` (milliseconds); if the server says the request is too long, lower
-`--context-limit-kb`. `aporia agent --help` lists everything.
+`--provider-timeout` and `--timeout` (milliseconds). When the server says that a request is too long, older tool
+output is left out and it is sent again. `aporia agent --help` lists everything.
 
 ## What to expect
 
 - **It is early.** Version 0.1, one author.
 - **The evidence that a live model can do this is thin.** A 30B model on four CPU cores, not told what was wrong,
   found the defect in the Python demonstration in 85 minutes and in the Node.js one in 35, fixed both and measured
-  the fixes. That is one run on each of two small projects, not a success rate. In the second it also edited a
-  recorded result by hand, which nothing but the diff shows. The 24 runs before were on projects whose text gave
-  the defect away. [All of them are written up](documentation/live-model.md).
+  the fixes. That is one run on each of two small projects, not a success rate. On a published npm package with a real
+  defect the same model failed three times: its best attempt planned the right fix and never got a test script to
+  run. Runs 1 to 24 were on projects whose text gave the defect away. [All of them are written up](documentation/live-model.md).
 - **"Exited 0" is not "correct".** The host says what was run after a change and how it ended. Read the diff.
 - **The sandbox is strongest on Linux.** macOS has a narrower one. On Windows, toolchains do not run inside it
   yet: `--allow-degraded-sandbox` runs them with resource limits only, so use it on projects you trust.

@@ -281,7 +281,10 @@ fn render_end(engine: &Engine, outcome: Outcome, out: &mut dyn Write, err: &mut 
 
 /// The changes the investigation made in the workspace, as the person reads them.
 #[must_use]
-pub fn render_changes(investigation: &aporia_agent::investigation::Investigation) -> String {
+pub fn render_changes(
+    investigation: &aporia_agent::investigation::Investigation,
+    verdict: &str,
+) -> String {
     use std::fmt::Write as _;
     if investigation.changes.is_empty() {
         return "no changes have been made to the workspace yet\n".to_string();
@@ -303,11 +306,7 @@ pub fn render_changes(investigation: &aporia_agent::investigation::Investigation
             short(&change.after)
         );
     }
-    let _ = writeln!(
-        out,
-        "checked by the host: {}",
-        investigation.change_check().describe()
-    );
+    let _ = writeln!(out, "checked by the host: {verdict}");
     out
 }
 
@@ -332,11 +331,7 @@ fn render_failure(err: &mut dyn Write, engine: &Engine, reason: &str) {
 /// model's own summary of them.
 fn render_check(out: &mut dyn Write, engine: &Engine) {
     if !engine.investigation().changes.is_empty() {
-        let _ = writeln!(
-            out,
-            "changes, checked by the host: {}",
-            engine.investigation().change_check().describe()
-        );
+        let _ = writeln!(out, "changes, checked by the host: {}", engine.verdict());
     }
 }
 
@@ -350,6 +345,10 @@ fn render_event(event: &EngineEvent) {
             outln!("  [{mark}] {}: {}", line(name), line(first));
         }
         EngineEvent::Turn { turn, .. } => outln!("turn {turn}"),
+        EngineEvent::Shortened { limit } => outln!(
+            "  the request did not fit the model's window; older tool output was left out ({} KiB kept) and it was sent again",
+            limit / 1024
+        ),
         EngineEvent::Said { text } => {
             // The whole reply is in the journal; here it is a glance at what the model is about.
             let text = line(text.trim());
@@ -503,7 +502,11 @@ fn show_state(engine: &Engine, command: &str, out: &mut dyn Write) -> bool {
             }
         }
         "changes" => {
-            let _ = write!(out, "{}", render_changes(engine.investigation()));
+            let _ = write!(
+                out,
+                "{}",
+                render_changes(engine.investigation(), &engine.verdict())
+            );
         }
         "diff" => {
             let _ = match aporia_agent::tools::export::changeset_from_record(engine.record_root()) {

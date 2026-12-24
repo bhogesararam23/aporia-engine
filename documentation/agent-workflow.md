@@ -76,10 +76,10 @@ believes in is recorded as a suggestion, not run.
 ## Sandbox and permissions
 
 The source is copied to `workspace/`; the source is never written. Caches, version-control data and build
-output are omitted by name, and the copy fails rather than silently dropping project content it cannot
-reproduce (a link, a socket, a file past the limit). Every tool path is canonicalised and confined to the
+output are omitted, and project content the copy cannot reproduce (a link out of the project, a socket, a file
+past the limit) is left out and named. Every tool path is canonicalised and confined to the
 workspace. Commands run without a shell, with a fixed working directory, a scrubbed environment, a
-deadline, and at most 1 MiB retained from each stream (with a SHA-256 over every byte read).
+deadline, and at most 1 MiB retained from each stream, its beginning and its end (with a SHA-256 over every byte read).
 
 This is copy isolation, not an operating-system jail. The full set of non-guarantees is in
 [limitations.md#the-agent-workflow-first-slice](limitations.md#the-agent-workflow-first-slice); the short

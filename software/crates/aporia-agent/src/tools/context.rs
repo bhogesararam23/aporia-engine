@@ -7,11 +7,13 @@
 //! and returns `Denied` when the scope does not cover them.
 
 use super::result::{ErrorClass, ToolFailure};
+use crate::dependencies::Dependencies;
 use crate::isolation::{IsolationSettings, Role};
 use crate::scope::{Risk, Scope};
 use aporia_sandbox::{ExecSpec, Sandbox};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Instant;
 
 /// What a control tool may do to the investigation it belongs to.
 ///
@@ -34,6 +36,11 @@ pub trait Session {
     /// Whether programs the session runs get an empty `HOME` of their own instead of the user's.
     fn private_home(&self) -> bool {
         false
+    }
+
+    /// What installed dependencies programs of the project get, a sentence each.
+    fn installed(&self) -> Vec<String> {
+        Vec::new()
     }
 
     /// How programs the session runs are confined, in a sentence a person approving a plan reads.
@@ -66,6 +73,8 @@ pub struct ToolContext<'a> {
     session: Option<&'a mut dyn Session>,
     private_home: Option<PathBuf>,
     isolation: Option<IsolationSettings>,
+    deadline: Option<Instant>,
+    dependencies: Option<&'a Dependencies>,
 }
 
 impl std::fmt::Debug for ToolContext<'_> {
@@ -96,7 +105,65 @@ impl<'a> ToolContext<'a> {
             session: None,
             private_home: None,
             isolation: None,
+            deadline: None,
+            dependencies: None,
         }
+    }
+
+    /// What is installed for the project, for the programs this context starts.
+    #[must_use]
+    pub fn with_dependencies(mut self, found: &'a Dependencies) -> Self {
+        self.dependencies = Some(found);
+        self
+    }
+
+    /// The variables a project program is started with: the ones that let it find what is installed for the
+    /// project, and `asked`, which the model named and which win. An import path the model adds goes before
+    /// the project's own and does not replace it: without that, an editable install would import the
+    /// original and not the copy.
+    #[must_use]
+    pub fn project_environment(&self, asked: Vec<(String, String)>) -> Vec<(String, String)> {
+        let offline = self.isolation.as_ref().is_some_and(|settings| {
+            let (config, scope) = (&settings.config, self.scope);
+            config.network_for(Role::Project, scope) == aporia_sandbox::NetworkAccess::Denied
+                && config.network_filter_for(Role::Project, scope).is_none()
+        });
+        let mut all = self.dependencies.map_or_else(Vec::new, |found| {
+            found.environment(
+                self.sandbox.root(),
+                std::env::var_os("PATH").as_deref(),
+                offline,
+            )
+        });
+        for (name, value) in asked {
+            match all.iter_mut().find(|(known, _)| *known == name) {
+                Some((_, ours)) if name == "PYTHONPATH" => {
+                    let paths = std::env::split_paths(&value).chain(std::env::split_paths(ours));
+                    if let Ok(joined) = std::env::join_paths(paths) {
+                        *ours = joined.to_string_lossy().into_owned();
+                    }
+                }
+                Some((_, ours)) => *ours = value,
+                None => all.push((name, value)),
+            }
+        }
+        all
+    }
+
+    /// The moment the session's own time is up. No program is given longer.
+    #[must_use]
+    pub fn with_deadline(mut self, deadline: Instant) -> Self {
+        self.deadline = Some(deadline);
+        self
+    }
+
+    /// `timeout_ms`, or what is left of the session's time when that is less.
+    #[must_use]
+    pub fn within_the_session(&self, timeout_ms: u64) -> u64 {
+        self.deadline.map_or(timeout_ms, |deadline| {
+            let left = deadline.saturating_duration_since(Instant::now());
+            timeout_ms.min(u64::try_from(left.as_millis()).unwrap_or(u64::MAX).max(1))
+        })
     }
 
     /// Run every program this context starts inside the view these settings describe. Without it a

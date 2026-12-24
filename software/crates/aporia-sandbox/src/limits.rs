@@ -39,6 +39,11 @@ pub struct ResourceLimits {
     pub open_files: Option<u64>,
 }
 
+/// The processors this process may use; one where that cannot be asked.
+fn cores() -> u64 {
+    std::thread::available_parallelism().map_or(1, |count| count.get() as u64)
+}
+
 const GIB: u64 = 1024 * 1024 * 1024;
 
 impl ResourceLimits {
@@ -50,8 +55,8 @@ impl ResourceLimits {
 
     /// The limits the agent applies to a project command by default.
     ///
-    /// They are ceilings for a runaway, not budgets for a build: CPU is the wall-clock timeout (a
-    /// busy loop on several threads reaches it sooner), memory (Linux only) is half of physical memory and at most
+    /// They are ceilings for a runaway, not budgets for a build: CPU is the wall-clock timeout on
+    /// every core of the machine, because one process may keep them all busy, memory (Linux only) is half of physical memory and at most
     /// 16 GiB, one file may be 4 GiB, and the user may gain at most 1024 tasks over what already runs
     /// (`RLIMIT_NPROC` is a per-user count, so a fixed number would either be below what the user
     /// already runs and stop every `fork`, or so high it stopped nothing; where the count cannot be
@@ -65,7 +70,12 @@ impl ResourceLimits {
             cpu_seconds: if cfg!(windows) {
                 None
             } else {
-                Some(timeout_ms.div_ceil(1000).max(1).saturating_add(1))
+                Some(
+                    timeout_ms
+                        .div_ceil(1000)
+                        .saturating_add(1)
+                        .saturating_mul(cores()),
+                )
             },
             memory_bytes: if cfg!(any(target_os = "linux", windows)) {
                 Some(physical_memory().map_or(8 * GIB, |bytes| (bytes / 2).clamp(GIB, 16 * GIB)))
@@ -747,7 +757,7 @@ mod tests {
         let limits = ResourceLimits::standard(30_000);
         // A job's CPU limit is summed over the tree and a Windows process has no file-size limit,
         // so the standard limits there leave both out and say so by not listing them.
-        assert_eq!(limits.cpu_seconds, (!cfg!(windows)).then_some(31));
+        assert_eq!(limits.cpu_seconds, (!cfg!(windows)).then_some(31 * cores()));
         assert_eq!(limits.file_bytes, (!cfg!(windows)).then_some(4 * GIB));
         assert_eq!(
             limits.memory_bytes.is_some_and(|bytes| bytes >= GIB),

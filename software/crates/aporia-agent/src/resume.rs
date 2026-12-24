@@ -19,7 +19,7 @@ use crate::scope::{ApprovalKind, ApprovalRequest, Decision, Scope};
 use crate::session::{Phase, SessionStatus};
 use crate::tools::result::{ErrorClass, ToolFailure, ToolOutput};
 use crate::tools::{ArtifactRef, InvocationTable, Registry, ToolResult};
-use aporia_sandbox::{CopyReport, FileRecord, Sandbox};
+use aporia_sandbox::{CopyReport, FileRecord, LeftOut, Sandbox};
 use aporia_store::Json;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -56,6 +56,8 @@ struct Started {
     isolation: crate::isolation::IsolationConfig,
     /// Absent unless the session set it: the default limit.
     context_limit: usize,
+    /// Absent when the host had nothing to say about the project.
+    notes: Vec<String>,
     max_turns: u64,
     max_tool_calls: u64,
     timeout_ms: u64,
@@ -91,6 +93,10 @@ fn parse_started(payload: &Json) -> Result<Started, EngineError> {
             .unwrap_or(false),
         isolation: crate::isolation::IsolationConfig::from_json(json::field(fields, "isolation"))
             .map_err(input)?,
+        notes: match json::field(fields, "notes") {
+            None => Vec::new(),
+            Some(_) => json::string_array(fields, "notes").map_err(input)?,
+        },
         context_limit: match json::field(fields, "context_limit") {
             None => crate::context::CONTEXT_LIMIT,
             Some(value) => usize::try_from(
@@ -170,6 +176,20 @@ fn parse_copy_report(value: &Json) -> Result<CopyReport, EngineError> {
     Ok(CopyReport {
         files,
         ignored: json::string_array(fields, "ignored").map_err(input)?,
+        left_out: match json::field(fields, "left_out").and_then(Json::as_array) {
+            None => Vec::new(),
+            Some(entries) => entries
+                .iter()
+                .map(|entry| {
+                    let fields =
+                        json::fields(entry).ok_or_else(|| input("a left-out entry".to_string()))?;
+                    Ok(LeftOut {
+                        path: json::string(fields, "path").map_err(input)?.to_string(),
+                        reason: json::string(fields, "reason").map_err(input)?.to_string(),
+                    })
+                })
+                .collect::<Result<Vec<_>, EngineError>>()?,
+        },
         total_bytes: json::u64_value(fields, "total_bytes").map_err(input)?,
     })
 }
@@ -235,6 +255,17 @@ fn replay_events(text: &str) -> Result<Replay, EngineError> {
                     ));
                 }
                 started = Some(parse_started(payload)?);
+            }
+            // The window turned out smaller than the session was told; what fitted then is what fits now.
+            "context.shortened" => {
+                if let (Some(started), Some(limit)) = (
+                    started.as_mut(),
+                    pfields
+                        .and_then(|fields| json::u64_value(fields, "limit").ok())
+                        .and_then(|limit| usize::try_from(limit).ok()),
+                ) {
+                    started.context_limit = limit.max(crate::context::SMALLEST_LIMIT);
+                }
             }
             "user.message" | "host.note" => {
                 messages.push(Message::user(pstr("text")?));
@@ -337,7 +368,7 @@ fn replay_events(text: &str) -> Result<Replay, EngineError> {
                 // compared with exactly what one recorded before it would have been.
                 investigation.keep_output(&evidence_id, &completion_text);
                 if let Some(requested_call) = requested.get(&call) {
-                    investigation.ledger.completed(
+                    investigation.completed(
                         &evidence_id,
                         requested_call,
                         if ok { None } else { class.or(Some("internal")) },
@@ -622,6 +653,7 @@ pub fn resume_session(
             .map_or_else(|| PathBuf::from("."), PathBuf::from),
         instrument: config.instrument,
     };
+    let dependencies = crate::engine::installed(&engine_config, &copy);
     let deadline = Instant::now() + Duration::from_millis(started.timeout_ms.max(1));
     let opened_with = messages.len();
     let mut engine = Engine {
@@ -641,6 +673,8 @@ pub fn resume_session(
         resume_calls,
         failed_signatures: replay.failed_signatures,
         opened_with,
+        notes: started.notes,
+        dependencies,
         offered: None,
         turns: replay.turns,
         calls: replay.calls,
@@ -659,6 +693,7 @@ pub fn resume_session(
             .map_err(|error| input(format!("cannot reopen the record: {error}")))?;
     }
     announce_resume(&mut engine, verified.events, synthesized)?;
+    engine.bring_dependencies()?;
     engine.checkpoint()?;
     Ok(engine)
 }
@@ -676,7 +711,7 @@ fn read_journal(path: &std::path::Path) -> Result<String, EngineError> {
 /// The system and objective messages, rebuilt from what the record says the session was opened
 /// with -- not from a fresh scan of a source that may have changed since.
 fn opening_messages(started: &Started, inspection: &Inspection) -> Vec<Message> {
-    vec![
+    let mut messages = vec![
         Message::system(crate::prompt::system_v2(
             &started.allow_exec,
             started.allow_write,
@@ -688,7 +723,9 @@ fn opening_messages(started: &Started, inspection: &Inspection) -> Vec<Message> 
             inspection,
             !started.allow_exec.is_empty(),
         )),
-    ]
+    ];
+    messages.extend(started.notes.iter().map(Message::user));
+    messages
 }
 
 /// Record the resume itself, and the answers synthesized for trailing calls, so the next resume

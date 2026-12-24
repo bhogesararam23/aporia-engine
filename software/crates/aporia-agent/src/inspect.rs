@@ -6,7 +6,6 @@
 //! than the read limit produces a truncated summary rather than a claim of completeness.
 
 use crate::json;
-use aporia_sandbox::IGNORED_DIRS;
 use aporia_store::Json;
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -313,8 +312,7 @@ impl Walker {
                 continue;
             }
             if metadata.is_dir() {
-                let name_text: &str = &name.to_string_lossy();
-                if IGNORED_DIRS.contains(&name_text) {
+                if aporia_sandbox::is_left_out(&child) {
                     self.skipped.push(display);
                     continue;
                 }

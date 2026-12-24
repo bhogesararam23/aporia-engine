@@ -9,6 +9,62 @@ those are read later, possibly by another build.
 
 ### Changed behaviour you can see
 
+- **The warning about a name that a write took away is no longer given for a name the file only imported**, or for one
+  that the using file defines itself. JavaScript's `const { a, b } = ...` is understood.
+- **A reply that was cut off no longer ends a session for good (#150).** Its broken tool call stayed in the conversation, and
+  llama.cpp's server refuses every request that holds one, also after a resume. The server is now sent valid JSON in
+  its place; the record keeps what the model sent. The model is told that the reply was too long.
+- **The arguments of old calls count towards the size of a conversation (#149).** In live run 29 they were a
+  third of the request: five versions of a script the model had since replaced. The host counted none of it. Long
+  arguments of earlier calls are now shortened like old tool output, and what the last turn asked for is cut last.
+- **A request that is too long for the model's window is shortened and sent again (#149).** It used to end the session.
+  Older tool output is left out of the conversation, never out of the record, and a resume keeps the smaller limit.
+  The wording of llama.cpp's own server is recognised too.
+- **A failed program that looked one level above the workspace is told so.** A live model imported `../src/x.js` from a
+  script in the project's root and needed four runs to see it. When the workspace has the file, the failure now says
+  how a script in the root reaches it.
+- **A directory that is not there is answered with those that are.** A live model looked for `tests` and `test` in turn,
+  four times, in a package that has neither; the answer now names the directories next to the missing one.
+- **A script that was written and not run is not evidence (#148).** In live run 28 the model's plan named no program, so
+  it was never offered `run_command`, and it reported what its script "shows" without running it. A session that
+  allows a program now offers it after such a plan and asks the person when it is called. A finding that cites only
+  what the agent wrote itself is marked in the report ("CITES ONLY THE AGENT'S OWN CHANGE"), an experiment cannot be
+  finished on it, and an investigation with a change nobody ran does not close without saying so.
+- **The host no longer calls an existing file missing (#147).** Two answers of the form "`x.js` is not a directory"
+  counted as "`x.js` does not exist", and the model was then refused when it tried to read the file.
+- **A text search can name one file.** The agent's `search_text` took only directories, and a live model that asked for
+  one file was told that it "is not a directory", four times.
+- **`--expose-ro` refuses a directory that contains your home directory.** It refused the home itself, and `/home`
+  passed.
+- **A recorded result that was corrected by hand is pointed out (#139).** When an edited JSON file has exactly the names
+  a program printed in the same session, and other values than any run printed, the host's verdict on the changes names
+  them, with the run to compare. It is a note and refuses nothing. In live run 26 the model changed one of two
+  numbers in a stored baseline that way.
+- **Long output keeps its end (#145).** The model was shown the first 2,000 bytes a failing command wrote to stderr,
+  and stdout only when stderr was empty. For a Rust crate with a few dependencies that was a list of `Compiling`
+  lines and no word of the failing tests. A failure now carries both streams, each with its beginning and its end
+  and the number of bytes missing between them, and so does a command that ran out of time.
+- **A project runs with its own dependencies (#140).** Its programs saw the packages of the machine, or none: a
+  Node.js project failed on its first `require`, a Rust one could not resolve a crate, and a Python suite passed
+  against another version than the project's. Programs now get the project's virtual environment, a copy of its
+  `node_modules`, and the crates and Go modules already downloaded, all without writing to yours. What is found is
+  said at the start and with the approval. A package installed with `pip install -e .` is imported from the
+  workspace, so the change is what is tested. Toolchains installed by `nvm`, `pyenv`, `uv` and the like now start.
+  `--no-dependencies` turns it off.
+- **The plan approval said programs see your home directory when they did not.** Inside the private view the home
+  is always an empty one, and it now says so.
+- **A symbolic link no longer stops a session (#141).** One that stays inside the project is a link in the copy, and
+  a change through it is refused with the name of the real file. One that leaves the project is still never
+  followed. It is left out and named at the start, to the model and in the report, and so is a file over the size
+  limit, which also used to end the session. Any directory with a `pyvenv.cfg` counts as a virtual environment.
+- **A source directory called `target` or `venv` is copied (#142).** It was skipped by its name alone. `target` is
+  now build output only beside a manifest that produces one, or when it carries a cache marker.
+- **A program may use every core, and a slow test suite may finish (#143).** The CPU limit of a command was its
+  timeout, whatever the number of cores, so four busy threads were killed after 15 of their 60 seconds. It now
+  counts the cores. A command may ask for up to thirty minutes (was five) and never gets more than the session
+  has left; one that runs out of time is told how much it could have asked for.
+- **An investigation has 80 turns, 160 tool calls and two hours unless told otherwise** (was 32, 64 and ten
+  minutes). Both blind live runs needed 37 to 40 turns and 35 to 85 minutes.
 - **`aporia doctor` says whether a machine is ready, by trying (#137).** It runs each toolchain it finds inside the
   same private view a plan's programs get, finds model servers on this machine, lists a server's models, and asks
   the chosen one for a tool call: a server that chats and never calls a tool looks healthy and gets nowhere.
@@ -459,6 +515,11 @@ those are read later, possibly by another build.
 
 ## Record schemas
 
+- `session.started` gains `notes`, what the model was told about the copy and the installed dependencies before
+  it began, and its `isolation` object `project_dependencies`, each only when there is something to say; a record
+  without the second resumes without them. `sandbox.json` gains `left_out` (`path`, `reason`), only when
+  something was. A new event, `dependencies.copied` (`path`, `files`, `bytes`), records each `node_modules` copied.
+  A plan approval's `child_environment` gains `installed`.
 - The agent journal gains the event `approval.returned` (`kind`, `version`): a plan sent back for changes. It is
   followed by a `plan.decided` refusal of that version and a `user.message`, both as before. An older build
   that resumes such a journal asks about the returned plan again.
@@ -490,6 +551,11 @@ Changes within a schema, with the reader's treatment of records that predate the
   archives and the benchmark's are unchanged (#39). `compare` shows it as present on one side only.
 - **Archive verification** — every file in the archive must be listed in the manifest with a matching
   digest, and a file that is present but unlisted is an integrity problem (#28, #29).
+- **Agent `context.shortened` events** — new, with one field `limit` in bytes: the size the conversation was cut to when
+  the server said it did not fit (#149). A reader from before it ignores the event.
+- **Agent `finding.recorded` events, `cites_only_own_change`** — a finding gained an optional `true`, written only when
+  everything it cites is a call by which the agent itself wrote something (#148). A reader from before it refuses a
+  record that has it.
 - **Agent `finding.recorded` events, `unverified_quantities`** — a finding gained an optional array of the
   quantities it states that appear in none of the evidence it cites, written only when it is non-empty (a
   finding with none records the bytes it always did) and read as empty when absent.

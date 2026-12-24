@@ -9,7 +9,7 @@ use super::result::{ErrorClass, ToolFailure, ToolOutput, ToolResult};
 use super::{Tool, ToolContext, ToolMeta};
 use crate::json;
 use crate::scope::Risk;
-use aporia_sandbox::{IGNORED_DIRS, PathError};
+use aporia_sandbox::PathError;
 use aporia_store::Json;
 use aporia_store::digest::sha256_hex;
 use std::fmt::Write as _;
@@ -151,7 +151,7 @@ impl SearchText {
             meta: ToolMeta::new(
                 "search_text",
                 "Search file contents for a literal substring and return path:line: text. Skips files over 1 MiB. Bounded.",
-                r#"{"type":"object","properties":{"pattern":{"type":"string","minLength":1,"maxLength":256},"path":{"type":"string"},"max_matches":{"type":"integer","minimum":1,"maximum":200},"case_sensitive":{"type":"boolean"}},"required":["pattern"],"additionalProperties":false}"#,
+                r#"{"type":"object","properties":{"pattern":{"type":"string","minLength":1,"maxLength":256},"path":{"type":"string","description":"directory or file to search; default the workspace root"},"max_matches":{"type":"integer","minimum":1,"maximum":200},"case_sensitive":{"type":"boolean"}},"required":["pattern"],"additionalProperties":false}"#,
                 Risk::ReadOnly,
                 OUTPUT_LIMIT,
             ),
@@ -177,8 +177,7 @@ impl Tool for SearchText {
         };
         let start = json::optional_string(fields, "path")?.unwrap_or(".");
         let max = json::optional_u64(fields, "max_matches")?.unwrap_or(50) as usize;
-        let directory = resolve_directory(context, start)?;
-        let (files, scan_truncated) = walk_files(context.sandbox().root(), &directory, SCAN_CAP);
+        let (files, scan_truncated) = files_to_search(context, start)?;
 
         let mut matches: Vec<Json> = Vec::new();
         let mut lines_out = String::new();
@@ -407,15 +406,40 @@ fn map_path_error(error: &PathError, name: &str) -> ToolFailure {
     }
 }
 
+/// The files a text search of `name` reads: one, or everything below a directory.
+fn files_to_search(context: &ToolContext, name: &str) -> Result<(Vec<String>, bool), ToolFailure> {
+    let root = context.sandbox().root();
+    if let Ok(path) = context.sandbox().resolve(name)
+        && path.is_file()
+    {
+        let relative = path.strip_prefix(root).unwrap_or(&path);
+        return Ok((vec![relative.to_string_lossy().replace('\\', "/")], false));
+    }
+    Ok(walk_files(
+        root,
+        &resolve_directory(context, name)?,
+        SCAN_CAP,
+    ))
+}
+
 fn resolve_directory(context: &ToolContext, name: &str) -> Result<PathBuf, ToolFailure> {
     let path = context
         .sandbox()
         .resolve(name)
         .map_err(|error| map_path_error(&error, name))?;
+    if path.is_file() {
+        return Err(ToolFailure::new(
+            ErrorClass::InvalidArguments,
+            format!("`{name}` is a file, not a directory; read_file shows what is in it"),
+        ));
+    }
     if !path.is_dir() {
         return Err(ToolFailure::new(
             ErrorClass::NotFound,
-            format!("`{name}` is not a directory in the workspace"),
+            format!(
+                "`{name}` is not a directory in the workspace. {}",
+                directories_near(context.sandbox().root(), &path)
+            ),
         ));
     }
     Ok(path)
@@ -426,11 +450,15 @@ fn resolve_file(context: &ToolContext, name: &str) -> Result<PathBuf, ToolFailur
         .sandbox()
         .resolve(name)
         .map_err(|error| map_path_error(&error, name))?;
+    if path.is_dir() {
+        return Err(ToolFailure::new(
+            ErrorClass::InvalidArguments,
+            format!("`{name}` is a directory, not a file; list_files shows what is in it"),
+        ));
+    }
     if !path.is_file() {
         let mut message = format!("`{name}` is not a file in the workspace");
-        if path.is_dir() {
-            message.push_str(" (it is a directory; list_files shows what is in it)");
-        } else if let Some(better) = suggest_path(context.sandbox().root(), name) {
+        if let Some(better) = suggest_path(context.sandbox().root(), name) {
             // A model that was handed the project's path on the command line tends to put it in front
             // of every file name, and without a pointer it repeats the same wrong path until its turns
             // run out (seen with a real model, #87). Say what the workspace-relative name is.
@@ -444,6 +472,49 @@ fn resolve_file(context: &ToolContext, name: &str) -> Result<PathBuf, ToolFailur
         return Err(ToolFailure::new(ErrorClass::NotFound, message));
     }
     Ok(path)
+}
+
+/// The directories there are where `missing` was looked for: those directly in its nearest parent that exists.
+/// Live runs 28 and 29 searched `tests` and `test` in turn, four times, in a package that has neither.
+fn directories_near(root: &Path, missing: &Path) -> String {
+    const SHOWN: usize = 12;
+    let parent = missing
+        .ancestors()
+        .skip(1)
+        .find(|path| path.is_dir() && path.starts_with(root))
+        .unwrap_or(root);
+    let (files, _) = walk_files(root, parent, 5_000);
+    let inside = parent.strip_prefix(root).unwrap_or(Path::new(""));
+    let below = inside.to_string_lossy().replace('\\', "/");
+    let prefix = if below.is_empty() {
+        String::new()
+    } else {
+        format!("{below}/")
+    };
+    let found: std::collections::BTreeSet<&str> = files
+        .iter()
+        .filter_map(|file| file.strip_prefix(&prefix)?.split_once('/'))
+        .map(|(directory, _)| directory)
+        .collect();
+    let place = if below.is_empty() {
+        "the workspace root".to_string()
+    } else {
+        format!("`{below}`")
+    };
+    if found.is_empty() {
+        return format!("There are no directories in {place}");
+    }
+    let shown: Vec<String> = found
+        .iter()
+        .take(SHOWN)
+        .map(|directory| format!("`{prefix}{directory}`"))
+        .collect();
+    let more = if found.len() > SHOWN {
+        format!(" and {} more", found.len() - SHOWN)
+    } else {
+        String::new()
+    };
+    format!("The directories in {place} are {}{more}", shown.join(", "))
 }
 
 /// The workspace file the model most likely meant by `name`, which names none: the longest workspace
@@ -494,8 +565,7 @@ pub(super) fn walk_files(root: &Path, directory: &Path, cap: usize) -> (Vec<Stri
                 continue;
             }
             if metadata.is_dir() {
-                let name = entry.file_name();
-                if IGNORED_DIRS.contains(&name.to_string_lossy().as_ref()) {
+                if aporia_sandbox::is_left_out(&entry.path()) {
                     continue;
                 }
                 stack.push(entry.path());
@@ -626,6 +696,26 @@ mod tests {
     }
 
     #[test]
+    fn a_directory_that_is_not_there_is_answered_with_those_that_are() {
+        let (source, _ws, sandbox, instrument) = fixture();
+        let asked = |path: &str| {
+            let arguments = format!(r#"{{"path":"{path}","pattern":"x"}}"#);
+            run_tool(&sandbox, &source.0, &instrument, "search_files", &arguments)
+                .expect_err("missing")
+                .message
+        };
+        let top = asked("tests");
+        assert!(top.contains("in the workspace root are "), "{top}");
+        assert!(top.contains("`src`"), "{top}");
+        assert!(!top.contains("node_modules"), "{top}");
+        let below = asked("src/tests");
+        assert!(
+            below.contains("There are no directories in `src`"),
+            "{below}"
+        );
+    }
+
+    #[test]
     fn reading_returns_content_and_identity_and_refuses_escapes() {
         let (source, _ws, sandbox, instrument) = fixture();
         let output = run_tool(
@@ -717,6 +807,17 @@ mod tests {
         )
         .expect("ok");
         assert!(sensitive.text.contains("no match"));
+        // One file is searched when one is named (live run 27 tried it four times).
+        let one = run_tool(
+            &sandbox,
+            &source.0,
+            &instrument,
+            "search_text",
+            r#"{"pattern":"answer","path":"src/util.py"}"#,
+        )
+        .expect("ok");
+        assert!(one.text.contains("src/util.py:1:"), "{}", one.text);
+        assert!(one.text.contains("scanned 1 files"), "{}", one.text);
     }
 
     #[test]

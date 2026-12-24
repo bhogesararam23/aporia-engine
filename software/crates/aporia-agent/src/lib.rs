@@ -15,6 +15,7 @@
 
 pub mod check;
 pub mod context;
+pub mod dependencies;
 pub mod diff;
 pub mod engine;
 pub mod events;

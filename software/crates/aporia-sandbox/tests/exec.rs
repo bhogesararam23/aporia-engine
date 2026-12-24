@@ -103,7 +103,9 @@ fn output_past_the_cap_is_truncated_but_the_digest_still_covers_it() {
 
     assert_eq!(outcome.status, ExecStatus::Completed, "{outcome:?}");
     assert!(outcome.stdout.truncated, "the cap was not reported");
-    assert_eq!(outcome.stdout.text.len(), 1024);
+    let missing = format!("\n[{} bytes of output not kept]\n", total - 1024);
+    let (head, tail) = outcome.stdout.text.split_once(&missing).expect("the gap");
+    assert_eq!((head.len(), tail.len()), (512, 512));
     assert_eq!(
         outcome.stdout.bytes, total,
         "the count must be of the stream, not the retained prefix"
