@@ -14,6 +14,9 @@ those are read later, possibly by another build.
   the chosen one for a tool call: a server that chats and never calls a tool looks healthy and gets nowhere.
 - **`aporia demo` runs a complete investigation with nothing but the binary** and Python or Node.js: a recorded
   model, and everything else for real. The project and its transcript are built in.
+- **Binaries are built for Linux (x86-64, arm64), macOS (Apple silicon) and Windows**, each unpacked elsewhere and
+  used before it is kept; a version tag puts them in a draft release. The README begins with installing and
+  using, and the instrument has a page of its own.
 - `.aporia/`, the default work directory, ignores itself in git: records hold copies of the project.
 - **A session goes on by itself (#137).** At a terminal it stopped after every model turn until a line was typed,
   so a 37-turn investigation took 37 presses. Now it stops for approvals only; a message or a `/command` typed
@@ -451,6 +454,9 @@ those are read later, possibly by another build.
 
 ## Record schemas
 
+- The agent journal gains the event `approval.returned` (`kind`, `version`): a plan sent back for changes. It is
+  followed by a `plan.decided` refusal of that version and a `user.message`, both as before. An older build
+  that resumes such a journal asks about the returned plan again.
 - `investigation.json`'s `plan` object gains `change_check` (`state`: `unchanged`, `not_run`, `failing`,
   `test_not_run` (with `tests`) or `ran_clean`; `runs`: the programs run since the last change, with their evidence ids), only when something was
   changed. It is derived from the journal, whose events are unchanged; a resume derives the same value.

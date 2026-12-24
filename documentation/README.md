@@ -11,6 +11,7 @@ it carries an explicit implementation-status table so the two are never confused
 | [agent-workflow.md](agent-workflow.md) | the first slice of that product: `aporia investigate`, providers, permissions, the sandbox, exit codes, the record and its limits |
 | [agent-workbench.md](agent-workbench.md) | the v0.2 application: `aporia agent`, the interactive session, the tool registry, the approved scope, the experiment backlog, the record and the demonstration |
 | [iterative-agent-spec.md](iterative-agent-spec.md) | the v0.2 contract: the gap audit of the first slice, the architecture decisions, the end-to-end workflow specification, the acceptance criteria, and which milestones are implemented |
+| [instrument.md](instrument.md) | the instrument by itself: `run`, `replay`, `report`, `compare` and `bench`, the model language, the research question and its measured answer |
 | [architecture.md](architecture.md) | how a model becomes a Trust Atlas: A-IR, execution, the five evidence channels, calibration and fusion, the atlas and its labelling policy, the adaptive search, minimisation — and the application layer that calls the instrument |
 | [adapter-protocol.md](adapter-protocol.md) | the contract an external program has to satisfy — one JSON object per line each way, and what every kind of failure means |
 | [reproducibility.md](reproducibility.md) | the archive as an artifact: what it holds, why each field earns its place, integrity versus reproduction, what `compare` will say, how a measurement is named |
@@ -30,16 +31,15 @@ At the repository root, [`../CONTRIBUTING.md`](../CONTRIBUTING.md) is the short 
 
 Outside this directory, two documents carry the evidence:
 
-- [`../README.md`](../README.md) — what the project is, how to build and run it, and the measured answer
-  in one paragraph.
+- [`../README.md`](../README.md) — what the project is, how to install it and how to use it on a project.
 - [`../software/benchmarks/results/README.md`](../software/benchmarks/results/README.md) — the
   measurements themselves: fifteen runs, what each change did, where the method loses, and the
   places where it corrected an earlier claim of its own against the data.
 
 ## Reading order
 
-To use it: the root README, then `agent-workflow.md` for the agent command, then `adapter-protocol.md`
-if a program is involved.
+To use it: the root README, then `agent-workbench.md` for the agent; `instrument.md` for the instrument, and
+`adapter-protocol.md` if a program of yours does its arithmetic.
 
 To judge it: `product-charter.md` for what the product claims to be, then `prior-work.md`, then
 `limitations.md`, then the results README. The charter decides the product's bar; the literature position

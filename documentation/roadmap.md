@@ -28,6 +28,9 @@ integrity check of the record (`software/crates/aporia-cli/tests/agent_*.rs`).
       the host's checks and the demonstrations themselves, which told the agent the answer until run 25 (#136).
       **Run 25 was blind**: a 30B model at 2 bits, on four CPU cores, found the defect, fixed it and measured the
       fix (see [live-model.md](live-model.md)). One run, one model, one project: an observation, not a rate.
+- [x] first use (#137): `aporia doctor`, `aporia demo`, a session that runs by itself and stops only to ask, a plan
+      that can be sent back, records named by id, and binaries built, unpacked and used on four platforms by
+      `.github/workflows/release.yml`. Open: publishing a release, and somebody else using it.
 - [ ] a blind fix in the Node.js and Rust demonstrations, and enough different runs for a rate. A finding's quantities are
       checked against the evidence it cites (#129); a check for invented *content* without numbers is a research
       question.
