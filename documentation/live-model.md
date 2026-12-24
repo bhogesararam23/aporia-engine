@@ -178,13 +178,15 @@ so the gap that let the defect through is still open. The host's verdict says wh
 - **A small model.** The 4B model never got a plan approved without the plan deadline, and its one change (run 15)
   broke the experiment.
 - **A hosted model.** No vendor's endpoint has been used; every run here is a local server.
-- **The Node.js and Rust demonstrations** have not been run with a live model.
+- **A fix in Node.js or Rust.** Those demonstrations have had one live run each (17 and 18, the 4B model, not
+  blind); both got a plan approved and ended on the server's window before any fix.
 - **That a closed investigation is a correct one.** In runs 22 to 24 a model wrote a test that failed and did not
   run it. The host now insists that it is run. It cannot tell whether a test, or a fix, is the right one.
 
 ## Next
 
-The Node.js and Rust demonstrations, blind, with this model; the same run repeated, for a rate; a hosted model
+The Node.js and Rust demonstrations, blind, with this model; more projects or a sampling temperature
+above 0, for a rate (at temperature 0 run 16 repeated run 15 to the byte, so repetition alone gives none); a hosted model
 (any OpenAI-compatible endpoint: `live-model.sh`). And a check for the thing the quantity check cannot see: a finding whose *claims*
 about a file are not in what the model read (run 2). That needs a comparison of statements with text, which
 is a research question, not a patch.
