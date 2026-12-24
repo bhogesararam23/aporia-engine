@@ -204,6 +204,13 @@ pub fn connect(host: &str, port: u16, deadline: Instant) -> Result<Deadlined, Pr
     )))
 }
 
+/// Whether an error is about streaming. Gateways speak of an "upstream" that failed, which is not.
+fn refuses_to_stream(body: &str) -> bool {
+    body.to_ascii_lowercase()
+        .replace("upstream", "")
+        .contains("stream")
+}
+
 /// Ask for a reply: streamed, unless this server is known to refuse that (`streams`). `send` makes one
 /// request with the body it is given.
 ///
@@ -223,7 +230,7 @@ pub fn ask(
         // Older llama.cpp servers do not stream tool calls, and some hosted models want an account to be
         // verified first. Both say so, and answer in one piece.
         Err(ProviderError::Status(400 | 403 | 422 | 500 | 501, body))
-            if body.to_ascii_lowercase().contains("stream") =>
+            if refuses_to_stream(body) =>
         {
             *streams = false;
         }

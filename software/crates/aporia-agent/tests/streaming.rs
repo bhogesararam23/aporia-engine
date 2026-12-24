@@ -279,3 +279,14 @@ fn a_finished_reply_does_not_wait_for_the_server_to_hang_up() {
     assert!(started.elapsed() < Duration::from_secs(10));
     server.join().expect("server");
 }
+
+#[test]
+fn a_gateway_whose_upstream_failed_has_not_refused_to_stream() {
+    let (answer, requests) = ask(vec![plain(
+        "500 Internal Server Error",
+        r#"{"error":"upstream connect error"}"#,
+    )]);
+    let error = answer.expect_err("an error");
+    assert!(matches!(error, ProviderError::Status(500, _)), "{error:?}");
+    assert_eq!(requests.len(), 1);
+}
