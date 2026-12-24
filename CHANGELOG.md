@@ -9,6 +9,10 @@ those are read later, possibly by another build.
 
 ### Changed behaviour you can see
 
+- **Documentation for somebody who is new here**, with pictures and recordings of real runs: getting started, the whole
+  command line, troubleshooting, a glossary and diagrams of how the parts fit. Tests keep links, pictures, flags and the
+  crate diagram true. `aporia demo` now says that no model is running and that its replies are a script; it called them
+  a recording.
 - **A patch no longer undoes what you changed in the meantime.** `aporia agent diff` and `export` compared the
   investigation's copy with the project as it is now, so a line you edited after the run came out as a change of the
   agent's, and with the project moved away every changed file looked new. They now compare with the files that were
