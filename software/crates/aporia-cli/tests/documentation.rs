@@ -170,7 +170,7 @@ fn the_index_lists_every_page() {
     {
         let name = page.file_name().to_string_lossy().into_owned();
         assert!(
-            !Path::new(&name).extension().is_some_and(|e| e == "md")
+            Path::new(&name).extension().is_none_or(|e| e != "md")
                 || name == "README.md"
                 || index.contains(&format!("]({name}")),
             "documentation/README.md does not list {name}"
