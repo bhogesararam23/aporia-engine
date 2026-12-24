@@ -358,3 +358,121 @@ fn a_failing_suite_says_what_failed_however_long_its_build_was() {
         assert!(ran.len() < 8000, "{}", ran.len());
     }
 }
+
+/// Run one real command in `directory` and require that it worked.
+fn fetch(directory: &Path, argv: &[&str]) {
+    std::fs::create_dir_all(directory).expect("directory");
+    let output = std::process::Command::new(argv[0])
+        .args(&argv[1..])
+        .current_dir(directory)
+        .output()
+        .unwrap_or_else(|error| panic!("{argv:?}: {error}"));
+    assert!(
+        output.status.success(),
+        "{argv:?}: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+}
+
+/// One command given to the model's scripted stand-in, and what it was answered.
+fn answered(project: &Path, argv: &[&str]) -> String {
+    let words: Vec<String> = argv.iter().map(|word| format!("{word:?}")).collect();
+    let ended = investigate(
+        project,
+        &[argv[0]],
+        &[(
+            "run_command",
+            format!(r#"{{"argv":[{}],"timeout_ms":300000}}"#, words.join(",")),
+        )],
+    );
+    ended.read("run_command").join("\n")
+}
+
+// The three below fetch published packages, each with the ordinary tool of its registry, and run them through
+// the binary without the network. By hand:
+// `cargo test --release -p aporia-cli --test ordinary_project -- --ignored`
+
+#[test]
+#[ignore = "needs the internet and python"]
+fn a_real_python_package_runs_its_own_tests() {
+    let temp = Temp::new("pypi");
+    let archive = [
+        "pip",
+        "download",
+        "--no-deps",
+        "--no-binary=:all:",
+        "uncertainties==3.2.2",
+    ];
+    fetch(temp.path(), &archive);
+    fetch(temp.path(), &["tar", "xzf", "uncertainties-3.2.2.tar.gz"]);
+    let project = temp.path().join("uncertainties-3.2.2");
+    fetch(&project, &["python3", "-m", "venv", ".venv"]);
+    fetch(
+        &project,
+        &[
+            ".venv/bin/pip",
+            "install",
+            "-q",
+            "-e",
+            ".",
+            "pytest",
+            "numpy",
+        ],
+    );
+
+    let ran = answered(&project, &["pytest", "-q", "-W", "ignore"]);
+    assert!(ran.contains(" passed in "), "{ran}");
+    let place = answered(
+        &project,
+        &[
+            "python",
+            "-c",
+            "import uncertainties, numpy; print(uncertainties.__file__, numpy.__file__)",
+        ],
+    );
+    let (ours, theirs) = place
+        .split_once("stdout:\n")
+        .and_then(|(_, paths)| paths.trim().split_once(' '))
+        .unwrap_or_else(|| panic!("{place}"));
+    assert!(ours.contains("/workspace/uncertainties/"), "{ours}");
+    assert!(theirs.contains("/.venv/lib/"), "{theirs}");
+}
+
+#[test]
+#[ignore = "needs the internet and node"]
+fn a_real_node_package_is_found() {
+    let temp = Temp::new("npm");
+    let project = temp.path().join("project");
+    write(
+        &project.join("package.json"),
+        r#"{"name":"project","private":true}"#,
+    );
+    fetch(
+        &project,
+        &["npm", "install", "--silent", "simple-statistics@7.9.3"],
+    );
+    write(
+        &project.join("check.js"),
+        "console.log('mean', require('simple-statistics').mean([1, 2, 6]));\n",
+    );
+    let ran = answered(&project, &["node", "check.js"]);
+    assert!(ran.contains("mean 3"), "{ran}");
+}
+
+#[test]
+#[ignore = "needs the internet and cargo"]
+fn a_real_crate_is_built_without_the_network() {
+    let temp = Temp::new("crates");
+    let project = temp.path().join("project");
+    write(
+        &project.join("Cargo.toml"),
+        "[package]\nname = \"project\"\nversion = \"0.0.0\"\nedition = \"2021\"\n[dependencies]\napprox = \"0.5\"\n[workspace]\n",
+    );
+    write(
+        &project.join("src/lib.rs"),
+        "#[test]\nfn close() {\n    approx::assert_relative_eq!(0.1 + 0.2, 0.3);\n}\n",
+    );
+    fetch(&project, &["cargo", "fetch", "--quiet"]);
+    let ran = answered(&project, &["cargo", "test", "--lib"]);
+    assert!(ran.contains("1 passed; 0 failed"), "{ran}");
+}
