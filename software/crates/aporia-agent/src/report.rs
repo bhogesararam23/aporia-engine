@@ -564,30 +564,7 @@ pub fn render_v2_report(summary: &V2Summary<'_>) -> String {
 
     v2_counts(&mut out, summary);
 
-    out.push_str("\n## Findings\n\n");
-    if summary.findings.is_empty() {
-        out.push_str("No findings were recorded.\n");
-    } else {
-        for finding in summary.findings {
-            let _ = writeln!(
-                out,
-                "- [{} / {}] {} (evidence: {})",
-                finding.kind.as_str(),
-                finding.severity.as_str(),
-                finding.text,
-                finding.evidence.join(", ")
-            );
-            let _ = writeln!(out, "  uncertainty: {}", finding.uncertainty);
-            if !finding.unverified.is_empty() {
-                let _ = writeln!(
-                    out,
-                    "  NOT FOUND IN THE CITED EVIDENCE: {} (the host compared the finding's numbers with the evidence it cites; these appear in none of it)",
-                    finding.unverified.join(", ")
-                );
-            }
-        }
-    }
-
+    v2_findings(&mut out, summary.findings);
     v2_backlog(&mut out, &summary.experiments);
 
     if !summary.notes.is_empty() {
@@ -685,6 +662,38 @@ fn v2_counts(out: &mut String, summary: &V2Summary<'_>) {
         summary.artifacts.len(),
         summary.changes.len()
     );
+}
+
+/// The findings, with what the host noticed about the evidence each one cites.
+fn v2_findings(out: &mut String, findings: &[crate::plan::Finding]) {
+    out.push_str("\n## Findings\n\n");
+    if findings.is_empty() {
+        out.push_str("No findings were recorded.\n");
+    } else {
+        for finding in findings {
+            let _ = writeln!(
+                out,
+                "- [{} / {}] {} (evidence: {})",
+                finding.kind.as_str(),
+                finding.severity.as_str(),
+                finding.text,
+                finding.evidence.join(", ")
+            );
+            let _ = writeln!(out, "  uncertainty: {}", finding.uncertainty);
+            if !finding.unverified.is_empty() {
+                let _ = writeln!(
+                    out,
+                    "  NOT FOUND IN THE CITED EVIDENCE: {} (the host compared the finding's numbers with the evidence it cites; these appear in none of it)",
+                    finding.unverified.join(", ")
+                );
+            }
+            if finding.own_change {
+                out.push_str(
+                    "  CITES ONLY THE AGENT'S OWN CHANGE: that shows what was written, not what happens when it runs\n",
+                );
+            }
+        }
+    }
 }
 
 /// The backlog section: every item with its method and success criterion, not just its title.

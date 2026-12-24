@@ -289,3 +289,69 @@ fn an_update_of_an_unknown_experiment_is_a_not_found_failure() {
     .expect_err("unknown item");
     assert_eq!(failure.class, aporia_agent::tools::ErrorClass::NotFound);
 }
+
+#[test]
+fn an_experiment_is_not_finished_by_the_writing_of_its_script() {
+    let source = Temp::new("src-own");
+    fs::write(source.path().join("a.txt"), b"a").expect("file");
+    let workspace = Temp::new("ws-own");
+    let (sandbox, _) =
+        Sandbox::create(source.path(), &workspace.path().join("copy")).expect("sandbox");
+    let instrument = std::env::current_exe().expect("exe");
+    let mut registry = Registry::new();
+    control::register(&mut registry).expect("control tools");
+    let mut session = TestSession {
+        investigation: Investigation::default(),
+        events: Vec::new(),
+    };
+    session.investigation.add_evidence("invocation", "a run");
+    let cancel = AtomicBool::new(false);
+    {
+        let mut context = ToolContext::new(&sandbox, source.path(), &instrument, None, &cancel)
+            .with_session(&mut session);
+        dispatch(
+            &registry,
+            &mut context,
+            &call("c1", "propose_experiment", PROPOSAL),
+        )
+        .expect("propose");
+    }
+
+    // Writing a script is not a result either: it shows what the script says (live run 28).
+    for (id, class) in [("I2", None), ("I3", Some("denied"))] {
+        session
+            .investigation
+            .add_evidence("invocation", "write_file");
+        let written = call(id, "write_file", "{}");
+        session.investigation.completed(id, &written, class, "");
+    }
+    // The call that failed is an observation: it shows the failure.
+    let own = |ids: &[&str]| session.investigation.only_own_changes(ids.iter().copied());
+    assert_eq!(
+        [own(&["I2"]), own(&["I3"]), own(&["I1", "I2"]), own(&[])],
+        [true, false, false, false]
+    );
+    {
+        let mut context = ToolContext::new(&sandbox, source.path(), &instrument, None, &cancel)
+            .with_session(&mut session);
+        let failure = dispatch(
+            &registry,
+            &mut context,
+            &call(
+                "c3b",
+                "update_experiment",
+                r#"{"id":"X1","status":"completed","result":"the script shows it [I2]"}"#,
+            ),
+        )
+        .expect_err("only the model's own change");
+        assert!(
+            failure.message.contains("I2 is where you wrote something"),
+            "{}",
+            failure.message
+        );
+    }
+    assert_eq!(
+        session.investigation.experiment("X1").expect("X1").status,
+        ExperimentStatus::Proposed
+    );
+}

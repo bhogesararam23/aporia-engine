@@ -675,6 +675,9 @@ impl Tool for RecordFinding {
                 &[investigation.objective.as_str()],
             );
         }
+        finding.own_change =
+            investigation.only_own_changes(finding.evidence.iter().map(String::as_str));
+        let own_change = finding.own_change.then(|| finding.evidence.join(", "));
         let number = investigation.findings.len() + 1;
         // Said once for each quantity. Asking again makes a diligent model record the finding again, which is
         // flagged again (run 22 did it five times); the flag itself is on every finding that earns it.
@@ -697,6 +700,12 @@ impl Tool for RecordFinding {
                 message,
                 ", but these quantities appear in none of the evidence it cites: {}. The finding stands and the report marks them. If a number came from somewhere else, cite that next time; if you derived it, nothing more is needed. Go on with the work.",
                 unverified.join(", ")
+            );
+        }
+        if let Some(cited) = own_change {
+            let _ = write!(
+                message,
+                ". It cites only what you wrote yourself ({cited}), which shows what a file says and not what the program does, and the report marks it so. If it states a result, run the program and record what it printed."
             );
         }
         Ok(ToolOutput::text(message))
@@ -863,17 +872,23 @@ impl Tool for UpdateExperiment {
             ExperimentStatus::Completed | ExperimentStatus::Failed | ExperimentStatus::Inconclusive
         ) {
             let known = session.investigation().evidence_ids();
-            let cites = updated
+            let cited: Vec<&str> = updated
                 .result
                 .as_deref()
                 .unwrap_or("")
                 .split(|c: char| !c.is_ascii_alphanumeric())
-                .any(|token| known.contains(token));
-            if !cites {
-                return Err(ToolFailure::new(
-                    ErrorClass::InvalidArguments,
-                    cite_in_result(&session.investigation().evidence),
-                ));
+                .filter(|token| known.contains(token))
+                .collect();
+            let investigation = session.investigation();
+            if cited.is_empty() || investigation.only_own_changes(cited.iter().copied()) {
+                let mut reason = cite_in_result(&investigation.evidence);
+                if !cited.is_empty() {
+                    reason = format!(
+                        "{} is where you wrote something, which does not show what happens when it runs; {reason}",
+                        cited.join(", ")
+                    );
+                }
+                return Err(ToolFailure::new(ErrorClass::InvalidArguments, reason));
             }
         }
         session
@@ -1043,11 +1058,14 @@ impl Tool for Finish {
         let next_steps = list(fields, "next_steps")?;
         let unresolved = list(fields, "unresolved")?;
         // A closing summary is held to what the host saw after the last change (see `crate::check`).
+        // What the session allows counts, and not only what the plan asked for: a program the plan forgot can
+        // still be asked for, and a change nobody ran is not excused by the plan's not planning to.
+        let session_can_run = !session.limits().allow_exec.is_empty();
         let investigation = session.investigation();
         let can_run = investigation
             .scope
             .as_ref()
-            .is_some_and(|scope| !scope.allow_exec.is_empty());
+            .is_some_and(|scope| session_can_run || !scope.allow_exec.is_empty());
         let refusal =
             investigation
                 .ledger

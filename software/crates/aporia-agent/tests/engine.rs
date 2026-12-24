@@ -93,7 +93,7 @@ fn engine_with_turns(
 fn run_to_end(engine: &mut Engine) -> Outcome {
     match engine.resume().expect("resume") {
         Wait::Done(outcome) => outcome,
-        Wait::Approval(_) => panic!("the auto controller should have decided"),
+        Wait::Approval(request) => panic!("the auto controller should have decided: {request:?}"),
     }
 }
 
@@ -1441,4 +1441,106 @@ fn a_file_that_was_taken_for_a_directory_is_not_called_missing() {
     assert!(journal.contains("the rule may be biased"), "{journal}");
     assert!(journal.contains("made since"), "{journal}");
     assert!(!journal.contains("was reported missing"), "{journal}");
+}
+
+#[cfg(unix)]
+#[test]
+fn a_plan_that_names_no_program_can_still_ask_for_one_and_an_unrun_script_shows_nothing() {
+    // Live run 28: the plan's scope named no program although the session allowed one. The model wrote a
+    // script, never ran it, and reported what it "shows", citing the call that wrote it.
+    let source = project();
+    let workdir = Temp::new("work-unrun");
+    let one = |id: &str, tool: &str, arguments: &str| {
+        ModelResponse::calls(vec![call(id, tool, arguments)])
+    };
+    let finding = |id: &str, cited: &str| {
+        one(
+            id,
+            "record_finding",
+            &format!(
+                r#"{{"kind":"observation","severity":"info","text":"the script shows the rule is right","evidence":["{cited}"],"uncertainty":"low"}}"#
+            ),
+        )
+    };
+    let finish = |id: &str| {
+        one(
+            id,
+            "finish",
+            r#"{"summary":"done","next_steps":[],"unresolved":[]}"#,
+        )
+    };
+    let mut plan = plan_call();
+    plan.arguments = plan
+        .arguments
+        .replace("\"allow_write\":false", "\"allow_write\":true");
+    let run = |id: &str| one(id, "run_command", r#"{"argv":["cat","check.txt"]}"#);
+    let responses = vec![
+        ModelResponse::calls(vec![plan]),
+        one(
+            "w",
+            "write_file",
+            r#"{"path":"check.txt","content":"measured\n"}"#,
+        ),
+        finding("f1", "I2"),
+        finish("early"),
+        run("r1"),
+        run("r2"),
+        finding("f2", "I6"),
+        finish("late"),
+    ];
+    let config = EngineConfig {
+        source: source.0.clone(),
+        objective: "find out whether the rule is biased".to_string(),
+        provider: Box::new(ScriptedProvider::from_responses(responses)),
+        allow_exec: vec!["cat".to_string()],
+        allow_write: true,
+        max_turns: 16,
+        max_tool_calls: 64,
+        total_timeout_ms: 120_000,
+        workdir: workdir.0.clone(),
+        instrument: std::env::current_exe().expect("exe"),
+        private_home: false,
+        isolation: aporia_agent::isolation::IsolationConfig::degraded(),
+        context_limit: aporia_agent::context::CONTEXT_LIMIT,
+    };
+    let mut registry = registry();
+    aporia_agent::tools::edit::register(&mut registry).expect("edit tools");
+    let mut engine = Engine::start(
+        config,
+        Box::new(aporia_agent::engine::AutoApprove),
+        registry,
+    )
+    .expect("engine");
+    // A request for a program is handed to the caller first; the next step puts it to the controller.
+    let mut asked = 0;
+    let outcome = loop {
+        match engine.resume().expect("resume") {
+            Wait::Done(outcome) => break outcome,
+            Wait::Approval(_) => asked += 1,
+        }
+    };
+    assert_eq!((outcome, asked), (Outcome::Completed, 1));
+
+    let journal = only_journal(&workdir);
+    assert!(journal.contains("It named no program to run"), "{journal}");
+    assert!(journal.contains("nothing has been run since"), "{journal}");
+    assert!(journal.contains("\"scope.expanded\""), "{journal}");
+    let findings = engine.investigation().findings.clone();
+    assert_eq!(
+        findings.iter().map(|f| f.own_change).collect::<Vec<_>>(),
+        [true, false],
+        "{findings:?}"
+    );
+    // The mark survives the record, and a finding without it is written as it always was.
+    for finding in &findings {
+        let json = finding.to_json();
+        assert_eq!(
+            json.to_pretty().contains("cites_only_own_change"),
+            finding.own_change
+        );
+        assert_eq!(
+            &aporia_agent::plan::Finding::from_json(&json).expect("finding"),
+            finding
+        );
+    }
 }

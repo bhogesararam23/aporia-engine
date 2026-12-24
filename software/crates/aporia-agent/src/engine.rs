@@ -23,6 +23,7 @@ use crate::tools::{
 };
 use aporia_sandbox::{CopyReport, Sandbox};
 use aporia_store::Json;
+use std::fmt::Write as _;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -1148,10 +1149,11 @@ impl Engine {
             Some(Risk::WorkspaceWrite) => {
                 self.scope.as_ref().is_some_and(|scope| scope.allow_write)
             }
-            Some(Risk::Execute) => self
-                .scope
-                .as_ref()
-                .is_some_and(|scope| !scope.allow_exec.is_empty()),
+            // Also when the plan named no program and the session allows one: calling it is how the model
+            // asks, and a tool it is not offered is one it does not know to ask for (live run 28).
+            Some(Risk::Execute) => self.scope.as_ref().is_some_and(|scope| {
+                !scope.allow_exec.is_empty() || !self.config.allow_exec.is_empty()
+            }),
             None => false,
         }
     }
@@ -1415,6 +1417,22 @@ impl Engine {
         })
     }
 
+    /// What the model is told when a plan is approved. A plan that names no program can still ask for one the
+    /// session allows; live run 28 did not know that.
+    fn approval_note(&self, version: u64, names_no_program: bool) -> String {
+        let mut note = format!(
+            "Plan version {version} is approved. The tools its scope permits are now available."
+        );
+        if names_no_program && !self.config.allow_exec.is_empty() {
+            let _ = write!(
+                note,
+                " It named no program to run, so nothing it does can be measured yet. This session allows `{}`: call run_command when you need it, and the person is asked.",
+                self.config.allow_exec.join("`, `")
+            );
+        }
+        note
+    }
+
     /// Apply an approved plan or an approved expansion.
     fn apply_approval(&mut self, request: &ApprovalRequest) -> Result<(), EngineError> {
         let detail = crate::json::fields(&request.detail);
@@ -1502,6 +1520,7 @@ impl Engine {
             };
             self.investigation.scope = Some(scope.clone());
             self.investigation.approved_version = Some(version);
+            let names_no_program = scope.allow_exec.is_empty();
             self.scope = Some(scope);
             self.phase = Phase::Working;
             self.journal(
@@ -1511,9 +1530,7 @@ impl Engine {
                     ("decision", Json::text("approve")),
                 ]),
             )?;
-            self.host_note(format!(
-                "Plan version {version} is approved. The tools its scope permits are now available."
-            ))?;
+            self.host_note(self.approval_note(version, names_no_program))?;
             self.bring_dependencies()?;
         }
         Ok(())

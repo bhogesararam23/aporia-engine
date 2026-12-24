@@ -537,9 +537,25 @@ pub struct Investigation {
     pub ledger: crate::check::Ledger,
     /// The JSON objects programs printed, with the evidence id of the run. In memory only, like the ledger.
     pub printed: Vec<(String, Json)>,
+    /// The successful calls by which the model wrote something. In memory only, like the ledger.
+    pub written: std::collections::BTreeSet<String>,
     pub turns: u64,
     pub calls: u64,
 }
+
+/// The tools by which the model writes something: a file of the workspace, or its own notes.
+const WRITES: &[&str] = &[
+    "write_file",
+    "edit_file",
+    "delete_file",
+    "revert_file",
+    "propose_plan",
+    "revise_plan",
+    "record_finding",
+    "propose_experiment",
+    "update_experiment",
+    "update_task",
+];
 
 impl Investigation {
     /// Record a change to the workspace. The only way one is added, so that what ran before it can never
@@ -566,6 +582,9 @@ impl Investigation {
         {
             self.printed.push((invocation.to_string(), object));
         }
+        if class.is_none() && WRITES.contains(&call.name.as_str()) {
+            self.written.insert(invocation.to_string());
+        }
         self.ledger.completed(invocation, call, class, text);
     }
 
@@ -591,6 +610,16 @@ impl Investigation {
     #[must_use]
     pub fn change_check(&self) -> crate::check::ChangeCheck {
         self.ledger.check(&self.changes)
+    }
+
+    /// Whether every one of these evidence ids is a call by which the model wrote something: a file of the
+    /// workspace, or its own notes. None of them is an observation. In live run 28 a model wrote a script,
+    /// never ran it, and reported what it "shows" with the writing of it as the evidence. A call that failed
+    /// is an observation: it shows the failure.
+    #[must_use]
+    pub fn only_own_changes<'a>(&self, ids: impl IntoIterator<Item = &'a str>) -> bool {
+        let mut ids = ids.into_iter().peekable();
+        ids.peek().is_some() && ids.all(|id| self.written.contains(id))
     }
 
     /// Record an evidence item and return its id. Ids are `F<n>` for inspection facts, `I<n>`

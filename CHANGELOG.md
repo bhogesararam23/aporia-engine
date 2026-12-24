@@ -9,6 +9,11 @@ those are read later, possibly by another build.
 
 ### Changed behaviour you can see
 
+- **A script that was written and not run is not evidence (#148).** In live run 28 the model's plan named no program, so
+  it was never offered `run_command`, and it reported what its script "shows" without running it. A session that
+  allows a program now offers it after such a plan and asks the person when it is called. A finding that cites only
+  what the agent wrote itself is marked in the report ("CITES ONLY THE AGENT'S OWN CHANGE"), an experiment cannot be
+  finished on it, and an investigation with a change nobody ran does not close without saying so.
 - **The host no longer calls an existing file missing (#147).** Two answers of the form "`x.js` is not a directory"
   counted as "`x.js` does not exist", and the model was then refused when it tried to read the file.
 - **A text search can name one file.** The agent's `search_text` took only directories, and a live model that asked for
@@ -530,6 +535,9 @@ Changes within a schema, with the reader's treatment of records that predate the
   archives and the benchmark's are unchanged (#39). `compare` shows it as present on one side only.
 - **Archive verification** — every file in the archive must be listed in the manifest with a matching
   digest, and a file that is present but unlisted is an integrity problem (#28, #29).
+- **Agent `finding.recorded` events, `cites_only_own_change`** — a finding gained an optional `true`, written only when
+  everything it cites is a call by which the agent itself wrote something (#148). A reader from before it refuses a
+  record that has it.
 - **Agent `finding.recorded` events, `unverified_quantities`** — a finding gained an optional array of the
   quantities it states that appear in none of the evidence it cites, written only when it is non-empty (a
   finding with none records the bytes it always did) and read as empty when absent.

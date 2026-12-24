@@ -643,6 +643,9 @@ pub struct Finding {
     /// [`crate::grounding`]). Empty when every quantity was found, or when the evidence could not be
     /// compared. Recorded and reported, never a reason to refuse the finding.
     pub unverified: Vec<String>,
+    /// Whether all it cites is what the model itself wrote. That shows what a file says and not what the
+    /// program does. The host's judgement, like `unverified`, and no reason to refuse either.
+    pub own_change: bool,
 }
 
 impl Finding {
@@ -666,6 +669,9 @@ impl Finding {
                 Json::Arr(self.unverified.iter().map(Json::text).collect()),
             ));
         }
+        if self.own_change {
+            fields.push(("cites_only_own_change", Json::Bool(true)));
+        }
         Json::object(fields)
     }
 
@@ -682,6 +688,7 @@ impl Finding {
                 "evidence",
                 "uncertainty",
                 "unverified_quantities",
+                "cites_only_own_change",
             ],
         )?;
         let kind_text = json::string(fields, "kind")?;
@@ -702,6 +709,8 @@ impl Finding {
             } else {
                 Vec::new()
             },
+            own_change: json::field(fields, "cites_only_own_change").and_then(Json::as_bool)
+                == Some(true),
         })
     }
 }
@@ -742,5 +751,6 @@ pub fn parse_finding(value: &Json, known: &BTreeSet<String>) -> Result<Finding, 
         uncertainty,
         // The host sets this after comparing with the evidence; a model cannot claim it.
         unverified: Vec::new(),
+        own_change: false,
     })
 }
