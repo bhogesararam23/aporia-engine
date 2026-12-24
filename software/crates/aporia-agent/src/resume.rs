@@ -208,6 +208,8 @@ struct Replay {
     turns: usize,
     calls: usize,
     phase: Phase,
+    /// Why the last reply was cut off, when the model has not been told yet.
+    cut: Option<String>,
 }
 
 /// Replay every journal event into the state the live engine would have held. Unknown kinds are
@@ -228,6 +230,7 @@ fn replay_events(text: &str) -> Result<Replay, EngineError> {
     let mut failed_signatures: BTreeMap<String, u32> = BTreeMap::new();
     let mut turns = 0usize;
     let mut unanswered = false;
+    let mut cut: Option<String> = None;
     let mut calls = 0usize;
     let mut phase = Phase::Inspecting;
 
@@ -276,11 +279,17 @@ fn replay_events(text: &str) -> Result<Replay, EngineError> {
                     turns += 1;
                 }
                 unanswered = true;
+                // The note about it was written before this request.
+                cut = None;
             }
             "model.response" => {
                 unanswered = false;
                 let content = pfields
                     .and_then(|fields| json::optional_string(fields, "content").ok())
+                    .flatten()
+                    .map(str::to_string);
+                cut = pfields
+                    .and_then(|fields| json::optional_string(fields, "cut").ok())
                     .flatten()
                     .map(str::to_string);
                 let mut tool_calls = Vec::new();
@@ -301,7 +310,7 @@ fn replay_events(text: &str) -> Result<Replay, EngineError> {
                     }
                 }
                 messages.push(Message::assistant(
-                    content.unwrap_or_default(),
+                    crate::context::kept_text(content, cut.is_some()),
                     tool_calls.clone(),
                 ));
                 if tool_calls.is_empty() {
@@ -534,6 +543,7 @@ fn replay_events(text: &str) -> Result<Replay, EngineError> {
         turns,
         calls,
         phase,
+        cut,
     })
 }
 
@@ -681,6 +691,8 @@ pub fn resume_session(
         phase: replay.phase,
         status: SessionStatus::Active,
         failure: None,
+        cut: replay.cut,
+        written: 0,
         deadline,
         cancel: Arc::new(AtomicBool::new(false)),
         started: started.opened,

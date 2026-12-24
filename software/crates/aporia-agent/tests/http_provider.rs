@@ -101,7 +101,7 @@ fn the_request_is_openai_shaped_and_a_tool_call_is_decoded() {
     );
     assert!(sent.contains("Content-Type: application/json"), "{sent}");
     assert!(sent.contains(r#""model":"test-model""#), "{sent}");
-    assert!(sent.contains(r#""stream":false"#), "{sent}");
+    assert!(sent.contains(r#""stream":true"#), "{sent}");
     assert!(sent.contains(r#""tools":[{"type":"function""#), "{sent}");
     assert!(sent.contains(r#""role":"system""#), "{sent}");
 }

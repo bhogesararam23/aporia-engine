@@ -1,9 +1,10 @@
 //! The OpenAI-compatible wire shape, shared by the plain-HTTP and HTTPS providers.
 //!
-//! One request, one `Content-Length` response, no chunked transfer. The encoding and decoding
-//! live here so the two transports cannot drift apart; only the way a byte stream is obtained
-//! differs between them.
+//! One request and one response, read as it is written when the server streams it (`stream.rs`).
+//! The encoding and decoding live here so the two transports cannot drift apart; only the way a byte
+//! stream is obtained differs between them.
 
+use super::stream::{CUT_BY_SERVER, Pieces, read_reply};
 use super::{ModelRequest, ModelResponse, ProviderError, Role, ToolCall};
 use crate::json;
 use aporia_store::Json;
@@ -16,6 +17,7 @@ use std::time::{Duration, Instant};
 pub const MAX_HEADER_BYTES: usize = 64 * 1024;
 pub const MAX_BODY_BYTES: u64 = 4 * 1024 * 1024;
 pub const ERROR_BODY_BYTES: usize = 4096;
+pub(super) const NOTHING_SAID: &str = "the model returned neither text nor a tool call";
 
 /// The endpoint a base URL names: scheme, host, port and the chat-completions path.
 #[derive(Debug)]
@@ -202,22 +204,67 @@ pub fn connect(host: &str, port: u16, deadline: Instant) -> Result<Deadlined, Pr
     )))
 }
 
-/// One HTTP exchange over an already-connected stream. `extra_headers` carry the authorization
-/// the HTTPS provider adds; their values never appear in an error message.
-pub fn exchange(
+/// Ask for a reply: streamed, unless this server is known to refuse that (`streams`). `send` makes one
+/// request with the body it is given.
+///
+/// # Errors
+/// What `send` answers, unless asking once more without streaming helps.
+pub fn ask(
+    model: &str,
+    request: &ModelRequest,
+    streams: &mut bool,
+    mut send: impl FnMut(&str) -> Result<ModelResponse, ProviderError>,
+) -> Result<ModelResponse, ProviderError> {
+    let answer = send(&encode_request(model, request, *streams).to_compact());
+    if !*streams {
+        return answer;
+    }
+    match &answer {
+        // Older llama.cpp servers do not stream tool calls, and some hosted models want an account to be
+        // verified first. Both say so, and answer in one piece.
+        Err(ProviderError::Status(400 | 403 | 422 | 500 | 501, body))
+            if body.to_ascii_lowercase().contains("stream") =>
+        {
+            *streams = false;
+        }
+        Err(ProviderError::Stream(_)) => {}
+        _ => return answer,
+    }
+    send(&encode_request(model, request, false).to_compact())
+}
+
+/// One chat request over an already-connected stream, and the reply, streamed or not as the server likes.
+/// `extra_headers` carry the authorization the HTTPS provider adds; their values never appear in an error
+/// message. `watch` hears how many bytes the model has written.
+///
+/// # Errors
+/// An error status, a broken connection, or an answer that is no reply.
+pub fn chat(
     stream: &mut (impl Read + Write),
-    host: &str,
-    port: u16,
+    (host, port): (&str, u16),
     path: &str,
     body: &str,
     extra_headers: &[(String, String)],
-) -> Result<(u16, String), ProviderError> {
+    watch: &mut dyn FnMut(u64),
+) -> Result<ModelResponse, ProviderError> {
     let mut headers = vec![
         ("Content-Type".to_string(), "application/json".to_string()),
         ("Content-Length".to_string(), body.len().to_string()),
     ];
     headers.extend_from_slice(extra_headers);
-    round_trip(stream, "POST", (host, port), path, body, &headers)
+    let (head, buffered) = send(stream, "POST", (host, port), path, body, &headers)?;
+    if head.events && head.is_success() {
+        return read_reply(&mut Pieces::new(stream, buffered, head.framing), watch).map_err(
+            |error| match error {
+                ProviderError::Malformed(reason) => ProviderError::Stream(reason),
+                other => other,
+            },
+        );
+    }
+    let text = whole_body(stream, &head, buffered)?;
+    let document = Json::parse(&text)
+        .map_err(|error| ProviderError::Malformed(format!("the answer is not JSON: {error}")))?;
+    decode_response(&document)
 }
 
 /// The names in the server's model list (`GET .../models`), over an already-connected stream. `path` is
@@ -230,7 +277,7 @@ pub fn list_models(
     extra_headers: &[(String, String)],
 ) -> Result<Vec<String>, ProviderError> {
     let base = path.strip_suffix("/chat/completions").unwrap_or(path);
-    let (_, text) = round_trip(
+    let (head, buffered) = send(
         stream,
         "GET",
         (host, port),
@@ -238,6 +285,7 @@ pub fn list_models(
         "",
         extra_headers,
     )?;
+    let text = whole_body(stream, &head, buffered)?;
     let document = Json::parse(&text).map_err(|error| {
         ProviderError::Malformed(format!("the model list is not JSON: {error}"))
     })?;
@@ -254,22 +302,36 @@ pub fn list_models(
         .collect())
 }
 
-/// One request and its response.
-fn round_trip(
+/// What the headers of a response say.
+struct Head {
+    status: u16,
+    framing: Framing,
+    /// The body is a stream of events.
+    events: bool,
+}
+
+impl Head {
+    fn is_success(&self) -> bool {
+        (200..300).contains(&self.status)
+    }
+}
+
+/// Send one request and read the headers of its response, with what came after them.
+fn send(
     stream: &mut (impl Read + Write),
     method: &str,
     (host, port): (&str, u16),
     path: &str,
     body: &str,
     headers: &[(String, String)],
-) -> Result<(u16, String), ProviderError> {
+) -> Result<(Head, Vec<u8>), ProviderError> {
     let host_header = if host.contains(':') {
         format!("[{host}]:{port}")
     } else {
         format!("{host}:{port}")
     };
     let mut request = format!(
-        "{method} {path} HTTP/1.1\r\nHost: {host_header}\r\nAccept: application/json\r\nConnection: close\r\n"
+        "{method} {path} HTTP/1.1\r\nHost: {host_header}\r\nAccept: application/json, text/event-stream\r\nConnection: close\r\n"
     );
     for (name, value) in headers {
         let _ = write!(request, "{name}: {value}\r\n");
@@ -303,8 +365,17 @@ fn round_trip(
     };
 
     let header_text = String::from_utf8_lossy(&received[..header_end - 4]).to_string();
-    let (status, framing) = parse_headers(&header_text)?;
-    let success = (200..300).contains(&status);
+    let head = parse_headers(&header_text)?;
+    Ok((head, received.split_off(header_end)))
+}
+
+/// The whole body of a response, or the error that its status is.
+fn whole_body(
+    stream: &mut impl Read,
+    head: &Head,
+    buffered: Vec<u8>,
+) -> Result<String, ProviderError> {
+    let success = head.is_success();
     // A success body is bounded by MAX_BODY_BYTES and an overrun is an error. An error body is only
     // ever shown as an excerpt, so it is read leniently up to that excerpt: the status code is the
     // information, and a malformed or oversized error page must not replace it.
@@ -313,23 +384,17 @@ fn round_trip(
     } else {
         ERROR_BODY_BYTES
     };
-    let body_bytes = read_body(
-        stream,
-        received[header_end..].to_vec(),
-        framing,
-        cap,
-        !success,
-    )?;
+    let body_bytes = read_body(stream, buffered, head.framing, cap, !success)?;
     let text = String::from_utf8_lossy(&body_bytes).to_string();
     if !success {
-        return Err(ProviderError::Status(status, excerpt(text)));
+        return Err(ProviderError::Status(head.status, excerpt(text)));
     }
-    Ok((status, text))
+    Ok(text)
 }
 
 /// How the end of a response body is signalled.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Framing {
+pub(super) enum Framing {
     Length(u64),
     Chunked,
     /// Neither: the body runs until the server closes the connection (`Connection: close`).
@@ -337,7 +402,7 @@ enum Framing {
 }
 
 /// Read more bytes into `raw`; zero means the peer closed.
-fn fill(
+pub(super) fn fill(
     stream: &mut impl Read,
     raw: &mut Vec<u8>,
     what: &'static str,
@@ -498,7 +563,7 @@ fn read_chunked(
 ///
 /// `String::truncate` panics when the length falls inside a multibyte character, and the body here
 /// has been through `from_utf8_lossy`, so any non-ASCII page can put one exactly at the cut.
-fn excerpt(mut text: String) -> String {
+pub(super) fn excerpt(mut text: String) -> String {
     if text.len() > ERROR_BODY_BYTES {
         let mut end = ERROR_BODY_BYTES;
         while !text.is_char_boundary(end) {
@@ -522,7 +587,7 @@ pub fn map_io(what: &'static str) -> impl FnOnce(std::io::Error) -> ProviderErro
     }
 }
 
-fn parse_headers(header_text: &str) -> Result<(u16, Framing), ProviderError> {
+fn parse_headers(header_text: &str) -> Result<Head, ProviderError> {
     let mut lines = header_text.split("\r\n");
     let status_line = lines
         .next()
@@ -540,6 +605,7 @@ fn parse_headers(header_text: &str) -> Result<(u16, Framing), ProviderError> {
         .ok_or_else(|| ProviderError::Malformed("the status code is not a number".to_string()))?;
     let mut length: Option<u64> = None;
     let mut chunked = false;
+    let mut events = false;
     for line in lines {
         if line.is_empty() {
             continue;
@@ -562,6 +628,7 @@ fn parse_headers(header_text: &str) -> Result<(u16, Framing), ProviderError> {
                 }
                 length = Some(parsed);
             }
+            "content-type" => events = value.to_ascii_lowercase().starts_with("text/event-stream"),
             "transfer-encoding" if value.to_ascii_lowercase().contains("chunked") => chunked = true,
             _ => {}
         }
@@ -574,16 +641,21 @@ fn parse_headers(header_text: &str) -> Result<(u16, Framing), ProviderError> {
     } else {
         Framing::UntilClose
     };
-    Ok((status, framing))
+    Ok(Head {
+        status,
+        framing,
+        events,
+    })
 }
 
-fn find(haystack: &[u8], needle: &[u8]) -> Option<usize> {
+pub(super) fn find(haystack: &[u8], needle: &[u8]) -> Option<usize> {
     haystack
         .windows(needle.len())
         .position(|window| window == needle)
 }
 
-pub fn encode_request(model: &str, request: &ModelRequest) -> Json {
+#[must_use]
+pub fn encode_request(model: &str, request: &ModelRequest, stream: bool) -> Json {
     Json::object(vec![
         ("model", Json::text(model)),
         (
@@ -596,7 +668,7 @@ pub fn encode_request(model: &str, request: &ModelRequest) -> Json {
         ),
         ("tool_choice", Json::text("auto")),
         ("temperature", Json::Num(0.0)),
-        ("stream", Json::Bool(false)),
+        ("stream", Json::Bool(stream)),
     ])
 }
 
@@ -674,8 +746,13 @@ pub fn decode_response(document: &Json) -> Result<ModelResponse, ProviderError> 
     let first = choices
         .first()
         .ok_or_else(|| ProviderError::Malformed("the answer has no choices".to_string()))?;
-    let message = json::fields(first)
-        .and_then(|first| json::field(first, "message"))
+    let first = json::fields(first)
+        .ok_or_else(|| ProviderError::Malformed("the first choice is not an object".to_string()))?;
+    let cut = json::field(first, "finish_reason")
+        .and_then(Json::as_str)
+        .filter(|reason| *reason == "length")
+        .map(|_| CUT_BY_SERVER.to_string());
+    let message = json::field(first, "message")
         .and_then(json::fields)
         .ok_or_else(|| {
             ProviderError::Malformed("the first choice has no message object".to_string())
@@ -706,14 +783,13 @@ pub fn decode_response(document: &Json) -> Result<ModelResponse, ProviderError> 
                 .collect::<Result<Vec<_>, _>>()?
         }
     };
-    if content.as_deref().is_none_or(str::is_empty) && tool_calls.is_empty() {
-        return Err(ProviderError::Malformed(
-            "the model returned neither text nor a tool call".to_string(),
-        ));
+    if content.as_deref().is_none_or(str::is_empty) && tool_calls.is_empty() && cut.is_none() {
+        return Err(ProviderError::Malformed(NOTHING_SAID.to_string()));
     }
     Ok(ModelResponse {
         content,
         tool_calls,
+        cut,
     })
 }
 
@@ -789,7 +865,13 @@ mod tests {
     }
 
     fn exchange_with(response: Vec<u8>) -> Result<(u16, String), ProviderError> {
-        exchange(&mut Canned::new(response), "h", 80, "/p", "{}", &[])
+        exchange(&mut Canned::new(response))
+    }
+
+    fn exchange(stream: &mut Canned) -> Result<(u16, String), ProviderError> {
+        let (head, buffered) = send(stream, "POST", ("h", 80), "/p", "{}", &[])?;
+        let text = whole_body(stream, &head, buffered)?;
+        Ok((head.status, text))
     }
 
     #[test]
@@ -853,7 +935,7 @@ mod tests {
         let response = chunked("HTTP/1.1 200 OK", &["hello ", "world"]);
         let mut stream = Canned::new(response);
         stream.step = 1;
-        let (_, text) = exchange(&mut stream, "h", 80, "/p", "{}", &[]).expect("dribbled body");
+        let (_, text) = exchange(&mut stream).expect("dribbled body");
         assert_eq!(text, "hello world");
     }
 

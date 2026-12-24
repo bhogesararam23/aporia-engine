@@ -14,7 +14,6 @@
 use super::proxy::Proxy;
 use super::wire::{self, Endpoint};
 use super::{ModelProvider, ModelRequest, ModelResponse, ProviderError};
-use aporia_store::Json;
 use native_tls::{Certificate, TlsConnector};
 use std::time::{Duration, Instant};
 
@@ -31,6 +30,8 @@ pub struct HttpsProvider {
     model: String,
     timeout: Duration,
     label: String,
+    /// Whether to ask for the reply as it is written; off once the server has refused that.
+    streams: bool,
     api_key: Option<String>,
     connector: TlsConnector,
     proxy: Option<Proxy>,
@@ -85,6 +86,7 @@ impl HttpsProvider {
             model: model.to_string(),
             timeout,
             label,
+            streams: true,
             api_key: None,
             connector,
             proxy,
@@ -216,6 +218,42 @@ impl HttpsProvider {
         }
     }
 
+    /// Send one body until it is answered, refused for good, or out of time.
+    fn attempts(
+        &self,
+        body: &str,
+        deadline: Instant,
+        watch: &mut dyn FnMut(u64),
+    ) -> Result<ModelResponse, ProviderError> {
+        let headers = self.authorization();
+        let mut attempt = 0;
+        loop {
+            attempt += 1;
+            let result = self.connect(deadline).and_then(|mut stream| {
+                wire::chat(
+                    &mut stream,
+                    (&self.host, self.port),
+                    &self.path,
+                    body,
+                    &headers,
+                    watch,
+                )
+            });
+            let error = match result {
+                Ok(response) => return Ok(response),
+                Err(error) => self.redact_error(error),
+            };
+            let backoff = Duration::from_millis(BACKOFF_MS * u64::from(attempt));
+            if attempt >= MAX_ATTEMPTS
+                || !Self::retryable(&error)
+                || Instant::now() + backoff >= deadline
+            {
+                return Err(error);
+            }
+            std::thread::sleep(backoff);
+        }
+    }
+
     /// Remove the key from anything the endpoint echoed back.
     fn redact(&self, text: String) -> String {
         match &self.api_key {
@@ -228,6 +266,7 @@ impl HttpsProvider {
         match error {
             ProviderError::Status(code, body) => ProviderError::Status(code, self.redact(body)),
             ProviderError::Malformed(reason) => ProviderError::Malformed(self.redact(reason)),
+            ProviderError::Stream(reason) => ProviderError::Stream(self.redact(reason)),
             ProviderError::Unreachable(reason) => ProviderError::Unreachable(self.redact(reason)),
             ProviderError::Limit(reason) => ProviderError::Limit(self.redact(reason)),
             other => other,
@@ -237,48 +276,23 @@ impl HttpsProvider {
 
 impl ModelProvider for HttpsProvider {
     fn complete(&mut self, request: &ModelRequest) -> Result<ModelResponse, ProviderError> {
-        let body = wire::encode_request(&self.model, request).to_compact();
-        let headers = self.authorization();
+        self.complete_watched(request, &mut |_| {})
+    }
+
+    fn complete_watched(
+        &mut self,
+        request: &ModelRequest,
+        watch: &mut dyn FnMut(u64),
+    ) -> Result<ModelResponse, ProviderError> {
         // One deadline for the whole call, retries included: the time a request is allowed is the
         // time the person configured, not that multiplied by the number of attempts.
         let deadline = Instant::now() + self.timeout;
-        let mut attempt = 0;
-        loop {
-            attempt += 1;
-            let result = self
-                .connect(deadline)
-                .and_then(|mut stream| {
-                    wire::exchange(
-                        &mut stream,
-                        &self.host,
-                        self.port,
-                        &self.path,
-                        &body,
-                        &headers,
-                    )
-                })
-                .and_then(|(_, text)| {
-                    let document = Json::parse(&text).map_err(|error| {
-                        ProviderError::Malformed(format!("the answer is not JSON: {error}"))
-                    })?;
-                    wire::decode_response(&document)
-                });
-            match result {
-                Ok(response) => return Ok(response),
-                Err(error) => {
-                    let error = self.redact_error(error);
-                    let backoff = Duration::from_millis(BACKOFF_MS * u64::from(attempt));
-                    if attempt < MAX_ATTEMPTS
-                        && Self::retryable(&error)
-                        && Instant::now() + backoff < deadline
-                    {
-                        std::thread::sleep(backoff);
-                        continue;
-                    }
-                    return Err(error);
-                }
-            }
-        }
+        let mut streams = self.streams;
+        let answer = wire::ask(&self.model, request, &mut streams, |body| {
+            self.attempts(body, deadline, watch)
+        });
+        self.streams = streams;
+        answer
     }
 
     fn describe(&self) -> String {

@@ -61,6 +61,8 @@ pub enum Event {
     ModelResponse {
         content: Option<String>,
         calls: Json,
+        /// Why the reply ends before the model ended it. Written only when it does.
+        cut: Option<String>,
     },
     /// A call the model asked for, with its arguments whole.
     ToolRequested {
@@ -233,10 +235,20 @@ impl Event {
                 ("messages", Json::count(*messages)),
                 ("tools", Json::Arr(tools.iter().map(Json::text).collect())),
             ]),
-            Self::ModelResponse { content, calls } => Json::object(vec![
-                ("content", content.as_ref().map_or(Json::Null, Json::text)),
-                ("tool_calls", calls.clone()),
-            ]),
+            Self::ModelResponse {
+                content,
+                calls,
+                cut,
+            } => {
+                let mut fields = vec![
+                    ("content", content.as_ref().map_or(Json::Null, Json::text)),
+                    ("tool_calls", calls.clone()),
+                ];
+                if let Some(cut) = cut {
+                    fields.push(("cut", Json::text(cut)));
+                }
+                Json::object(fields)
+            }
             Self::ToolRequested {
                 call,
                 name,
@@ -363,6 +375,7 @@ mod tests {
             Event::ModelResponse {
                 content: None,
                 calls: Json::Arr(Vec::new()),
+                cut: Some("it was repeating itself".to_string()),
             },
             Event::ToolRequested {
                 call: "call-1".to_string(),

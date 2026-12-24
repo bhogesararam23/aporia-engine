@@ -23,7 +23,7 @@ fn a_tool_calling_assistant_message_is_sent_with_a_string_content() {
         ],
         tools: Vec::new(),
     };
-    let encoded = aporia_agent::provider::wire::encode_request("m", &request);
+    let encoded = aporia_agent::provider::wire::encode_request("m", &request, true);
     let messages = encoded
         .get("messages")
         .and_then(Json::as_array)
@@ -59,7 +59,8 @@ fn a_call_that_was_cut_off_is_sent_back_as_valid_json() {
             )],
             tools: Vec::new(),
         };
-        let encoded = aporia_agent::provider::wire::encode_request("m", &request).to_compact();
+        let encoded =
+            aporia_agent::provider::wire::encode_request("m", &request, true).to_compact();
         let document = Json::parse(&encoded).expect("a request");
         let call = &document
             .get("messages")
