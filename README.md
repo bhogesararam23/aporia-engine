@@ -74,8 +74,8 @@ message whenever you like, or `/help`. Leaving loses nothing: `aporia agent resu
 
 ```sh
 aporia agent report                             # findings, evidence, what is still open
-aporia agent export latest --out fix.patch      # asks first
-git apply fix.patch
+aporia agent export latest --out ../fix.patch   # asks first; never writes into the project
+git apply ../fix.patch
 ```
 
 A model on your own machine is slow, and has a small context window. If replies time out, raise

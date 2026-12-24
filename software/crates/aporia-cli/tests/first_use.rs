@@ -145,3 +145,66 @@ fn the_demonstration_needs_nothing_but_the_binary() {
         "*\n"
     );
 }
+
+#[test]
+fn the_export_a_session_suggests_works_from_inside_the_project() {
+    let root = Temp::new("inside");
+    let project = root.path().join("project");
+    std::fs::create_dir_all(&project).expect("project");
+    std::fs::write(project.join("notes.txt"), "old\n").expect("notes");
+    let call = |id: &str, name: &str, arguments: &str| {
+        format!(
+            r#"{{"content":null,"tool_calls":[{{"id":"{id}","name":"{name}","arguments":{arguments}}}]}}"#
+        )
+    };
+    let transcript = format!(
+        r#"{{"note":"an edit","responses":[{},{},{},{},{}]}}"#,
+        call("c1", "read_file", r#"{"path":"notes.txt"}"#),
+        call(
+            "c2",
+            "propose_plan",
+            r#"{"objective":"x","gaps":[{"id":"G1","title":"x","priority":"critical","why":"x","condition":"x","evidence":["F1"]}],"tasks":[{"id":"T1","title":"x","question":"x","gap_ids":["G1"],"depends_on":[],"method":"x","expected_evidence":"x","success_criteria":"x","estimated_cost":"x","risk":"x"}],"scope":{"allow_exec":[],"allow_write":true,"max_turns":16,"max_tool_calls":32,"timeout_ms":120000},"success_criteria":"x"}"#
+        ),
+        call(
+            "c3",
+            "write_file",
+            r#"{"path":"notes.txt","content":"new\n"}"#
+        ),
+        call(
+            "c4",
+            "finish",
+            r#"{"summary":"changed the notes","next_steps":[],"unresolved":["nothing was run"]}"#
+        ),
+        // The first close is refused: nothing was run after the change.
+        call(
+            "c5",
+            "finish",
+            r#"{"summary":"changed the notes","next_steps":[],"unresolved":["nothing was run"]}"#
+        ),
+    );
+    std::fs::write(root.path().join("t.json"), transcript).expect("transcript");
+    let out = aporia()
+        .current_dir(&project)
+        .args(["agent", ".", "--objective", "x", "--allow-write", "--batch"])
+        .args(["--provider", "scripted:../t.json", "--max-turns", "16"])
+        .output()
+        .expect("agent");
+    let shown = String::from_utf8_lossy(&out.stdout).into_owned();
+    let suggested = shown
+        .lines()
+        .find_map(|line| line.strip_prefix("  aporia agent export "))
+        .unwrap_or_else(|| panic!("no export was suggested: {shown}"));
+    let out = aporia()
+        .current_dir(&project)
+        .args(["agent", "export"])
+        .args(suggested.split_whitespace())
+        .arg("--yes")
+        .output()
+        .expect("export");
+    assert_eq!(
+        out.status.code(),
+        Some(0),
+        "`{suggested}`: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+}

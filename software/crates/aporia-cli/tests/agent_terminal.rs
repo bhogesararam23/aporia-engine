@@ -78,11 +78,16 @@ fn one_approval_is_all_a_whole_investigation_needs() {
         return;
     };
     let root = Temp::new("terminal");
-    // A look at the gaps and a stray Enter are not answers, and neither ends the investigation.
+    // A look at the gaps, a stray Enter and an `ok` are not answers, and none ends the investigation.
     let (code, shown) = in_a_terminal(
         python,
         root.path(),
-        &["approve?=>/gaps", "approve?=> ", "approve?=>y"],
+        &[
+            "approve?=>/gaps",
+            "approve?=> ",
+            "approve?=>ok",
+            "approve?=>y",
+        ],
         |text| text,
     );
     assert_eq!(code, 1, "a critical finding is exit 1: {shown}");

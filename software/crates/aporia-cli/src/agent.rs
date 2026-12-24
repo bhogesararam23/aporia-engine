@@ -305,7 +305,7 @@ fn diff_command(flags: &[String], out: &mut dyn Write, err: &mut dyn Write) -> E
                 let _ = writeln!(out, "no net changes");
             } else {
                 let _ = write!(out, "{}", set.patch);
-                // Beside the patch and not in it, so that the output can be piped to `git apply`.
+                // Beside the patch and not in it. This is for reading: `export` writes the exact bytes.
                 let _ = writeln!(err, "checked by the host: {}", check.describe());
             }
             if !set.binary.is_empty() {
@@ -545,7 +545,7 @@ fn export_command(flags: &[String], out: &mut dyn Write, err: &mut dyn Write) ->
     {
         let _ = writeln!(
             err,
-            "aporia agent export: --out is inside the source or the workspace; export writes outside them"
+            "aporia agent export: --out is inside the source or the workspace; export writes outside them, for example to ../changes.patch"
         );
         return Exit::Usage;
     }

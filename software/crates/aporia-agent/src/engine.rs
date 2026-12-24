@@ -538,6 +538,12 @@ impl Engine {
         self.config.private_home
     }
 
+    /// The project under investigation, as it was named.
+    #[must_use]
+    pub fn source(&self) -> &std::path::Path {
+        &self.config.source
+    }
+
     /// The directory this investigation's record lives in.
     #[must_use]
     pub fn record_root(&self) -> &std::path::Path {

@@ -164,7 +164,8 @@ impl Person {
                         return None;
                     }
                 }
-                _ if revisable => {
+                // One word is more likely an answer that was not understood than a change to a plan.
+                _ if revisable && text.contains(char::is_whitespace) => {
                     return match engine.send_back(text) {
                         Ok(_) => None,
                         Err(error) => {
@@ -174,7 +175,15 @@ impl Person {
                     };
                 }
                 _ => {
-                    let _ = writeln!(out, "please answer y or n");
+                    let _ = writeln!(
+                        out,
+                        "please answer y or n{}",
+                        if revisable {
+                            ", or say in a few words what to change"
+                        } else {
+                            ""
+                        }
+                    );
                 }
             }
         }
@@ -258,7 +267,15 @@ fn render_end(engine: &Engine, outcome: Outcome, out: &mut dyn Write, err: &mut 
     let _ = writeln!(out, "  aporia agent report {name}");
     if !investigation.changes.is_empty() {
         let _ = writeln!(out, "  aporia agent diff {name}");
-        let _ = writeln!(out, "  aporia agent export {name} --out changes.patch");
+        // An export never writes into the project, which is where most people are standing.
+        let inside = match (std::env::current_dir(), engine.source().canonicalize()) {
+            (Ok(here), Ok(source)) => here
+                .canonicalize()
+                .is_ok_and(|here| here.starts_with(source)),
+            _ => false,
+        };
+        let up = if inside { "../" } else { "" };
+        let _ = writeln!(out, "  aporia agent export {name} --out {up}changes.patch");
     }
 }
 
