@@ -108,7 +108,7 @@ impl ProviderFlags {
     /// # Errors
     /// One readable sentence.
     pub fn finish(self) -> Result<ProviderChoice, String> {
-        self.finish_with(|name| std::env::var(name).ok().filter(|value| !value.is_empty()))
+        self.finish_with(environment)
     }
 
     /// [`Self::finish`] with the environment to read. A provider named on the command line takes nothing
@@ -117,20 +117,12 @@ impl ProviderFlags {
         mut self,
         variable: impl Fn(&str) -> Option<String>,
     ) -> Result<ProviderChoice, String> {
-        if self.spec.is_none() {
-            let value = variable(PROVIDER_VARIABLE).ok_or_else(|| {
-                format!(
-                    "--provider is required (or set {PROVIDER_VARIABLE}): the model server to use, such as http://127.0.0.1:11434/v1"
-                )
-            })?;
-            self.spec = Some(
-                ProviderSpec::parse(&value)
-                    .map_err(|reason| format!("{PROVIDER_VARIABLE}: {reason}"))?,
-            );
-            self.model = self.model.or_else(|| variable(MODEL_VARIABLE));
-            self.api_key_env = self.api_key_env.or_else(|| variable(API_KEY_ENV_VARIABLE));
-        }
-        let spec = self.spec.expect("set above");
+        self.take_environment(variable)?;
+        let spec = self.spec.ok_or_else(|| {
+            format!(
+                "--provider is required (or set {PROVIDER_VARIABLE}): the model server to use, such as http://127.0.0.1:11434/v1. `aporia doctor` finds the ones running here"
+            )
+        })?;
         spec.check_flags(
             self.model.as_deref(),
             self.api_key_env.as_deref(),
@@ -146,17 +138,71 @@ impl ProviderFlags {
     }
 }
 
+impl ProviderFlags {
+    /// Take the provider from the environment when the command line named none.
+    fn take_environment(
+        &mut self,
+        variable: impl Fn(&str) -> Option<String>,
+    ) -> Result<(), String> {
+        if self.spec.is_none()
+            && let Some(value) = variable(PROVIDER_VARIABLE)
+        {
+            self.spec = Some(
+                ProviderSpec::parse(&value)
+                    .map_err(|reason| format!("{PROVIDER_VARIABLE}: {reason}"))?,
+            );
+            self.model = self.model.take().or_else(|| variable(MODEL_VARIABLE));
+            self.api_key_env = self
+                .api_key_env
+                .take()
+                .or_else(|| variable(API_KEY_ENV_VARIABLE));
+        }
+        Ok(())
+    }
+
+    /// The provider to look at, if one was named at all; unlike [`Self::finish`] the model may be missing.
+    ///
+    /// # Errors
+    /// The environment names something that is not a provider.
+    pub fn to_examine(mut self) -> Result<Option<ProviderChoice>, String> {
+        self.take_environment(environment)?;
+        Ok(self.spec.map(|spec| ProviderChoice {
+            spec,
+            model: self.model,
+            api_key_env: self.api_key_env,
+            ca_file: self.ca_file,
+            timeout_ms: self.timeout_ms.unwrap_or(DEFAULT_PROVIDER_TIMEOUT_MS),
+        }))
+    }
+}
+
+fn environment(name: &str) -> Option<String> {
+    std::env::var(name).ok().filter(|value| !value.is_empty())
+}
+
 /// A checked provider choice, ready to open.
 #[derive(Debug)]
 pub struct ProviderChoice {
     spec: ProviderSpec,
-    model: Option<String>,
+    pub model: Option<String>,
     api_key_env: Option<String>,
     ca_file: Option<PathBuf>,
     timeout_ms: u64,
 }
 
 impl ProviderChoice {
+    /// The models the endpoint says it has.
+    ///
+    /// # Errors
+    /// Why it could not be asked, as one sentence.
+    pub fn models(&self, timeout_ms: u64) -> Result<Vec<String>, String> {
+        self.spec.models(
+            self.api_key_env.as_deref(),
+            self.ca_file.as_deref(),
+            timeout_ms,
+        )
+    }
+
     /// Open the provider.
     ///
     /// # Errors
@@ -510,7 +556,7 @@ mod tests {
                 .is_err()
         );
         let missing = read("").finish_with(|_| None).unwrap_err();
-        assert!(missing.contains(PROVIDER_VARIABLE), "{missing}");
+        assert!(missing.contains("aporia doctor"), "{missing}");
     }
 
     #[test]

@@ -9,6 +9,12 @@ those are read later, possibly by another build.
 
 ### Changed behaviour you can see
 
+- **`aporia doctor` says whether a machine is ready, by trying (#137).** It runs each toolchain it finds inside the
+  same private view a plan's programs get, finds model servers on this machine, lists a server's models, and asks
+  the chosen one for a tool call: a server that chats and never calls a tool looks healthy and gets nowhere.
+- **`aporia demo` runs a complete investigation with nothing but the binary** and Python or Node.js: a recorded
+  model, and everything else for real. The project and its transcript are built in.
+- `.aporia/`, the default work directory, ignores itself in git: records hold copies of the project.
 - **A session goes on by itself (#137).** At a terminal it stopped after every model turn until a line was typed,
   so a 37-turn investigation took 37 presses. Now it stops for approvals only; a message or a `/command` typed
   meanwhile is taken before the next turn, `--step` brings the old pace back, and a pipe still answers line by

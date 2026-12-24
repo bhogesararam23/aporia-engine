@@ -52,6 +52,15 @@ impl HttpProvider {
             label,
         })
     }
+
+    /// The models the server says it has.
+    ///
+    /// # Errors
+    /// The server did not answer, or answered something that is not a model list.
+    pub fn models(&self) -> Result<Vec<String>, ProviderError> {
+        let mut stream = wire::connect(&self.host, self.port, Instant::now() + self.timeout)?;
+        wire::list_models(&mut stream, &self.host, self.port, &self.path, &[])
+    }
 }
 
 impl ModelProvider for HttpProvider {

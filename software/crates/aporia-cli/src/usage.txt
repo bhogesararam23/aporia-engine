@@ -1,5 +1,9 @@
 usage: aporia <command> [flags]
 
+Start here
+  doctor                      is this machine ready: sandbox, toolchains, model servers
+  demo                        a complete recorded investigation, run here for real; needs no model
+
 Investigate a project with a model
   agent <project> --objective TEXT --provider PROVIDER
                               read it, propose a plan, and once you approve it, work in a copy

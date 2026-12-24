@@ -212,16 +212,66 @@ pub fn exchange(
     body: &str,
     extra_headers: &[(String, String)],
 ) -> Result<(u16, String), ProviderError> {
+    let mut headers = vec![
+        ("Content-Type".to_string(), "application/json".to_string()),
+        ("Content-Length".to_string(), body.len().to_string()),
+    ];
+    headers.extend_from_slice(extra_headers);
+    round_trip(stream, "POST", (host, port), path, body, &headers)
+}
+
+/// The names in the server's model list (`GET .../models`), over an already-connected stream. `path` is
+/// the chat-completions path of the endpoint.
+pub fn list_models(
+    stream: &mut (impl Read + Write),
+    host: &str,
+    port: u16,
+    path: &str,
+    extra_headers: &[(String, String)],
+) -> Result<Vec<String>, ProviderError> {
+    let base = path.strip_suffix("/chat/completions").unwrap_or(path);
+    let (_, text) = round_trip(
+        stream,
+        "GET",
+        (host, port),
+        &format!("{base}/models"),
+        "",
+        extra_headers,
+    )?;
+    let document = Json::parse(&text).map_err(|error| {
+        ProviderError::Malformed(format!("the model list is not JSON: {error}"))
+    })?;
+    let models = crate::json::fields(&document)
+        .and_then(|fields| crate::json::field(fields, "data"))
+        .and_then(Json::as_array)
+        .ok_or_else(|| ProviderError::Malformed("the model list has no `data`".to_string()))?;
+    Ok(models
+        .iter()
+        .filter_map(crate::json::fields)
+        .filter_map(|model| crate::json::field(model, "id"))
+        .filter_map(Json::as_str)
+        .map(str::to_string)
+        .collect())
+}
+
+/// One request and its response.
+fn round_trip(
+    stream: &mut (impl Read + Write),
+    method: &str,
+    (host, port): (&str, u16),
+    path: &str,
+    body: &str,
+    headers: &[(String, String)],
+) -> Result<(u16, String), ProviderError> {
     let host_header = if host.contains(':') {
         format!("[{host}]:{port}")
     } else {
         format!("{host}:{port}")
     };
     let mut request = format!(
-        "POST {path} HTTP/1.1\r\nHost: {host_header}\r\nContent-Type: application/json\r\nAccept: application/json\r\nContent-Length: {}\r\nConnection: close\r\n",
-        body.len()
+        "{method} {path} HTTP/1.1\r\nHost: {host_header}\r\nAccept: application/json\r\nConnection: close\r\n"
     );
-    for (name, value) in extra_headers {
+    for (name, value) in headers {
         let _ = write!(request, "{name}: {value}\r\n");
     }
     request.push_str("\r\n");

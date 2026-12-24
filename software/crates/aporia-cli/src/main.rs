@@ -10,6 +10,8 @@
 //! aporia investigate <project> --objective ...  inspect, plan, approve and run in a sandbox copy
 //! aporia investigate report <dir>               verify and print a finished investigation
 //! aporia bench <command> [flags]                the measurement harness, forwarded to aporia-bench
+//! aporia doctor                                 is this machine ready
+//! aporia demo                                   a recorded investigation, without a model
 //! aporia help | --version                       this text, or which build this is
 //! ```
 //!
@@ -30,7 +32,7 @@
 use aporia_bench::{out, outln};
 use aporia_cli::refuse::{did_you_mean, unknown_flag};
 use aporia_cli::run::Exit;
-use aporia_cli::{agent, bench, compare, investigate, replay, report, run};
+use aporia_cli::{agent, bench, compare, demo, doctor, investigate, replay, report, run};
 use aporia_search::Config;
 use std::path::PathBuf;
 
@@ -59,7 +61,9 @@ const RUN_FLAGS: &str =
     "--budget --program --timeout --archive --numerical-every --differential-every";
 
 /// The words `aporia` answers to.
-const COMMANDS: [&str; 9] = [
+const COMMANDS: [&str; 11] = [
+    "doctor",
+    "demo",
     "agent",
     "investigate",
     "run",
@@ -126,6 +130,16 @@ fn main() {
             let mut err = std::io::stderr().lock();
             agent::command(&args[1..], &mut out, &mut err)
         }
+        Some("doctor") => doctor::command(
+            &args[1..],
+            &mut std::io::stdout().lock(),
+            &mut std::io::stderr().lock(),
+        ),
+        Some("demo") => demo::command(
+            &args[1..],
+            &mut std::io::stdout().lock(),
+            &mut std::io::stderr().lock(),
+        ),
         Some("bench") => {
             let stdout = std::io::stdout();
             let mut out = stdout.lock();

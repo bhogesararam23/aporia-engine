@@ -119,6 +119,7 @@ pub fn command(flags: &[String], out: &mut dyn Write, err: &mut dyn Write) -> Ex
             return Exit::Input;
         }
     };
+    records::hide_from_git(&start.workdir);
     let config = EngineConfig {
         source: start.project.clone(),
         objective: start.objective,

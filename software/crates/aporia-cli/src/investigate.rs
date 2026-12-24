@@ -90,6 +90,7 @@ pub fn command(flags: &[String], out: &mut dyn Write, err: &mut dyn Write) -> Ex
             return Exit::Input;
         }
     };
+    crate::records::hide_from_git(&start.workdir);
     let config = RunConfig {
         source: start.project,
         objective: start.objective,

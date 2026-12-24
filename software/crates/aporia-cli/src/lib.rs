@@ -25,6 +25,8 @@ mod approval;
 pub mod archive;
 pub mod bench;
 pub mod compare;
+pub mod demo;
+pub mod doctor;
 pub mod flags;
 pub mod investigate;
 mod records;

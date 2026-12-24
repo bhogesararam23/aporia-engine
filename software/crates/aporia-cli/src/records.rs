@@ -29,6 +29,22 @@ pub fn find(name: &str, workdir: &Path) -> Result<PathBuf, String> {
     ))
 }
 
+/// Keep the default work directory out of the project's version control: records hold whole copies of the
+/// project. Only `.aporia/` itself is touched, and a `.gitignore` already there is left alone. Failing to
+/// write it is no reason to stop.
+pub fn hide_from_git(workdir: &Path) {
+    let default = Path::new(DEFAULT_WORKDIR);
+    if workdir != default {
+        return;
+    }
+    if let Some(parent) = default.parent()
+        && std::fs::create_dir_all(parent).is_ok()
+        && !parent.join(".gitignore").exists()
+    {
+        let _ = std::fs::write(parent.join(".gitignore"), "*\n");
+    }
+}
+
 /// The records of a work directory, oldest first: an id carries the second it started.
 ///
 /// # Errors
