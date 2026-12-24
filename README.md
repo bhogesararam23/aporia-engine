@@ -83,8 +83,8 @@ git apply ../fix.patch
 ```
 
 A model on your own machine is slow, and has a small context window. If replies time out, raise
-`--provider-timeout` and `--timeout` (milliseconds); if the server says the request is too long, lower
-`--context-limit-kb`. `aporia agent --help` lists everything.
+`--provider-timeout` and `--timeout` (milliseconds). When the server says that a request is too long, older tool
+output is left out and it is sent again. `aporia agent --help` lists everything.
 
 ## What to expect
 

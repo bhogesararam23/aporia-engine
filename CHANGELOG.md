@@ -9,6 +9,9 @@ those are read later, possibly by another build.
 
 ### Changed behaviour you can see
 
+- **A request that is too long for the model's window is shortened and sent again (#149).** It used to end the session.
+  Older tool output is left out of the conversation, never out of the record, and a resume keeps the smaller limit.
+  The wording of llama.cpp's own server is recognised too.
 - **A failed program that looked one level above the workspace is told so.** A live model imported `../src/x.js` from a
   script in the project's root and needed four runs to see it. When the workspace has the file, the failure now says
   how a script in the root reaches it.
@@ -540,6 +543,8 @@ Changes within a schema, with the reader's treatment of records that predate the
   archives and the benchmark's are unchanged (#39). `compare` shows it as present on one side only.
 - **Archive verification** — every file in the archive must be listed in the manifest with a matching
   digest, and a file that is present but unlisted is an integrity problem (#28, #29).
+- **Agent `context.shortened` events** — new, with one field `limit` in bytes: the size the conversation was cut to when
+  the server said it did not fit (#149). A reader from before it ignores the event.
 - **Agent `finding.recorded` events, `cites_only_own_change`** — a finding gained an optional `true`, written only when
   everything it cites is a call by which the agent itself wrote something (#148). A reader from before it refuses a
   record that has it.

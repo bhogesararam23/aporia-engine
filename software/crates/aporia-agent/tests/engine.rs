@@ -1544,3 +1544,118 @@ fn a_plan_that_names_no_program_can_still_ask_for_one_and_an_unrun_script_shows_
         );
     }
 }
+
+/// A server with a window of its own: a longer request is refused in llama.cpp's words, and counted.
+struct SmallWindow {
+    script: ScriptedProvider,
+    window: usize,
+    refused: std::rc::Rc<std::cell::Cell<usize>>,
+}
+
+impl aporia_agent::provider::ModelProvider for SmallWindow {
+    fn complete(
+        &mut self,
+        request: &aporia_agent::provider::ModelRequest,
+    ) -> Result<ModelResponse, aporia_agent::provider::ProviderError> {
+        let held: usize = request.messages.iter().map(|m| m.content.len()).sum();
+        if held > self.window {
+            self.refused.set(self.refused.get() + 1);
+            return Err(aporia_agent::provider::ProviderError::Status(
+                400,
+                "request (20717 tokens) exceeds the available context size (20480 tokens)".into(),
+            ));
+        }
+        self.script.complete(request)
+    }
+
+    fn describe(&self) -> String {
+        "a small window".to_string()
+    }
+}
+
+#[test]
+fn a_request_that_does_not_fit_the_window_is_shortened_and_sent_again() {
+    // Live run 29 ended on this after an hour, with a limit that nobody could have known was too high.
+    let source = project();
+    for n in 1..=6 {
+        fs::write(
+            source.0.join(format!("big{n}.txt")),
+            "some text\n".repeat(900),
+        )
+        .expect("file");
+    }
+    let workdir = Temp::new("work-window");
+    let read = |n: usize| {
+        ModelResponse::calls(vec![call(
+            &format!("r{n}"),
+            "read_file",
+            &format!(r#"{{"path":"big{n}.txt"}}"#),
+        )])
+    };
+    let refused = std::rc::Rc::new(std::cell::Cell::new(0));
+    let server = |responses: Vec<ModelResponse>, window: usize| {
+        Box::new(SmallWindow {
+            script: ScriptedProvider::from_responses(responses),
+            window,
+            refused: refused.clone(),
+        })
+    };
+    let config = |provider| EngineConfig {
+        source: source.0.clone(),
+        objective: "read".to_string(),
+        provider,
+        allow_exec: Vec::new(),
+        allow_write: false,
+        max_turns: 24,
+        max_tool_calls: 64,
+        total_timeout_ms: 120_000,
+        workdir: workdir.0.clone(),
+        instrument: std::env::current_exe().expect("exe"),
+        private_home: false,
+        isolation: aporia_agent::isolation::IsolationConfig::degraded(),
+        context_limit: aporia_agent::context::CONTEXT_LIMIT,
+    };
+    let approve = || Box::new(aporia_agent::engine::AutoApprove);
+    let mut engine = Engine::start(
+        config(server((1..=5).map(read).collect(), 40_000)),
+        approve(),
+        registry(),
+    )
+    .expect("engine");
+    // It ends because the script does, with every file read, and not because of the window.
+    assert_eq!(run_to_end(&mut engine), Outcome::Failed);
+    assert!(engine.failure().expect("reason").contains("script"));
+    assert!(refused.get() >= 1);
+    let journal = only_journal(&workdir);
+    assert!(journal.contains("\"context.shortened\""), "{journal}");
+    let record = engine.record_root().to_path_buf();
+    drop(engine);
+
+    // A resume starts from the limit that fitted, so nothing is refused again.
+    refused.set(0);
+    let mut resumed = aporia_agent::resume::resume_session(
+        aporia_agent::resume::ResumeConfig {
+            record,
+            provider: server(vec![read(6)], 40_000),
+            instrument: std::env::current_exe().expect("exe"),
+        },
+        approve(),
+        registry(),
+    )
+    .expect("resume");
+    assert_eq!(run_to_end(&mut resumed), Outcome::Failed);
+    assert_eq!(refused.get(), 0);
+
+    // When there is nothing left to shorten the refusal stands, with what to do about it.
+    let other = Temp::new("work-tiny");
+    let mut tiny = config(server(vec![read(1)], 10));
+    tiny.workdir.clone_from(&other.0);
+    let mut engine = Engine::start(tiny, approve(), registry()).expect("engine");
+    assert_eq!(run_to_end(&mut engine), Outcome::Failed);
+    assert!(
+        engine
+            .failure()
+            .expect("reason")
+            .contains("--context-limit-kb")
+    );
+}

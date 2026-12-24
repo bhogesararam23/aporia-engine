@@ -97,6 +97,10 @@ pub enum EngineEvent {
         ok: bool,
         detail: String,
     },
+    /// The request did not fit the model's window, so older tool output was left out of the conversation.
+    Shortened {
+        limit: u64,
+    },
     /// What the model said beside its tool calls.
     Said {
         text: String,
@@ -1158,6 +1162,42 @@ impl Engine {
         }
     }
 
+    /// Send the conversation. When the server says that it does not fit the model's window, leave more of the
+    /// older tool output out and ask again: nobody can know a model's bytes per token beforehand, and a
+    /// session of an hour ended on it in live run 29. The new limit is journalled, so a resume keeps it.
+    fn complete(
+        &mut self,
+        tools: Vec<ToolSchema>,
+    ) -> Result<Result<ModelResponse, crate::provider::ProviderError>, EngineError> {
+        let mut request = crate::provider::ModelRequest {
+            messages: self.messages.clone(),
+            tools,
+        };
+        loop {
+            let answer = self.config.provider.complete(&request);
+            if !answer
+                .as_ref()
+                .is_err_and(crate::provider::ProviderError::is_too_long)
+            {
+                return Ok(answer);
+            }
+            let Some(limit) =
+                crate::context::shorten(&mut self.messages, self.config.context_limit)
+            else {
+                return Ok(answer);
+            };
+            self.config.context_limit = limit;
+            self.journal(
+                "context.shortened",
+                Json::object(vec![("limit", Json::count(limit as u64))]),
+            )?;
+            self.controller.event(&EngineEvent::Shortened {
+                limit: limit as u64,
+            });
+            request.messages.clone_from(&self.messages);
+        }
+    }
+
     fn ask(&mut self) -> Result<Option<ModelResponse>, EngineError> {
         self.turns += 1;
         // The conversation stays bounded; the journal keeps everything. Pruning is a pure
@@ -1203,11 +1243,8 @@ impl Engine {
             turn: self.turns as u64,
             tools: names,
         });
-        let request = crate::provider::ModelRequest {
-            messages: self.messages.clone(),
-            tools,
-        };
-        match self.config.provider.complete(&request) {
+        let answer = self.complete(tools)?;
+        match answer {
             Ok(response) => {
                 let event = Event::ModelResponse {
                     content: response.content.clone(),

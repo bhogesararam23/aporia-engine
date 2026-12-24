@@ -256,6 +256,17 @@ fn replay_events(text: &str) -> Result<Replay, EngineError> {
                 }
                 started = Some(parse_started(payload)?);
             }
+            // The window turned out smaller than the session was told; what fitted then is what fits now.
+            "context.shortened" => {
+                if let (Some(started), Some(limit)) = (
+                    started.as_mut(),
+                    pfields
+                        .and_then(|fields| json::u64_value(fields, "limit").ok())
+                        .and_then(|limit| usize::try_from(limit).ok()),
+                ) {
+                    started.context_limit = limit.max(crate::context::SMALLEST_LIMIT);
+                }
+            }
             "user.message" | "host.note" => {
                 messages.push(Message::user(pstr("text")?));
             }

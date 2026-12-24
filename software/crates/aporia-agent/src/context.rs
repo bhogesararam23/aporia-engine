@@ -52,6 +52,23 @@ pub fn prune(messages: &mut [Message], limit: usize) -> usize {
     elided
 }
 
+/// The smallest limit a conversation is shortened to, which is also the smallest a person may ask for.
+pub const SMALLEST_LIMIT: usize = 8 * 1024;
+
+/// Shorten a conversation that did not fit the model's window: the limit that elided something more, which
+/// is then the session's limit, or `None` when there is nothing left to elide.
+pub fn shorten(messages: &mut [Message], limit: usize) -> Option<usize> {
+    let held: usize = messages.iter().map(|m| m.content.len()).sum();
+    let mut limit = limit.min(held);
+    while limit > SMALLEST_LIMIT {
+        limit = (limit / 4 * 3).max(SMALLEST_LIMIT);
+        if prune(messages, limit) > 0 {
+            return Some(limit);
+        }
+    }
+    None
+}
+
 /// How many consecutive turns of calls to one tool, and nothing else, before the host says so.
 pub const STALL_TURNS: usize = 6;
 

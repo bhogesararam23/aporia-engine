@@ -345,6 +345,10 @@ fn render_event(event: &EngineEvent) {
             outln!("  [{mark}] {}: {}", line(name), line(first));
         }
         EngineEvent::Turn { turn, .. } => outln!("turn {turn}"),
+        EngineEvent::Shortened { limit } => outln!(
+            "  the request did not fit the model's window; older tool output was left out ({} KiB kept) and it was sent again",
+            limit / 1024
+        ),
         EngineEvent::Said { text } => {
             // The whole reply is in the journal; here it is a glance at what the model is about.
             let text = line(text.trim());

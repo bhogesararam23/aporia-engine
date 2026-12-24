@@ -147,6 +147,9 @@ fn overflows_the_window(code: u16, body: &str) -> bool {
     // body that happens to mention a context: an invalid `context_size` is a different mistake.
     [
         "maximum context length",
+        // llama.cpp's own server, seen in live run 29.
+        "exceeds the available context size",
+        "exceed_context_size_error",
         "context length exceeded",
         "context_length_exceeded",
         "exceeds the context window",
@@ -175,6 +178,14 @@ pub enum ProviderError {
     Timeout,
     /// An answer larger than the boundary will carry.
     Limit(String),
+}
+
+impl ProviderError {
+    /// Whether the request was refused for being longer than the model's window, so that a shorter one may do.
+    #[must_use]
+    pub fn is_too_long(&self) -> bool {
+        matches!(self, Self::Status(code, body) if overflows_the_window(*code, body))
+    }
 }
 
 impl fmt::Display for ProviderError {
@@ -225,6 +236,10 @@ mod tests {
             (
                 400,
                 r#"{"error":{"message":"This model's maximum context length is 8192 tokens. However, you requested 8193 tokens"}}"#,
+            ),
+            (
+                400,
+                r#"{"error":{"code":400,"message":"request (20717 tokens) exceeds the available context size (20480 tokens), try increasing it","type":"exceed_context_size_error"}}"#,
             ),
             (413, "prompt is too long: 9000 tokens > 8192"),
             (400, "the context window is exceeded"),
