@@ -153,7 +153,7 @@ fn a_project_with_links_is_investigated_and_what_was_left_out_is_said() {
     std::fs::create_dir_all(&project).expect("directory");
     std::fs::write(project.join("AGENTS.md"), "be kind\n").expect("file");
     symlink("AGENTS.md", project.join("CLAUDE.md")).expect("link");
-    symlink("/etc/hostname", project.join("host")).expect("link");
+    symlink("/etc/hosts", project.join("host")).expect("link");
 
     let ended = investigate(
         &project,

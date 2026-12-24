@@ -236,7 +236,7 @@ fn a_link_is_kept_inside_the_project_and_never_followed_out_of_it() {
     // Out by a relative path, out and back in, out by an absolute one, to nothing, and into what is skipped.
     link("../secret.txt", "out.txt");
     link("../project/README.md", "around.md");
-    link("/etc/hostname", "host");
+    link("/etc/hosts", "host");
     link("nowhere", "broken");
     link(".git/HEAD", "head");
     symlink(source.join("src/lib.rs"), source.join("absolute.rs")).expect("link");
