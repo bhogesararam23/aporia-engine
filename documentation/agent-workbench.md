@@ -1,9 +1,19 @@
-# The agent workbench — `aporia agent`
+# The agent workbench: `aporia agent`
 
-Status: **implemented; updated 2026-12-24.** This page describes what the application does today.
-The contract it was built against is [iterative-agent-spec.md](iterative-agent-spec.md); the first
-slice, `aporia investigate`, still works unchanged and is described in
-[agent-workflow.md](agent-workflow.md).
+The full description of the session, the tools, the sandbox and the record, as they are today. If you have not used it
+yet, begin with [getting started](getting-started.md); for one flag, see [the command line](cli.md).
+
+- [What it is](#what-it-is) and [the conversation](#the-conversation)
+- [The tools](#the-tools) and [permissions](#permissions)
+- [What the host does when a model misbehaves](#what-the-host-does-when-a-model-misbehaves) and
+  [how the loop is kept honest](#keeping-the-loop-honest)
+- [The record](#the-record): [resume](#resume), [export](#export), [the backlog](#the-experiment-backlog)
+- [The sandbox, honestly](#the-sandbox-honestly): [what a program sees](#what-a-program-sees-on-linux),
+  [macOS](#macos-a-seatbelt-view), [Windows](#windows-an-appcontainer-inside-a-job-object),
+  [permissions you can grant](#permissions-you-can-grant), [what is not enforced](#what-is-still-not-enforced)
+
+The contract it was built against is [iterative-agent-spec.md](iterative-agent-spec.md); the first form, `aporia
+investigate`, still works unchanged and is described in [agent-workflow.md](agent-workflow.md).
 
 ## What it is
 
@@ -348,7 +358,7 @@ command and never has to trust that it was asked for.
 There are exactly two behaviours, and no third:
 
 - **Default (`Enforce`): the program is not run.** The result is `launch_failed`, the level is `REFUSED`,
-  and the reason is stated. This is what Windows (and any other platform without a view), a Linux
+  and the reason is stated. This is what a platform without a view, a Windows toolchain that is not exposed, a Linux
   kernel without unprivileged user namespaces, a host that restricts them (Ubuntu 24.04's AppArmor
   profile does by default), and a macOS whose `sandbox-exec` rejects the profile all get.
 - **`--allow-degraded-sandbox`: the person asked for it, in writing, on the command line.** The program
@@ -627,13 +637,13 @@ Three committed projects, materially different, each with a real defect its own 
   measures `median_error`), inside the sandbox copy. The test `agent_demo_rust` starts the real `aporia`
   binary, not the command in-process, because the isolation and the resource limits are applied by that
   binary's own launcher: it asserts that a real `cargo` build and test ran, that the journal says they ran
-  inside the enforced view (on Linux) and under the default limits, plus the before (`median_error` 0.5)
-  and after (0) measurements. On Windows it runs degraded (`--allow-degraded-sandbox`, because there is no
-  view there) and links, since `ProgramData` joined the allowlist (#118).
+  inside the enforced view (on Linux and macOS) and under the default limits, plus the before (`median_error` 0.5)
+  and after (0) measurements. On Windows it runs degraded (`--allow-degraded-sandbox`, because `cargo` does not
+  run inside the view there) and links, since `ProgramData` joined the allowlist (#118).
 
-On Linux all three demonstrations assert that their programs ran inside the enforced view and not
-degraded (`assert_programs_were_isolated`); on macOS and Windows they assert the opposite, that every
-result says `DEGRADED`, so neither platform can pass while claiming a boundary it does not have.
+On Linux and macOS all three demonstrations assert that their programs ran inside the enforced view and not
+degraded (`assert_programs_were_isolated`); on Windows they assert the opposite, that every result says
+`DEGRADED`, so it cannot pass while claiming a boundary it does not have.
 
 All three demonstrations are offline: the provider is a committed transcript, and no claim is made that
 a live model was consulted. The adversarial suite (`agent_adversarial`) and the definition-of-done

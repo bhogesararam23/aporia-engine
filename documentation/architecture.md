@@ -1,13 +1,151 @@
 # Architecture
 
-What APORIA does, in the order it does it, with the decisions that make each step mean something. This
-is the current design, not the original plan; where a step exists but has not been measured broadly, it
-says so.
+APORIA is two programs in one binary: an **agent**, in which a language model investigates a project under rules the
+host enforces, and an **instrument**, which maps where a computation can be trusted and has no model in it. The agent
+can start the instrument like any other program. This page describes the design as it is; where a step exists but has
+not been measured broadly, it says so. Unfamiliar words are in the [glossary](glossary.md).
 
+- [The agent](#the-agent)
+- [The instrument](#the-instrument), from [the language](#the-language-and-a-ir) to [replayable
+  archives](#minimisation)
+- [Which crate holds what](#the-crates)
+
+## The agent
+
+```mermaid
+flowchart LR
+    person([Person])
+    model([Model server])
+    project[(Project)]
+    subgraph host [aporia, the host]
+        session[Session]
+        engine[Engine: budgets, scope, checks]
+        tools[Tools]
+    end
+    subgraph record [Record, a directory]
+        workspace[(Workspace copy)]
+        journal[(Journal, hash chain)]
+        report[Report]
+    end
+    sandbox[[Private view: a program runs here]]
+
+    person <-->|approve, refuse, message| session
+    session <--> engine
+    engine <-->|chat with tool calls| model
+    engine --> tools
+    project -->|copied once, then only read| workspace
+    tools -->|read, edit| workspace
+    tools -->|start an approved program| sandbox
+    sandbox <--> workspace
+    engine -->|every event, before it takes effect| journal
+    journal -->|written by the host| report
 ```
-model.ap ──▶ A-IR ──▶ Executor ──▶ Observation ──▶ Evidence ──▶ Atlas ──▶ Finding ──▶ Archive
-              (language)  (who does    (what was       (what it     (where      (what to     (proof)
-                            the math)    seen)           means)      trust ends)  report)
+
+Four rules shape it:
+
+- **The model asks and the host decides.** The model never runs anything. It asks for a tool by name, and the host
+  checks the arguments, the approved scope and the budget first.
+- **The journal comes first.** An event is recorded before it takes effect, so a session that was killed goes on from
+  its journal, and a call that may have run halfway is reported as interrupted instead of run again.
+- **What a program can reach does not depend on the model or on the program.** The kernel enforces it, and the view is
+  tested from inside before the program's first instruction. A view that cannot be built means that the program is not
+  run.
+- **The report comes from the journal.** The model's own summary is in a section that says so.
+
+One turn, once a plan has been approved:
+
+```mermaid
+sequenceDiagram
+    participant M as Model
+    participant H as Host
+    participant V as Private view
+    participant J as Journal
+    H->>M: conversation, and the tools allowed now
+    M->>H: run_command python3 experiment.py
+    H->>J: the call was requested
+    H->>H: known tool? valid arguments? in the scope? budget left?
+    alt refused
+        H->>M: the reason, as the tool's result
+    else allowed
+        H->>J: the call has started
+        H->>V: start, with a timeout and resource limits
+        V->>H: exit status, output, what was enforced
+        H->>J: the result, as I3
+        H->>M: the result, and its id to cite
+    end
+```
+
+[The agent workbench](agent-workbench.md) has every tool, permission and check, and
+[decisions](decisions.md) has the reasons.
+
+## The crates
+
+An arrow means "depends on". A dependency that already follows from a longer path is not drawn. `aporia-cli` depends on
+most crates; only its three main ones are shown. A test compares this picture with the crates' `Cargo.toml` files.
+
+```mermaid
+flowchart TD
+    cli[aporia-cli: commands and exit statuses]
+    cli --> agent
+    cli --> bench
+    cli --> adapter
+
+    subgraph application [The agent]
+        agent[aporia-agent: engine, tools, provider, journal, report]
+        sandbox[aporia-sandbox: workspace copy, private view]
+        hardening[aporia-hardening: system calls, the only unsafe code]
+        agent --> sandbox --> hardening
+    end
+
+    subgraph instrument [The instrument]
+        bench[aporia-bench: corpus and measurements]
+        search[aporia-search: campaign]
+        minimize[aporia-minimize]
+        properties[aporia-properties: channels]
+        evidence[aporia-evidence: calibration, fusion]
+        boundary[aporia-boundary: the atlas]
+        numerics[aporia-numerics: higher precision]
+        runtime[aporia-runtime: interpreter]
+        dsl[aporia-dsl: the language]
+        adapter[aporia-adapter: external programs]
+        ir[aporia-ir: A-IR]
+        bench --> dsl & search & minimize
+        search --> boundary & properties
+        minimize --> properties
+        properties --> evidence & numerics & runtime
+        numerics --> ir
+        boundary --> ir
+        runtime --> ir
+        dsl --> ir
+        adapter --> runtime
+    end
+
+    store[aporia-store: archives, digests, JSON]
+    agent --> store
+    sandbox --> store
+    search --> store
+    adapter --> store
+    store --> boundary & evidence & runtime
+```
+
+`aporia-agent` and the instrument's crates do not depend on each other: the agent starts the `aporia` binary and reads
+the archive it leaves. [The developer guide](developer-guide.md#the-crate-edges-and-why-they-are-that-way) gives the
+reason for each edge.
+
+## The instrument
+
+The sections from here on follow one run, in the order it happens.
+
+```mermaid
+flowchart LR
+    ap[model.ap] -->|language| air[A-IR]
+    air -->|who computes| run[Executor]
+    run -->|what was seen| obs[Observations]
+    obs -->|what it means| ev[Evidence]
+    ev -->|where trust ends| atlas[Atlas]
+    atlas -->|what to report| finding[Findings]
+    finding -->|proof| archive[(Archive)]
+    atlas -->|where to look next| run
 ```
 
 ## The language and A-IR
@@ -229,11 +367,11 @@ not measurable, not applicable — because a boundary an arm produced no band fo
 with zero error, and a control has no regions to localise. The `--json` form carries the same
 comparison for machines.
 
-## The application layer (first slice)
+## The application layer: how it began
 
-The product defined by [product-charter.md](product-charter.md) is an agentic workbench; the instrument
-described above is its first capability. The application layer was added on 2026-10-29 and is
-deliberately small: two crates and one command, with the instrument behind a process boundary.
+This section describes the first slice of the agent, `aporia investigate`, added on 2026-10-29: two crates and one
+command, with the instrument behind a process boundary. `aporia agent` grew out of it and is described
+[above](#the-agent); what is said here about crates, dependencies and the instrument's process boundary still holds.
 
 ```
 project ──▶ inspect ──▶ propose ──▶ approve ──▶ execute ──▶ interpret ──▶ record
