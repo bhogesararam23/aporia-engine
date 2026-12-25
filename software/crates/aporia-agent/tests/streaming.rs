@@ -182,7 +182,9 @@ fn a_reply_that_never_ends_is_cut_and_the_server_is_hung_up_on() {
         format!("\n[call write_file] {}", answer.tool_calls[0].arguments)
     );
     assert!(heard.is_sorted() && *heard.last().expect("progress") > 1_000);
-    assert!(server.join().expect("the server noticed") > 100);
+    // The server got as far as the loop had to be long to count as one: 1 KiB of rounds of 25 bytes.
+    let sent = server.join().expect("the server noticed");
+    assert!(sent >= 1024 / 25, "{sent}");
 }
 
 #[test]
