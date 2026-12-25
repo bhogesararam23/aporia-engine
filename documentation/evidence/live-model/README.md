@@ -22,6 +22,7 @@ says can be checked and not only read.
 | `qwen36-35b-humanize-run35/` | `humanize-duration`: **broke something**. 82 inputs put right and 4,965 made wrong, one of which the model printed and called correct. |
 | `qwen36-35b-statistics-run36/` | `simple-statistics`: **fixed**, after runs 28 and 29 could not. It says "NOT RUN", because the model deleted its test scripts at the end (#164). Resumed once. |
 | `qwen36-35b-bytesize-run37/` | `bytesize`: **fixed**, in one line. The first fix in Rust. |
+| `qwen36-35b-humanize-run38/` | `humanize-duration` once more, with the original output shown next to the new one (#162): **broke something**, the same way. The model saw the difference and explained it away. |
 
 **Runs 1 to 24 were not blind**: the project's own README named the defect and the remedy. Read them as evidence
 about the host and about carrying out a fix, not about finding one (`documentation/live-model.md`).

@@ -183,7 +183,8 @@ grant more than the command-line ceiling; an attempt is recorded and refused.
 
   It also says when nothing differs, because such a run shows no effect of the change, and when the command ended
   in another way before, which is how a test shows that it covers the defect. A model in the
-  [field trial](field-trial.md) printed that `1.1` itself and called it correct.
+  [field trial](field-trial.md) printed that `1.1` itself and called it correct. Shown such a difference, it explained
+  it away, so read the list in the report yourself.
 
   This is done only where a second run can have no effect outside: in the full box, without a network. A command that
   took over 20 seconds, or a project over 10,000 files or 128 MB, is not compared, and neither is output that changes

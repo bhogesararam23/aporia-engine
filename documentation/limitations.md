@@ -317,8 +317,8 @@ them; its own limits are in the next section, and the first slice keeps working 
 - **Approval is one-shot.** The model cannot add or change a task afterwards. A follow-up it suggests is
   recorded and reported, not executed. `aporia investigate` cannot resume an interrupted investigation
   (`aporia agent resume` can).
-- **Live language models have been tried on local servers only**, in thirty-seven runs: twenty-six on the demonstration
-  projects and eleven on published packages. Of the six cases of the
+- **Live language models have been tried on local servers only**, in thirty-eight runs: twenty-six on the demonstration
+  projects and twelve on published packages. Of the six cases of the
   [field trial](field-trial.md), four were fixed and two were broken while the model reported a success
   ([live-model.md](live-model.md)). The automated tests use a mock server and human-authored scripted
   transcripts, and a record labels a scripted provider as one. No claim is made about how often a model succeeds.

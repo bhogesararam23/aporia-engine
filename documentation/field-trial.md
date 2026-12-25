@@ -56,7 +56,8 @@ exited 0. That is why there is a grade.
 
 The table has the first run of each case that was not stopped by the host or by hand. `humanize-duration` and
 `boltons-isoparse` each had an earlier attempt like that, without a fix, and `aporia` was improved between the runs.
-`simple-statistics` was interrupted once and went on from its record.
+`humanize-duration` was tried once more afterwards, with what the change altered shown to the model, and broke the same
+inputs. `simple-statistics` was interrupted once and went on from its record.
 [The agent against a real model](live-model.md) tells the story of each run, and
 [the records](evidence/live-model/README.md) can be verified.
 

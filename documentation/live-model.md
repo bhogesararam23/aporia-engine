@@ -288,11 +288,44 @@ that package promises not to round. The code does not say which it is; the READM
 
 Runs 31 to 37 are kept as records, `evidence/live-model/qwen36-35b-*`, each with its `result.json`.
 
+### Run 38: the comparison was shown, and it did not help
+
+Run 35 again, `humanize-duration` with the same model and the same sentence, on a host that runs each command on the
+original files too and shows what differs ([#162](https://github.com/bhogesararam23/aporia-engine/issues/162)). Grade:
+**broke something**, the same 4,965 inputs, 26 turns, 58 minutes.
+
+The model took the same way to the same edit. Then it tried twelve inputs, and the host answered:
+
+```
+with the original files: the output differs (`-` original, `+` now); make sure that you want every difference
+- 1.12 seconds
++ 1.13 seconds
+- 0.99 seconds
++ 1 second
+```
+
+The second pair is the defect it had just made. It saw it, wrote about it, and explained it: "999ms ... now correctly rounds
+to "1 second" instead of "0.99 seconds" ... rounding is the expected operation when limiting decimal places".
+
+One thing changed. In run 35 the model said that other cases "remain correct". Now its closing words list as
+unresolved "whether the old truncation behavior was intentional". That is true, and it is a question the README of the
+package answers in the section on that very option: "This does not round any numbers." The model did not open it in
+either run.
+
+**What follows from it:**
+
+- Seeing a difference does not say which side of it is right. The project's own text does, and nobody showed it to the
+  model ([#166](https://github.com/bhogesararam23/aporia-engine/issues/166)).
+- The person who decides did not see it either: the report said "other output" and not which. It lists the lines now
+  ([#167](https://github.com/bhogesararam23/aporia-engine/issues/167)).
+
+One run is an observation. It is enough to say that the comparison is no safeguard by itself.
+
 ## What this establishes, and what it does not
 
 **Established:**
 - **The agent, with a model that runs on an ordinary machine, can fix a defect in published code from one sentence**
-  (runs 33, 34, 36 and 37), and can also break that code and report a success (runs 32 and 35).
+  (runs 33, 34, 36 and 37), and can also break that code and report a success (runs 32, 35 and 38).
 - The agent talks to a real OpenAI-compatible server with tool calling, over several dozen turns, and its
   record verifies. (Run 1's refusal was the first thing a real server ever showed us.)
 - A real model misbehaves in ways a script cannot: it re-sends a wrong path, pages forever, ignores advice,
@@ -327,7 +360,7 @@ Runs 31 to 37 are kept as records, `evidence/live-model/qwen36-35b-*`, each with
 
 ## Next
 
-`humanize-duration` again with the comparison; the Rust demonstration, blind, with this model; more projects or a sampling temperature
+`humanize-duration` with the passage of the README shown to the model (#166); the Rust demonstration, blind, with this model; more projects or a sampling temperature
 above 0, for a rate (at temperature 0 run 16 repeated run 15 to the byte, so repetition alone gives none); a hosted model
 (any OpenAI-compatible endpoint: `live-model.sh`). And a check for the thing the quantity check cannot see: a finding whose *claims*
 about a file are not in what the model read (run 2). That needs a comparison of statements with text, which
