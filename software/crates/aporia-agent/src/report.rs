@@ -533,6 +533,8 @@ pub struct V2Summary<'a> {
     pub verdict: String,
     /// See [`crate::check::ChangeCheck::altered`].
     pub altered: String,
+    /// What the project's documentation says about the names in the changes.
+    pub passages: &'a [crate::passages::Passage],
     pub failure: Option<&'a str>,
     /// What the host said about the project when the session began.
     pub notes: &'a [String],
@@ -593,6 +595,12 @@ pub fn render_v2_report(summary: &V2Summary<'_>) -> String {
         let _ = writeln!(out, "\nChecked by the host: {}.", summary.verdict);
         if let Some((heading, lines)) = summary.altered.split_once('\n') {
             let _ = write!(out, "\nLook at {heading}\n\n{lines}");
+        }
+        if !summary.passages.is_empty() {
+            out.push_str("\nWhat the project's documentation says about what was changed:\n");
+            for passage in summary.passages {
+                let _ = writeln!(out, "\n{}", passage.quoted());
+            }
         }
         out.push_str(
             "\nThe original project was never written. To take these changes home, review and\n\

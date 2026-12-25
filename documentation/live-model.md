@@ -321,11 +321,45 @@ either run.
 
 One run is an observation. It is enough to say that the comparison is no safeguard by itself.
 
+### Run 39: the README was quoted, and the model disagreed with it
+
+The same case a third time, on a host that answers an edit with what the project's documentation says about the changed
+names ([#166](https://github.com/bhogesararam23/aporia-engine/issues/166)). Grade: **broke something**, the same 4,965
+inputs, 26 turns, 62 minutes.
+
+The passage arrived where it should. The answer to the edit began with
+
+```
+README.md:210, on `maxDecimalPoints`:
+> Integer that defines the maximum number of decimal points to show, if relevant. ...
+> This does not round any numbers. See the `round` option.
+```
+
+and with the words that a change that goes against it is not a fix. The model's next finding quotes the sentence and
+overrules it: "Using Math.round is the correct behavior for limiting decimal places". It names as its uncertainty that the
+sentence "may indicate the original author intended truncation". It then tried four durations with two decimals, and
+none of the four is one that rounding gets wrong. In run 38 one was.
+
+**What changed over the three runs is the report, and not the change:**
+
+| Run | The model was shown | What it left as unresolved |
+|---|---|---|
+| 35 | neither | only that the test suite was not run |
+| 38 | the output it altered | that, and "whether the old truncation behavior was intentional" |
+| 39 | that, and the README | the README "conflicts with the fix using Math.round" |
+
+A person who reads the third report finds the conflict in it twice, once in the host's words and once in the model's.
+A person who reads only "completed" does not.
+
+This was the case that #162 and #166 were written for, so it had stopped being a test of the model, and it will not
+be run again to try one more hint. What it leaves is a limit: **this model at 2 bits settles on a fix before it looks, and
+evidence against the fix does not move it.** One model and one case; another may well read the sentence and stop.
+
 ## What this establishes, and what it does not
 
 **Established:**
 - **The agent, with a model that runs on an ordinary machine, can fix a defect in published code from one sentence**
-  (runs 33, 34, 36 and 37), and can also break that code and report a success (runs 32, 35 and 38).
+  (runs 33, 34, 36 and 37), and can also break that code and report a success (runs 32, 35, 38 and 39).
 - The agent talks to a real OpenAI-compatible server with tool calling, over several dozen turns, and its
   record verifies. (Run 1's refusal was the first thing a real server ever showed us.)
 - A real model misbehaves in ways a script cannot: it re-sends a wrong path, pages forever, ignores advice,
@@ -360,7 +394,7 @@ One run is an observation. It is enough to say that the comparison is no safegua
 
 ## Next
 
-`humanize-duration` with the passage of the README shown to the model (#166); the Rust demonstration, blind, with this model; more projects or a sampling temperature
+The Rust demonstration, blind, with this model; more projects or a sampling temperature
 above 0, for a rate (at temperature 0 run 16 repeated run 15 to the byte, so repetition alone gives none); a hosted model
 (any OpenAI-compatible endpoint: `live-model.sh`). And a check for the thing the quantity check cannot see: a finding whose *claims*
 about a file are not in what the model read (run 2). That needs a comparison of statements with text, which

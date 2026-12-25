@@ -29,6 +29,7 @@ pub mod journal;
 pub mod json;
 pub mod orchestrator;
 pub mod originals;
+pub mod passages;
 pub mod plan;
 pub mod prompt;
 pub mod provider;

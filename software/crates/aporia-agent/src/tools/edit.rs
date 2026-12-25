@@ -185,7 +185,8 @@ impl Tool for WriteFile {
         let mut text = format!("wrote {path} ({} bytes, sha256 {after})", bytes.len());
         let _ = write!(
             text,
-            "\n{}",
+            "\n{}{}",
+            documented(context, path, previous.as_deref(), &bytes)?,
             describe_change(context, path, previous.as_deref(), Some(&bytes))
         );
         Ok(ToolOutput::text(text))
@@ -319,6 +320,54 @@ fn record_change(
         .map_err(|reason| ToolFailure::new(ErrorClass::Internal, reason))
 }
 
+/// What the project's documentation says about the names in this change, ahead of the difference, which may be
+/// long and cut. Only what the model was not shown before; empty when there is nothing.
+fn documented(
+    context: &mut ToolContext,
+    path: &str,
+    before: Option<&[u8]>,
+    after: &[u8],
+) -> Result<String, ToolFailure> {
+    // A file that was not there is not one that anything was said about.
+    let (Some(Ok(old)), Ok(new)) = (before.map(std::str::from_utf8), std::str::from_utf8(after))
+    else {
+        return Ok(String::new());
+    };
+    let path = crate::check::workspace_path(path);
+    let mut found = crate::passages::about(context.sandbox().root(), &path, old, new);
+    let Some(session) = context.session_mut() else {
+        return Ok(String::new());
+    };
+    let investigation = session.investigation();
+    found.retain(|passage| {
+        // What the agent wrote itself is not the project's word.
+        !investigation
+            .changes
+            .iter()
+            .any(|change| crate::check::workspace_path(&change.path) == passage.path)
+            && !investigation
+                .passages
+                .iter()
+                .any(|old| old.path == passage.path && old.line == passage.line)
+    });
+    investigation.passages.extend(found.iter().cloned());
+    let mut text = String::new();
+    for passage in &found {
+        session
+            .journal("documentation.quoted", passage.to_json())
+            .map_err(|reason| ToolFailure::new(ErrorClass::Internal, reason))?;
+        let _ = writeln!(text, "{}", passage.quoted());
+    }
+    if !text.is_empty() {
+        text.insert_str(
+            0,
+            "What the project's documentation says about what you changed. Behaviour that it describes is meant, so \
+             a change that goes against it is not a fix:\n",
+        );
+    }
+    Ok(text)
+}
+
 /// What this call did to the file, for the model to read: first a warning when it took away a name the
 /// workspace still uses, then the difference from the text it replaced. Compared with the file as it was
 /// just before the call and not with the original, so a second change shows what the second change did.
@@ -419,8 +468,9 @@ impl Tool for EditFile {
             },
         )?;
         Ok(ToolOutput::text(format!(
-            "edited {path} ({} bytes, sha256 {after})\n{}",
+            "edited {path} ({} bytes, sha256 {after})\n{}{}",
             edited.len(),
+            documented(context, path, Some(&bytes), edited.as_bytes())?,
             describe_change(context, path, Some(&bytes), Some(edited.as_bytes()))
         )))
     }

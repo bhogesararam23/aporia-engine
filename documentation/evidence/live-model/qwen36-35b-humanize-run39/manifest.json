@@ -1,0 +1,38 @@
+{
+  "schema": 2,
+  "tool": "aporia agent 0.1.0",
+  "started": "2026-12-25T18:06:33Z",
+  "finished": "2026-12-25T19:08:12Z",
+  "outcome": "completed",
+  "objective": "humanizeDuration(1130, { maxDecimalPoints: 2 }) returns \"1.12 seconds\" and not \"1.13 seconds\". Find out why, fix it, and check the fix.",
+  "provider": "openai-compatible http://127.0.0.1:8081/v1/chat/completions model qwen3.6-35b-a3b (timeout 3600000 ms)",
+  "budgets": {
+    "allow_exec": [
+      "node"
+    ],
+    "allow_write": true,
+    "max_turns": 60,
+    "max_tool_calls": 120,
+    "total_timeout_ms": 14400000
+  },
+  "counts": {
+    "workspace_files": 6,
+    "turns": 26,
+    "tool_calls": 26,
+    "findings": 3,
+    "experiments": 0,
+    "artifacts": 0
+  },
+  "journal": {
+    "events": 149,
+    "head": "89478df96e1b3fad2ef7947c7e1a50e9c126181164a2c13259481c98e78b3b4b"
+  },
+  "failure": null,
+  "workspace": "workspace",
+  "derived": {
+    "report_sha256": "cf7431c87d37688adbdc1ddb4b93fea51f5bcd9fb9a4eee25c8e3d0ece021507",
+    "summary_sha256": "c08890b8cb59dfaae2c50727ec087d3359230ad2621ccf3c9f05b934c57d31b4",
+    "sandbox_sha256": "eeed01473c2b0b4c5e13fc11f0a8bd30ed849f6ea40e56979eba8d30d77151af",
+    "inspection_sha256": "f277de182ce4e654130ec80f8a881ec636ac2a9af4e9a56ea81db342b373a5d9"
+  }
+}

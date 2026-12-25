@@ -35,7 +35,7 @@ fn language(path: &Path) -> Option<Language> {
     }
 }
 
-fn is_word(c: char) -> bool {
+pub(crate) fn is_word(c: char) -> bool {
     c.is_alphanumeric() || c == '_' || c == '$'
 }
 
@@ -115,15 +115,15 @@ fn destructured(line: &str) -> Option<Vec<String>> {
     )
 }
 
-fn mentions(line: &str, name: &str) -> bool {
+pub(crate) fn mentions(line: &str, name: &str) -> bool {
     line.match_indices(name).any(|(at, _)| {
         !line[..at].chars().next_back().is_some_and(is_word)
             && !line[at + name.len()..].chars().next().is_some_and(is_word)
     })
 }
 
-/// The files of `language` under `root`, in a stable order.
-fn sources(root: &Path, wanted: Language) -> Vec<std::path::PathBuf> {
+/// The files under `root` that are `wanted`, in a stable order.
+pub(crate) fn files(root: &Path, wanted: impl Fn(&Path) -> bool) -> Vec<std::path::PathBuf> {
     let mut found = Vec::new();
     let mut pending = vec![root.to_path_buf()];
     let mut seen = 0;
@@ -148,7 +148,7 @@ fn sources(root: &Path, wanted: Language) -> Vec<std::path::PathBuf> {
                     pending.push(path);
                 }
             } else if kind.is_file()
-                && language(&path) == Some(wanted)
+                && wanted(&path)
                 && entry.metadata().is_ok_and(|meta| meta.len() <= MAX_BYTES)
             {
                 found.push(path);
@@ -173,7 +173,7 @@ pub fn lost_names(root: &Path, path: &str, before: &str, after: &str) -> Option<
         return None;
     }
     let mut places: Vec<Vec<String>> = vec![Vec::new(); lost.len()];
-    for file in sources(root, kind) {
+    for file in files(root, |path| language(path) == Some(kind)) {
         let Ok(text) = std::fs::read_to_string(&file) else {
             continue;
         };

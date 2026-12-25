@@ -494,6 +494,11 @@ fn replay_events(text: &str) -> Result<Replay, EngineError> {
                 }
                 investigation.apply_change(change);
             }
+            "documentation.quoted" => {
+                investigation
+                    .passages
+                    .push(crate::passages::Passage::from_json(payload).map_err(input)?);
+            }
             "finding.recorded" => {
                 investigation
                     .findings

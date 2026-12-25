@@ -402,6 +402,64 @@ fn findings_experiments_changes_and_scope_survive_a_resume() {
     assert_eq!(outcome, Outcome::Completed);
 }
 
+/// So that a passage is shown once in a session and not once per sitting, and the report has it (#166).
+#[test]
+fn what_was_quoted_from_the_documentation_survives_a_resume() {
+    let source = project("src-doc");
+    fs::write(source.path().join("rule.py"), "max_error = 1\n").expect("file");
+    fs::write(
+        source.path().join("README.md"),
+        "# Rule\n\nThe `max_error` is never above 1.\n",
+    )
+    .expect("file");
+    let workdir = Temp::new("work-doc");
+    let plan = call(
+        "call-plan",
+        "propose_plan",
+        r#"{"objective":"o","gaps":[{"id":"G1","title":"t","priority":"high","why":"w","condition":"c","evidence":["F1"]}],"tasks":[{"id":"T1","title":"t","question":"q","gap_ids":["G1"],"depends_on":[],"method":"m","expected_evidence":"e","success_criteria":"s","estimated_cost":"c","risk":"none"}],"scope":{"allow_exec":[],"allow_write":true,"max_turns":8,"max_tool_calls":16,"timeout_ms":60000},"success_criteria":"s"}"#,
+    );
+    let edit = |id: &str, from: u8, to: u8| {
+        let arguments = format!(
+            r#"{{"path":"rule.py","old_text":"max_error = {from}","new_text":"max_error = {to}"}}"#
+        );
+        ModelResponse::calls(vec![call(id, "edit_file", &arguments)])
+    };
+    let mut engine = Engine::start(
+        config(
+            &source,
+            &workdir,
+            vec![ModelResponse::calls(vec![plan]), edit("call-1", 1, 2)],
+            true,
+        ),
+        Box::new(AutoApprove),
+        registry(),
+    )
+    .expect("engine");
+    for _ in 0..2 {
+        engine.step().expect("step");
+    }
+    let quoted = engine.investigation().passages.clone();
+    assert_eq!(quoted.len(), 1);
+    let root = record_dir(&workdir);
+    drop(engine);
+
+    let mut resumed = resume_with(
+        &root,
+        vec![
+            edit("call-2", 2, 3),
+            ModelResponse::calls(vec![finish_call()]),
+        ],
+    );
+    assert_eq!(resumed.investigation().passages, quoted);
+    run_to_end(&mut resumed);
+    assert_eq!(resumed.investigation().passages, quoted, "not twice");
+    let report = fs::read_to_string(root.join("report.md")).expect("report");
+    assert!(
+        report.contains("> The `max_error` is never above 1."),
+        "{report}"
+    );
+}
+
 #[test]
 fn what_the_host_saw_after_a_change_survives_a_resume_and_so_does_the_refusal_to_close() {
     let source = project("src-check");
