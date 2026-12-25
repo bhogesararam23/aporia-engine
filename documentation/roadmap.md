@@ -23,7 +23,7 @@ integrity check of the record (`software/crates/aporia-cli/tests/agent_*.rs`).
 - [x] interruption and resume; a corrupt journal is a named refusal; a record altered afterwards is an
       integrity failure and not printed as verified
 - [x] provider through an HTTPS proxy (#84), a ranked backlog (#114), a Rust demonstration (#117)
-- [x] **a real model driving it (#87).** Thirty-nine runs against local servers, twenty of
+- [x] **a real model driving it (#87).** Forty runs against local servers, twenty-one of
       them committed as verifiable records. They found defects no script could show, in the provider, the tool schemas,
       the host's checks and the demonstrations themselves, which told the agent the answer until run 25 (#136).
       **Runs 25 and 26 were blind**: a 30B model at 2 bits, on four CPU cores, found the defect in the Python and
@@ -45,7 +45,9 @@ integrity check of the record (`software/crates/aporia-cli/tests/agent_*.rs`).
 - [x] the answer to an edit quotes what the project's own documentation says about the changed names, and so does the
       report (#166). In run 39 the model read the sentence that its change went against, and kept the change
 - [ ] a fix that is wrong in a way no command showed: in run 32 no input that went wrong was tried after the change
-- [ ] a blind fix in the Rust demonstration, and enough different runs for a rate. A finding's quantities are
+- [x] a blind fix in the Rust demonstration (run 40), which completes the three. It showed that `cargo test` was hardly ever
+      compared with the original files (#169)
+- [ ] enough different runs for a rate. A finding's quantities are
       checked against the evidence it cites (#129); a check for invented *content* without numbers is a research
       question.
 - [x] per-host network (`aporia agent --allow-host`, Linux and macOS): see §2, item 5
