@@ -1,0 +1,38 @@
+{
+  "schema": 2,
+  "tool": "aporia agent 0.1.0",
+  "started": "2026-12-25T10:59:48Z",
+  "finished": "2026-12-25T15:26:44Z",
+  "outcome": "budget_exhausted",
+  "objective": "linearRegression returns a slope with the wrong sign when the x values are timestamps in milliseconds. The source is in src; the files in dist are built from it and cannot be rebuilt here. Find out why, fix it, and check the fix.",
+  "provider": "openai-compatible http://127.0.0.1:8081/v1/chat/completions model qwen3.6-35b-a3b (timeout 3600000 ms)",
+  "budgets": {
+    "allow_exec": [
+      "node"
+    ],
+    "allow_write": true,
+    "max_turns": 60,
+    "max_tool_calls": 120,
+    "total_timeout_ms": 10800000
+  },
+  "counts": {
+    "workspace_files": 202,
+    "turns": 40,
+    "tool_calls": 40,
+    "findings": 2,
+    "experiments": 0,
+    "artifacts": 0
+  },
+  "journal": {
+    "events": 227,
+    "head": "e8d01759a1eff2b0c3382e9b235c010927c7063bc5242653178a5622a72c9412"
+  },
+  "failure": "the wall-clock budget ran out",
+  "workspace": "workspace",
+  "derived": {
+    "report_sha256": "3fb9345638dd39766f76d27eee1e925ce7277593049e977d66b0eae283cb40cc",
+    "summary_sha256": "b685ec48fb4525b670780488c42beb6d1ae0de4221017684165475a6a33019ca",
+    "sandbox_sha256": "382c8fe1197992bbeabdeac77fdeeb0409071eaeab2d2228a75fe19f29f55a99",
+    "inspection_sha256": "ec77f45f1a20804f7fe01d5e3674ba1830a88a1840d485a0be80a0cf0218aad1"
+  }
+}

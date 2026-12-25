@@ -1,0 +1,15 @@
+{
+  "schema": 1,
+  "id": "inv-1798196388",
+  "phase": "finished",
+  "status": "budget_exhausted",
+  "objective": "linearRegression returns a slope with the wrong sign when the x values are timestamps in milliseconds. The source is in src; the files in dist are built from it and cannot be rebuilt here. Find out why, fix it, and check the fix.",
+  "source": "/home/user/aporia-engine/software/target/field-trial/runs/simple-statistics-20261225-105948/project",
+  "provider": "openai-compatible http://127.0.0.1:8081/v1/chat/completions model qwen3.6-35b-a3b (timeout 3600000 ms)",
+  "started": "2026-12-25T10:59:48Z",
+  "updated": "2026-12-25T15:26:45Z",
+  "turns": 40,
+  "calls": 40,
+  "plan_version": 1,
+  "approved_version": 1
+}

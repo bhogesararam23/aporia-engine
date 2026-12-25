@@ -223,7 +223,7 @@ Run 28 is the clearest example so far of an accepted finding that is false.
 **What it says about the model:** this 30B model at 2 bits could name the right remedy in its plan and could not write a
 working import in seven tries. On the demonstrations (runs 25 and 26) a program to run was already there.
 
-### Runs 30 to 35: the field trial, graded by a check the model never sees
+### Runs 30 to 36: the field trial, graded by a check the model never sees
 
 Defects in published packages, a report in one sentence, and a grade that compares thousands of inputs with the
 untouched release: [the field trial](field-trial.md) describes the method. The model is Qwen3.6-35B-A3B at 2 bits
@@ -238,10 +238,14 @@ It wrote 2.5 to 6 tokens a second. Nothing was said to it after the first messag
 | 33 | `boltons-indexedset` | **fixed** | 8 of 15 | 0 | 0 | 31 | 75 |
 | 34 | `boltons-xfrange` | **fixed** | 49 of 101 | 0 | 0 | 20 | 44 |
 | 35 | `humanize-duration`, again | **broke something** | 82 of 15,009 | 0 | 4,965 | 21 | 49 |
+| 36 | `simple-statistics` | **fixed** | 36 of 64 | 0 | 0 | 40 | 249 |
 
-**The two fixes are the first in code that nobody here wrote.** Each is one line. In `IndexedSet.update` the model
+**The three fixes are the first in code that nobody here wrote.** Two are one line each. In `IndexedSet.update` the model
 turned `chain(others)` into `chain(*others)`; its first explanation was wrong, and it found the right one by running
 the call. In `xfrange` it made the loop's condition depend on the sign of the step.
+The third is the package that runs 27 to 29 could not fix. The model reproduced the wrong sign, saw that two sums near
+2.49e26 are subtracted and nearly nothing is left, and rewrote the function to work with distances from the mean, which
+is also what the package's authors did.
 
 **The two breakages were reported as successes, by the model and by every sign the host had.** Every program that ran
 after the change exited 0, and both sessions ended as completed.
@@ -259,7 +263,7 @@ The second is something a host can help with: it has the original files. Since t
 after a change, and shows what differs ([#162](https://github.com/bhogesararam23/aporia-engine/issues/162)). It would
 not have helped in run 32, where no input that went wrong was run after the change.
 
-**Two attempts are not the model's alone.** The host changed between runs 30 and 35, because the first runs showed what
+**Not every attempt is the model's alone.** The host changed between runs 30 and 36, because the first runs showed what
 was wrong with it:
 
 - run 30 was stopped because a file of 47 KB was read in small pieces from its beginning again and again
@@ -267,15 +271,22 @@ was wrong with it:
 - in run 31 a reply repeated itself for 25 minutes until the time limit, and nothing of it was in the record
   ([#160](https://github.com/bhogesararam23/aporia-engine/issues/160),
   [#161](https://github.com/bhogesararam23/aporia-engine/issues/161)). Such a reply is now recognised and cut off;
-  that happened twice in run 32, both times rightly, and the run went on.
+  that happened twice in run 32, both times rightly, and the run went on;
+- run 36 took over four hours. It was stopped by hand once, after an hour and a quarter, because other work on the same
+  machine had slowed the server until a reply would not have come before its time limit, and was resumed with a longer
+  one. The server also read long parts of the conversation again and again
+  ([#163](https://github.com/bhogesararam23/aporia-engine/issues/163));
+- run 36 ended as "budget exhausted" and its report says "NOT RUN". The model had tested its fix and then deleted its test
+  scripts, the host took that for an untested change and refused to close, and the time ran out
+  ([#164](https://github.com/bhogesararam23/aporia-engine/issues/164)). The same refusal cost run 32 two turns.
 
-Runs 31 to 35 are kept as records, `evidence/live-model/qwen36-35b-*`, each with its `result.json`.
+Runs 31 to 36 are kept as records, `evidence/live-model/qwen36-35b-*`, each with its `result.json`.
 
 ## What this establishes, and what it does not
 
 **Established:**
 - **The agent, with a model that runs on an ordinary machine, can fix a defect in published code from one sentence**
-  (runs 33 and 34), and can also break that code and report a success (runs 32 and 35).
+  (runs 33, 34 and 36), and can also break that code and report a success (runs 32 and 35).
 - The agent talks to a real OpenAI-compatible server with tool calling, over several dozen turns, and its
   record verifies. (Run 1's refusal was the first thing a real server ever showed us.)
 - A real model misbehaves in ways a script cannot: it re-sends a wrong path, pages forever, ignores advice,
@@ -297,7 +308,7 @@ Runs 31 to 35 are kept as records, `evidence/live-model/qwen36-35b-*`, each with
   committed record is what showed it.
 
 **Not established:**
-- **A rate.** Two blind runs on two small demonstrations each fixed the defect, and two of the field trial's packages
+- **A rate.** Two blind runs on two small demonstrations each fixed the defect, and of the field trial's cases three
   were fixed and two broken. That is one attempt or two at each, and the cases were chosen. Runs 1 to 24 are not attempts at the same thing: the project told
   them the answer.
 - **A small model.** The 4B model never got a plan approved without the plan deadline, and its one change (run 15)
