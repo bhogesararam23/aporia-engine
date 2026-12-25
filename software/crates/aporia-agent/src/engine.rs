@@ -140,22 +140,35 @@ struct Progress {
     started: Instant,
     next: u64,
     bytes: u64,
+    /// The start of what was written, for a reply that never ends.
+    text: String,
 }
 
 impl Progress {
     /// The seconds between two notices; the first comes after as many.
     const EVERY: u64 = 30;
+    /// The bytes of an unfinished reply that go into the record.
+    const KEPT: usize = 32 * 1024;
 
     fn new() -> Self {
         Self {
             started: Instant::now(),
             next: Self::EVERY,
             bytes: 0,
+            text: String::new(),
         }
     }
 
-    fn wrote(&mut self, bytes: u64) -> Option<EngineEvent> {
+    fn wrote(&mut self, bytes: u64, new: &str) -> Option<EngineEvent> {
         self.bytes = bytes;
+        if self.text.len() < Self::KEPT {
+            self.text.push_str(new);
+            let mut end = self.text.len().min(Self::KEPT);
+            while !self.text.is_char_boundary(end) {
+                end -= 1;
+            }
+            self.text.truncate(end);
+        }
         let seconds = self.started.elapsed().as_secs();
         if seconds < self.next || bytes == 0 {
             return None;
@@ -1225,8 +1238,8 @@ impl Engine {
             let answer = self
                 .config
                 .provider
-                .complete_watched(&request, &mut |bytes| {
-                    if let Some(event) = progress.wrote(bytes) {
+                .complete_watched(&request, &mut |bytes, new| {
+                    if let Some(event) = progress.wrote(bytes, new) {
                         controller.event(&event);
                     }
                 });
@@ -1234,6 +1247,17 @@ impl Engine {
                 Err(crate::provider::ProviderError::Timeout) => progress.bytes,
                 _ => 0,
             };
+            // What the model was writing says whether it needed more time or was going nowhere.
+            if answer.is_err() && progress.bytes > 0 {
+                self.journal(
+                    "model.unfinished",
+                    Json::object(vec![
+                        ("turn", Json::count(self.turns as u64)),
+                        ("bytes", Json::count(progress.bytes)),
+                        ("text", Json::text(&progress.text)),
+                    ]),
+                )?;
+            }
             if !answer
                 .as_ref()
                 .is_err_and(crate::provider::ProviderError::is_too_long)
@@ -1333,7 +1357,7 @@ impl Engine {
                 let written = match self.written {
                     0 => String::new(),
                     bytes => format!(
-                        "; {bytes} bytes of a reply had come, so the server works and needs more time (--provider-timeout)"
+                        "; {bytes} bytes of a reply had come, so the server works and needs more time (--provider-timeout); the record has them as `model.unfinished`"
                     ),
                 };
                 self.failure = Some(format!("the provider did not answer: {error}{written}"));

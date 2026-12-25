@@ -1706,3 +1706,76 @@ fn a_reply_that_was_cut_off_is_not_run_and_the_model_is_told_once() {
     assert_eq!(notes.len(), 1, "{notes:?}");
     assert!(notes[0].contains("repeating itself"));
 }
+
+/// A server that writes for as long as it is given.
+struct Endless;
+
+impl aporia_agent::provider::ModelProvider for Endless {
+    fn complete(
+        &mut self,
+        request: &aporia_agent::provider::ModelRequest,
+    ) -> Result<ModelResponse, aporia_agent::provider::ProviderError> {
+        self.complete_watched(request, &mut |_, _| {})
+    }
+
+    fn complete_watched(
+        &mut self,
+        _: &aporia_agent::provider::ModelRequest,
+        watch: &mut aporia_agent::provider::Watch<'_>,
+    ) -> Result<ModelResponse, aporia_agent::provider::ProviderError> {
+        watch(7, "\u{e9}\u{e9}one");
+        for n in 1..=9_u64 {
+            watch(7 + n * 8_000, &"\u{e9}".repeat(4_000));
+        }
+        Err(aporia_agent::provider::ProviderError::Timeout)
+    }
+
+    fn describe(&self) -> String {
+        "an endless server".to_string()
+    }
+}
+
+#[test]
+fn what_a_model_was_writing_when_its_time_was_over_is_in_the_record() {
+    // The first run of the field trial lost 25 minutes to one reply, and nobody could say what was in it.
+    let source = project();
+    let workdir = Temp::new("work-unfinished");
+    let config = EngineConfig {
+        source: source.0.clone(),
+        objective: "fix it".to_string(),
+        provider: Box::new(Endless),
+        allow_exec: Vec::new(),
+        allow_write: false,
+        max_turns: 16,
+        max_tool_calls: 32,
+        total_timeout_ms: 120_000,
+        workdir: workdir.0.clone(),
+        instrument: std::env::current_exe().expect("exe"),
+        private_home: false,
+        isolation: aporia_agent::isolation::IsolationConfig::degraded(),
+        context_limit: aporia_agent::context::CONTEXT_LIMIT,
+    };
+    let mut engine = Engine::start(
+        config,
+        Box::new(aporia_agent::engine::AutoApprove),
+        registry(),
+    )
+    .expect("engine");
+    assert_eq!(run_to_end(&mut engine), Outcome::Failed);
+    let reason = engine.failure().expect("reason").to_string();
+    assert!(
+        reason.contains("72007 bytes") && reason.contains("model.unfinished"),
+        "{reason}"
+    );
+    let journal = only_journal(&workdir);
+    let line = journal
+        .lines()
+        .find(|line| line.contains("\"model.unfinished\""))
+        .expect("the event");
+    assert!(
+        line.contains("\"bytes\":72007") && line.contains("\u{e9}\u{e9}one\u{e9}"),
+        "{line}"
+    );
+    // The start is enough to see what it was; the record does not grow with the reply.
+    assert!((32_000..34_000).contains(&line.len()), "{}", line.len());
+}

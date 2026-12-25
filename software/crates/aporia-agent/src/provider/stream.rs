@@ -6,9 +6,10 @@
 
 use super::repetition::Repetition;
 use super::wire::{self, Framing, MAX_BODY_BYTES};
-use super::{ModelResponse, ProviderError, ToolCall};
+use super::{ModelResponse, ProviderError, ToolCall, Watch};
 use crate::json;
 use aporia_store::Json;
+use std::fmt::Write as _;
 use std::io::Read;
 
 /// The most a model may write in one reply, reasoning included.
@@ -113,14 +114,14 @@ impl<'a, S: Read> Pieces<'a, S> {
     }
 }
 
-/// Read a streamed reply to its end, or to the point where it has to be cut. `watch` hears how many bytes
-/// the model has written.
+/// Read a streamed reply to its end, or to the point where it has to be cut. `watch` hears what
+/// the model writes.
 ///
 /// # Errors
 /// The server's own error, a connection that closed in the middle, or events that make no reply.
 pub(super) fn read_reply<S: Read>(
     pieces: &mut Pieces<'_, S>,
-    watch: &mut dyn FnMut(u64),
+    watch: &mut Watch<'_>,
 ) -> Result<ModelResponse, ProviderError> {
     let mut reply = Reply::default();
     let mut line = Vec::new();
@@ -143,7 +144,7 @@ pub(super) fn read_reply<S: Read>(
             let done = reply.line(&line)?;
             line.clear();
             if done || reply.cut.is_some() {
-                watch(reply.bytes);
+                watch(reply.bytes, &std::mem::take(&mut reply.fresh));
                 return reply.finish();
             }
         }
@@ -152,7 +153,7 @@ pub(super) fn read_reply<S: Read>(
                 "one event of the reply exceeds {MAX_BODY_BYTES} bytes"
             )));
         }
-        watch(reply.bytes);
+        watch(reply.bytes, &std::mem::take(&mut reply.fresh));
     }
     if !reply.ended {
         return Err(ProviderError::Unreachable(format!(
@@ -171,6 +172,8 @@ struct Reply {
     calls: Vec<(Option<u64>, ToolCall)>,
     /// Everything the model wrote, reasoning included.
     bytes: u64,
+    /// The part of the text and the calls that `watch` has not heard yet.
+    fresh: String,
     repetition: Repetition,
     /// The server said why the reply ended.
     ended: bool,
@@ -248,6 +251,7 @@ impl Reply {
             None | Some(Json::Null) => {}
             Some(Json::Str(text)) => {
                 self.content.push_str(text);
+                self.fresh.push_str(text);
                 self.wrote(text);
             }
             Some(_) => {
@@ -306,8 +310,10 @@ impl Reply {
         }
         call.arguments.push_str(&arguments);
         if known.is_none() {
+            let _ = write!(self.fresh, "\n[call {name}] ");
             self.wrote(name);
         }
+        self.fresh.push_str(&arguments);
         self.wrote(&arguments);
     }
 

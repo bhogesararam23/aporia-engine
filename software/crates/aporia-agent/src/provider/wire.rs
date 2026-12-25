@@ -5,7 +5,7 @@
 //! stream is obtained differs between them.
 
 use super::stream::{CUT_BY_SERVER, Pieces, read_reply};
-use super::{ModelRequest, ModelResponse, ProviderError, Role, ToolCall};
+use super::{ModelRequest, ModelResponse, ProviderError, Role, ToolCall, Watch};
 use crate::json;
 use aporia_store::Json;
 use std::fmt::Write as _;
@@ -242,7 +242,7 @@ pub fn ask(
 
 /// One chat request over an already-connected stream, and the reply, streamed or not as the server likes.
 /// `extra_headers` carry the authorization the HTTPS provider adds; their values never appear in an error
-/// message. `watch` hears how many bytes the model has written.
+/// message. `watch` hears what the model writes.
 ///
 /// # Errors
 /// An error status, a broken connection, or an answer that is no reply.
@@ -252,7 +252,7 @@ pub fn chat(
     path: &str,
     body: &str,
     extra_headers: &[(String, String)],
-    watch: &mut dyn FnMut(u64),
+    watch: &mut Watch<'_>,
 ) -> Result<ModelResponse, ProviderError> {
     let mut headers = vec![
         ("Content-Type".to_string(), "application/json".to_string()),
