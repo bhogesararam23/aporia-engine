@@ -1,0 +1,234 @@
+{
+  "facts": [
+    {
+      "id": "F1",
+      "kind": "tree",
+      "path": ".",
+      "detail": "71 entries, 69 files, 858849 bytes, depth limit 4"
+    },
+    {
+      "id": "F2",
+      "kind": "extension",
+      "path": ".",
+      "detail": ".py: 60, .md: 2, .txt: 2, .ini: 1, .toml: 1"
+    },
+    {
+      "id": "F3",
+      "kind": "readme",
+      "path": "README.md",
+      "detail": "# Boltons\n\n*boltons should be builtins.*\n\n<a href=\"https://boltons.readthedocs.io/en/latest/\"><img src=\"https://img.shields.io/badge/docs-latest-brightgreen.svg?style=flat\"></a>\n<a href=\"https://pypi.python.org/pypi/boltons\"><img src=\"https://img.shields.io/pypi/v/boltons.svg\"></a>\n<a href=\"https://anaconda.org/conda-forge/boltons\"><img src=\"https://img.shields.io/conda/vn/conda-forge/boltons.svg\"></a>\n<a href=\"https://ports.macports.org/port/py-boltons/summary\"><img src=\"https://repology.org/badge/version-for-repo/macports/python:boltons.svg?header=MacPorts\"></a>\n<a href=\"https://pypi.python.org/pypi/boltons\"><img src=\"https://img.shields.io/pypi/pyversions/boltons.svg\"></a>\n<a href=\"http://calver.org\"><img src=\"https://img.shields.io/badge/calver-YY.MINOR.MICRO-22bfda.svg\"></a>\n\n**Boltons** is a set of over 230 BSD-licensed, pure-Python utilities\nin the same spirit as — and yet conspicuously missing from —\n[the standard library][stdlib], including:\n\n  * [Atomic file saving][atomic], bolted on with [fileutils][fileutils]\n  * A highly-optimized [OrderedMultiDict][omd], in [dictutils][dictutils]\n  * *Two* types of [PriorityQueue][pq], in [queueutils][queueutils]\n  * [Chunked][chunked] and [windowed][windowed] iteration, in [iterutils][iterutils]\n  * Recursive data structure [iteration and merging][remap], with [iterutils.remap][iterutils.remap]\n  * Exponential backoff functionality, including jitter, through [iterutils.backoff][iterutils.backoff]\n  * A full-featured [TracebackInfo][tbinfo] type, for representing stack traces,\n    in [tbutils][tbutils]\n\n**[Full and extensive docs are available on Read The Docs.][rtd]** See\nwhat's new [by checking the CHANGELOG][changelog].\n\nBoltons is tested against Python 3.7-3.14, as well as PyPy3.\n\n[stdlib]: https://docs.python.org/3/library/index.html\n[rtd]: https://boltons.readthedocs.org/en/latest/\n[changelog]: https://github.com/mahmoud/boltons/blob/master/CHANGELOG.md\n\n[atomic]: https://boltons.readthedocs.org/en/latest/fileutils.html#boltons.fileutils.atomic_save\n[omd]"
+    },
+    {
+      "id": "F4",
+      "kind": "manifest",
+      "path": "pyproject.toml",
+      "detail": "Python manifest: boltons"
+    },
+    {
+      "id": "F5",
+      "kind": "test",
+      "path": "tests/.coveragerc",
+      "detail": "228 bytes"
+    },
+    {
+      "id": "F6",
+      "kind": "test",
+      "path": "tests/__init__.py",
+      "detail": "0 bytes"
+    },
+    {
+      "id": "F7",
+      "kind": "test",
+      "path": "tests/conftest.py",
+      "detail": "800 bytes"
+    },
+    {
+      "id": "F8",
+      "kind": "test",
+      "path": "tests/jsonl_test_data.txt",
+      "detail": "39 bytes"
+    },
+    {
+      "id": "F9",
+      "kind": "test",
+      "path": "tests/newlines_test_data.txt",
+      "detail": "38 bytes"
+    },
+    {
+      "id": "F10",
+      "kind": "test",
+      "path": "tests/test_cacheutils.py",
+      "detail": "12708 bytes"
+    },
+    {
+      "id": "F11",
+      "kind": "test",
+      "path": "tests/test_debugutils_trace.py",
+      "detail": "1717 bytes"
+    },
+    {
+      "id": "F12",
+      "kind": "test",
+      "path": "tests/test_dictutils.py",
+      "detail": "14386 bytes"
+    },
+    {
+      "id": "F13",
+      "kind": "test",
+      "path": "tests/test_ecoutils.py",
+      "detail": "270 bytes"
+    },
+    {
+      "id": "F14",
+      "kind": "test",
+      "path": "tests/test_fileutils.py",
+      "detail": "3168 bytes"
+    },
+    {
+      "id": "F15",
+      "kind": "test",
+      "path": "tests/test_formatutils.py",
+      "detail": "2061 bytes"
+    },
+    {
+      "id": "F16",
+      "kind": "test",
+      "path": "tests/test_funcutils.py",
+      "detail": "3468 bytes"
+    },
+    {
+      "id": "F17",
+      "kind": "test",
+      "path": "tests/test_funcutils_fb.py",
+      "detail": "7947 bytes"
+    },
+    {
+      "id": "F18",
+      "kind": "test",
+      "path": "tests/test_funcutils_fb_py3.py",
+      "detail": "9218 bytes"
+    },
+    {
+      "id": "F19",
+      "kind": "test",
+      "path": "tests/test_gcutils.py",
+      "detail": "732 bytes"
+    },
+    {
+      "id": "F20",
+      "kind": "test",
+      "path": "tests/test_ioutils.py",
+      "detail": "19502 bytes"
+    },
+    {
+      "id": "F21",
+      "kind": "test",
+      "path": "tests/test_iterutils.py",
+      "detail": "20247 bytes"
+    },
+    {
+      "id": "F22",
+      "kind": "test",
+      "path": "tests/test_jsonutils.py",
+      "detail": "1291 bytes"
+    },
+    {
+      "id": "F23",
+      "kind": "test",
+      "path": "tests/test_listutils.py",
+      "detail": "4903 bytes"
+    },
+    {
+      "id": "F24",
+      "kind": "test",
+      "path": "tests/test_mathutils.py",
+      "detail": "3375 bytes"
+    },
+    {
+      "id": "F25",
+      "kind": "test",
+      "path": "tests/test_namedutils.py",
+      "detail": "544 bytes"
+    },
+    {
+      "id": "F26",
+      "kind": "test",
+      "path": "tests/test_queueutils.py",
+      "detail": "1048 bytes"
+    },
+    {
+      "id": "F27",
+      "kind": "test",
+      "path": "tests/test_setutils.py",
+      "detail": "8936 bytes"
+    },
+    {
+      "id": "F28",
+      "kind": "test",
+      "path": "tests/test_socketutils.py",
+      "detail": "11889 bytes"
+    },
+    {
+      "id": "F29",
+      "kind": "test",
+      "path": "tests/test_statsutils.py",
+      "detail": "1088 bytes"
+    },
+    {
+      "id": "F30",
+      "kind": "test",
+      "path": "tests/test_statsutils_histogram.py",
+      "detail": "3782 bytes"
+    },
+    {
+      "id": "F31",
+      "kind": "test",
+      "path": "tests/test_strutils.py",
+      "detail": "12646 bytes"
+    },
+    {
+      "id": "F32",
+      "kind": "test",
+      "path": "tests/test_tableutils.py",
+      "detail": "1466 bytes"
+    },
+    {
+      "id": "F33",
+      "kind": "test",
+      "path": "tests/test_tbutils.py",
+      "detail": "3116 bytes"
+    },
+    {
+      "id": "F34",
+      "kind": "test",
+      "path": "tests/test_tbutils_parsed_exc.py",
+      "detail": "3951 bytes"
+    },
+    {
+      "id": "F35",
+      "kind": "test",
+      "path": "tests/test_timeutils.py",
+      "detail": "2002 bytes"
+    },
+    {
+      "id": "F36",
+      "kind": "test",
+      "path": "tests/test_typeutils.py",
+      "detail": "379 bytes"
+    },
+    {
+      "id": "F37",
+      "kind": "test",
+      "path": "tests/test_urlutils.py",
+      "detail": "16785 bytes"
+    }
+  ],
+  "summary": {
+    "entries": 71,
+    "files": 69,
+    "bytes": 858849,
+    "truncated": false,
+    "skipped": [],
+    "git_head": null
+  }
+}

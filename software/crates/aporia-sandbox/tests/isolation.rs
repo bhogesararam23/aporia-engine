@@ -176,6 +176,47 @@ fn the_scratch_directory_is_removed_after_the_command() {
     assert!(left.is_empty(), "left behind: {left:?}");
 }
 
+#[test]
+fn a_program_that_signals_itself_ends_by_that_signal() {
+    require_isolation!();
+    let rig = rig("raise");
+    // SIGABRT, SIGKILL, SIGTERM. Not SIGSEGV: Rust's runtime, which this fixture has, returns from one that
+    // was only sent, in the box and out of it.
+    for signal in [6, 9, 15] {
+        let outcome = rig.run(&["raise", &signal.to_string()]);
+        assert_eq!(outcome.isolation.level, IsolationLevel::Enforced);
+        assert_eq!(outcome.signal, Some(signal), "{outcome:?}");
+        assert_eq!(outcome.exit_code, None, "{outcome:?}");
+        assert_eq!(outcome.stdout.text, "", "it went on after signal {signal}");
+    }
+    // A status that looks like one a shell makes of a signal is still a status.
+    let outcome = rig.run(&["fail", "139"]);
+    assert_eq!((outcome.exit_code, outcome.signal), (Some(139), None));
+}
+
+#[test]
+fn process_one_is_the_launcher_and_gives_the_command_nothing() {
+    require_isolation!();
+    let rig = rig("neighbour");
+    // One of these descriptors is the file the ending is written to.
+    for inside in [
+        "environ",
+        "root/etc/passwd",
+        "cwd",
+        "mem",
+        "fd/0",
+        "fd/3",
+        "fd/4",
+        "fd/5",
+    ] {
+        let answer = rig.probe(&["read", &format!("/proc/1/{inside}")]);
+        assert!(answer.starts_with("DENIED"), "{inside}: {answer}");
+    }
+    // The kernel drops a signal that process 1 has no handler for, so asking to end it changes nothing.
+    let outcome = rig.run(&["kill", "1"]);
+    assert_eq!(outcome.exit_code, Some(0), "{outcome:?}");
+}
+
 // ---------------------------------------------------------------------------------------------
 // Filesystem
 // ---------------------------------------------------------------------------------------------
@@ -823,8 +864,8 @@ fn the_hosts_processes_cannot_be_seen_or_signalled() {
     let host_pid = sleeper.id().to_string();
     let seen = rig.probe(&["pids"]);
     assert_eq!(
-        seen, "OK pids [1]",
-        "only the command itself exists: {seen}"
+        seen, "OK pids [1, 2]",
+        "only the launcher and the command itself exist: {seen}"
     );
     let answer = rig.probe(&["kill", &host_pid]);
     assert!(answer.starts_with("DENIED kill"), "{answer}");

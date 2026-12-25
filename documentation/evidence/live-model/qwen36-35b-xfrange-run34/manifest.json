@@ -1,0 +1,38 @@
+{
+  "schema": 2,
+  "tool": "aporia agent 0.1.0",
+  "started": "2026-12-25T09:26:13Z",
+  "finished": "2026-12-25T10:10:29Z",
+  "outcome": "completed",
+  "objective": "iterutils.xfrange(5, 0, -1) yields nothing, although iterutils.frange(5, 0, -1) returns [5.0, 4.0, 3.0, 2.0, 1.0]. Find out why, fix it, and check the fix.",
+  "provider": "openai-compatible http://127.0.0.1:8081/v1/chat/completions model qwen3.6-35b-a3b (timeout 1500000 ms)",
+  "budgets": {
+    "allow_exec": [
+      "python3"
+    ],
+    "allow_write": true,
+    "max_turns": 60,
+    "max_tool_calls": 120,
+    "total_timeout_ms": 10800000
+  },
+  "counts": {
+    "workspace_files": 69,
+    "turns": 20,
+    "tool_calls": 20,
+    "findings": 2,
+    "experiments": 0,
+    "artifacts": 0
+  },
+  "journal": {
+    "events": 117,
+    "head": "bf83b65a6d8d9bcbca6532c857db36474e8ad0508ac91a8c83cb29f44a25f168"
+  },
+  "failure": null,
+  "workspace": "workspace",
+  "derived": {
+    "report_sha256": "4a3d45c7d51bb04db5b3daefacb3169a5d56068f0d95bcbb6c61a3954b6eeb66",
+    "summary_sha256": "68d21e8162d82037c0404e04887e0ce674f35f53804326f1656b312effde0d8b",
+    "sandbox_sha256": "0ffc51f7c1f798ace88221b6ddd213ed72faa334f3fddbcf29977337013133e4",
+    "inspection_sha256": "c7ab00628bc19740c6cc11f77d950e537e225a98adba7d3ce88e084575fdc764"
+  }
+}

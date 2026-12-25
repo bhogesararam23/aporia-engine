@@ -9,6 +9,34 @@ those are read later, possibly by another build.
 
 ### Changed behaviour you can see
 
+- **The agent may delete its own test script after a change without having to test the change again** (#164). In the
+  field trial a model fixed the code, tested it, deleted the script, and was refused: "nothing has been run since". One
+  run lost its last minutes to that, and its report said "NOT RUN". It now says what was run, and that the script was
+  deleted afterwards. After a failure nothing changes, and neither does it for a file of the project.
+- **A long session on a local server spends less time reading the same text again** (#163). When a conversation reached
+  its limit, a little was cut from its beginning each time something was added, and the server then had to read the rest
+  again, 10 to 22 minutes each time on four processor cores. Room is now made in steps of a quarter of the limit. In a
+  simulated session of 60 turns that halves the text a server has to read.
+- **After a change, a command is also run on the original files, and what differs is shown** (#162), to the model with
+  the result and to you in the report: `- 1.09 seconds`, `+ 1.1 seconds`; that the command failed there; or that it did
+  the same, so that the run shows no effect of the change. An exit status of 0 cannot say any of this. In the field
+  trial a model broke 4,965 inputs, saw one of them in its own output, and called it correct. Only in the full box and
+  without a network. `--no-comparison` leaves it out.
+- **A reply that goes round in exact rounds is cut after 1 KiB of them** instead of 4 (#161). A live model wrote the same
+  call with other digits for 25 minutes on one line. No file of 1 495 that people wrote has such a stretch.
+- **A reply that ran out of time is kept.** The record has the start of what the model had written, so a slow reply
+  can be told from one that goes round in circles (#160).
+- **On macOS, a program that does not exist is reported as not started.** `sandbox-exec` says so with status 71 of its
+  own, which was passed on as if the program had run and ended with it.
+- **`read_file` and `read_file_range` say how to read on** (#158). A long file was cut at 32 KB with "output
+  truncated" and nothing else, so a live model read the same 32 KB three times. They now show whole lines, say which
+  ones out of how many, and name the call that shows the next.
+- **`aporia sandbox DIR -- PROGRAM` runs one command in the box an investigation uses** (#156): in a copy that is
+  removed afterwards, without the network and without a model. It answers "will my tests work in there?".
+- **On Linux, a program in the box can end itself with a signal** (#157). It was process 1 of its PID namespace,
+  and the kernel drops a signal that process 1 sends itself, so a program that ended by raising one went on and could
+  end with status 0. The launcher now stays as process 1, confined like the program and closed to it, and passes on
+  the program's status or signal.
 - **A reply that never ends is cut off** (#151). A model that falls into a loop used to keep the session waiting until
   its window was full, 31 minutes in one live run. Replies are now read while they are written: one that repeats itself is
   stopped, what was cut off is not run, and the model is told to take smaller steps. A long reply is announced every
@@ -569,6 +597,13 @@ Changes within a schema, with the reader's treatment of records that predate the
   digest, and a file that is present but unlisted is an integrity problem (#28, #29).
 - **Agent `model.response` events, `cut`** — an optional text, written only when a reply ended before the model ended it:
   why (#151). A reader from before it ignores the field.
+- **Agent `model.unfinished` events** — new, with `turn`, `bytes` and `text`: what a model had written when no whole
+  reply came, up to 32 KB of it, reasoning left out (#160). A reader from before it ignores the event.
+- **Agent `investigation.json`, `script_deleted`** — a run in the change check gained this optional `true`: the agent
+  deleted its own script after the run (#164).
+- **Agent `investigation.json`, `with_original_files`** — a run in the change check gained an optional text: what the same
+  command did with the original files (#162). `session.started` has `compare_with_original: false` in `isolation` when
+  the session was started with `--no-comparison`; a reader from before it refuses that record.
 - **Agent `context.shortened` events** — new, with one field `limit` in bytes: the size the conversation was cut to when
   the server said it did not fit (#149). A reader from before it ignores the event.
 - **Agent `finding.recorded` events, `cites_only_own_change`** — a finding gained an optional `true`, written only when

@@ -56,6 +56,17 @@ pub struct IsolationConfig {
     /// Whether programs get what is installed for the project (`dependencies`). False in a record written
     /// before the host looked for it, and with `--no-dependencies`.
     pub project_dependencies: bool,
+    pub comparison: Comparison,
+}
+
+/// Whether a command that runs after a change is also run on the original files, to say what differs
+/// (`before`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Comparison {
+    #[default]
+    WithOriginal,
+    /// `--no-comparison`.
+    Off,
 }
 
 impl Default for IsolationConfig {
@@ -69,6 +80,7 @@ impl Default for IsolationConfig {
             require_hardening: false,
             seccomp: SeccompProfile::Denylist,
             project_dependencies: false,
+            comparison: Comparison::WithOriginal,
         }
     }
 }
@@ -106,6 +118,9 @@ impl IsolationConfig {
         ];
         if self.project_dependencies {
             fields.push(("project_dependencies", Json::Bool(true)));
+        }
+        if self.comparison == Comparison::Off {
+            fields.push(("compare_with_original", Json::Bool(false)));
         }
         // Written only when set, so a session that does not ask for the network records exactly the
         // bytes it did before the flag existed.
@@ -145,6 +160,7 @@ impl IsolationConfig {
                 "network_hosts",
                 "network_private_addresses",
                 "project_dependencies",
+                "compare_with_original",
             ],
         )?;
         let mode = match json::string(fields, "mode")? {
@@ -217,6 +233,10 @@ impl IsolationConfig {
             project_dependencies: json::field(fields, "project_dependencies")
                 .and_then(Json::as_bool)
                 .unwrap_or(false),
+            comparison: match json::field(fields, "compare_with_original").and_then(Json::as_bool) {
+                Some(false) => Comparison::Off,
+                _ => Comparison::WithOriginal,
+            },
         })
     }
 
@@ -622,6 +642,7 @@ mod tests {
             require_hardening: true,
             seccomp: SeccompProfile::Allowlist,
             project_dependencies: true,
+            comparison: Comparison::Off,
         };
         let restored = IsolationConfig::from_json(Some(&config.to_json())).expect("parse");
         assert_eq!(restored, config);

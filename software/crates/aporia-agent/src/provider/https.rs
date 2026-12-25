@@ -13,7 +13,7 @@
 
 use super::proxy::Proxy;
 use super::wire::{self, Endpoint};
-use super::{ModelProvider, ModelRequest, ModelResponse, ProviderError};
+use super::{ModelProvider, ModelRequest, ModelResponse, ProviderError, Watch};
 use native_tls::{Certificate, TlsConnector};
 use std::time::{Duration, Instant};
 
@@ -223,7 +223,7 @@ impl HttpsProvider {
         &self,
         body: &str,
         deadline: Instant,
-        watch: &mut dyn FnMut(u64),
+        watch: &mut Watch<'_>,
     ) -> Result<ModelResponse, ProviderError> {
         let headers = self.authorization();
         let mut attempt = 0;
@@ -276,13 +276,13 @@ impl HttpsProvider {
 
 impl ModelProvider for HttpsProvider {
     fn complete(&mut self, request: &ModelRequest) -> Result<ModelResponse, ProviderError> {
-        self.complete_watched(request, &mut |_| {})
+        self.complete_watched(request, &mut |_, _| {})
     }
 
     fn complete_watched(
         &mut self,
         request: &ModelRequest,
-        watch: &mut dyn FnMut(u64),
+        watch: &mut Watch<'_>,
     ) -> Result<ModelResponse, ProviderError> {
         // One deadline for the whole call, retries included: the time a request is allowed is the
         // time the person configured, not that multiplied by the number of attempts.

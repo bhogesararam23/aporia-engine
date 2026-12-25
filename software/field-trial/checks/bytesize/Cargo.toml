@@ -1,0 +1,11 @@
+# The package under test is put next to `check`, as `project`.
+[package]
+name = "bytesize-check"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+bytesize = { path = "../../project" }
+
+[workspace]

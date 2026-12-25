@@ -71,9 +71,10 @@ fn main() {
         Some("spin" | "alloc" | "hold" | "tree" | "write" | "tasks" | "limits") => misbehave(&args),
         Some(
             "read" | "put" | "list" | "connect" | "viaproxy" | "viaproxy-many" | "udp" | "unix"
-            | "kill" | "pids" | "mount" | "chroot" | "sethostname" | "detach" | "uname" | "status"
-            | "loopback" | "abstract" | "syscall" | "fds" | "link" | "rename" | "truncate"
-            | "mkdir" | "fill" | "poke" | "appcontainer" | "nulchild" | "nulvariants" | "child",
+            | "kill" | "raise" | "pids" | "mount" | "chroot" | "sethostname" | "detach" | "uname"
+            | "status" | "loopback" | "abstract" | "syscall" | "fds" | "link" | "rename"
+            | "truncate" | "mkdir" | "fill" | "poke" | "appcontainer" | "nulchild" | "nulvariants"
+            | "child",
         ) => probe(&args),
         _ => {
             eprintln!(
@@ -382,6 +383,18 @@ fn probe(args: &[String]) {
         #[cfg(not(unix))]
         "unix" => report("unix", Err("not a Unix probe".to_string())),
         "kill" => report("kill", kill(arg(1))),
+        // Send this very process a signal, then say so if it is still running.
+        #[cfg(unix)]
+        "raise" => {
+            let signal = arg(1)
+                .parse()
+                .ok()
+                .and_then(rustix::process::Signal::from_named_raw);
+            if let Some(signal) = signal {
+                let _ = rustix::process::kill_process(rustix::process::getpid(), signal);
+            }
+            println!("still running");
+        }
         "pids" => {
             let mut pids: Vec<u64> = std::fs::read_dir("/proc")
                 .into_iter()

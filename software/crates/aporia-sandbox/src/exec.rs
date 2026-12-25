@@ -525,6 +525,17 @@ pub fn exec_in_with_cancel(
     let (stdout, stderr, complete) = finish_capture(&stdout_state, &stderr_state);
     let exit_code = exit_status.and_then(|status| status.code());
 
+    // On macOS it is `sandbox-exec` that starts the command, and it has its own way of saying that it could not.
+    if cfg!(target_os = "macos")
+        && isolated.is_some()
+        && let Some(reason) = seatbelt_could_not_start(&spec.argv[0], exit_code, &stderr.text)
+    {
+        let not_applied = LimitReport::not_applied(&spec.limits, reason.clone());
+        let mut outcome = failure(reason, started, complete, not_applied);
+        outcome.isolation = measured_report(isolated.as_ref(), isolation);
+        return outcome;
+    }
+
     // The launcher reports that it could not apply a limit, build the view, or start the command, in
     // its own words and with a status of its own. Believe that only when it is the launcher speaking.
     let launched_through_launcher = limits.applied || isolated.is_some();
@@ -643,6 +654,16 @@ fn measured_report(isolated: Option<&Isolated>, fallback: IsolationReport) -> Is
         proxy_facts(proxy, &mut measured);
     }
     IsolationReport::enforced(measured, isolated.network)
+}
+
+/// Why `sandbox-exec` did not start `program`, if that is what `stderr` says: it then ends with status 71 and
+/// a line about its own `execvp`. Without this, a program that does not exist would count as one that ran.
+fn seatbelt_could_not_start(program: &str, code: Option<i32>, stderr: &str) -> Option<String> {
+    let reason = stderr
+        .strip_prefix(&format!("sandbox-exec: execvp() of '{program}' failed:"))
+        .filter(|_| code == Some(71))?;
+    let reason = reason.lines().next().unwrap_or("").trim();
+    Some(format!("cannot start `{program}`: {reason}"))
 }
 
 /// What the filtering proxy decided for this command, as facts the report keeps next to the ones the
@@ -1912,6 +1933,20 @@ fn elapsed(started: Instant) -> u64 {
 
 #[cfg(test)]
 mod tests {
+    /// The line is the one a macOS 15 runner printed.
+    #[test]
+    fn a_program_that_sandbox_exec_could_not_start_did_not_run() {
+        let line = "sandbox-exec: execvp() of 'nope' failed: No such file or directory\n";
+        assert_eq!(
+            seatbelt_could_not_start("nope", Some(71), line).as_deref(),
+            Some("cannot start `nope`: No such file or directory")
+        );
+        // A program may end with 71, or print such a line about another one.
+        assert_eq!(seatbelt_could_not_start("nope", Some(71), "x\n"), None);
+        assert_eq!(seatbelt_could_not_start("nope", Some(1), line), None);
+        assert_eq!(seatbelt_could_not_start("other", Some(71), line), None);
+    }
+
     #[test]
     #[cfg(unix)]
     fn a_host_allow_list_is_never_degraded_to_the_whole_network() {

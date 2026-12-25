@@ -34,6 +34,7 @@ pub mod refuse;
 pub mod replay;
 pub mod report;
 pub mod run;
+pub mod sandbox;
 mod session;
 mod terminal;
 

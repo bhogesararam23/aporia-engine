@@ -312,6 +312,20 @@ fn what_the_profile_does_not_hide_is_stated_in_the_report() {
 }
 
 #[test]
+fn a_program_that_does_not_exist_did_not_run() {
+    let rig = rig("absent");
+    let outcome = aporia_sandbox::exec_in(
+        &rig.workspace,
+        &ExecSpec::new(vec!["no-such-program".to_string()])
+            .with_isolation(rig.policy(), Path::new(fixture())),
+    );
+    let ExecStatus::LaunchFailed(reason) = &outcome.status else {
+        panic!("{outcome:?}");
+    };
+    assert!(reason.contains("no-such-program"), "{reason}");
+}
+
+#[test]
 fn a_view_that_cannot_be_built_refuses_the_command_unless_degradation_was_allowed() {
     let rig = rig("refuse");
     // A working directory outside every exposure is refused before anything runs.

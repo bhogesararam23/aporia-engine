@@ -1,0 +1,38 @@
+{
+  "schema": 2,
+  "tool": "aporia agent 0.1.0",
+  "started": "2026-12-25T07:05:23Z",
+  "finished": "2026-12-25T08:11:30Z",
+  "outcome": "completed",
+  "objective": "timeutils.isoparse('2020-01-02T03:04:05.851') returns a datetime with 851 microseconds and not 851000. Find out why, fix it, and check the fix.",
+  "provider": "openai-compatible http://127.0.0.1:8081/v1/chat/completions model qwen3.6-35b-a3b (timeout 1500000 ms)",
+  "budgets": {
+    "allow_exec": [
+      "python3"
+    ],
+    "allow_write": true,
+    "max_turns": 60,
+    "max_tool_calls": 120,
+    "total_timeout_ms": 10800000
+  },
+  "counts": {
+    "workspace_files": 69,
+    "turns": 26,
+    "tool_calls": 26,
+    "findings": 5,
+    "experiments": 0,
+    "artifacts": 0
+  },
+  "journal": {
+    "events": 149,
+    "head": "cb5b85f0dccb7b52c11b347dba00956da438a8640a79c63e44e361c7eb1b6d58"
+  },
+  "failure": null,
+  "workspace": "workspace",
+  "derived": {
+    "report_sha256": "3d712147e60dc5fdcd6d523447039865cbad664fc6d3c9ed346ff186f6876fe8",
+    "summary_sha256": "9678a467f208aeafb0137df9184962227a7431f163580a9c4dafbd2cc9cd07e9",
+    "sandbox_sha256": "0ffc51f7c1f798ace88221b6ddd213ed72faa334f3fddbcf29977337013133e4",
+    "inspection_sha256": "c7ab00628bc19740c6cc11f77d950e537e225a98adba7d3ce88e084575fdc764"
+  }
+}

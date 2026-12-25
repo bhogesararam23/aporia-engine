@@ -6,7 +6,7 @@
 //! defaults.
 
 use aporia_agent::ProviderSpec;
-use aporia_agent::isolation::IsolationConfig;
+use aporia_agent::isolation::{Comparison, IsolationConfig};
 use aporia_agent::provider::ModelProvider;
 use aporia_sandbox::{IsolationMode, NetworkAccess, NetworkFilter, SeccompProfile, check_exposure};
 use std::path::PathBuf;
@@ -270,7 +270,7 @@ struct HostFlags {
 /// see and reach.
 #[derive(Debug)]
 pub struct StartFlags {
-    project: Option<PathBuf>,
+    pub(crate) project: Option<PathBuf>,
     objective: Option<String>,
     provider: ProviderFlags,
     workdir: PathBuf,
@@ -376,33 +376,22 @@ impl StartFlags {
         Ok(())
     }
 
-    /// The cross-flag checks, in the order a bad command line is reported.
+    /// How long the command may take, in milliseconds.
     ///
     /// # Errors
-    /// One readable sentence.
-    pub fn finish(self) -> Result<Start, String> {
-        let project = self
-            .project
-            .ok_or_else(|| "a project directory is required".to_string())?;
-        let objective = self.objective.ok_or_else(|| {
-            "--objective is required: say in a sentence what to find out".to_string()
-        })?;
-        if objective.trim().is_empty() || objective.len() > 4096 {
-            return Err("--objective must be 1 to 4096 characters".to_string());
-        }
-        let provider = self.provider.finish()?;
-        if self.max_turns == 0 || self.max_turns > 1_000 {
-            return Err("--max-turns must be between 1 and 1000".to_string());
-        }
-        if self.max_tool_calls == 0 || self.max_tool_calls > 10_000 {
-            return Err("--max-tool-calls must be between 1 and 10000".to_string());
-        }
+    /// It is nothing, or more than a day.
+    pub fn timeout(&self) -> Result<u64, String> {
         if self.timeout_ms == 0 || self.timeout_ms > 86_400_000 {
             return Err("--timeout must be between 1 and 86400000 milliseconds".to_string());
         }
-        if !self.allow_exec.iter().all(|program| bare_program(program)) {
-            return Err("--allow-exec takes a bare program name".to_string());
-        }
+        Ok(self.timeout_ms)
+    }
+
+    /// What the isolation flags add up to, checked against each other.
+    ///
+    /// # Errors
+    /// One readable sentence.
+    pub fn isolation(&self) -> Result<IsolationConfig, String> {
         if self.network == NetworkFlag::Both {
             return Err(
                 "--allow-network and --ask-network contradict each other: one gives the network to every program, the other only if the approved plan asks for it"
@@ -456,7 +445,7 @@ impl StartFlags {
                 expose_read_only.push(resolved);
             }
         }
-        let isolation = IsolationConfig {
+        Ok(IsolationConfig {
             mode: if self.allow_degraded {
                 IsolationMode::AllowDegraded
             } else {
@@ -473,7 +462,38 @@ impl StartFlags {
             require_hardening: self.require_hardening,
             seccomp: self.seccomp,
             project_dependencies: false,
-        };
+            comparison: Comparison::WithOriginal,
+        })
+    }
+
+    /// The cross-flag checks, in the order a bad command line is reported.
+    ///
+    /// # Errors
+    /// One readable sentence.
+    pub fn finish(self) -> Result<Start, String> {
+        // Worked out before anything is moved out of `self`, and reported in their turn below.
+        let (timeout_ms, isolation) = (self.timeout(), self.isolation());
+        let project = self
+            .project
+            .ok_or_else(|| "a project directory is required".to_string())?;
+        let objective = self.objective.ok_or_else(|| {
+            "--objective is required: say in a sentence what to find out".to_string()
+        })?;
+        if objective.trim().is_empty() || objective.len() > 4096 {
+            return Err("--objective must be 1 to 4096 characters".to_string());
+        }
+        let provider = self.provider.finish()?;
+        if self.max_turns == 0 || self.max_turns > 1_000 {
+            return Err("--max-turns must be between 1 and 1000".to_string());
+        }
+        if self.max_tool_calls == 0 || self.max_tool_calls > 10_000 {
+            return Err("--max-tool-calls must be between 1 and 10000".to_string());
+        }
+        let timeout_ms = timeout_ms?;
+        if !self.allow_exec.iter().all(|program| bare_program(program)) {
+            return Err("--allow-exec takes a bare program name".to_string());
+        }
+        let isolation = isolation?;
         Ok(Start {
             project,
             objective,
@@ -482,7 +502,7 @@ impl StartFlags {
             allow_exec: self.allow_exec,
             max_turns: self.max_turns,
             max_tool_calls: self.max_tool_calls,
-            timeout_ms: self.timeout_ms,
+            timeout_ms,
             isolation,
         })
     }

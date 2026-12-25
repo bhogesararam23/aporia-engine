@@ -63,6 +63,13 @@ llama.cpp's server also needs `--jinja`.
 One reply may take two minutes. A model on a CPU often needs more: `--provider-timeout 1800000` allows half an hour,
 and `--timeout` raises the limit for the whole investigation, which is two hours.
 
+If part of a reply had come, the record has the start of it. Look at it before you allow more time: a model that
+writes the same thing over and over will use any amount.
+
+```bash
+grep model.unfinished PATH_OF_THE_RECORD/journal.jsonl
+```
+
 ### The model forgets what it read, or the server says that a request is too long
 
 The model's window is smaller than the conversation.

@@ -15,6 +15,7 @@ pub use crate::session::render_changes;
 use crate::session::{Person, Screen, run_session};
 use crate::terminal::Plain;
 use aporia_agent::engine::{Engine, EngineConfig};
+use aporia_agent::isolation::Comparison;
 use aporia_agent::tools::export::{
     ChangesError, DestinationState, RecordedChanges, destination_state, write_export,
 };
@@ -818,6 +819,7 @@ fn parse(flags: &[String]) -> Result<Args, String> {
     let mut allow_write = false;
     let mut private_home = false;
     let mut dependencies = true;
+    let mut comparison = Comparison::WithOriginal;
     let mut pace = Pace::default();
     let mut context_limit: Option<usize> = None;
     let mut cursor = Cursor::new(flags);
@@ -832,6 +834,7 @@ fn parse(flags: &[String]) -> Result<Args, String> {
             }
             "--allow-write" => allow_write = true,
             "--no-dependencies" => dependencies = false,
+            "--no-comparison" => comparison = Comparison::Off,
             "--private-home" => private_home = true,
             "--batch" => pace = pace.with(Pace::Batch)?,
             "--step" => pace = pace.with(Pace::Step)?,
@@ -842,6 +845,7 @@ fn parse(flags: &[String]) -> Result<Args, String> {
     }
     let mut start = start.finish()?;
     start.isolation.project_dependencies = dependencies;
+    start.isolation.comparison = comparison;
     Ok(Args {
         start,
         allow_write,

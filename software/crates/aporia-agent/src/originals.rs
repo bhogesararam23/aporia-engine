@@ -68,6 +68,12 @@ impl Originals {
         }
     }
 
+    /// The digest of every file that was copied, or `None` for a workspace that has no record.
+    #[must_use]
+    pub fn copied(&self) -> Option<&BTreeMap<String, String>> {
+        self.recorded.as_ref().map(|(_, digests)| digests)
+    }
+
     /// The bytes `path` had, or `None` when the project had no such file.
     ///
     /// # Errors

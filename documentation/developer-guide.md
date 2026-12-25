@@ -152,6 +152,11 @@ OpenAI-compatible endpoint (local `llama.cpp`/vLLM/Ollama, or hosted; a key goes
 and is never written) and `scripts/live_summary.py RECORD` summarises the record. What it found so far is in
 `documentation/live-model.md`.
 
+`software/scripts/field_trial.py` does the same with published packages and grades the result itself
+([the field trial](field-trial.md)). To add a case, find a defect that a later release fixed, put both releases with
+their SHA-256 in `software/field-trial/cases.json`, write a check that prints `{"cases": N, "wrong": [...]}`, and run
+`field_trial.py verify CASE`. Look at the fixed release first: a changelog line is not proof that a defect is gone.
+
 ### Robustness tests
 
 Every reader of untrusted input has a deterministic mutation test: the compiler front end

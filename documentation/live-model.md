@@ -223,9 +223,70 @@ Run 28 is the clearest example so far of an accepted finding that is false.
 **What it says about the model:** this 30B model at 2 bits could name the right remedy in its plan and could not write a
 working import in seven tries. On the demonstrations (runs 25 and 26) a program to run was already there.
 
+### Runs 30 to 36: the field trial, graded by a check the model never sees
+
+Defects in published packages, a report in one sentence, and a grade that compares thousands of inputs with the
+untouched release: [the field trial](field-trial.md) describes the method. The model is Qwen3.6-35B-A3B at 2 bits
+(UD-Q2_K_XL), with its thinking turned off, on llama.cpp's server with a 40,960-token window and four processor cores.
+It wrote 2.5 to 6 tokens a second. Nothing was said to it after the first message.
+
+| run | case | grade | wrong before | still wrong | newly wrong | turns | minutes |
+|---|---|---|---|---|---|---|---|
+| 30 | `humanize-duration` | stopped by hand at turn 6 | 82 of 15,009 | | | 6 | |
+| 31 | `boltons-isoparse` | not fixed, ended by a time limit | 9 of 19 | 9 | 0 | 6 | 40 |
+| 32 | `boltons-isoparse`, again | **broke something** | 9 of 19 | 3 | 3 | 26 | 66 |
+| 33 | `boltons-indexedset` | **fixed** | 8 of 15 | 0 | 0 | 31 | 75 |
+| 34 | `boltons-xfrange` | **fixed** | 49 of 101 | 0 | 0 | 20 | 44 |
+| 35 | `humanize-duration`, again | **broke something** | 82 of 15,009 | 0 | 4,965 | 21 | 49 |
+| 36 | `simple-statistics` | **fixed** | 36 of 64 | 0 | 0 | 40 | 249 |
+
+**The three fixes are the first in code that nobody here wrote.** Two are one line each. In `IndexedSet.update` the model
+turned `chain(others)` into `chain(*others)`; its first explanation was wrong, and it found the right one by running
+the call. In `xfrange` it made the loop's condition depend on the sign of the step.
+The third is the package that runs 27 to 29 could not fix. The model reproduced the wrong sign, saw that two sums near
+2.49e26 are subtracted and nearly nothing is left, and rewrote the function to work with distances from the mean, which
+is also what the package's authors did.
+
+**The two breakages were reported as successes, by the model and by every sign the host had.** Every program that ran
+after the change exited 0, and both sessions ended as completed.
+
+- **Run 32** scales the fraction of a second to microseconds, and strips its leading zeros first: `.05` seconds becomes
+  500,000 microseconds. The finding says that the fix "correctly handles all fractional second lengths". Every
+  fraction that it ran after the change begins with another digit, or is `.0`. Before the change it had written a
+  command with `.000001` and `.010000` in it. That reply then fell into a loop of four values, the host cut it off,
+  and the model did not come back to those inputs.
+- **Run 35** put right 1.13 seconds, which was cut to 1.12, by turning `Math.floor` into `Math.round`. The package's
+  README says "This does not round any numbers". 82 inputs became right and 4,965 wrong. The model printed one of them,
+  `1.1 seconds` for 1,099 ms, and called it correct. It had nothing to compare the value with.
+
+The second is something a host can help with: it has the original files. Since then it runs a command on those too
+after a change, and shows what differs ([#162](https://github.com/bhogesararam23/aporia-engine/issues/162)). It would
+not have helped in run 32, where no input that went wrong was run after the change.
+
+**Not every attempt is the model's alone.** The host changed between runs 30 and 36, because the first runs showed what
+was wrong with it:
+
+- run 30 was stopped because a file of 47 KB was read in small pieces from its beginning again and again
+  ([#158](https://github.com/bhogesararam23/aporia-engine/issues/158));
+- in run 31 a reply repeated itself for 25 minutes until the time limit, and nothing of it was in the record
+  ([#160](https://github.com/bhogesararam23/aporia-engine/issues/160),
+  [#161](https://github.com/bhogesararam23/aporia-engine/issues/161)). Such a reply is now recognised and cut off;
+  that happened twice in run 32, both times rightly, and the run went on;
+- run 36 took over four hours. It was stopped by hand once, after an hour and a quarter, because other work on the same
+  machine had slowed the server until a reply would not have come before its time limit, and was resumed with a longer
+  one. The server also read long parts of the conversation again and again
+  ([#163](https://github.com/bhogesararam23/aporia-engine/issues/163));
+- run 36 ended as "budget exhausted" and its report says "NOT RUN". The model had tested its fix and then deleted its test
+  scripts, the host took that for an untested change and refused to close, and the time ran out
+  ([#164](https://github.com/bhogesararam23/aporia-engine/issues/164)). The same refusal cost run 32 two turns.
+
+Runs 31 to 36 are kept as records, `evidence/live-model/qwen36-35b-*`, each with its `result.json`.
+
 ## What this establishes, and what it does not
 
 **Established:**
+- **The agent, with a model that runs on an ordinary machine, can fix a defect in published code from one sentence**
+  (runs 33, 34 and 36), and can also break that code and report a success (runs 32 and 35).
 - The agent talks to a real OpenAI-compatible server with tool calling, over several dozen turns, and its
   record verifies. (Run 1's refusal was the first thing a real server ever showed us.)
 - A real model misbehaves in ways a script cannot: it re-sends a wrong path, pages forever, ignores advice,
@@ -247,9 +308,8 @@ working import in seven tries. On the demonstrations (runs 25 and 26) a program 
   committed record is what showed it.
 
 **Not established:**
-- **A fix in a project that was not written for this repository.** Three runs on one published package (27 to 29), none fixed.
-- **A rate.** Two blind runs, one on each of two small projects, each found and fixed the one defect. That is one
-  model and one attempt at each, and says nothing about how often it would succeed. Runs 1 to 24 are not attempts at the same thing: the project told
+- **A rate.** Two blind runs on two small demonstrations each fixed the defect, and of the field trial's cases three
+  were fixed and two broken. That is one attempt or two at each, and the cases were chosen. Runs 1 to 24 are not attempts at the same thing: the project told
   them the answer.
 - **A small model.** The 4B model never got a plan approved without the plan deadline, and its one change (run 15)
   broke the experiment.
@@ -261,7 +321,7 @@ working import in seven tries. On the demonstrations (runs 25 and 26) a program 
 
 ## Next
 
-The same published package with a stronger model, now that the host does not get in the way; the Rust demonstration, blind, with this model; more projects or a sampling temperature
+The rest of the field trial, and `humanize-duration` again with the comparison; the Rust demonstration, blind, with this model; more projects or a sampling temperature
 above 0, for a rate (at temperature 0 run 16 repeated run 15 to the byte, so repetition alone gives none); a hosted model
 (any OpenAI-compatible endpoint: `live-model.sh`). And a check for the thing the quantity check cannot see: a finding whose *claims*
 about a file are not in what the model read (run 2). That needs a comparison of statements with text, which

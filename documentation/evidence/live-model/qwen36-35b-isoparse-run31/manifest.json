@@ -1,0 +1,38 @@
+{
+  "schema": 2,
+  "tool": "aporia agent 0.1.0",
+  "started": "2026-12-25T06:01:12Z",
+  "finished": "2026-12-25T06:40:45Z",
+  "outcome": "failed",
+  "objective": "timeutils.isoparse('2020-01-02T03:04:05.851') returns a datetime with 851 microseconds and not 851000. Find out why, fix it, and check the fix.",
+  "provider": "openai-compatible http://127.0.0.1:8081/v1/chat/completions model qwen3.6-35b-a3b (timeout 1500000 ms)",
+  "budgets": {
+    "allow_exec": [
+      "python3"
+    ],
+    "allow_write": true,
+    "max_turns": 60,
+    "max_tool_calls": 120,
+    "total_timeout_ms": 10800000
+  },
+  "counts": {
+    "workspace_files": 69,
+    "turns": 6,
+    "tool_calls": 6,
+    "findings": 2,
+    "experiments": 0,
+    "artifacts": 0
+  },
+  "journal": {
+    "events": 40,
+    "head": "43b42785806685b36175039fdb9e1a97c8b21f722da0cb11ff0ed9c5be9922cf"
+  },
+  "failure": "the provider did not answer: the provider did not answer in time; 4702 bytes of a reply had come, so the server works and needs more time (--provider-timeout)",
+  "workspace": "workspace",
+  "derived": {
+    "report_sha256": "95e91c5ce3d2b082359726c930b187d678629ce05297e1922ff8ac03cc418d57",
+    "summary_sha256": "baca0174ba744a096752ce86af6f60ef0a546c943ee2b0f27fa3e8cde1b2925a",
+    "sandbox_sha256": "0ffc51f7c1f798ace88221b6ddd213ed72faa334f3fddbcf29977337013133e4",
+    "inspection_sha256": "c7ab00628bc19740c6cc11f77d950e537e225a98adba7d3ce88e084575fdc764"
+  }
+}

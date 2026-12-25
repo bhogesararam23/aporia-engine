@@ -6,6 +6,7 @@
 //! character in an argument. A nonzero exit is a failure the model can read and react to, with
 //! the captured streams and their digests attached -- never a silent success.
 
+use super::compare::compare;
 use super::result::{ArtifactRef, ErrorClass, ToolFailure, ToolOutput, ToolResult};
 use super::{Tool, ToolContext, ToolMeta};
 use crate::json;
@@ -71,7 +72,7 @@ impl RunCommand {
         Self {
             meta: ToolMeta::new(
                 "run_command",
-                "Run a project program in the workspace (argv, no shell). The program must be approved. Returns exit status, captured output, digests, duration and any declared artefacts.",
+                "Run a project program in the workspace (argv, no shell). The program must be approved. Returns exit status, captured output, digests, duration and any declared artefacts. After you changed project files it also says what the same command does with the original ones.",
                 r#"{"type":"object","properties":{"argv":{"type":"array","items":{"type":"string"},"minItems":1,"maxItems":32},"cwd":{"type":"string","description":"directory inside the workspace; default the workspace root"},"timeout_ms":{"type":"integer","minimum":1,"maximum":1800000,"description":"default 60000; ask for more for a build or a long test suite"},"output_limit":{"type":"integer","minimum":1,"maximum":1048576},"env":{"type":"object","description":"extra environment variables for this command"},"artifacts":{"type":"array","items":{"type":"string"},"maxItems":16,"description":"relative paths the command is expected to produce"}},"required":["argv"],"additionalProperties":false}"#,
                 Risk::Execute,
                 OUTPUT_LIMIT,
@@ -143,21 +144,22 @@ impl Tool for RunCommand {
         let output_limit =
             json::optional_u64(fields, "output_limit")?.unwrap_or(DEFAULT_OUTPUT_LIMIT);
         let timeout_ms = context.within_the_session(timeout_ms.min(MAX_TIMEOUT_MS));
-        let mut spec = ExecSpec::new(argv.clone())
-            .with_timeout(timeout_ms)
-            .with_limits(ResourceLimits::standard(timeout_ms), context.instrument())
-            .with_output_limit(output_limit.min(MAX_OUTPUT_LIMIT))
-            .with_env_allowlist(aporia_sandbox::minimal_environment());
-        for (name, value) in context.project_environment(extra_environment(fields)?) {
-            spec = spec.with_env(&name, &value);
-        }
-        // Last, so that a model-supplied `HOME` cannot undo a private one.
-        if let Some(home) = context.private_home() {
-            spec = spec.with_env("HOME", &home.to_string_lossy());
-        }
-
-        let spec = context.isolate(crate::isolation::Role::Project, spec)?;
+        let asked = Asked {
+            argv: argv.clone(),
+            environment: extra_environment(fields)?,
+            timeout_ms,
+            output_limit: output_limit.min(MAX_OUTPUT_LIMIT),
+        };
+        // Before the command, which may write what only the changed files produce.
+        let copy = context.original_copy();
+        let root = context.sandbox().root().to_path_buf();
+        let spec = asked.spec(context, &root)?;
         let outcome = exec_in_with_cancel(&working_directory, &spec, Some(context.cancel_flag()));
+        let compared = copy.and_then(|copy| {
+            let directory = copy.join(working_directory.strip_prefix(&root).ok()?);
+            let spec = asked.in_place_of(&root, &copy).spec(context, &copy).ok()?;
+            compare(context, &copy, &directory, &spec, &outcome)
+        });
         let mut data = Json::object(vec![
             ("argv", Json::Arr(argv.iter().map(Json::text).collect())),
             (
@@ -199,6 +201,9 @@ impl Tool for RunCommand {
                     // persisted record names the limits the command ran under.
                     let _ = writeln!(text, "limits: {}", outcome.limits.describe());
                     let _ = writeln!(text, "isolation: {}", outcome.isolation.describe());
+                    if let Some(compared) = &compared {
+                        let _ = writeln!(text, "{}", compared.text());
+                    }
                     let (stdout, stderr) = streams(&outcome, OUTPUT_LIMIT - HEADER);
                     for (name, shown) in [("stdout", stdout), ("stderr", stderr)] {
                         if !shown.is_empty() {
@@ -255,6 +260,9 @@ impl Tool for RunCommand {
                         " [network: the host allow-list refused {hosts}; a plan or --allow-host must name what the program needs]"
                     );
                 }
+                if let Some(compared) = &compared {
+                    let _ = write!(message, "\n[{}]", compared.text());
+                }
                 Err(ToolFailure::new(ErrorClass::Execution, message).with_data(data))
             }
             ExecStatus::LaunchFailed(reason) => Err(ToolFailure::new(
@@ -284,6 +292,48 @@ impl Tool for RunCommand {
                 format!("`{}` was cancelled", argv.join(" ")),
             )
             .with_data(data)),
+        }
+    }
+}
+
+/// A command as it was asked for, to be run on one copy of the project or the other.
+struct Asked {
+    argv: Vec<String>,
+    environment: Vec<(String, String)>,
+    timeout_ms: u64,
+    output_limit: u64,
+}
+
+impl Asked {
+    fn spec(&self, context: &ToolContext, workspace: &Path) -> Result<ExecSpec, ToolFailure> {
+        let limits = ResourceLimits::standard(self.timeout_ms);
+        let mut spec = ExecSpec::new(self.argv.clone())
+            .with_timeout(self.timeout_ms)
+            .with_limits(limits, context.instrument())
+            .with_output_limit(self.output_limit)
+            .with_env_allowlist(aporia_sandbox::minimal_environment());
+        for (name, value) in context.environment_at(workspace, self.environment.clone()) {
+            spec = spec.with_env(&name, &value);
+        }
+        // Last, so that a model-supplied `HOME` cannot undo a private one.
+        if let Some(home) = context.private_home() {
+            spec = spec.with_env("HOME", &home.to_string_lossy());
+        }
+        context.isolate_at(workspace, crate::isolation::Role::Project, spec)
+    }
+
+    /// The same command where `root` is named `copy`.
+    fn in_place_of(&self, root: &Path, copy: &Path) -> Self {
+        let (root, copy) = (root.to_string_lossy(), copy.to_string_lossy());
+        let moved = |text: &String| text.replace(root.as_ref(), &copy);
+        Self {
+            argv: self.argv.iter().map(moved).collect(),
+            environment: self
+                .environment
+                .iter()
+                .map(|(name, value)| (name.clone(), moved(value)))
+                .collect(),
+            ..*self
         }
     }
 }
@@ -493,7 +543,7 @@ fn streams(outcome: &ExecOutcome, limit: usize) -> (String, String) {
 
 /// The output of a command that failed, as its message carries it: stderr, and then stdout under its name,
 /// because a test runner reports there while its build writes to stderr.
-fn excerpt(outcome: &ExecOutcome) -> String {
+pub(super) fn excerpt(outcome: &ExecOutcome) -> String {
     let (stdout, stderr) = streams(outcome, EXCERPT);
     match (stderr.trim().is_empty(), stdout.trim().is_empty()) {
         (true, _) => stdout,

@@ -1,0 +1,15 @@
+{
+  "schema": 1,
+  "id": "inv-1798186291",
+  "phase": "finished",
+  "status": "completed",
+  "objective": "setutils.IndexedSet.update raises a TypeError when it is given two lists, as in IndexedSet([1]).update([2, 3], [4]). Find out why, fix it, and check the fix.",
+  "source": "/home/user/aporia-engine/software/target/field-trial/runs/boltons-indexedset-20261225-081130/project",
+  "provider": "openai-compatible http://127.0.0.1:8081/v1/chat/completions model qwen3.6-35b-a3b (timeout 1500000 ms)",
+  "started": "2026-12-25T08:11:31Z",
+  "updated": "2026-12-25T09:26:12Z",
+  "turns": 31,
+  "calls": 31,
+  "plan_version": 1,
+  "approved_version": 1
+}

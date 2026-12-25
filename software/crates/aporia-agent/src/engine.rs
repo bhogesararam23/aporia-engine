@@ -140,22 +140,35 @@ struct Progress {
     started: Instant,
     next: u64,
     bytes: u64,
+    /// The start of what was written, for a reply that never ends.
+    text: String,
 }
 
 impl Progress {
     /// The seconds between two notices; the first comes after as many.
     const EVERY: u64 = 30;
+    /// The bytes of an unfinished reply that go into the record.
+    const KEPT: usize = 32 * 1024;
 
     fn new() -> Self {
         Self {
             started: Instant::now(),
             next: Self::EVERY,
             bytes: 0,
+            text: String::new(),
         }
     }
 
-    fn wrote(&mut self, bytes: u64) -> Option<EngineEvent> {
+    fn wrote(&mut self, bytes: u64, new: &str) -> Option<EngineEvent> {
         self.bytes = bytes;
+        if self.text.len() < Self::KEPT {
+            self.text.push_str(new);
+            let mut end = self.text.len().min(Self::KEPT);
+            while !self.text.is_char_boundary(end) {
+                end -= 1;
+            }
+            self.text.truncate(end);
+        }
         let seconds = self.started.elapsed().as_secs();
         if seconds < self.next || bytes == 0 {
             return None;
@@ -536,8 +549,8 @@ impl Engine {
     /// The conversation as the provider sees it. A host can render it; a test can check that
     /// every assistant tool call has its tool result.
     #[must_use]
-    pub fn transcript(&self) -> &[Message] {
-        &self.messages
+    pub fn transcript(&self) -> Vec<Message> {
+        crate::context::fitted(&self.messages, self.config.context_limit)
     }
 
     /// The approved scope, if any.
@@ -995,6 +1008,12 @@ impl Engine {
         for path in self.dependencies.to_copy() {
             self.sandbox.remove_installed(path);
         }
+        crate::before::tidy(
+            self.record.root(),
+            self.sandbox.root(),
+            self.dependencies.to_copy(),
+            status == SessionStatus::Completed,
+        );
         let summary = crate::report::render_v2_report(&self.summary());
         let _ = self.record.write_text("report.md", &summary);
         let _ = self
@@ -1216,7 +1235,7 @@ impl Engine {
         tools: Vec<ToolSchema>,
     ) -> Result<Result<ModelResponse, crate::provider::ProviderError>, EngineError> {
         let mut request = crate::provider::ModelRequest {
-            messages: self.messages.clone(),
+            messages: crate::context::fitted(&self.messages, self.config.context_limit),
             tools,
         };
         loop {
@@ -1225,8 +1244,8 @@ impl Engine {
             let answer = self
                 .config
                 .provider
-                .complete_watched(&request, &mut |bytes| {
-                    if let Some(event) = progress.wrote(bytes) {
+                .complete_watched(&request, &mut |bytes, new| {
+                    if let Some(event) = progress.wrote(bytes, new) {
                         controller.event(&event);
                     }
                 });
@@ -1234,14 +1253,24 @@ impl Engine {
                 Err(crate::provider::ProviderError::Timeout) => progress.bytes,
                 _ => 0,
             };
+            // What the model was writing says whether it needed more time or was going nowhere.
+            if answer.is_err() && progress.bytes > 0 {
+                self.journal(
+                    "model.unfinished",
+                    Json::object(vec![
+                        ("turn", Json::count(self.turns as u64)),
+                        ("bytes", Json::count(progress.bytes)),
+                        ("text", Json::text(&progress.text)),
+                    ]),
+                )?;
+            }
             if !answer
                 .as_ref()
                 .is_err_and(crate::provider::ProviderError::is_too_long)
             {
                 return Ok(answer);
             }
-            let Some(limit) =
-                crate::context::shorten(&mut self.messages, self.config.context_limit)
+            let Some(limit) = crate::context::shorten(&self.messages, self.config.context_limit)
             else {
                 return Ok(answer);
             };
@@ -1253,15 +1282,12 @@ impl Engine {
             self.controller.event(&EngineEvent::Shortened {
                 limit: limit as u64,
             });
-            request.messages.clone_from(&self.messages);
+            request.messages = crate::context::fitted(&self.messages, limit);
         }
     }
 
     fn ask(&mut self) -> Result<Option<ModelResponse>, EngineError> {
         self.turns += 1;
-        // The conversation stays bounded; the journal keeps everything. Pruning is a pure
-        // function of the messages, so a resume reconstructs the same bounded transcript.
-        crate::context::prune(&mut self.messages, self.config.context_limit);
         if let Some(reason) = self.cut.take() {
             self.host_note(crate::context::cut_note(&reason))?;
         }
@@ -1333,7 +1359,7 @@ impl Engine {
                 let written = match self.written {
                     0 => String::new(),
                     bytes => format!(
-                        "; {bytes} bytes of a reply had come, so the server works and needs more time (--provider-timeout)"
+                        "; {bytes} bytes of a reply had come, so the server works and needs more time (--provider-timeout); the record has them as `model.unfinished`"
                     ),
                 };
                 self.failure = Some(format!("the provider did not answer: {error}{written}"));

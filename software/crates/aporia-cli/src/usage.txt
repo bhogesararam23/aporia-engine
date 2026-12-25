@@ -3,6 +3,8 @@ usage: aporia <command> [flags]
 Start here
   doctor                      is this machine ready: sandbox, toolchains, model servers
   demo                        a complete investigation of a small project; its model is a script
+  sandbox <dir> -- <program> [args]
+                              run one command in the box an investigation's programs run in
 
 Investigate a project with a model
   agent <project> --objective TEXT --provider PROVIDER

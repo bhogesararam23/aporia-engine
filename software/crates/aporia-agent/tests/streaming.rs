@@ -164,8 +164,12 @@ fn a_reply_that_never_ends_is_cut_and_the_server_is_hung_up_on() {
     });
     let mut provider = HttpProvider::new(&base, "m", 30_000).expect("provider");
     let mut heard = Vec::new();
+    let mut text = String::new();
     let answer = provider
-        .complete_watched(&request(), &mut |bytes| heard.push(bytes))
+        .complete_watched(&request(), &mut |bytes, new| {
+            heard.push(bytes);
+            text.push_str(new);
+        })
         .expect("a reply that was cut");
     drop(provider);
 
@@ -173,8 +177,14 @@ fn a_reply_that_never_ends_is_cut_and_the_server_is_hung_up_on() {
     assert!(cut.contains("repeating itself"), "{cut}");
     assert_eq!(answer.tool_calls[0].name, "write_file");
     assert!(answer.tool_calls[0].arguments.len() < 10_000);
-    assert!(heard.is_sorted() && *heard.last().expect("progress") > 4_000);
-    assert!(server.join().expect("the server noticed") > 100);
+    assert_eq!(
+        text,
+        format!("\n[call write_file] {}", answer.tool_calls[0].arguments)
+    );
+    assert!(heard.is_sorted() && *heard.last().expect("progress") > 1_000);
+    // The server got as far as the loop had to be long to count as one: 1 KiB of rounds of 25 bytes.
+    let sent = server.join().expect("the server noticed");
+    assert!(sent >= 1024 / 25, "{sent}");
 }
 
 #[test]

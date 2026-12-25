@@ -6,7 +6,7 @@
 //! ([`super::https`]), not a half-supported one here.
 
 use super::wire::{self, Endpoint};
-use super::{ModelProvider, ModelRequest, ModelResponse, ProviderError};
+use super::{ModelProvider, ModelRequest, ModelResponse, ProviderError, Watch};
 use std::time::{Duration, Instant};
 
 /// A client for a local OpenAI-compatible chat-completions endpoint.
@@ -67,13 +67,13 @@ impl HttpProvider {
 
 impl ModelProvider for HttpProvider {
     fn complete(&mut self, request: &ModelRequest) -> Result<ModelResponse, ProviderError> {
-        self.complete_watched(request, &mut |_| {})
+        self.complete_watched(request, &mut |_, _| {})
     }
 
     fn complete_watched(
         &mut self,
         request: &ModelRequest,
-        watch: &mut dyn FnMut(u64),
+        watch: &mut Watch<'_>,
     ) -> Result<ModelResponse, ProviderError> {
         // One deadline for the whole call -- name lookup, connection, request and response -- so a
         // slow endpoint cannot hold it open by trickling bytes.

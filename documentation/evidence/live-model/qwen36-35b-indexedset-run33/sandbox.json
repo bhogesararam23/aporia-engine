@@ -1,0 +1,351 @@
+{
+  "files": [
+    {
+      "path": "CHANGELOG.md",
+      "bytes": 63542,
+      "sha256": "e344062f38fcb2bd2016da5cd93ca0f8d8be3a18c00c0ccce3ff7848479f70de"
+    },
+    {
+      "path": "LICENSE",
+      "bytes": 1497,
+      "sha256": "c301912653a8d8c99eab6212aa3aea8d164ea249d8ad53c941e0558a0a5ac1e3"
+    },
+    {
+      "path": "PKG-INFO",
+      "bytes": 6970,
+      "sha256": "58a7a5fba36bb588c6565581c4a42acda7b31ad8bd79c9219f837ad96f1b7f85"
+    },
+    {
+      "path": "README.md",
+      "bytes": 5734,
+      "sha256": "125d653ce15f442d8cafb2b43b4ddc01f443807a4a782e035528cfd75c4388f9"
+    },
+    {
+      "path": "boltons/__init__.py",
+      "bytes": 22,
+      "sha256": "a1524297be6bc2d124ec0b64ad8abaf63884a0002a08269a54e29a77640ea7b3"
+    },
+    {
+      "path": "boltons/cacheutils.py",
+      "bytes": 30399,
+      "sha256": "cb22998f46013d91c96b28e141bfc75de274f793e384b3db9a9db59b0c820ea5"
+    },
+    {
+      "path": "boltons/debugutils.py",
+      "bytes": 10320,
+      "sha256": "e701ab82126836aa661f7e9272a9a8b339814ae602977b47213f0aebacfda283"
+    },
+    {
+      "path": "boltons/deprutils.py",
+      "bytes": 2478,
+      "sha256": "d8f2c0fdce9d8276466127f093771e1a0a8844bcd1bd92e6880f30d2782e0151"
+    },
+    {
+      "path": "boltons/dictutils.py",
+      "bytes": 38145,
+      "sha256": "2c943d9ae5830a858a6aa3ce91a592f1c039ce2ef8512da6bbd1e64d598e0500"
+    },
+    {
+      "path": "boltons/easterutils.py",
+      "bytes": 1798,
+      "sha256": "1bfc6e9e05606689ab4087b00585c183ff4fcc4eb4a423f9be153a0be6818d40"
+    },
+    {
+      "path": "boltons/ecoutils.py",
+      "bytes": 14036,
+      "sha256": "38a6c2f045d28ac06c8d9b971185bd8bb9196cf84fa1b9f16cc1f6730b122d9f"
+    },
+    {
+      "path": "boltons/excutils.py",
+      "bytes": 8972,
+      "sha256": "6a2eddd26f46dbdceeda125bd20379d52ffc98a941fe867e3434d17b93119957"
+    },
+    {
+      "path": "boltons/fileutils.py",
+      "bytes": 25539,
+      "sha256": "0c2025cf1e649eabd511a84303b491c19ea59cdcac2f958f9a90b7e39e0a8b0e"
+    },
+    {
+      "path": "boltons/formatutils.py",
+      "bytes": 12728,
+      "sha256": "15c7963d5c97b11ec7a419e9e4aec7c20ca765bcf701306510c9c57c7eaeb1a4"
+    },
+    {
+      "path": "boltons/funcutils.py",
+      "bytes": 37912,
+      "sha256": "27b7ed2d38096c988a646f9e7a6211ada2d5f464480fea21b06a3039a5c8f08a"
+    },
+    {
+      "path": "boltons/gcutils.py",
+      "bytes": 6229,
+      "sha256": "e82a32093560c14bb8298532681a3338d2ec6f48d20ccf2f1a4496dd67a17f97"
+    },
+    {
+      "path": "boltons/ioutils.py",
+      "bytes": 17991,
+      "sha256": "36727e503a7483d1f91efc7cd837e502dc4b560e1bff5f7f9e66cda09421b6bc"
+    },
+    {
+      "path": "boltons/iterutils.py",
+      "bytes": 59037,
+      "sha256": "c5cf8da7231fcb72f14f7f5507ff7c0b8778e5c495d69c596c4eb2ef48e8cfda"
+    },
+    {
+      "path": "boltons/jsonutils.py",
+      "bytes": 9864,
+      "sha256": "f71876a97e818d3988b3296cf2a11788d0513cf251f269f8eb7fd42aab591094"
+    },
+    {
+      "path": "boltons/listutils.py",
+      "bytes": 12076,
+      "sha256": "13a9a7b530a9238e7f6f0860a46846be9887903beb1db8eb4197b3282042e4e0"
+    },
+    {
+      "path": "boltons/mathutils.py",
+      "bytes": 7941,
+      "sha256": "298f80d272dd69510a3c6ed50e6ad76f28ac5e9f92aec0aab81322f7c88369a4"
+    },
+    {
+      "path": "boltons/mboxutils.py",
+      "bytes": 5938,
+      "sha256": "426b5211f7b3ce6ee9d1c80d794b56d9544435865b48a016d1955cd0a1e0320d"
+    },
+    {
+      "path": "boltons/namedutils.py",
+      "bytes": 14957,
+      "sha256": "13f1273386f5695c474099cf22fcc00dcfcccda3719e1ff30df8a138c3dcdf96"
+    },
+    {
+      "path": "boltons/pathutils.py",
+      "bytes": 6497,
+      "sha256": "667a4bb46ed79f66af83b07fac419f3f91576c2e7ed404e11f28cd68b4645fbd"
+    },
+    {
+      "path": "boltons/queueutils.py",
+      "bytes": 7650,
+      "sha256": "a60f04f5f27803429c7a79f3f51f9b286cba3bd997f122161f252c66ca0499bb"
+    },
+    {
+      "path": "boltons/setutils.py",
+      "bytes": 33861,
+      "sha256": "6f769deb50e40210887c7a90300ccdce6722ecde7a2dd66be17a62c777c5b28b"
+    },
+    {
+      "path": "boltons/socketutils.py",
+      "bytes": 29900,
+      "sha256": "b2d5da2d58dd3d05c14153a83f36da928fe6285a4a44850c2eab9877c1959adc"
+    },
+    {
+      "path": "boltons/statsutils.py",
+      "bytes": 29923,
+      "sha256": "cfd6dd5fe727c4b168beeeeaf1ff9736e73dd195037fc8d1ad03c106d1579745"
+    },
+    {
+      "path": "boltons/strutils.py",
+      "bytes": 44961,
+      "sha256": "73410b87fff239a59d0225d35d184b612bc12eb97e363fd0e452c088f62c4caa"
+    },
+    {
+      "path": "boltons/tableutils.py",
+      "bytes": 21927,
+      "sha256": "b3f7caaf5e384a9e9cafee67f414eeaa725c212cd8b129f67e6ba6ebf16ebc39"
+    },
+    {
+      "path": "boltons/tbutils.py",
+      "bytes": 30571,
+      "sha256": "ad9e3b3002301252d519b54ea36842c2f53b0475af8b992b27aafe5648e224d7"
+    },
+    {
+      "path": "boltons/timeutils.py",
+      "bytes": 20308,
+      "sha256": "fdefe22ae394666b95195e5b290c9969cdb5ce979cc9c37805cefcc02abe2df5"
+    },
+    {
+      "path": "boltons/typeutils.py",
+      "bytes": 5814,
+      "sha256": "4da2b26d71386ee9010dfb52104e461ecba486ba5544a8cf50d9e26cd34e9c09"
+    },
+    {
+      "path": "boltons/urlutils.py",
+      "bytes": 57530,
+      "sha256": "966346d1505036d76c200c9347f5007b9df065806605d4f31de8b3b61f1a9ca2"
+    },
+    {
+      "path": "pyproject.toml",
+      "bytes": 1820,
+      "sha256": "23d689cf1d468c6af6442869eb7483402aaea8b3cabdbfb2d7aa9df3a293aa04"
+    },
+    {
+      "path": "tests/.coveragerc",
+      "bytes": 228,
+      "sha256": "efe15fd9a92177c465290b3f0511e20e7a55151e6c720bec09bd2be161811288"
+    },
+    {
+      "path": "tests/__init__.py",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "tests/conftest.py",
+      "bytes": 800,
+      "sha256": "91934bf3791e19404372fe5a9aeb4470c2f0bc3afb592eb2df2f6ffca1df1a2a"
+    },
+    {
+      "path": "tests/jsonl_test_data.txt",
+      "bytes": 39,
+      "sha256": "ddefe7742bdcc1eb0e372bd0649eedd51254d0ffa7ba71cbd23a37e509c5dd90"
+    },
+    {
+      "path": "tests/newlines_test_data.txt",
+      "bytes": 38,
+      "sha256": "ec5ff35d69ce2c804c09975171cedfa5fc6fcb70d324f5d7b20f4dece4591861"
+    },
+    {
+      "path": "tests/test_cacheutils.py",
+      "bytes": 12708,
+      "sha256": "11a940de1b4a23d883b2efaacf1ade3b522f1b8ada5ca308de970fa02cc2ebb0"
+    },
+    {
+      "path": "tests/test_debugutils_trace.py",
+      "bytes": 1717,
+      "sha256": "b4235e0cfbc84ae1dd0a423590a8901b6eaa46d41e8e1e342c2693887fa4ce55"
+    },
+    {
+      "path": "tests/test_dictutils.py",
+      "bytes": 14386,
+      "sha256": "2d912261b6a61feb4f4c757ceec582b738dbe34305f1f7b7b8ed6c1e9501e174"
+    },
+    {
+      "path": "tests/test_ecoutils.py",
+      "bytes": 270,
+      "sha256": "d934e044d4be16e1e673bf540997806e43fb83a5bb6439004c1c19a530f3f542"
+    },
+    {
+      "path": "tests/test_fileutils.py",
+      "bytes": 3168,
+      "sha256": "7eafa18f331092063a3a404b5fbf178a3f132ff12406271c8f29fbb2a4571975"
+    },
+    {
+      "path": "tests/test_formatutils.py",
+      "bytes": 2061,
+      "sha256": "7dcee16a8e23f6a78311af4f7d91c5621a5988f00b92133cde258e5714441c7e"
+    },
+    {
+      "path": "tests/test_funcutils.py",
+      "bytes": 3468,
+      "sha256": "d1ff81590f22afe49ef2752a16cc59a59eaa880e44aed182c9d8a5bf1035df4c"
+    },
+    {
+      "path": "tests/test_funcutils_fb.py",
+      "bytes": 7947,
+      "sha256": "2f25f13c9b12e0b7ae80fcfa8c370ca15f47e162afefe3c8800df07692af59dc"
+    },
+    {
+      "path": "tests/test_funcutils_fb_py3.py",
+      "bytes": 9218,
+      "sha256": "3279a85658d8b40b1e0ea534e1d7f056f79b6a169240d16276c07d10b1e73c74"
+    },
+    {
+      "path": "tests/test_gcutils.py",
+      "bytes": 732,
+      "sha256": "af77f6b9954a8eab25359846fa7feb3af5089b1afced1dd21c02f58e4e213df9"
+    },
+    {
+      "path": "tests/test_ioutils.py",
+      "bytes": 19502,
+      "sha256": "b6248a0d49a8610915acb1907d3c5f5e0540d281f23a51f7f9ccb8802c0491db"
+    },
+    {
+      "path": "tests/test_iterutils.py",
+      "bytes": 20247,
+      "sha256": "80fb5dbf42da8ffcbf829c694d46d9fc8a7abd4ea8ca2b14342b573c619a00d2"
+    },
+    {
+      "path": "tests/test_jsonutils.py",
+      "bytes": 1291,
+      "sha256": "f8e6acb01441cd23056fad01613d6165092d5db90dcc0b32bf6e6edc537eef7a"
+    },
+    {
+      "path": "tests/test_listutils.py",
+      "bytes": 4903,
+      "sha256": "64c368b1668a7b63d805b5813f9ff0f2892f0f0880fa8926bf9c58cb518743ee"
+    },
+    {
+      "path": "tests/test_mathutils.py",
+      "bytes": 3375,
+      "sha256": "665225fa67ebee0138250d45023ccc0ed434fc85675b9213024f849f8997665c"
+    },
+    {
+      "path": "tests/test_namedutils.py",
+      "bytes": 544,
+      "sha256": "77195d808abd5595b871c3a461f658ed66fc643f6ecfbd303c7e583185b6168f"
+    },
+    {
+      "path": "tests/test_queueutils.py",
+      "bytes": 1048,
+      "sha256": "e7140dcde4a96340ce29cfba5c26ee0a3a0e380b145d4e8b848a1970b374062c"
+    },
+    {
+      "path": "tests/test_setutils.py",
+      "bytes": 8936,
+      "sha256": "aa32facb1cea98281fb2b6fec4915b12aa102b832b4ccbbe4d349c76c29b945b"
+    },
+    {
+      "path": "tests/test_socketutils.py",
+      "bytes": 11889,
+      "sha256": "edfead38b00d1133b7cb33cd72cb411a3cfeb384137a206cd7db7e5d142b9cd5"
+    },
+    {
+      "path": "tests/test_statsutils.py",
+      "bytes": 1088,
+      "sha256": "94ab55d70ce3f9e63243fc1e8a099317a17113b96a92d8de11f1ef8f41f83520"
+    },
+    {
+      "path": "tests/test_statsutils_histogram.py",
+      "bytes": 3782,
+      "sha256": "9d91f83fe983c91823ffb61595bb6e91785ddbf36bb5385b99f62a75ae4c263a"
+    },
+    {
+      "path": "tests/test_strutils.py",
+      "bytes": 12646,
+      "sha256": "4ed851bc5548465032d18b35032c680e97488c18430a5514ab3079076cbe2b97"
+    },
+    {
+      "path": "tests/test_tableutils.py",
+      "bytes": 1466,
+      "sha256": "e0567acf08e42ac9882762c172bb049f3b911831d3cd131b9c7ddd45925ae4a8"
+    },
+    {
+      "path": "tests/test_tbutils.py",
+      "bytes": 3116,
+      "sha256": "c1a9d5ef6303d55f51484517d7fa6b820adbd38e0777d474ccf5114b3feb5d3a"
+    },
+    {
+      "path": "tests/test_tbutils_parsed_exc.py",
+      "bytes": 3951,
+      "sha256": "67b00c3c8310165dd415c5a393ebe6b3e48c9ea2054d5532b2e78fe38de04813"
+    },
+    {
+      "path": "tests/test_timeutils.py",
+      "bytes": 2002,
+      "sha256": "1657b7da8184839667f50c1f260ad348398af9ce06e49b001778ffd200048c91"
+    },
+    {
+      "path": "tests/test_typeutils.py",
+      "bytes": 379,
+      "sha256": "e8b3f2187ff3dffc3151f33667e9baba6e33b72f134c0383968db649e0a19661"
+    },
+    {
+      "path": "tests/test_urlutils.py",
+      "bytes": 16785,
+      "sha256": "58780eba5f2d88bb74152869aefab68a45fcf73fa9d3e9d492d4e0e47caf9c5d"
+    },
+    {
+      "path": "tox.ini",
+      "bytes": 232,
+      "sha256": "70e31d3c3aee330493ffed40d540a55fc46a5db61dcb610e3359b05eda4f7e6c"
+    }
+  ],
+  "ignored": [],
+  "total_bytes": 858849
+}

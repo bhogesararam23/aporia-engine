@@ -229,19 +229,23 @@ impl fmt::Display for ProviderError {
 
 impl std::error::Error for ProviderError {}
 
+/// Hears a reply while it is written: how many bytes there are, reasoning included, and what is new in its
+/// text and tool calls. Reasoning is counted and not passed on.
+pub type Watch<'a> = dyn FnMut(u64, &str) + 'a;
+
 /// The one seam between the application and a language model.
 pub trait ModelProvider {
     fn complete(&mut self, request: &ModelRequest) -> Result<ModelResponse, ProviderError>;
 
-    /// [`Self::complete`], telling `watch` how many bytes the model has written so far, for a provider
-    /// that sees the reply while it is written.
+    /// [`Self::complete`], telling `watch` what the model has written so far, for a provider that sees the
+    /// reply while it is written.
     ///
     /// # Errors
     /// Those of [`Self::complete`].
     fn complete_watched(
         &mut self,
         request: &ModelRequest,
-        watch: &mut dyn FnMut(u64),
+        watch: &mut Watch<'_>,
     ) -> Result<ModelResponse, ProviderError> {
         let _ = watch;
         self.complete(request)

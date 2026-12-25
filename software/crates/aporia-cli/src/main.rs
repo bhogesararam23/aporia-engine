@@ -12,6 +12,7 @@
 //! aporia bench <command> [flags]                the measurement harness, forwarded to aporia-bench
 //! aporia doctor                                 is this machine ready
 //! aporia demo                                   a scripted investigation, without a model
+//! aporia sandbox <dir> -- <program> ...         one command in the box an investigation uses
 //! aporia help | --version                       this text, or which build this is
 //! ```
 //!
@@ -32,7 +33,7 @@
 use aporia_bench::{out, outln};
 use aporia_cli::refuse::{did_you_mean, unknown_flag};
 use aporia_cli::run::Exit;
-use aporia_cli::{agent, bench, compare, demo, doctor, investigate, replay, report, run};
+use aporia_cli::{agent, bench, compare, demo, doctor, investigate, replay, report, run, sandbox};
 use aporia_search::Config;
 use std::path::PathBuf;
 
@@ -61,9 +62,10 @@ const RUN_FLAGS: &str =
     "--budget --program --timeout --archive --numerical-every --differential-every";
 
 /// The words `aporia` answers to.
-const COMMANDS: [&str; 11] = [
+const COMMANDS: [&str; 12] = [
     "doctor",
     "demo",
+    "sandbox",
     "agent",
     "investigate",
     "run",
@@ -140,6 +142,12 @@ fn main() {
             &mut std::io::stdout().lock(),
             &mut std::io::stderr().lock(),
         ),
+        // The status is the program's own, so it does not go through `Exit`.
+        Some("sandbox") => std::process::exit(sandbox::command(
+            &args[1..],
+            &mut std::io::stdout().lock(),
+            &mut std::io::stderr().lock(),
+        )),
         Some("bench") => {
             let stdout = std::io::stdout();
             let mut out = stdout.lock();

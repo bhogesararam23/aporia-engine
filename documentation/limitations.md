@@ -317,8 +317,10 @@ them; its own limits are in the next section, and the first slice keeps working 
 - **Approval is one-shot.** The model cannot add or change a task afterwards. A follow-up it suggests is
   recorded and reported, not executed. `aporia investigate` cannot resume an interrupted investigation
   (`aporia agent resume` can).
-- **Live language models have been tried on local servers only**, in twenty-nine runs: twenty-six on the demonstration
-  projects and three on a published package, which none of them fixed ([live-model.md](live-model.md)). The automated tests use a mock server and human-authored scripted
+- **Live language models have been tried on local servers only**, in thirty-six runs: twenty-six on the demonstration
+  projects and ten on published packages. Of the five cases tried to the end in the
+  [field trial](field-trial.md), three were fixed and two were broken while the model reported a success
+  ([live-model.md](live-model.md)). The automated tests use a mock server and human-authored scripted
   transcripts, and a record labels a scripted provider as one. No claim is made about how often a model succeeds.
 - **`aporia investigate` and `aporia agent` share one provider, and there is no vendor adapter.** `--provider`,
   `--model`, `--api-key-env` and `--ca-file` are parsed, checked and opened by one `ProviderSpec`, so the two
@@ -414,7 +416,7 @@ What the workbench does not claim, in the same spirit. Its contract is
   blocks past the deadline is abandoned, not interrupted: its helper thread lives until the system
   resolver returns. Live models have been used only
   on local servers over plain HTTP (`live-model.md`): two blind runs each found and fixed one planted defect,
-  which is an observation and not a claim about how often a model succeeds. The tests' demonstrations remain
+  and the field trial has more; each is an observation and not a claim about how often a model succeeds. The tests' demonstrations remain
   scripted transcripts.
 - **The conversation is bounded, the record is not.** Past 256 KiB of tool output the oldest results
   are elided from the conversation with a notice; the model re-reads them with the tools if it needs

@@ -1,0 +1,18 @@
+{
+  "case": "simple-statistics",
+  "package": "simple-statistics 7.9.3",
+  "model": "qwen3.6-35b-a3b",
+  "exit": 12,
+  "seconds": 14910,
+  "resumed": 1,
+  "ended": "budget_exhausted",
+  "turns": 40,
+  "tool_calls": 40,
+  "own_check": "not_run",
+  "grade": "fixed",
+  "inputs": 64,
+  "wrong_before": 36,
+  "still_wrong": 0,
+  "newly_wrong": 0,
+  "examples": []
+}

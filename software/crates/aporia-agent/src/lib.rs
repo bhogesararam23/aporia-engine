@@ -13,6 +13,7 @@
 //! sandbox and reads the archive manifest it wrote. That keeps the archive the interface: a claim
 //! this application produces can still be replayed with the instrument's own tools.
 
+pub mod before;
 pub mod check;
 pub mod context;
 pub mod dependencies;

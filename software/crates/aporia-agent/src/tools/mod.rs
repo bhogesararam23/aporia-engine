@@ -7,6 +7,7 @@
 //! dispatch is the only path from a model request to an effect.
 
 pub mod command;
+pub(crate) mod compare;
 pub mod context;
 pub mod control;
 pub mod edit;

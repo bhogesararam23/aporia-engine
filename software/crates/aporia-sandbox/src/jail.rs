@@ -9,7 +9,8 @@
 //! | no network (default) | network namespace with nothing in it but a loopback the launcher brings up |
 //! | no sight of, or signal to, the host's processes | PID namespace and a `/proc` that belongs to it |
 //! | no shared memory or message queues with the host | IPC namespace |
-//! | everything it started dies with it | it *is* the PID namespace's init: when it exits, or the launcher is killed, the kernel kills the rest |
+//! | everything it started dies with it | the launcher stays as the PID namespace's init and ends when the command does, or when its own parent is killed; the kernel then kills the rest |
+//! | its own ending: a signal it sends itself works | the command is the init's child, not process 1, for which the kernel drops such a signal (#157) |
 //! | file access restated by the kernel's access check | a Landlock ruleset built from the same paths the mounts expose (`harden.rs`) |
 //! | no mounting, no nested user namespace, no `bpf`, `io_uring`, keyrings, module loading | a seccomp **denylist** (`harden.rs`) |
 //!
@@ -17,7 +18,9 @@
 //! no other thread, and a PID namespace only applies to the *children* of the process that creates
 //! it. Stage one creates the namespaces and a child; the child is process 1 of the new PID
 //! namespace, builds the mount view, applies resource limits, locks privileges down, **checks its
-//! own work from the inside**, and only then becomes the command. If any step fails the command is
+//! own work from the inside**, and only then starts the command, waits for it, and passes on how it ended. The
+//! waiting process is in the finished view with everything already given up, and the kernel lets nobody read
+//! its memory or its descriptors, so it is no way out for the command. If any step fails the command is
 //! never started and the launcher says why in its own words, which is how the host knows the
 //! difference between "the command failed" and "the isolation could not be built".
 //!
@@ -48,7 +51,7 @@ use rustix::thread::{
 use std::fs;
 use std::io::Write;
 use std::os::unix::fs::symlink;
-use std::os::unix::process::{CommandExt, ExitStatusExt};
+use std::os::unix::process::ExitStatusExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -197,7 +200,11 @@ fn stage_one(isolation: &IsolationArgs, raw: &[String]) -> i32 {
         Ok(status) => status,
         Err(error) => return fail(&format!("cannot wait for the isolated stage: {error}")),
     };
-    if let Some(signal) = status.signal() {
+    // Process 1 cannot die by the command's signal, so it wrote down which one it was.
+    let ended_by = fs::read_to_string(ending_file(isolation))
+        .ok()
+        .and_then(|text| text.trim().parse().ok());
+    if let Some(signal) = status.signal().or(ended_by) {
         // Die the way the command did, so the host sees `SIGXCPU`, not an exit code.
         if let Some(signal) = Signal::from_named_raw(signal) {
             let _ = rustix::process::kill_process(getpid(), signal);
@@ -323,7 +330,51 @@ fn keep_setup_capabilities() -> Result<(), String> {
     Ok(())
 }
 
-/// Process 1 of the new PID namespace: build the view, check it, become the command.
+/// Where process 1 writes the number of the signal that ended the command, next to the report and as
+/// invisible to the command.
+fn ending_file(isolation: &IsolationArgs) -> PathBuf {
+    isolation.report.with_extension("ending")
+}
+
+/// Start the command and stay until it ends, as the init of its PID namespace: take in every orphan it
+/// leaves, then return its status. A signal's number goes to `ending`, for stage one to die by.
+///
+/// By now this process has the view, the limits, the filters and the (absent) privileges the command gets.
+/// What it still has more is its memory and the open `ending`; not being dumpable is what makes the kernel
+/// refuse both to a process of the same user.
+fn start_and_wait(argv: &[String], mut ending: fs::File) -> i32 {
+    use rustix::process::{DumpableBehavior, WaitOptions, set_dumpable_behavior, wait};
+    let Some(program) = argv.first() else {
+        return fail("no command after `--`");
+    };
+    if let Err(error) = set_dumpable_behavior(DumpableBehavior::NotDumpable) {
+        return fail(&format!("cannot close process 1 to the command: {error}"));
+    }
+    let child = match Command::new(program).args(&argv[1..]).spawn() {
+        Ok(child) => child.id(),
+        Err(error) => {
+            eprintln!("{LAUNCHER_PREFIX} cannot start `{program}`: {error}");
+            return 127;
+        }
+    };
+    loop {
+        match wait(WaitOptions::empty()) {
+            Ok(Some((pid, status))) if pid.as_raw_nonzero().get().unsigned_abs() == child => {
+                if let Some(signal) = status.terminating_signal() {
+                    if let Err(error) = write!(ending, "{signal}") {
+                        return fail(&format!("cannot say how the command ended: {error}"));
+                    }
+                    return 128 + signal;
+                }
+                return status.exit_status().unwrap_or(LAUNCHER_FAILURE);
+            }
+            Ok(_) | Err(rustix::io::Errno::INTR) => {}
+            Err(error) => return fail(&format!("cannot wait for the command: {error}")),
+        }
+    }
+}
+
+/// Process 1 of the new PID namespace: build the view, check it, start the command in it.
 fn stage_two(parsed: &LaunchArgs, isolation: &IsolationArgs) -> i32 {
     // If stage one dies (the host's timeout kills it), this process dies, and the kernel ends every
     // process in the namespace with it. This is what makes a daemonised grandchild die too.
@@ -340,6 +391,10 @@ fn stage_two(parsed: &LaunchArgs, isolation: &IsolationArgs) -> i32 {
                 isolation.report.display()
             ));
         }
+    };
+    let ending = match fs::File::create(ending_file(isolation)) {
+        Ok(file) => file,
+        Err(error) => return fail(&format!("cannot open the ending file: {error}")),
     };
     if let Err(message) = build_view(isolation) {
         return fail(&message);
@@ -387,12 +442,7 @@ fn stage_two(parsed: &LaunchArgs, isolation: &IsolationArgs) -> i32 {
         return fail("cannot write the isolation report");
     }
     drop(report);
-    let Some(program) = parsed.command.first() else {
-        return fail("no command after `--`");
-    };
-    let error = Command::new(program).args(&parsed.command[1..]).exec();
-    eprintln!("{LAUNCHER_PREFIX} cannot start `{program}`: {error}");
-    127
+    start_and_wait(&parsed.command, ending)
 }
 
 /// Mount flags that keep what the source mount already forbids. An unprivileged remount may not
