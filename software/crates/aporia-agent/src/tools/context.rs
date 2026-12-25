@@ -8,7 +8,7 @@
 
 use super::result::{ErrorClass, ToolFailure};
 use crate::dependencies::Dependencies;
-use crate::isolation::{IsolationSettings, Role};
+use crate::isolation::{Comparison, IsolationSettings, Role};
 use crate::scope::{Risk, Scope};
 use aporia_sandbox::{ExecSpec, Sandbox};
 use std::path::{Path, PathBuf};
@@ -123,17 +123,22 @@ impl<'a> ToolContext<'a> {
     /// original and not the copy.
     #[must_use]
     pub fn project_environment(&self, asked: Vec<(String, String)>) -> Vec<(String, String)> {
+        self.environment_at(self.sandbox.root(), asked)
+    }
+
+    /// The same for a program that works on the project's files at `workspace`.
+    pub(super) fn environment_at(
+        &self,
+        workspace: &Path,
+        asked: Vec<(String, String)>,
+    ) -> Vec<(String, String)> {
         let offline = self.isolation.as_ref().is_some_and(|settings| {
             let (config, scope) = (&settings.config, self.scope);
             config.network_for(Role::Project, scope) == aporia_sandbox::NetworkAccess::Denied
                 && config.network_filter_for(Role::Project, scope).is_none()
         });
         let mut all = self.dependencies.map_or_else(Vec::new, |found| {
-            found.environment(
-                self.sandbox.root(),
-                std::env::var_os("PATH").as_deref(),
-                offline,
-            )
+            found.environment(workspace, std::env::var_os("PATH").as_deref(), offline)
         });
         for (name, value) in asked {
             match all.iter_mut().find(|(known, _)| *known == name) {
@@ -177,17 +182,21 @@ impl<'a> ToolContext<'a> {
     /// Put `spec` inside the view for `role`, or leave it alone when this context has none. A view
     /// that cannot even be described (the record directory is gone) is a refusal, not a fallback.
     pub fn isolate(&self, role: Role, spec: ExecSpec) -> Result<ExecSpec, ToolFailure> {
+        self.isolate_at(self.sandbox.root(), role, spec)
+    }
+
+    /// The same view with `workspace` in the place of the workspace.
+    pub(super) fn isolate_at(
+        &self,
+        workspace: &Path,
+        role: Role,
+        spec: ExecSpec,
+    ) -> Result<ExecSpec, ToolFailure> {
         let Some(settings) = &self.isolation else {
             return Ok(spec);
         };
         let policy = settings
-            .policy(
-                role,
-                self.sandbox.root(),
-                self.source,
-                self.instrument,
-                self.scope,
-            )
+            .policy(role, workspace, self.source, self.instrument, self.scope)
             .map_err(|reason| {
                 ToolFailure::new(
                     ErrorClass::Unsupported,
@@ -195,6 +204,32 @@ impl<'a> ToolContext<'a> {
                 )
             })?;
         Ok(spec.with_isolation(policy, self.instrument))
+    }
+
+    /// The project with its original files, when the workspace no longer has them all and a program may be
+    /// run on both: only in the full box and without a network, where a second run has no effect outside.
+    pub(super) fn original_copy(&mut self) -> Option<PathBuf> {
+        let settings = self.isolation.as_ref()?;
+        let config = &settings.config;
+        if config.comparison == Comparison::Off
+            || config.network_for(Role::Project, self.scope)
+                != aporia_sandbox::NetworkAccess::Denied
+            || config
+                .network_filter_for(Role::Project, self.scope)
+                .is_some()
+        {
+            return None;
+        }
+        let written: Vec<String> = self
+            .session
+            .as_deref_mut()
+            .map(|session| {
+                let changes = &session.investigation().changes;
+                changes.iter().map(|change| change.path.clone()).collect()
+            })
+            .unwrap_or_default();
+        let installed = self.dependencies.map_or(&[][..], Dependencies::to_copy);
+        crate::before::prepare(self.sandbox.root(), self.source, &written, installed)
     }
 
     /// Give the programs this context runs an empty `HOME` at `directory` instead of the user's.

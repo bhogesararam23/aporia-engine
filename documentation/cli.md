@@ -116,6 +116,7 @@ enforced on which system.
 | `--allow-network` | give every program the host's network |
 | `--expose-ro DIR` | make one more directory readable, such as a dependency cache |
 | `--no-dependencies` | do not give programs what is installed for the project |
+| `--no-comparison` | after a change, do not run a command on the original files as well to say what differs |
 | `--private-home` | an empty `HOME` in degraded mode too; under the sandbox it always is |
 | `--allow-degraded-sandbox` | where the sandbox cannot be built, run programs with resource limits only and say so on every result. Without it the program is not run |
 | `--require-hardening` | refuse to run a program unless Landlock and seccomp both applied (Linux) |

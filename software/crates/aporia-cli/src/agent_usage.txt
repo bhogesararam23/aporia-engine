@@ -41,6 +41,8 @@ What a program may see and reach
   --expose-ro DIR           make one more directory readable, such as a dependency cache
   --no-dependencies         do not give programs what is installed for the project: its virtual environment,
                             node_modules, downloaded crates and Go modules
+  --no-comparison           after a change, do not run a command on the original files as well to say what
+                            differs
   --private-home            an empty HOME instead of yours; some toolchains then miss their configuration
   --allow-degraded-sandbox  where the view cannot be built, run with resource limits only and say so on
                             every result; without this the program is not run

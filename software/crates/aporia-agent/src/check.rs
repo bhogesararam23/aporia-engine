@@ -18,6 +18,7 @@ use crate::json;
 use crate::provider::ToolCall;
 use crate::testfile::{exercises, is_test_file};
 use crate::text::one_line;
+use crate::tools::compare::{MARK, in_short};
 use aporia_store::Json;
 
 /// The most of a failure's own words the verdict repeats.
@@ -44,6 +45,8 @@ pub struct Run {
     pub ok: bool,
     /// The line of the failure that says the most; empty for a run that succeeded.
     pub said: String,
+    /// What the same command did with the original files, in a few words, when the host tried it.
+    pub original: Option<String>,
     key: String,
     argv: Vec<String>,
     directory: String,
@@ -143,6 +146,7 @@ impl Ledger {
             } else {
                 telling_line(text)
             },
+            original: in_short(text),
             key: program.key,
             argv: program.argv,
             directory: program.directory,
@@ -360,12 +364,16 @@ impl ChangeCheck {
                 Json::Arr(
                     runs.iter()
                         .map(|run| {
-                            Json::object(vec![
+                            let mut fields = vec![
                                 ("invocation", Json::text(&run.invocation)),
                                 ("command", Json::text(&run.command)),
                                 ("ok", Json::Bool(run.ok)),
                                 ("said", Json::text(&run.said)),
-                            ])
+                            ];
+                            if let Some(original) = &run.original {
+                                fields.push(("with_original_files", Json::text(original)));
+                            }
+                            Json::object(fields)
                         })
                         .collect(),
                 ),
@@ -386,7 +394,14 @@ fn describe_runs(runs: &[Run]) -> String {
             } else {
                 format!(": {}", one_line(&run.said))
             };
-            format!("`{}` [{}]{said}", one_line(&run.command), run.invocation)
+            let original = run.original.as_ref().map_or_else(String::new, |original| {
+                format!(" (with the original files: {original})")
+            });
+            format!(
+                "`{}` [{}]{original}{said}",
+                one_line(&run.command),
+                run.invocation
+            )
         })
         .collect::<Vec<_>>()
         .join("; ")
@@ -629,7 +644,11 @@ fn program_run(call: &ToolCall) -> Option<Program> {
 
 /// The one line of a failure worth repeating. A compiler puts it first (`error...`), an interpreter's
 /// traceback puts it last.
-fn telling_line(text: &str) -> String {
+pub(crate) fn telling_line(text: &str) -> String {
+    // What the original files did is not what this run said.
+    let text = text
+        .split_once(&format!("\n[{MARK}"))
+        .map_or(text, |(own, _)| own);
     // Where a program wrote to both, stderr comes first and says why it stopped.
     let ending = format!("\n{}\n", crate::tools::command::STDOUT);
     let lines: Vec<&str> = text
@@ -693,6 +712,7 @@ mod tests {
             invocation: "I1".to_string(),
             ok: false,
             said: "x\u{1b}[8m\ny".to_string(),
+            original: None,
             key: String::new(),
             argv: Vec::new(),
             directory: String::new(),

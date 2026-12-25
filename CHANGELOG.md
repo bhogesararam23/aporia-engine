@@ -9,6 +9,11 @@ those are read later, possibly by another build.
 
 ### Changed behaviour you can see
 
+- **After a change, a command is also run on the original files, and what differs is shown** (#162), to the model with
+  the result and to you in the report: `- 1.09 seconds`, `+ 1.1 seconds`; that the command failed there; or that it did
+  the same, so that the run shows no effect of the change. An exit status of 0 cannot say any of this. In the field
+  trial a model broke 4,965 inputs, saw one of them in its own output, and called it correct. Only in the full box and
+  without a network. `--no-comparison` leaves it out.
 - **A reply that goes round in exact rounds is cut after 1 KiB of them** instead of 4 (#161). A live model wrote the same
   call with other digits for 25 minutes on one line. No file of 1 495 that people wrote has such a stretch.
 - **A reply that ran out of time is kept.** The record has the start of what the model had written, so a slow reply
@@ -586,6 +591,9 @@ Changes within a schema, with the reader's treatment of records that predate the
   why (#151). A reader from before it ignores the field.
 - **Agent `model.unfinished` events** — new, with `turn`, `bytes` and `text`: what a model had written when no whole
   reply came, up to 32 KB of it, reasoning left out (#160). A reader from before it ignores the event.
+- **Agent `investigation.json`, `with_original_files`** — a run in the change check gained an optional text: what the same
+  command did with the original files (#162). `session.started` has `compare_with_original: false` in `isolation` when
+  the session was started with `--no-comparison`; a reader from before it refuses that record.
 - **Agent `context.shortened` events** — new, with one field `limit` in bytes: the size the conversation was cut to when
   the server said it did not fit (#149). A reader from before it ignores the event.
 - **Agent `finding.recorded` events, `cites_only_own_change`** — a finding gained an optional `true`, written only when

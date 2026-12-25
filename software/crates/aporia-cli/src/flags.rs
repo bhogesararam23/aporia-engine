@@ -6,7 +6,7 @@
 //! defaults.
 
 use aporia_agent::ProviderSpec;
-use aporia_agent::isolation::IsolationConfig;
+use aporia_agent::isolation::{Comparison, IsolationConfig};
 use aporia_agent::provider::ModelProvider;
 use aporia_sandbox::{IsolationMode, NetworkAccess, NetworkFilter, SeccompProfile, check_exposure};
 use std::path::PathBuf;
@@ -462,6 +462,7 @@ impl StartFlags {
             require_hardening: self.require_hardening,
             seccomp: self.seccomp,
             project_dependencies: false,
+            comparison: Comparison::WithOriginal,
         })
     }
 

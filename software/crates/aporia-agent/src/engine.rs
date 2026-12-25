@@ -1008,6 +1008,12 @@ impl Engine {
         for path in self.dependencies.to_copy() {
             self.sandbox.remove_installed(path);
         }
+        crate::before::tidy(
+            self.record.root(),
+            self.sandbox.root(),
+            self.dependencies.to_copy(),
+            status == SessionStatus::Completed,
+        );
         let summary = crate::report::render_v2_report(&self.summary());
         let _ = self.record.write_text("report.md", &summary);
         let _ = self
