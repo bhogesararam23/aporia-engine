@@ -533,6 +533,8 @@ pub struct Investigation {
     pub delivery: Option<Delivery>,
     /// Every change the agent made in the workspace, with the digests before and after.
     pub changes: Vec<FileChange>,
+    /// What the project's documentation says about the names in those changes; each was shown to the model once.
+    pub passages: Vec<crate::passages::Passage>,
     /// What has been run since the last change. In memory only: a resume rebuilds it from the journal.
     pub ledger: crate::check::Ledger,
     /// The JSON objects programs printed, with the evidence id of the run. In memory only, like the ledger.
@@ -839,6 +841,10 @@ impl Investigation {
         // it always was.
         if !self.changes.is_empty() {
             fields.push(("change_check", self.change_check().to_json()));
+        }
+        if !self.passages.is_empty() {
+            let passages = self.passages.iter().map(crate::passages::Passage::to_json);
+            fields.push(("documentation", Json::Arr(passages.collect())));
         }
         Json::object(fields)
     }
