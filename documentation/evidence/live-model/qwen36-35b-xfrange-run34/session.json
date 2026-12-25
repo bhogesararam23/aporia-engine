@@ -1,0 +1,15 @@
+{
+  "schema": 1,
+  "id": "inv-1798190773",
+  "phase": "finished",
+  "status": "completed",
+  "objective": "iterutils.xfrange(5, 0, -1) yields nothing, although iterutils.frange(5, 0, -1) returns [5.0, 4.0, 3.0, 2.0, 1.0]. Find out why, fix it, and check the fix.",
+  "source": "/home/user/aporia-engine/software/target/field-trial/runs/boltons-xfrange-20261225-092613/project",
+  "provider": "openai-compatible http://127.0.0.1:8081/v1/chat/completions model qwen3.6-35b-a3b (timeout 1500000 ms)",
+  "started": "2026-12-25T09:26:13Z",
+  "updated": "2026-12-25T10:10:29Z",
+  "turns": 20,
+  "calls": 20,
+  "plan_version": 1,
+  "approved_version": 1
+}

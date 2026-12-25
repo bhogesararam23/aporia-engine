@@ -1,0 +1,38 @@
+{
+  "schema": 2,
+  "tool": "aporia agent 0.1.0",
+  "started": "2026-12-25T08:11:31Z",
+  "finished": "2026-12-25T09:26:12Z",
+  "outcome": "completed",
+  "objective": "setutils.IndexedSet.update raises a TypeError when it is given two lists, as in IndexedSet([1]).update([2, 3], [4]). Find out why, fix it, and check the fix.",
+  "provider": "openai-compatible http://127.0.0.1:8081/v1/chat/completions model qwen3.6-35b-a3b (timeout 1500000 ms)",
+  "budgets": {
+    "allow_exec": [
+      "python3"
+    ],
+    "allow_write": true,
+    "max_turns": 60,
+    "max_tool_calls": 120,
+    "total_timeout_ms": 10800000
+  },
+  "counts": {
+    "workspace_files": 69,
+    "turns": 31,
+    "tool_calls": 31,
+    "findings": 2,
+    "experiments": 0,
+    "artifacts": 0
+  },
+  "journal": {
+    "events": 172,
+    "head": "c189d5c7e2dd2feebc5616445ac395b277fcb37b4f363054c55827bef00e84ad"
+  },
+  "failure": null,
+  "workspace": "workspace",
+  "derived": {
+    "report_sha256": "80f923f3a2cd0b3bba517e73803133afe08d7c569b6e1de7a5fe95c12ad5f00c",
+    "summary_sha256": "93dc9b7730162fb16ca137fd965d86dbf0117c5c2f6f860be095f266ed8fdf47",
+    "sandbox_sha256": "0ffc51f7c1f798ace88221b6ddd213ed72faa334f3fddbcf29977337013133e4",
+    "inspection_sha256": "c7ab00628bc19740c6cc11f77d950e537e225a98adba7d3ce88e084575fdc764"
+  }
+}

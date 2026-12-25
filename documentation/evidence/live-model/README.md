@@ -15,6 +15,11 @@ says can be checked and not only read.
 | `qwen3-30b-run26/` | **the second blind run**, on the Node.js project and in a terminal: the divisor found, fixed in one line and measured, across a server that was killed and a resume. It also edited a recorded result by hand and left it inconsistent. 35 minutes, 40 calls. With its workspace. |
 | `qwen3-30b-run28/` | the same model, blind, on a published package (`simple-statistics` 7.9.3 from npm): **two findings that are false and were accepted**, about scripts it wrote and never ran (#148). 27 turns, no fix. With the scripts, without the package's own files. |
 | `qwen3-30b-run29/` | the same again after two fixes to the host: it ran its script seven times and never got it to import the function. Resumed four times, after a killed server, a request too long for the window (#149) and a reply cut off inside a call (#150). 31 turns, no fix. With the scripts, without the package's own files. |
+| `qwen36-35b-isoparse-run31/` | [the field trial](../../field-trial.md), `boltons-isoparse`: **not fixed**. The last reply repeated itself until the time limit and left no trace (#160, #161). These records are without the package's own files; `result.json` is the grade. |
+| `qwen36-35b-isoparse-run32/` | the same case again: **broke something**. Leading zeros of a fraction are stripped; the finding claims every length is right. |
+| `qwen36-35b-indexedset-run33/` | `boltons-indexedset`: **fixed**, in one line, after a first explanation that was wrong. |
+| `qwen36-35b-xfrange-run34/` | `boltons-xfrange`: **fixed**, in one line. |
+| `qwen36-35b-humanize-run35/` | `humanize-duration`: **broke something**. 82 inputs put right and 4,965 made wrong, one of which the model printed and called correct. |
 
 **Runs 1 to 24 were not blind**: the project's own README named the defect and the remedy. Read them as evidence
 about the host and about carrying out a fix, not about finding one (`documentation/live-model.md`).

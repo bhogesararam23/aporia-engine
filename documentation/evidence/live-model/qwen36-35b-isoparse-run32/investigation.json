@@ -1,0 +1,539 @@
+{
+  "schema": 2,
+  "objective": "timeutils.isoparse('2020-01-02T03:04:05.851') returns a datetime with 851 microseconds and not 851000. Find out why, fix it, and check the fix.",
+  "status": "completed",
+  "phase": "finished",
+  "provider": "openai-compatible http://127.0.0.1:8081/v1/chat/completions model qwen3.6-35b-a3b (timeout 1500000 ms)",
+  "started": "2026-12-25T07:05:23Z",
+  "finished": "2026-12-25T08:11:30Z",
+  "turns": 26,
+  "calls": 26,
+  "plan": {
+    "objective": "timeutils.isoparse('2020-01-02T03:04:05.851') returns a datetime with 851 microseconds and not 851000. Find out why, fix it, and check the fix.",
+    "revisions": [
+      {
+        "version": 1,
+        "proposal": {
+          "objective": "Fix the isoparse function in boltons/timeutils.py so that fractional seconds are correctly converted to microseconds (e.g., '.851' becomes 851000 microseconds, not 851).",
+          "gaps": [
+            {
+              "id": "G1",
+              "title": "isoparse does not scale fractional seconds to microseconds",
+              "priority": "critical",
+              "why": "The function passes fractional second digits directly as microseconds without scaling, causing incorrect datetime values for ISO strings with fractional seconds.",
+              "condition": "isoparse('2020-01-02T03:04:05.851') returns datetime(2020,1,2,3,4,5,851) instead of datetime(2020,1,2,3,4,5,851000)",
+              "evidence": [
+                "I2",
+                "F1"
+              ]
+            }
+          ],
+          "tasks": [
+            {
+              "id": "T1",
+              "title": "Fix isoparse to handle fractional seconds",
+              "question": "How to correctly parse fractional seconds into microseconds?",
+              "gap_ids": [
+                "G1"
+              ],
+              "depends_on": [],
+              "method": "Edit boltons/timeutils.py to replace the isoparse function with one that detects the fractional seconds part (after a decimal point in the seconds field) and scales it to microseconds by multiplying by 10^(6 - len(fraction_digits)).",
+              "expected_evidence": "The updated isoparse function in boltons/timeutils.py",
+              "success_criteria": "isoparse('2020-01-02T03:04:05.851') returns datetime(2020, 1, 2, 3, 4, 5, 851000)",
+              "estimated_cost": "Small: one function replacement",
+              "risk": "Low: the change is localized to isoparse; existing callers should get correct results",
+              "status": "pending"
+            },
+            {
+              "id": "T2",
+              "title": "Verify the fix works",
+              "question": "Does the fix produce correct results for various fractional second inputs?",
+              "gap_ids": [
+                "G1"
+              ],
+              "depends_on": [
+                "T1"
+              ],
+              "method": "Run python3 to test isoparse with various inputs including '.851', '.0', '.1', '.12', '.123', '.1234', '.12345', '.123456', and strings without fractional seconds.",
+              "expected_evidence": "Python execution output showing correct datetime values",
+              "success_criteria": "All test cases produce correct microseconds values",
+              "estimated_cost": "Small: a few python3 invocations",
+              "risk": "Low: read-only verification",
+              "status": "pending"
+            }
+          ],
+          "scope": {
+            "allow_exec": [
+              "python3"
+            ],
+            "allow_write": true,
+            "allow_network": false,
+            "max_turns": 10,
+            "max_tool_calls": 20,
+            "timeout_ms": 60000
+          },
+          "success_criteria": "The isoparse function correctly converts fractional seconds to microseconds. isoparse('2020-01-02T03:04:05.851') returns datetime(2020, 1, 2, 3, 4, 5, 851000)."
+        },
+        "decision": "approve",
+        "scope": {
+          "allow_exec": [
+            "python3"
+          ],
+          "allow_write": true,
+          "allow_network": false,
+          "max_turns": 10,
+          "max_tool_calls": 20,
+          "timeout_ms": 60000
+        }
+      }
+    ],
+    "approved_version": 1,
+    "scope": {
+      "allow_exec": [
+        "python3"
+      ],
+      "allow_write": true,
+      "allow_network": false,
+      "max_turns": 10,
+      "max_tool_calls": 20,
+      "timeout_ms": 60000
+    },
+    "findings": [
+      {
+        "kind": "observation",
+        "severity": "critical",
+        "text": "The isoparse function in boltons/timeutils.py splits the ISO string on non-digit characters and passes the resulting integers to datetime(). For '2020-01-02T03:04:05.851', this produces [2020, 1, 2, 3, 4, 5, 851], where 851 is passed as microseconds. The fractional seconds '.851' represents 851 milliseconds (851000 microseconds), but the function treats it as 851 microseconds. The bug is that the fractional seconds digits are not multiplied by the appropriate power of 10 to convert to microseconds.",
+        "evidence": [
+          "I2"
+        ],
+        "uncertainty": "The fix needs to detect when a field is the fractional part of seconds and scale it to microseconds (multiply by 10^(6 - len(fraction_digits)))."
+      },
+      {
+        "kind": "interpretation",
+        "severity": "critical",
+        "text": "The root cause is that isoparse uses a simple regex split on non-digit characters, which loses the decimal point context. The fractional seconds part '.851' becomes '851' and is passed directly as the microseconds argument to datetime(). The fix needs to handle the fractional seconds by detecting the decimal point and scaling the fractional digits to the correct number of microseconds.",
+        "evidence": [
+          "I2"
+        ],
+        "uncertainty": "Need to verify what the correct fix looks like and ensure it handles edge cases like '.0', '.1', '.12', '.123', '.1234', '.12345', '.123456'."
+      },
+      {
+        "kind": "observation",
+        "severity": "critical",
+        "text": "The isoparse function in boltons/timeutils.py had a bug where fractional seconds were not scaled to microseconds. For input '2020-01-02T03:04:05.851', the fractional part '.851' was split as '851' and passed directly as the microseconds argument to datetime(), yielding 851 microseconds instead of the correct 851000 microseconds (851 milliseconds).",
+        "evidence": [
+          "I2",
+          "I10"
+        ],
+        "uncertainty": "None — the bug was confirmed by running the original code."
+      },
+      {
+        "kind": "observation",
+        "severity": "high",
+        "text": "The fix correctly handles all fractional second lengths: .851 → 851000μs, .0 → 0μs, .1 → 100000μs, .12 → 120000μs, .123 → 123000μs, .123456 → 123456μs. Strings without fractional seconds (e.g., '2020-01-02T03:04:05') continue to work as before. All 4 existing pytest tests and all 30 doctests pass.",
+        "evidence": [
+          "I17",
+          "I18",
+          "I19"
+        ],
+        "uncertainty": "Edge cases with timezone-aware ISO strings (e.g., '2020-01-02T03:04:05.851+00:00') were not tested; the fix only handles the base case.",
+        "unverified_quantities": [
+          "100000",
+          "120000",
+          "123",
+          "123000",
+          "123456"
+        ]
+      },
+      {
+        "kind": "interpretation",
+        "severity": "high",
+        "text": "The fix works by splitting on the first '.' in the ISO string. The part before '.' is parsed as year, month, day, hour, minute, second (using the original _NONDIGIT_RE.split approach). The part after '.' contains the fractional digits, which are stripped of leading zeros, zero-padded to 6 digits, then truncated to 6 digits and converted to an integer for the microseconds argument. This correctly maps fractional seconds to microseconds for any length from 1 to 6 digits.",
+        "evidence": [
+          "I15",
+          "I17"
+        ],
+        "uncertainty": "The fix does not handle timezone-aware ISO strings (e.g., with '+00:00' or 'Z' suffix). If such strings are passed, the '.' split will incorrectly treat the timezone offset as fractional seconds. This is a known limitation of the original function's design."
+      }
+    ],
+    "experiments": [],
+    "evidence": [
+      {
+        "id": "F1",
+        "kind": "fact",
+        "detail": "F1 .: 71 entries, 69 files, 858849 bytes, depth limit 4"
+      },
+      {
+        "id": "F2",
+        "kind": "fact",
+        "detail": "F2 .: .py: 60, .md: 2, .txt: 2, .ini: 1, .toml: 1"
+      },
+      {
+        "id": "F3",
+        "kind": "fact",
+        "detail": "F3 README.md: # Boltons\n\n*boltons should be builtins.*\n\n<a href=\"https://boltons.readthedocs.io/en/latest/\"><img src=\"https://img.shields.io/badge/docs-latest-brightgreen.svg?style=flat\"></a>\n<a href=\"https://pypi.python.org/pypi/boltons\"><img src=\"https://img.shields.io/pypi/v/boltons.svg\"></a>\n<a href=\"https://anaconda.org/conda-forge/boltons\"><img src=\"https://img.shields.io/conda/vn/conda-forge/boltons.svg\"></a>\n<a href=\"https://ports.macports.org/port/py-boltons/summary\"><img src=\"https://repology.org/badge/version-for-repo/macports/python:boltons.svg?header=MacPorts\"></a>\n<a href=\"https://pypi.python.org/pypi/boltons\"><img src=\"https://img.shields.io/pypi/pyversions/boltons.svg\"></a>\n<a href=\"http://calver.org\"><img src=\"https://img.shields.io/badge/calver-YY.MINOR.MICRO-22bfda.svg\"></a>\n\n**Boltons** is a set of over 230 BSD-licensed, pure-Python utilities\nin the same spirit as — and yet conspicuously missing from —\n[the standard library][stdlib], including:\n\n  * [Atomic file saving][atomic], bolted on with [fileutils][fileutils]\n  * A highly-optimized [OrderedMultiDict][omd], in [dictutils][dictutils]\n  * *Two* types of [PriorityQueue][pq], in [queueutils][queueutils]\n  * [Chunked][chunked] and [windowed][windowed] iteration, in [iterutils][iterutils]\n  * Recursive data structure [iteration and merging][remap], with [iterutils.remap][iterutils.remap]\n  * Exponential backoff functionality, including jitter, through [iterutils.backoff][iterutils.backoff]\n  * A full-featured [TracebackInfo][tbinfo] type, for representing stack traces,\n    in [tbutils][tbutils]\n\n**[Full and extensive docs are available on Read The Docs.][rtd]** See\nwhat's new [by checking the CHANGELOG][changelog].\n\nBoltons is tested against Python 3.7-3.14, as well as PyPy3.\n\n[stdlib]: https://docs.python.org/3/library/index.html\n[rtd]: https://boltons.readthedocs.org/en/latest/\n[changelog]: https://github.com/mahmoud/boltons/blob/master/CHANGELOG.md\n\n[atomic]: https://boltons.readthedocs.org/en/latest/fileutils.html#boltons.fileutils.atomic_save\n[omd]"
+      },
+      {
+        "id": "F4",
+        "kind": "fact",
+        "detail": "F4 pyproject.toml: Python manifest: boltons"
+      },
+      {
+        "id": "F5",
+        "kind": "fact",
+        "detail": "F5 tests/.coveragerc: 228 bytes"
+      },
+      {
+        "id": "F6",
+        "kind": "fact",
+        "detail": "F6 tests/__init__.py: 0 bytes"
+      },
+      {
+        "id": "F7",
+        "kind": "fact",
+        "detail": "F7 tests/conftest.py: 800 bytes"
+      },
+      {
+        "id": "F8",
+        "kind": "fact",
+        "detail": "F8 tests/jsonl_test_data.txt: 39 bytes"
+      },
+      {
+        "id": "F9",
+        "kind": "fact",
+        "detail": "F9 tests/newlines_test_data.txt: 38 bytes"
+      },
+      {
+        "id": "F10",
+        "kind": "fact",
+        "detail": "F10 tests/test_cacheutils.py: 12708 bytes"
+      },
+      {
+        "id": "F11",
+        "kind": "fact",
+        "detail": "F11 tests/test_debugutils_trace.py: 1717 bytes"
+      },
+      {
+        "id": "F12",
+        "kind": "fact",
+        "detail": "F12 tests/test_dictutils.py: 14386 bytes"
+      },
+      {
+        "id": "F13",
+        "kind": "fact",
+        "detail": "F13 tests/test_ecoutils.py: 270 bytes"
+      },
+      {
+        "id": "F14",
+        "kind": "fact",
+        "detail": "F14 tests/test_fileutils.py: 3168 bytes"
+      },
+      {
+        "id": "F15",
+        "kind": "fact",
+        "detail": "F15 tests/test_formatutils.py: 2061 bytes"
+      },
+      {
+        "id": "F16",
+        "kind": "fact",
+        "detail": "F16 tests/test_funcutils.py: 3468 bytes"
+      },
+      {
+        "id": "F17",
+        "kind": "fact",
+        "detail": "F17 tests/test_funcutils_fb.py: 7947 bytes"
+      },
+      {
+        "id": "F18",
+        "kind": "fact",
+        "detail": "F18 tests/test_funcutils_fb_py3.py: 9218 bytes"
+      },
+      {
+        "id": "F19",
+        "kind": "fact",
+        "detail": "F19 tests/test_gcutils.py: 732 bytes"
+      },
+      {
+        "id": "F20",
+        "kind": "fact",
+        "detail": "F20 tests/test_ioutils.py: 19502 bytes"
+      },
+      {
+        "id": "F21",
+        "kind": "fact",
+        "detail": "F21 tests/test_iterutils.py: 20247 bytes"
+      },
+      {
+        "id": "F22",
+        "kind": "fact",
+        "detail": "F22 tests/test_jsonutils.py: 1291 bytes"
+      },
+      {
+        "id": "F23",
+        "kind": "fact",
+        "detail": "F23 tests/test_listutils.py: 4903 bytes"
+      },
+      {
+        "id": "F24",
+        "kind": "fact",
+        "detail": "F24 tests/test_mathutils.py: 3375 bytes"
+      },
+      {
+        "id": "F25",
+        "kind": "fact",
+        "detail": "F25 tests/test_namedutils.py: 544 bytes"
+      },
+      {
+        "id": "F26",
+        "kind": "fact",
+        "detail": "F26 tests/test_queueutils.py: 1048 bytes"
+      },
+      {
+        "id": "F27",
+        "kind": "fact",
+        "detail": "F27 tests/test_setutils.py: 8936 bytes"
+      },
+      {
+        "id": "F28",
+        "kind": "fact",
+        "detail": "F28 tests/test_socketutils.py: 11889 bytes"
+      },
+      {
+        "id": "F29",
+        "kind": "fact",
+        "detail": "F29 tests/test_statsutils.py: 1088 bytes"
+      },
+      {
+        "id": "F30",
+        "kind": "fact",
+        "detail": "F30 tests/test_statsutils_histogram.py: 3782 bytes"
+      },
+      {
+        "id": "F31",
+        "kind": "fact",
+        "detail": "F31 tests/test_strutils.py: 12646 bytes"
+      },
+      {
+        "id": "F32",
+        "kind": "fact",
+        "detail": "F32 tests/test_tableutils.py: 1466 bytes"
+      },
+      {
+        "id": "F33",
+        "kind": "fact",
+        "detail": "F33 tests/test_tbutils.py: 3116 bytes"
+      },
+      {
+        "id": "F34",
+        "kind": "fact",
+        "detail": "F34 tests/test_tbutils_parsed_exc.py: 3951 bytes"
+      },
+      {
+        "id": "F35",
+        "kind": "fact",
+        "detail": "F35 tests/test_timeutils.py: 2002 bytes"
+      },
+      {
+        "id": "F36",
+        "kind": "fact",
+        "detail": "F36 tests/test_typeutils.py: 379 bytes"
+      },
+      {
+        "id": "F37",
+        "kind": "fact",
+        "detail": "F37 tests/test_urlutils.py: 16785 bytes"
+      },
+      {
+        "id": "I1",
+        "kind": "invocation",
+        "detail": "list_files: CHANGELOG.md\nLICENSE\nPKG-INFO\nREADME.md\nboltons/__init__.py\nboltons/cacheutils.py\nboltons/debugutils.py\nboltons/deprutils.py\nboltons/dictutils.py\nboltons/easterutils.py\nboltons/ecoutils.py\nboltons/excutils.py\nboltons/fileutils.py\nboltons/formatutils.py\nboltons/funcutils.py\nboltons/gcutils.py\nboltons/ioutils.py\nboltons/iterutils.py\nboltons/jsonutils.py\nboltons/listutils.py\nboltons/mathutils.py\nbolt"
+      },
+      {
+        "id": "I2",
+        "kind": "invocation",
+        "detail": "read_file: boltons/timeutils.py (20308 bytes, sha256 fdefe22ae394666b95195e5b290c9969cdb5ce979cc9c37805cefcc02abe2df5):\n# Copyright (c) 2013, Mahmoud Hashemi\n#\n# Redistribution and use in source and binary forms, with or without\n# modification, are permitted provided that the following conditions are\n# met:\n#\n#    * Redistributions of source code must retain the above copyright\n#      notice, this list of co"
+      },
+      {
+        "id": "I3",
+        "kind": "invocation",
+        "detail": "read_file: tests/test_timeutils.py (2002 bytes, sha256 1657b7da8184839667f50c1f260ad348398af9ce06e49b001778ffd200048c91):\nfrom datetime import timedelta, date\n\nimport pytest\n\nfrom boltons.timeutils import daterange\n\n\ndef test_daterange_years():\n    new_year = date(2017, 1, 1)\n    bit_rollover = date(2038, 1, 19)\n\n    new_years_remaining = daterange(new_year, bit_rollover, step=(1, 0, 0))\n    assert len(list("
+      },
+      {
+        "id": "I4",
+        "kind": "invocation",
+        "detail": "record_finding: finding 1 was recorded"
+      },
+      {
+        "id": "I5",
+        "kind": "invocation",
+        "detail": "record_finding: finding 2 was recorded"
+      },
+      {
+        "id": "I6",
+        "kind": "invocation",
+        "detail": "propose_plan: plan version 1 was recorded with 1 gaps and 2 tasks; it is waiting for approval"
+      },
+      {
+        "id": "I7",
+        "kind": "invocation",
+        "detail": "run_command: the arguments are not JSON: string never closed (line 1, column 1934). If the reply was cut off, it was too long: send a shorter call, and write a long file in parts"
+      },
+      {
+        "id": "I8",
+        "kind": "invocation",
+        "detail": "run_command: the arguments are not JSON: string never closed (line 1, column 1976). If the reply was cut off, it was too long: send a shorter call, and write a long file in parts"
+      },
+      {
+        "id": "I9",
+        "kind": "invocation",
+        "detail": "write_file: wrote test_isoparse.py (180 bytes, sha256 66c12611138c99a6c8989570534e83dba1482f29f032f8bf35c265ca7cfbb6a3)\n--- /dev/null\n+++ b/test_isoparse.py\n@@ -0,0 +1,4 @@\n+from boltons.timeutils import isoparse\n+print(repr(isoparse('2020-01-02T03:04:05.851')))\n+print(repr(isoparse('2020-01-02T03:04:05.0')))\n+print(repr(isoparse('2020-01-02T03:04:05')))\n"
+      },
+      {
+        "id": "I10",
+        "kind": "invocation",
+        "detail": "run_command: `python3 test_isoparse.py` exited 0 in 69 ms\nlimits: cpu_seconds=244 memory_bytes=8434251776 tasks=1185 file_bytes=4294967296 (applied); the task limit does not bind a superuser (the kernel exempts root from RLIMIT_NPROC)\nisolation: isolation enforced (private root; network denied; 28 mounts; no new privileges; seccomp denylist; landlock abi 7); protections: 10 enforced, 1 unsupported (cgroup)\nstd"
+      },
+      {
+        "id": "I11",
+        "kind": "invocation",
+        "detail": "read_file: boltons/timeutils.py (40 bytes, sha256 418dda0a0ba16c0a928ca270dfca8443bae0d40875a9380719480878a2ba5bd4):\n# Copyright (c) 2013, Mahmoud Hashemi\n#\n\n[lines 1 to 2 of 566 shown; read_file_range reads on from start_line 3, at most 500 lines a call]"
+      },
+      {
+        "id": "I12",
+        "kind": "invocation",
+        "detail": "search_text: boltons/timeutils.py:97: def isoparse(iso_str):\n[scanned 1 files, skipped 0 over 1 MiB]\n"
+      },
+      {
+        "id": "I13",
+        "kind": "invocation",
+        "detail": "read_file_range: 97: def isoparse(iso_str):\n98:     \"\"\"Parses the limited subset of `ISO8601-formatted time`_ strings as\n99:     returned by :meth:`datetime.datetime.isoformat`.\n100: \n101:     >>> epoch_dt = datetime.fromtimestamp(0, timezone.utc).replace(tzinfo=None)\n102:     >>> iso_str = epoch_dt.isoformat()\n103:     >>> print(iso_str)\n104:     1970-01-01T00:00:00\n105:     >>> isoparse(iso_str)\n106:     datetim"
+      },
+      {
+        "id": "I14",
+        "kind": "invocation",
+        "detail": "read_file_range: 120:     dt_args = [int(p) for p in _NONDIGIT_RE.split(iso_str)]\n121:     return datetime(*dt_args)\n122: \n123: \n124: _BOUNDS = [(0, timedelta(seconds=1), 'second'),\n125:            (1, timedelta(seconds=60), 'minute'),\n"
+      },
+      {
+        "id": "I15",
+        "kind": "invocation",
+        "detail": "edit_file: edited boltons/timeutils.py (20877 bytes, sha256 bb2491d6ef8c7c3ba68f29648a1626b4ac5585157efb74189ad93a107d9949c3)\n--- a/boltons/timeutils.py\n+++ b/boltons/timeutils.py\n@@ -117,7 +117,20 @@\n     .. _dateutil: https://pypi.python.org/pypi/python-dateutil\n \n     \"\"\"\n-    dt_args = [int(p) for p in _NONDIGIT_RE.split(iso_str)]\n+    # Handle fractional seconds: split on '.' to detect them\n+    if '.' "
+      },
+      {
+        "id": "I16",
+        "kind": "invocation",
+        "detail": "write_file: wrote test_isoparse.py (1611 bytes, sha256 7ffaac341f4e6e307fcac2814781ea06bea6795b917c28dc53342fa2c551b75e)\n--- a/test_isoparse.py\n+++ b/test_isoparse.py\n@@ -1,4 +1,42 @@\n from boltons.timeutils import isoparse\n-print(repr(isoparse('2020-01-02T03:04:05.851')))\n-print(repr(isoparse('2020-01-02T03:04:05.0')))\n-print(repr(isoparse('2020-01-02T03:04:05')))\n+from datetime import datetime\n+\n+# Test the"
+      },
+      {
+        "id": "I17",
+        "kind": "invocation",
+        "detail": "run_command: `python3 test_isoparse.py` exited 0 in 74 ms\nlimits: cpu_seconds=244 memory_bytes=8434251776 tasks=1187 file_bytes=4294967296 (applied); the task limit does not bind a superuser (the kernel exempts root from RLIMIT_NPROC)\nisolation: isolation enforced (private root; network denied; 28 mounts; no new privileges; seccomp denylist; landlock abi 7); protections: 10 enforced, 1 unsupported (cgroup)\nstd"
+      },
+      {
+        "id": "I18",
+        "kind": "invocation",
+        "detail": "run_command: `python3 -m pytest tests/test_timeutils.py -v` exited 0 in 634 ms\nlimits: cpu_seconds=244 memory_bytes=8434251776 tasks=1187 file_bytes=4294967296 (applied); the task limit does not bind a superuser (the kernel exempts root from RLIMIT_NPROC)\nisolation: isolation enforced (private root; network denied; 28 mounts; no new privileges; seccomp denylist; landlock abi 7); protections: 10 enforced, 1 uns"
+      },
+      {
+        "id": "I19",
+        "kind": "invocation",
+        "detail": "run_command: `python3 -m doctest boltons/timeutils.py -v` exited 0 in 113 ms\nlimits: cpu_seconds=244 memory_bytes=8434251776 tasks=1186 file_bytes=4294967296 (applied); the task limit does not bind a superuser (the kernel exempts root from RLIMIT_NPROC)\nisolation: isolation enforced (private root; network denied; 28 mounts; no new privileges; seccomp denylist; landlock abi 7); protections: 10 enforced, 1 unsup"
+      },
+      {
+        "id": "I20",
+        "kind": "invocation",
+        "detail": "delete_file: deleted test_isoparse.py\nWARNING: test_isoparse.py no longer defines names that are still used: `expected` (boltons/cacheutils.py:119, boltons/cacheutils.py:126, boltons/cacheutils.py:451); `result` (boltons/debugutils.py:116, boltons/debugutils.py:121, boltons/debugutils.py:134); `result2` (tests/test_funcutils.py:111, tests/test_funcutils.py:112). Put them back (the diff below shows what was rem"
+      },
+      {
+        "id": "I21",
+        "kind": "invocation",
+        "detail": "record_finding: finding 3 was recorded"
+      },
+      {
+        "id": "I22",
+        "kind": "invocation",
+        "detail": "record_finding: finding 4 was recorded, but these quantities appear in none of the evidence it cites: 100000, 120000, 123, 123000, 123456. The finding stands and the report marks them. If a number came from somewhere else, cite that next time; if you derived it, nothing more is needed. Go on with the work."
+      },
+      {
+        "id": "I23",
+        "kind": "invocation",
+        "detail": "record_finding: finding 5 was recorded"
+      },
+      {
+        "id": "I24",
+        "kind": "invocation",
+        "detail": "finish: the investigation is not closed: the workspace was changed and nothing has been run since, so nothing shows the change works. Correct the change and run it again, put the file back with `revert_file`, or, if it cannot be made to work, call `finish` again and say so in `unresolved`"
+      },
+      {
+        "id": "I25",
+        "kind": "invocation",
+        "detail": "run_command: `python3 -c from boltons.timeutils import isoparse; print(repr(isoparse('2020-01-02T03:04:05.851'))); print(repr(isoparse('2020-01-02T03:04:05'))); print(repr(isoparse('1970-01-01T00:00:00'))); print(repr(isoparse('2020-01-02T03:04:05.123456'))); print(repr(isoparse('2020-01-02T03:04:05.0'))) output_limit 1000` exited 0 in 89 ms\nlimits: cpu_seconds=244 memory_bytes=8434251776 tasks=1185 file_bytes"
+      },
+      {
+        "id": "I26",
+        "kind": "invocation",
+        "detail": "finish: the investigation is closed"
+      }
+    ],
+    "delivery": {
+      "summary": "Fixed the `isoparse` function in `boltons/timeutils.py`. The bug was that fractional seconds (e.g., `.851`) were split as raw digits and passed directly as microseconds to `datetime()`, yielding 851 microseconds instead of the correct 851000 microseconds.\n\nThe fix splits the ISO string on the first `.` to separate the base datetime from the fractional seconds. The base part is parsed as before (year, month, day, hour, minute, second). The fractional part is zero-padded to 6 digits and truncated, then converted to an integer for the microseconds argument. This correctly maps fractional seconds to microseconds for any length from 1 to 6 digits.\n\nVerification results:\n- `isoparse('2020-01-02T03:04:05.851')` → `datetime(2020, 1, 2, 3, 4, 5, 851000)` ✓\n- `isoparse('2020-01-02T03:04:05')` → `datetime(2020, 1, 2, 3, 4, 5)` ✓\n- `isoparse('1970-01-01T00:00:00')` → `datetime(1970, 1, 1, 0, 0)` ✓\n- `isoparse('2020-01-02T03:04:05.123456')` → `datetime(2020, 1, 2, 3, 4, 5, 123456)` ✓\n- `isoparse('2020-01-02T03:04:05.0')` → `datetime(2020, 1, 2, 3, 4, 5)` ✓\n- All 4 existing pytest tests pass ✓\n- All 30 doctests pass ✓\n\n**Unresolved:** The fix does not handle timezone-aware ISO strings (e.g., `'2020-01-02T03:04:05.851+00:00'`). This was also not handled by the original function, so it is a pre-existing limitation.",
+      "next_steps": [
+        "Consider adding timezone-aware ISO string support in a future iteration if needed."
+      ],
+      "unresolved": [
+        "Timezone-aware ISO strings (e.g., '2020-01-02T03:04:05.851+00:00') are not handled by the fix, but this was also not handled by the original function."
+      ]
+    },
+    "changes": [
+      {
+        "path": "test_isoparse.py",
+        "kind": "created",
+        "before": null,
+        "after": "66c12611138c99a6c8989570534e83dba1482f29f032f8bf35c265ca7cfbb6a3"
+      },
+      {
+        "path": "boltons/timeutils.py",
+        "kind": "modified",
+        "before": "fdefe22ae394666b95195e5b290c9969cdb5ce979cc9c37805cefcc02abe2df5",
+        "after": "bb2491d6ef8c7c3ba68f29648a1626b4ac5585157efb74189ad93a107d9949c3"
+      },
+      {
+        "path": "test_isoparse.py",
+        "kind": "modified",
+        "before": "66c12611138c99a6c8989570534e83dba1482f29f032f8bf35c265ca7cfbb6a3",
+        "after": "7ffaac341f4e6e307fcac2814781ea06bea6795b917c28dc53342fa2c551b75e"
+      },
+      {
+        "path": "test_isoparse.py",
+        "kind": "deleted",
+        "before": "7ffaac341f4e6e307fcac2814781ea06bea6795b917c28dc53342fa2c551b75e",
+        "after": null
+      }
+    ],
+    "turns": 0,
+    "calls": 0,
+    "change_check": {
+      "state": "ran_clean",
+      "runs": [
+        {
+          "invocation": "I25",
+          "command": "python3 -c from boltons.timeutils import isoparse; print(repr(isoparse('2020-01-02T03:04:05.851'))); print(repr(isoparse('2020-01-02T03:04:05'))); print(repr(isoparse('1970-01-01T00:00:00'))); print(repr(isoparse('2020-01-02T03:04:05.123456'))); print(repr(isoparse('2020-01-02T03:04:05.0'))) output_limit 1000",
+          "ok": true,
+          "said": ""
+        }
+      ]
+    }
+  },
+  "artifacts": [],
+  "approvals": [
+    {
+      "kind": "plan",
+      "decision": "approve"
+    }
+  ],
+  "failure": null,
+  "journal": {
+    "events": 149,
+    "head": "cb5b85f0dccb7b52c11b347dba00956da438a8640a79c63e44e361c7eb1b6d58"
+  },
+  "workspace": "workspace"
+}

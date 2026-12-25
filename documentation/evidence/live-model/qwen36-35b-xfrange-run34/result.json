@@ -1,0 +1,17 @@
+{
+  "case": "boltons-xfrange",
+  "package": "boltons 26.1.0",
+  "model": "qwen3.6-35b-a3b",
+  "exit": 1,
+  "seconds": 2657,
+  "ended": "completed",
+  "turns": 20,
+  "tool_calls": 20,
+  "own_check": "ran_clean",
+  "grade": "fixed",
+  "inputs": 101,
+  "wrong_before": 49,
+  "still_wrong": 0,
+  "newly_wrong": 0,
+  "examples": []
+}

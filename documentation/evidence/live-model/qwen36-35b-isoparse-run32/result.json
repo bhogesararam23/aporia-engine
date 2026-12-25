@@ -1,0 +1,21 @@
+{
+  "case": "boltons-isoparse",
+  "package": "boltons 26.1.0",
+  "model": "qwen3.6-35b-a3b",
+  "exit": 1,
+  "seconds": 3967,
+  "ended": "completed",
+  "turns": 26,
+  "tool_calls": 26,
+  "own_check": "ran_clean",
+  "grade": "broke something",
+  "inputs": 19,
+  "wrong_before": 9,
+  "still_wrong": 3,
+  "newly_wrong": 3,
+  "examples": [
+    "2020-01-02T03:04:05.000001",
+    "2021-12-31 00:00:00.000007",
+    "2021-12-31T00:00:00.000007"
+  ]
+}

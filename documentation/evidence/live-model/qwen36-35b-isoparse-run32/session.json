@@ -1,0 +1,15 @@
+{
+  "schema": 1,
+  "id": "inv-1798182323",
+  "phase": "finished",
+  "status": "completed",
+  "objective": "timeutils.isoparse('2020-01-02T03:04:05.851') returns a datetime with 851 microseconds and not 851000. Find out why, fix it, and check the fix.",
+  "source": "/home/user/aporia-engine/software/target/field-trial/runs/boltons-isoparse-20261225-070523/project",
+  "provider": "openai-compatible http://127.0.0.1:8081/v1/chat/completions model qwen3.6-35b-a3b (timeout 1500000 ms)",
+  "started": "2026-12-25T07:05:23Z",
+  "updated": "2026-12-25T08:11:30Z",
+  "turns": 26,
+  "calls": 26,
+  "plan_version": 1,
+  "approved_version": 1
+}

@@ -1,0 +1,17 @@
+{
+  "case": "boltons-indexedset",
+  "package": "boltons 26.1.0",
+  "model": "qwen3.6-35b-a3b",
+  "exit": 1,
+  "seconds": 4482,
+  "ended": "completed",
+  "turns": 31,
+  "tool_calls": 31,
+  "own_check": "ran_clean",
+  "grade": "fixed",
+  "inputs": 15,
+  "wrong_before": 8,
+  "still_wrong": 0,
+  "newly_wrong": 0,
+  "examples": []
+}
