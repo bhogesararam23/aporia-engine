@@ -549,8 +549,8 @@ impl Engine {
     /// The conversation as the provider sees it. A host can render it; a test can check that
     /// every assistant tool call has its tool result.
     #[must_use]
-    pub fn transcript(&self) -> &[Message] {
-        &self.messages
+    pub fn transcript(&self) -> Vec<Message> {
+        crate::context::fitted(&self.messages, self.config.context_limit)
     }
 
     /// The approved scope, if any.
@@ -1235,7 +1235,7 @@ impl Engine {
         tools: Vec<ToolSchema>,
     ) -> Result<Result<ModelResponse, crate::provider::ProviderError>, EngineError> {
         let mut request = crate::provider::ModelRequest {
-            messages: self.messages.clone(),
+            messages: crate::context::fitted(&self.messages, self.config.context_limit),
             tools,
         };
         loop {
@@ -1270,8 +1270,7 @@ impl Engine {
             {
                 return Ok(answer);
             }
-            let Some(limit) =
-                crate::context::shorten(&mut self.messages, self.config.context_limit)
+            let Some(limit) = crate::context::shorten(&self.messages, self.config.context_limit)
             else {
                 return Ok(answer);
             };
@@ -1283,15 +1282,12 @@ impl Engine {
             self.controller.event(&EngineEvent::Shortened {
                 limit: limit as u64,
             });
-            request.messages.clone_from(&self.messages);
+            request.messages = crate::context::fitted(&self.messages, limit);
         }
     }
 
     fn ask(&mut self) -> Result<Option<ModelResponse>, EngineError> {
         self.turns += 1;
-        // The conversation stays bounded; the journal keeps everything. Pruning is a pure
-        // function of the messages, so a resume reconstructs the same bounded transcript.
-        crate::context::prune(&mut self.messages, self.config.context_limit);
         if let Some(reason) = self.cut.take() {
             self.host_note(crate::context::cut_note(&reason))?;
         }

@@ -9,6 +9,10 @@ those are read later, possibly by another build.
 
 ### Changed behaviour you can see
 
+- **A long session on a local server spends less time reading the same text again** (#163). When a conversation reached
+  its limit, a little was cut from its beginning each time something was added, and the server then had to read the rest
+  again, 10 to 22 minutes each time on four processor cores. Room is now made in steps of a quarter of the limit. In a
+  simulated session of 60 turns that halves the text a server has to read.
 - **After a change, a command is also run on the original files, and what differs is shown** (#162), to the model with
   the result and to you in the report: `- 1.09 seconds`, `+ 1.1 seconds`; that the command failed there; or that it did
   the same, so that the run shows no effect of the change. An exit status of 0 cannot say any of this. In the field

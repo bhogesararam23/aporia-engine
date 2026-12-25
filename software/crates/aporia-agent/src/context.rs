@@ -2,9 +2,9 @@
 //!
 //! A long investigation accumulates tool outputs faster than any model's context. The host
 //! elides the *oldest* tool outputs, and then the long arguments of old calls, from the conversation
-//! when it passes a limit; the full text stays in the journal, and the elision says so. The rule is a pure function of the
-//! message list, so a resume that rebuilds the full conversation and prunes again arrives at
-//! exactly the same transcript -- nothing about pruning needs its own journal event.
+//! when it passes a limit; the full text stays in the journal, and the elision says so. The engine holds the whole
+//! conversation, and what is sent is a pure function of it ([`fitted`]), so a resume that rebuilds the conversation
+//! sends exactly the same -- nothing about pruning needs its own journal event.
 //!
 //! System, objective and user messages, what the model said, and plans are never elided: they carry the
 //! task, the decisions and the call ids. What shrinks keeps its head, so a citation's context survives.
@@ -84,11 +84,31 @@ fn elide_arguments(message: &mut Message) -> bool {
     shorter
 }
 
+/// Room is freed in steps of this part of the limit.
+const STEPS: usize = 4;
+
+/// What is sent of a conversation: all of it, or what fits `limit`.
+///
+/// Every cut changes the conversation near its beginning, and a server that keeps what it has read has to read
+/// all that follows again: 10 to 22 minutes each time on four processor cores (#163). So more is cut than has to
+/// be, in whole steps, and the beginning then stays as it is until another step has been written.
+#[must_use]
+pub fn fitted(messages: &[Message], limit: usize) -> Vec<Message> {
+    let mut sent = messages.to_vec();
+    let held: usize = messages.iter().map(weight).sum();
+    if held > limit {
+        let step = (limit / STEPS).max(1);
+        let free = (held - limit).div_ceil(step) * step;
+        prune(&mut sent, held.saturating_sub(free));
+    }
+    sent
+}
+
 /// Shorten the conversation until it fits `limit`, and return how many messages were cut. In this order, the
 /// oldest first in each: the output of tools; the long arguments of earlier calls, such as the text of a file
 /// that was written; tool output again, to less. What the last turn asked for and was given is what the model
 /// has not worked with yet, so it is cut only when nothing else is left. Idempotent.
-pub fn prune(messages: &mut [Message], limit: usize) -> usize {
+fn prune(messages: &mut [Message], limit: usize) -> usize {
     let mut total: usize = messages.iter().map(weight).sum();
     let latest = messages
         .iter()
@@ -118,14 +138,16 @@ pub fn prune(messages: &mut [Message], limit: usize) -> usize {
 /// The smallest limit a conversation is shortened to, which is also the smallest a person may ask for.
 pub const SMALLEST_LIMIT: usize = 8 * 1024;
 
-/// Shorten a conversation that did not fit the model's window: the limit that elided something more, which
-/// is then the session's limit, or `None` when there is nothing left to elide.
-pub fn shorten(messages: &mut [Message], limit: usize) -> Option<usize> {
-    let held: usize = messages.iter().map(weight).sum();
-    let mut limit = limit.min(held);
+/// A limit for a conversation that did not fit the model's window: the next one that leaves something more out,
+/// which is then the session's limit, or `None` when there is nothing left to leave out.
+#[must_use]
+pub fn shorten(messages: &[Message], limit: usize) -> Option<usize> {
+    let held = |sent: &[Message]| sent.iter().map(weight).sum::<usize>();
+    let before = held(&fitted(messages, limit));
+    let mut limit = limit.min(before);
     while limit > SMALLEST_LIMIT {
         limit = (limit / 4 * 3).max(SMALLEST_LIMIT);
-        if prune(messages, limit) > 0 {
+        if held(&fitted(messages, limit)) < before {
             return Some(limit);
         }
     }
@@ -491,11 +513,47 @@ mod tests {
 
     #[test]
     fn a_conversation_is_shortened_until_something_gives() {
-        let mut messages = scripts();
-        let limit = shorten(&mut messages, CONTEXT_LIMIT).expect("there is something to cut");
-        assert!(messages.iter().map(weight).sum::<usize>() <= limit);
-        while shorten(&mut messages, limit).is_some() {}
-        assert_eq!(shorten(&mut messages, limit), None);
+        let messages = scripts();
+        let mut limit = shorten(&messages, CONTEXT_LIMIT).expect("there is something to cut");
+        let held = |limit| fitted(&messages, limit).iter().map(weight).sum::<usize>();
+        assert!(held(limit) <= limit);
+        while let Some(next) = shorten(&messages, limit) {
+            assert!(next < limit && held(next) < held(limit));
+            limit = next;
+        }
+        assert_eq!(held(SMALLEST_LIMIT), held(limit));
+    }
+
+    /// A server that keeps what it has read reads on from the first message that differs.
+    fn to_read(before: &[Message], now: &[Message]) -> usize {
+        let same = before.iter().zip(now).take_while(|(a, b)| a == b).count();
+        now[same..].iter().map(weight).sum()
+    }
+
+    #[test]
+    fn a_conversation_at_its_limit_keeps_its_beginning_for_many_turns() {
+        const LIMIT: usize = 96 * 1024;
+        let mut messages = vec![Message::system("rules"), Message::user("objective")];
+        let (mut stepped, mut exact) = (messages.clone(), messages.clone());
+        let (mut read, mut read_exactly) = (0, 0);
+        for n in 0..60 {
+            let mut pair = turn("read_file", n);
+            pair[1].content = "x".repeat(4000);
+            messages.extend(pair.clone());
+            let next = fitted(&messages, LIMIT);
+            assert!(next.iter().map(weight).sum::<usize>() <= LIMIT);
+            read += to_read(&stepped, &next);
+            stepped = next;
+            // As it was: no more than has to go.
+            let mut next = exact.clone();
+            next.extend(pair);
+            prune(&mut next, LIMIT);
+            read_exactly += to_read(&exact, &next);
+            exact = next;
+        }
+        // Measured: 1.04 MB and 1.97 MB.
+        assert!(read * 5 < read_exactly * 3, "{read} and {read_exactly}");
+        assert_eq!(messages[3].content.len(), 4000, "the engine keeps it whole");
     }
 
     #[test]
@@ -506,6 +564,7 @@ mod tests {
             tool("c1", 1000),
         ];
         assert_eq!(prune(&mut messages, CONTEXT_LIMIT), 0);
+        assert_eq!(fitted(&messages, CONTEXT_LIMIT), messages);
         assert_eq!(messages[2].content.len(), 1000);
     }
 

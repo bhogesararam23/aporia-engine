@@ -303,7 +303,7 @@ fn pausing_engine_with(
 /// Every assistant tool call must have a tool result: a transcript a provider can continue.
 fn assert_transcript_is_complete(engine: &Engine) {
     let messages = engine.transcript();
-    for message in messages {
+    for message in &messages {
         for call in &message.tool_calls {
             assert!(
                 messages.iter().any(|other| {

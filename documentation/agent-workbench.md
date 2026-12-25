@@ -168,7 +168,8 @@ grant more than the command-line ceiling; an attempt is recorded and refused.
 - **A third identical failing call is refused.** The host counts exact (name, arguments) failures
   and tells the model to change its approach instead of burning the budget repeating itself.
 - **The conversation is bounded; the record is not.** When tool outputs pass 256 KiB in total, the
-  oldest are elided from the conversation with a notice; the journal keeps every byte. The rule is
+  oldest are elided from the conversation with a notice; the journal keeps every byte. Room is made in steps of a
+  quarter of the limit, so that a server with a prompt cache does not read everything again on each turn. The rule is
   a pure function of the messages, so a resume reconstructs the same bounded transcript.
 - **A change is held against the original files.** After the agent changed a file of the project, the host runs
   each command a second time on a copy that has the original files, and tells the model, and you in the report,
