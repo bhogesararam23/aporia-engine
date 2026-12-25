@@ -9,6 +9,11 @@ those are read later, possibly by another build.
 
 ### Changed behaviour you can see
 
+- **`cargo test` is compared with the original files** (#169). Rust runs tests on several threads and prints them as they
+  end, four tests in 17 orders in 40 runs. The host took that for random output and said nothing, or, when the lines were
+  short, said "the same output" whatever was in them. Lines that come in another order each time are now compared without
+  the order; an order that stays still counts. On a real `cargo test` whose output a change did not alter the host said so
+  5 times of 8 before, and 8 of 8 now.
 - **The answer to an edit quotes what the project's documentation says about the changed names** (#166), with file and
   line, and the report has the passages too. Twice in the field trial a model turned a `floor` into a `round` for an
   option whose section in the README says "This does not round any numbers", and it never opened the README. At most
