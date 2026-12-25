@@ -184,3 +184,76 @@ fn the_catalogue_tells_a_symptom_and_pins_what_it_names() {
         .count();
     assert_eq!(digests, urls);
 }
+
+/// The replies of a model, written down beforehand, as a provider.
+fn scripted(trial: &Trial, name: &str, calls: &[(&str, &str)]) -> String {
+    let replies: Vec<String> = calls
+        .iter()
+        .enumerate()
+        .map(|(index, (tool, arguments))| {
+            format!(
+                r#"{{"content":null,"tool_calls":[{{"id":"{name}{index}","name":"{tool}","arguments":{arguments}}}]}}"#
+            )
+        })
+        .collect();
+    let path = trial.at(name);
+    fs::write(&path, format!(r#"{{"responses":[{}]}}"#, replies.join(","))).expect("transcript");
+    format!("scripted:{}", path.display())
+}
+
+/// A slow machine loses its server now and then, and that says nothing about the model.
+#[test]
+fn a_run_that_was_interrupted_goes_on_and_is_graded_at_its_end() {
+    if !view_expected() {
+        return;
+    }
+    let trial = Trial::new("trial-resume", DEFECTIVE, FIXED);
+    let plan = r#"{"objective":"o","gaps":[{"id":"G1","title":"t","priority":"critical","why":"w","condition":"c","evidence":["F1"]}],"tasks":[{"id":"T1","title":"t","question":"q","gap_ids":["G1"],"depends_on":[],"method":"m","expected_evidence":"e","success_criteria":"s","estimated_cost":"c","risk":"r"}],"scope":{"allow_exec":["python3"],"allow_write":true,"max_turns":20,"max_tool_calls":30,"timeout_ms":600000},"success_criteria":"s"}"#;
+    let first = scripted(
+        &trial,
+        "first",
+        &[("list_files", "{}"), ("propose_plan", plan)],
+    );
+    let rest = scripted(
+        &trial,
+        "rest",
+        &[
+            (
+                "edit_file",
+                r#"{"path":"twice.py","old_text":"n * n","new_text":"n + n"}"#,
+            ),
+            (
+                "run_command",
+                r#"{"argv":["python3","-c","from twice import twice; print(twice(3))"]}"#,
+            ),
+            (
+                "finish",
+                r#"{"summary":"s","next_steps":[],"unresolved":[]}"#,
+            ),
+        ],
+    );
+    let with = |provider: &str, words: &[&str]| {
+        let mut args = words.to_vec();
+        args.extend(["--provider", provider]);
+        trial.script(&args).expect("a grade")
+    };
+
+    let said = with(&first, &["run", "twice"]);
+    assert!(said.contains("NOT FIXED"), "{said}");
+    let run = fs::read_dir(trial.at("target/field-trial/runs"))
+        .expect("runs")
+        .next()
+        .expect("a run")
+        .expect("entry")
+        .path();
+    let said = with(&rest, &["resume", "twice", run.to_str().expect("utf-8")]);
+
+    assert!(said.contains("\nFIXED: "), "{said}");
+    let result = fs::read_to_string(run.join("result.json")).expect("a result");
+    assert!(result.contains("\"resumed\": 1"), "{result}");
+    assert!(result.contains("\"ended\": \"completed\""), "{result}");
+    let table = trial
+        .script(&["table", run.join("result.json").to_str().expect("utf-8")])
+        .expect("a table");
+    assert!(table.contains("1 of 1 fixed."), "{table}");
+}

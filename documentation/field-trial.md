@@ -50,6 +50,7 @@ python3 scripts/field_trial.py run boltons-isoparse --provider http://127.0.0.1:
 
 `run` downloads the package, starts `aporia agent` with `--batch`, and prints the grade and where the record is.
 Flags after `--` go to `aporia agent`, for example `-- --context-limit-kb 96` for a model with a small context.
+`resume CASE RUN` goes on with a run that was interrupted, by a server that stopped or a reply that took too long.
 `table` puts the results of several runs side by side. `grade CASE DIRECTORY` grades any copy of the project, so a
 fix made in another way can be graded too.
 

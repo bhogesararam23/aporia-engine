@@ -5,6 +5,7 @@
     field_trial.py verify [CASE...]           each check fails on the defective release and passes on the fixed one
     field_trial.py prepare CASE DIR           the defective release, unpacked, for a run by hand
     field_trial.py run CASE --provider URL --model NAME [-- flags for `aporia agent`]
+    field_trial.py resume CASE RUN --provider URL --model NAME [-- flags]     go on with an interrupted run
     field_trial.py grade CASE WORKSPACE       grade any copy of the project
     field_trial.py table RESULT.json...       the results as a Markdown table
 
@@ -30,6 +31,7 @@ import tarfile
 import tempfile
 import time
 import urllib.request
+from datetime import datetime
 from pathlib import Path
 
 SOFTWARE = Path(__file__).resolve().parent.parent
@@ -164,26 +166,61 @@ def run(case, options, extra):
     project = place / "project"
     prepare(case, project)
     command = [
-        APORIA, "agent", project, "--objective", case["objective"], "--provider", options.provider,
-        "--model", options.model, "--allow-exec", case["program"], "--allow-write", "--batch",
+        APORIA, "agent", project, "--objective", case["objective"], *server(options),
+        "--allow-exec", case["program"], "--allow-write", "--batch",
         "--workdir", place / "investigations", *extra,
     ]  # fmt: skip
+    return finish(case, place, options, command, before, 0)
+
+
+def resume(case, place, options, extra):
+    """Go on with a run that was interrupted: a server that stopped, a reply that took too long."""
+    record = record_of(place / "investigations")
+    command = [APORIA, "agent", "resume", record, *server(options), "--batch", *extra]
+    return finish(case, place, options, command, baseline(case), worked(record))
+
+
+def server(options):
+    model = ["--model", options.model] if options.model else []
+    return ["--provider", options.provider, *model]
+
+
+def finish(case, place, options, command, before, earlier):
+    """Run `command`, grade what it leaves and write that down beside the record. `earlier` seconds went before."""
     started = time.monotonic()
     status = subprocess.run(command).returncode
-    seconds = round(time.monotonic() - started)
+    seconds = earlier + round(time.monotonic() - started)
     record = record_of(place / "investigations")
+    kinds = [event["kind"] for event in events(record)]
     result = {
         "case": case["id"],
         "package": f"{case['package']} {case['defective']['version']}",
-        "model": options.model,
+        "model": options.model or "none",
         "exit": status,
         "seconds": seconds,
+        "resumed": kinds.count("session.resumed"),
         **how_it_went(record),
         **compare(before, run_check(case, record / "workspace")),
     }
     (place / "result.json").write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
     print(f"\n{result['grade'].upper()}: {place / 'result.json'}\nrecord: {record}")
     return result
+
+
+def events(record):
+    text = (record / "journal.jsonl").read_text(encoding="utf-8")
+    return [json.loads(line) for line in text.splitlines()]
+
+
+def worked(record):
+    """The seconds between the first and the last event of each sitting; the time in between is nobody's work."""
+    total, last = 0.0, None
+    for event in events(record):
+        now = datetime.fromisoformat(event["at"].replace("Z", "+00:00"))
+        if last is not None and event["kind"] != "session.resumed":
+            total += (now - last).total_seconds()
+        last = now
+    return round(total)
 
 
 def how_it_went(record):
@@ -200,13 +237,14 @@ def how_it_went(record):
 
 def table(paths):
     rows = [json.loads(Path(path).read_text(encoding="utf-8")) for path in paths]
-    print("| case | grade | still wrong | newly wrong | ended | its own check | turns | minutes |")
-    print("|---|---|---|---|---|---|---|---|")
+    print("| case | grade | still wrong | newly wrong | ended | its own check | turns | minutes | resumed |")
+    print("|---|---|---|---|---|---|---|---|---|")
     for row in rows:
         left = f"{row['still_wrong']} of {row['wrong_before']}" if "still_wrong" in row else ""
         print(
             f"| {row['case']} | **{row['grade']}** | {left} | {row.get('newly_wrong', '')} | {row['ended']} "
-            f"| {row['own_check'] or 'none'} | {row['turns']} | {round(row['seconds'] / 60)} |"
+            f"| {row['own_check'] or 'none'} | {row['turns']} | {round(row['seconds'] / 60)} "
+            f"| {row.get('resumed', 0) or 'no'} |"
         )
     fixed = sum(row["grade"] == "fixed" for row in rows)
     print(f"\n{fixed} of {len(rows)} fixed.")
@@ -227,10 +265,13 @@ def main():
         command = commands.add_parser(name)
         command.add_argument("case")
         command.add_argument(second, type=Path)
-    command = commands.add_parser("run")
-    command.add_argument("case")
-    command.add_argument("--provider", required=True)
-    command.add_argument("--model", required=True)
+    for name in ["run", "resume"]:
+        command = commands.add_parser(name)
+        command.add_argument("case")
+        if name == "resume":
+            command.add_argument("directory", type=Path)
+        command.add_argument("--provider", required=True)
+        command.add_argument("--model")
     commands.add_parser("table").add_argument("result", nargs="+")
     arguments = sys.argv[1:]
     split = arguments.index("--") if "--" in arguments else len(arguments)
@@ -249,6 +290,8 @@ def main():
         print(json.dumps(compare(baseline(case), run_check(case, options.workspace)), indent=2))
     elif options.command == "run":
         run(chosen(cases, options.case), options, arguments[split + 1 :])
+    elif options.command == "resume":
+        resume(chosen(cases, options.case), options.directory.resolve(), options, arguments[split + 1 :])
     else:
         table(options.result)
 
