@@ -1,0 +1,161 @@
+{
+  "files": [
+    {
+      "path": ".cargo_vcs_info.json",
+      "bytes": 94,
+      "sha256": "3fc40eeb94a0b5f3daa7301490cbfbb3834ae3b4f4a0200c59c09a2081111b2d"
+    },
+    {
+      "path": ".cspell.yml",
+      "bytes": 58,
+      "sha256": "aa5b4dc7d81268a0490cc2aa053423658df6ef68b291cfe349f14b59e88f7b61"
+    },
+    {
+      "path": ".github/dependabot.yml",
+      "bytes": 197,
+      "sha256": "0f4ae337492af81641fd784d4538fc6add55a3a2353613e150b10cf660832dd3"
+    },
+    {
+      "path": ".github/workflows/actions.lock",
+      "bytes": 4520,
+      "sha256": "8eaa8182f2d4421f7c09a434d6340dc08781aede52f0e45857b09b220d55940d"
+    },
+    {
+      "path": ".github/workflows/benchmark.yml",
+      "bytes": 2206,
+      "sha256": "d888bc05f08218344b9e6ef753dd1d08d1f63d613491a1538ba6100b18a247fc"
+    },
+    {
+      "path": ".github/workflows/ci.yml",
+      "bytes": 1631,
+      "sha256": "fa4c2fda0abab1f4ecf9c4286114c824569c2880e5e177d8ff07b5312e5d1366"
+    },
+    {
+      "path": ".github/workflows/coverage.yml",
+      "bytes": 876,
+      "sha256": "4f89fca4ba3972c54953b70d27aeb9f5003923ff3186d4654e7720321b608f8b"
+    },
+    {
+      "path": ".github/workflows/lint.yml",
+      "bytes": 1550,
+      "sha256": "c10124c959e6b06b17bf8e808258c68e7c91896c074e8c866a0d399b625affd0"
+    },
+    {
+      "path": ".github/workflows/release.yml",
+      "bytes": 994,
+      "sha256": "7daaf80be5e8a180ff30a3906e3dbdf99fac58a7ecfdd240979885eec72f2f31"
+    },
+    {
+      "path": ".gitignore",
+      "bytes": 21,
+      "sha256": "56542793496f8a86199a5e5d09132bbc627cc7662a280d8109175951217de448"
+    },
+    {
+      "path": ".prettierrc.yml",
+      "bytes": 88,
+      "sha256": "611fc70a0e78cacc6d561f7d004b679965db65a1ab9a5579ffe662302dd6d967"
+    },
+    {
+      "path": ".release-plz.toml",
+      "bytes": 230,
+      "sha256": "8b1c89bcdb895a68247d45bc7035d9bab36c574af6280d88f28d281d5b34dc5b"
+    },
+    {
+      "path": "CHANGELOG.md",
+      "bytes": 1684,
+      "sha256": "48e4a49e0096116702a60e14e262fcc42ddca5f16039a14492bb74b292fe8978"
+    },
+    {
+      "path": "Cargo.lock",
+      "bytes": 27064,
+      "sha256": "4fc3190508ef58febb63e85b23257f5b5396824bc51322b87615a2dcdf37a478"
+    },
+    {
+      "path": "Cargo.toml",
+      "bytes": 2412,
+      "sha256": "3dac20bd7cf835248a7501a67ec11b2dfdb2bf961baa65b76301cce1ab35da54"
+    },
+    {
+      "path": "Cargo.toml.orig",
+      "bytes": 1351,
+      "sha256": "dd1c31c8540e2e0d0bf2bb430949f042c6675f9d838d815f8a91283f6995ae57"
+    },
+    {
+      "path": "LICENSE",
+      "bytes": 11358,
+      "sha256": "c6596eb7be8581c18be736c846fb9173b69eccf6ef94c5135893ec56bd92ba08"
+    },
+    {
+      "path": "README.md",
+      "bytes": 1956,
+      "sha256": "d3e8ae690bec509397bf46fa04f1a5055f540dd80e763d50f26f8e7ea1ce5112"
+    },
+    {
+      "path": "benches/display.rs",
+      "bytes": 1461,
+      "sha256": "657c86c6de7fc004cce10ab14300de5aa3f35d9adba3dc5169b0d800a5d67969"
+    },
+    {
+      "path": "benches/parse.rs",
+      "bytes": 928,
+      "sha256": "c4e4f8008be5ef91d2ff42f9f92a9c1c0e318524803d3051454d38ec424083df"
+    },
+    {
+      "path": "codecov.yml",
+      "bytes": 271,
+      "sha256": "b905d0b29ded0bf71828e77e2c2be3b1538ca42d9e3786d08892d0cf4500b073"
+    },
+    {
+      "path": "examples/download.rs",
+      "bytes": 1386,
+      "sha256": "0001b37872564360e4f75117fac797f0514b31675f14acf2c15e9559f49a58a3"
+    },
+    {
+      "path": "examples/ls.rs",
+      "bytes": 655,
+      "sha256": "859ffa22269e2eb084e2abcab303901024246835b2bdb0717cbc6b3bd5af61fa"
+    },
+    {
+      "path": "justfile",
+      "bytes": 2596,
+      "sha256": "e4a03c4f98bd7ac7a260312790555070d75755caf30f790f18a921cec6f59138"
+    },
+    {
+      "path": "scripts/bump-changelogs",
+      "bytes": 2595,
+      "sha256": "ed37d8d8c8472c0122cc3cf02fb1d507c69e736cce777057d00ce7770a3188d1"
+    },
+    {
+      "path": "scripts/update-release-notes",
+      "bytes": 817,
+      "sha256": "8e2043d68d3ad46751b0661af5bd9ed7a13cbf535c302d0db4226eec977e67ff"
+    },
+    {
+      "path": "src/arbitrary.rs",
+      "bytes": 316,
+      "sha256": "1904bfac43b141c49d5fcfa5b509b18bb35ad1337c10b5e279ea4e8c90f2ec6c"
+    },
+    {
+      "path": "src/display.rs",
+      "bytes": 17064,
+      "sha256": "c7bfc8e73e3c8aca9902a09022f13e39cb416f789bf2b5cf977ea50d3c4d6b29"
+    },
+    {
+      "path": "src/lib.rs",
+      "bytes": 18575,
+      "sha256": "d53c4c0de85a7df83ffae8700a3a67837a4ea826e91ea7653f63a98e2b8cd0e2"
+    },
+    {
+      "path": "src/parse.rs",
+      "bytes": 12490,
+      "sha256": "7207518de94d0e8fa33dcbe4858e31dd2648a16962c851c1fd1e3e5222361767"
+    },
+    {
+      "path": "src/serde.rs",
+      "bytes": 2966,
+      "sha256": "f012f4940e3ecec0c0bca8a31e4f6e192b68ccc86ce57482ef564ba48d28ca32"
+    }
+  ],
+  "ignored": [],
+  "total_bytes": 120410
+}

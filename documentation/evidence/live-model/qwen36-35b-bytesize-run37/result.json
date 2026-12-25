@@ -1,0 +1,18 @@
+{
+  "case": "bytesize",
+  "package": "bytesize 2.7.1",
+  "model": "qwen3.6-35b-a3b",
+  "exit": 1,
+  "seconds": 4724,
+  "resumed": 0,
+  "ended": "completed",
+  "turns": 27,
+  "tool_calls": 27,
+  "own_check": "ran_clean",
+  "grade": "fixed",
+  "inputs": 30012,
+  "wrong_before": 554,
+  "still_wrong": 0,
+  "newly_wrong": 0,
+  "examples": []
+}

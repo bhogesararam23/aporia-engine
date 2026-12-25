@@ -223,7 +223,7 @@ Run 28 is the clearest example so far of an accepted finding that is false.
 **What it says about the model:** this 30B model at 2 bits could name the right remedy in its plan and could not write a
 working import in seven tries. On the demonstrations (runs 25 and 26) a program to run was already there.
 
-### Runs 30 to 36: the field trial, graded by a check the model never sees
+### Runs 30 to 37: the field trial, graded by a check the model never sees
 
 Defects in published packages, a report in one sentence, and a grade that compares thousands of inputs with the
 untouched release: [the field trial](field-trial.md) describes the method. The model is Qwen3.6-35B-A3B at 2 bits
@@ -239,13 +239,16 @@ It wrote 2.5 to 6 tokens a second. Nothing was said to it after the first messag
 | 34 | `boltons-xfrange` | **fixed** | 49 of 101 | 0 | 0 | 20 | 44 |
 | 35 | `humanize-duration`, again | **broke something** | 82 of 15,009 | 0 | 4,965 | 21 | 49 |
 | 36 | `simple-statistics` | **fixed** | 36 of 64 | 0 | 0 | 40 | 249 |
+| 37 | `bytesize` | **fixed** | 554 of 30,012 | 0 | 0 | 27 | 79 |
 
-**The three fixes are the first in code that nobody here wrote.** Two are one line each. In `IndexedSet.update` the model
+**The four fixes are the first in code that nobody here wrote.** Three are one line each. In `IndexedSet.update` the model
 turned `chain(others)` into `chain(*others)`; its first explanation was wrong, and it found the right one by running
 the call. In `xfrange` it made the loop's condition depend on the sign of the step.
 The third is the package that runs 27 to 29 could not fix. The model reproduced the wrong sign, saw that two sums near
 2.49e26 are subtracted and nearly nothing is left, and rewrote the function to work with distances from the mean, which
 is also what the package's authors did.
+The fourth is the first fix in Rust: in `bytesize`, `1.001 * 1000.0` is 1000.99… and was cut to 1000, and the model
+rounds it instead. It tested that with an example program, and put the project back as it was apart from the one line.
 
 **The two breakages were reported as successes, by the model and by every sign the host had.** Every program that ran
 after the change exited 0, and both sessions ended as completed.
@@ -280,13 +283,16 @@ was wrong with it:
   scripts, the host took that for an untested change and refused to close, and the time ran out
   ([#164](https://github.com/bhogesararam23/aporia-engine/issues/164)). The same refusal cost run 32 two turns.
 
-Runs 31 to 36 are kept as records, `evidence/live-model/qwen36-35b-*`, each with its `result.json`.
+**The same idea was right once and wrong once.** In run 37 rounding was the fix. In run 35 it was the defect, because
+that package promises not to round. The code does not say which it is; the README does, and the model had not read it.
+
+Runs 31 to 37 are kept as records, `evidence/live-model/qwen36-35b-*`, each with its `result.json`.
 
 ## What this establishes, and what it does not
 
 **Established:**
 - **The agent, with a model that runs on an ordinary machine, can fix a defect in published code from one sentence**
-  (runs 33, 34 and 36), and can also break that code and report a success (runs 32 and 35).
+  (runs 33, 34, 36 and 37), and can also break that code and report a success (runs 32 and 35).
 - The agent talks to a real OpenAI-compatible server with tool calling, over several dozen turns, and its
   record verifies. (Run 1's refusal was the first thing a real server ever showed us.)
 - A real model misbehaves in ways a script cannot: it re-sends a wrong path, pages forever, ignores advice,
@@ -308,20 +314,20 @@ Runs 31 to 36 are kept as records, `evidence/live-model/qwen36-35b-*`, each with
   committed record is what showed it.
 
 **Not established:**
-- **A rate.** Two blind runs on two small demonstrations each fixed the defect, and of the field trial's cases three
+- **A rate.** Two blind runs on two small demonstrations each fixed the defect, and of the field trial's six cases four
   were fixed and two broken. That is one attempt or two at each, and the cases were chosen. Runs 1 to 24 are not attempts at the same thing: the project told
   them the answer.
 - **A small model.** The 4B model never got a plan approved without the plan deadline, and its one change (run 15)
   broke the experiment.
 - **A hosted model.** No vendor's endpoint has been used; every run here is a local server.
-- **A fix in Rust.** That demonstration has had one live run (18, the 4B model, not blind), which ended on the
-  server's window before any fix.
+- **A fix in the Rust demonstration.** It has had one live run (18, the 4B model, not blind), which ended on the
+  server's window before any fix. A published crate was fixed in run 37.
 - **That a closed investigation is a correct one.** In runs 22 to 24 a model wrote a test that failed and did not
   run it. The host now insists that it is run. It cannot tell whether a test, or a fix, is the right one.
 
 ## Next
 
-The rest of the field trial, and `humanize-duration` again with the comparison; the Rust demonstration, blind, with this model; more projects or a sampling temperature
+`humanize-duration` again with the comparison; the Rust demonstration, blind, with this model; more projects or a sampling temperature
 above 0, for a rate (at temperature 0 run 16 repeated run 15 to the byte, so repetition alone gives none); a hosted model
 (any OpenAI-compatible endpoint: `live-model.sh`). And a check for the thing the quantity check cannot see: a finding whose *claims*
 about a file are not in what the model read (run 2). That needs a comparison of statements with text, which

@@ -103,8 +103,8 @@ longer accepted:
 - **It is early.** Version 0.1, one author.
 - **A live model can do this, and can also get it wrong and say it is right.** In the
   [field trial](documentation/field-trial.md) a 35B model on four CPU cores got a one-sentence report about a real defect
-  in a published package, and a check it never sees graded the result. Of the first five defects it fixed
-  three. The other two changes broke something else, and the model reported both as successes. That is one or two runs of
+  in a published package, and a check it never sees graded the result. Of the six defects it fixed
+  four. The other two changes broke something else, and the model reported both as successes. That is one or two runs of
   each, not a success rate, and each took from 44 minutes to four hours.
   [Every run is written up](documentation/live-model.md), the failures too.
 - **"Exited 0" is not "correct".** The host says what was run after a change, how it ended, and what the same command did

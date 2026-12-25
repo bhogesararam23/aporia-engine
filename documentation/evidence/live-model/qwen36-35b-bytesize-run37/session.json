@@ -1,0 +1,15 @@
+{
+  "schema": 1,
+  "id": "inv-1798212414",
+  "phase": "finished",
+  "status": "completed",
+  "objective": "\"1.001 KB\".parse::<ByteSize>() gives 1000 bytes and not 1001. Find out why, fix it, and check the fix.",
+  "source": "/home/user/aporia-engine/software/target/field-trial/runs/bytesize-20261225-152648/project",
+  "provider": "openai-compatible http://127.0.0.1:8081/v1/chat/completions model qwen3.6-35b-a3b (timeout 3600000 ms)",
+  "started": "2026-12-25T15:26:54Z",
+  "updated": "2026-12-25T16:45:39Z",
+  "turns": 27,
+  "calls": 27,
+  "plan_version": 1,
+  "approved_version": 1
+}

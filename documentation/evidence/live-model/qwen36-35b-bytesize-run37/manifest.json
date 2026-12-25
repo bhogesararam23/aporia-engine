@@ -1,0 +1,38 @@
+{
+  "schema": 2,
+  "tool": "aporia agent 0.1.0",
+  "started": "2026-12-25T15:26:54Z",
+  "finished": "2026-12-25T16:45:39Z",
+  "outcome": "completed",
+  "objective": "\"1.001 KB\".parse::<ByteSize>() gives 1000 bytes and not 1001. Find out why, fix it, and check the fix.",
+  "provider": "openai-compatible http://127.0.0.1:8081/v1/chat/completions model qwen3.6-35b-a3b (timeout 3600000 ms)",
+  "budgets": {
+    "allow_exec": [
+      "cargo"
+    ],
+    "allow_write": true,
+    "max_turns": 60,
+    "max_tool_calls": 120,
+    "total_timeout_ms": 10800000
+  },
+  "counts": {
+    "workspace_files": 31,
+    "turns": 27,
+    "tool_calls": 27,
+    "findings": 2,
+    "experiments": 0,
+    "artifacts": 0
+  },
+  "journal": {
+    "events": 154,
+    "head": "0c7829e5675bbb291f39ba0ea9833e03b0556827f2109edbc5bacecaf5bb1081"
+  },
+  "failure": null,
+  "workspace": "workspace",
+  "derived": {
+    "report_sha256": "61854975c2ecd11dce63b4d6ec3a9a45acf76974ad225a8c8e2bb58f72f9f7ff",
+    "summary_sha256": "4a9b970587b2bc0f88f6fa12b878b5b8e928934c9cbb8f85af680f5e1b3725ec",
+    "sandbox_sha256": "8407689a8e038ea84675371b7d98b2e976d3b2f3022e49dc79b77e4ebcd3addd",
+    "inspection_sha256": "d37656a8b1eca6c89e5adba2368f19f9752db568495b38e5e9d854d5d954eeb4"
+  }
+}

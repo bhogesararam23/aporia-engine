@@ -1,0 +1,36 @@
+{
+  "facts": [
+    {
+      "id": "F1",
+      "kind": "tree",
+      "path": ".",
+      "detail": "37 entries, 31 files, 120410 bytes, depth limit 4"
+    },
+    {
+      "id": "F2",
+      "kind": "extension",
+      "path": ".",
+      "detail": ".rs: 9, .yml: 9, .lock: 2, .md: 2, .toml: 2, .json: 1, .orig: 1"
+    },
+    {
+      "id": "F3",
+      "kind": "manifest",
+      "path": "Cargo.toml",
+      "detail": "Rust manifest: bytesize"
+    },
+    {
+      "id": "F4",
+      "kind": "readme",
+      "path": "README.md",
+      "detail": "## ByteSize\n\n<!-- prettier-ignore-start -->\n\n[![crates.io](https://img.shields.io/crates/v/bytesize?label=latest)](https://crates.io/crates/bytesize)\n[![Documentation](https://docs.rs/bytesize/badge.svg?version=2.7.1)](https://docs.rs/bytesize/2.7.1)\n![Version](https://img.shields.io/badge/rustc-1.85+-ab6000.svg)\n![Apache 2.0 licensed](https://img.shields.io/crates/l/bytesize.svg)\n<br />\n[![Dependency Status](https://deps.rs/crate/bytesize/2.7.1/status.svg)](https://deps.rs/crate/bytesize/2.7.1)\n[![Download](https://img.shields.io/crates/d/bytesize.svg)](https://crates.io/crates/bytesize)\n\n<!-- prettier-ignore-end -->\n\n<!-- cargo-rdme start -->\n\n`ByteSize` is a semantic wrapper for byte count representations.\n\nFeatures:\n\n- Pre-defined constants for various size units (e.g., B, Kb, Kib, Mb, Mib, Gb, Gib, ... PB).\n- `ByteSize` type which presents size units convertible to different size units.\n- Arithmetic operations for `ByteSize`.\n- `FromStr` impl for `ByteSize`, allowing for parsing string size representations like \"1.5KiB\" and \"521TiB\".\n- Serde support for binary and human-readable deserializers like JSON.\n\n### Examples\n\nConstruction using SI or IEC helpers.\n\n```rust\nuse bytesize::ByteSize;\n\nassert!(ByteSize::kib(4) > ByteSize::kb(4));\n```\n\nDisplay as human-readable string.\n\n```rust\nuse bytesize::ByteSize;\n\nassert_eq!(\"518.0 GiB\", ByteSize::gib(518).display().iec().to_string());\nassert_eq!(\"556.2 GB\", ByteSize::gib(518).display().si().to_string());\nassert_eq!(\"518.0G\", ByteSize::gib(518).display().iec_short().to_string());\nassert_eq!(\"4.0 Kib\", ByteSize::b(512).display().iec_bits().to_string());\nassert_eq!(\"4.1 kb\", ByteSize::b(512).display().si_bits().to_string());\n```\n\nArithmetic operations are supported.\n\n```rust\nuse bytesize::ByteSize;\n\nlet plus = ByteSize::mb(1) + ByteSize::kb(100);\nprintln!(\"{plus}\");\n\nlet minus = ByteSize::tb(1) - ByteSize::gb(4);\nassert_eq!(ByteSize::gb(996), minus);\n```\n\n<!-- cargo-rdme end -->\n"
+    }
+  ],
+  "summary": {
+    "entries": 37,
+    "files": 31,
+    "bytes": 120410,
+    "truncated": false,
+    "skipped": [],
+    "git_head": null
+  }
+}
