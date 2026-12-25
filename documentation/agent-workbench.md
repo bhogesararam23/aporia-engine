@@ -305,7 +305,8 @@ one crate in the workspace that may use `unsafe`:
 | `/tmp`, `TMPDIR` | a private `tmpfs`, 256 MiB, gone when the command ends |
 | `/dev` | `null`, `zero`, `full`, `random`, `urandom`, `/dev/fd` and the standard descriptors, a private `/dev/shm`; no devices |
 | `/etc` | only `passwd`, `group`, `nsswitch.conf`, `localtime`, the dynamic-linker cache and the CA bundle (and `resolv.conf`/`hosts` when the network is granted) |
-| `/proc` | the new PID namespace's: the program is process 1 of its own tree and sees no host process; **read-only** (Landlock) |
+| `/proc` | the new PID namespace's: the program sees itself, what it starts and process 1, and no host process; **read-only** (Landlock) |
+| process 1 | the launcher, which waits for the program and passes on its status or signal. It is confined like the program, and the kernel refuses the program its memory, environment and open files |
 | network | **none** (a network namespace with only loopback up) unless the session was started with `--allow-network` (the host's whole network) or `--allow-host` (named hosts only, below) |
 | privilege | every capability dropped (bounding, ambient, effective, permitted), `no_new_privs` set |
 | file access | a Landlock ruleset with the same paths the mounts expose and the same access; the directories above them can be walked through, not listed. Where the kernel has ABI 6, abstract Unix sockets and signals outside the program's own domain are out of reach, and the report says which ABI was in force |

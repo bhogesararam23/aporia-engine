@@ -9,6 +9,10 @@ those are read later, possibly by another build.
 
 ### Changed behaviour you can see
 
+- **On Linux, a program in the box can end itself with a signal** (#157). It was process 1 of its PID namespace,
+  and the kernel drops a signal that process 1 sends itself, so a program that ended by raising one went on and could
+  end with status 0. The launcher now stays as process 1, confined like the program and closed to it, and passes on
+  the program's status or signal.
 - **A reply that never ends is cut off** (#151). A model that falls into a loop used to keep the session waiting until
   its window was full, 31 minutes in one live run. Replies are now read while they are written: one that repeats itself is
   stopped, what was cut off is not run, and the model is told to take smaller steps. A long reply is announced every
