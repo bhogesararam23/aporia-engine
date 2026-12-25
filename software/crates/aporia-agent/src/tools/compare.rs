@@ -126,27 +126,39 @@ pub(crate) fn compare(
     // Test runners report on stdout while builds talk on stderr, which says what was built and not what
     // the program does; so stderr counts only when there is nothing else.
     let quiet = now.stdout.text.trim().is_empty() && first.stdout.text.trim().is_empty();
-    let lines = |outcome: &ExecOutcome| {
+    let lines = |outcome: &ExecOutcome| -> Vec<String> {
         let stream: &Captured = if quiet {
             &outcome.stderr
         } else {
             &outcome.stdout
         };
-        stream
+        let mut lines: Vec<String> = stream
             .text
             .replace(place.0, place.1)
             .lines()
             .map(steady)
-            .collect::<Vec<_>>()
+            .collect();
+        order_tests(&mut lines);
+        lines
     };
-    let (new, old) = (lines(now), lines(&first));
+    let (mut new, mut old) = (lines(now), lines(&first));
     if new == old {
         return Some(Compared::Same);
     }
     if new.len().max(old.len()) > MOST_LINES {
         return None;
     }
-    let other = lines(&again()?);
+    let mut other = lines(&again()?);
+    if other != old && sorted(&other) == sorted(&old) {
+        // The same lines in another order, so the order says nothing. One that stays may be what the program is
+        // about, and a change of it is shown.
+        for lines in [&mut new, &mut old, &mut other] {
+            lines.sort_unstable();
+        }
+        if new == old {
+            return Some(Compared::Same);
+        }
+    }
     let shifting = shifting(&old, &other)?;
     let settle = |lines: Vec<String>| -> Vec<String> {
         lines
@@ -188,6 +200,21 @@ pub(crate) fn compare(
         changed.push(format!("({} more lines differ)", all - changed.len()));
     }
     Some(Compared::Output(changed.join("\n")))
+}
+
+fn sorted(lines: &[String]) -> Vec<&String> {
+    let mut sorted: Vec<&String> = lines.iter().collect();
+    sorted.sort_unstable();
+    sorted
+}
+
+/// Put the results of Rust tests, which end in another order each time, in one order: every run of lines such as
+/// `test name ... ok`.
+fn order_tests(lines: &mut [String]) {
+    let is_test = |line: &String| line.starts_with("test ") && line.contains(" ... ");
+    for tests in lines.chunk_by_mut(|one, next| is_test(one) && is_test(next)) {
+        tests.sort_unstable();
+    }
 }
 
 /// Whether the run ended by itself, inside the full box: anything less may have had effects outside, which
@@ -329,6 +356,20 @@ mod tests {
         let faked = format!("`x` exited 0 in 3 ms\nstdout:\n{MARK}this command flew\n");
         assert_eq!(in_short(&faked), None);
         assert_eq!(in_short("`x` exited 1: boom"), None);
+    }
+
+    #[test]
+    fn the_results_of_rust_tests_are_put_in_order_and_nothing_else_is() {
+        let mut said = lines(
+            "z\ny\ntest b ... ok\ntest c ... FAILED\ntest a ... ok\ntest result: ok\ntest d ... ok\na\ntest a ... ok",
+        );
+        order_tests(&mut said);
+        assert_eq!(
+            said,
+            lines(
+                "z\ny\ntest a ... ok\ntest b ... ok\ntest c ... FAILED\ntest result: ok\ntest d ... ok\na\ntest a ... ok"
+            )
+        );
     }
 
     #[test]

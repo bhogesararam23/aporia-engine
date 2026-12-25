@@ -355,6 +355,30 @@ This was the case that #162 and #166 were written for, so it had stopped being a
 be run again to try one more hint. What it leaves is a limit: **this model at 2 bits settles on a fix before it looks, and
 evidence against the fix does not move it.** One model and one case; another may well read the sentence and stop.
 
+### Run 40: the Rust demonstration, blind
+
+`examples/agent-demo-rust` with the same model, server and machine as runs 31 to 39, and the objective of runs 25 and 26:
+"find out why the estimate is wrong, fix it, and check the fix". 21 turns, 23 tool calls, none refused, 21 minutes. It is
+the first run of this project that was blind, and the first that got as far as a change.
+
+1. It read the library, the tests and the example, and said what is wrong before it ran anything: for an even window
+   `median` returns the upper of the two middle readings. It also saw that no test covers that.
+2. It ran the example first, and the output confirmed it: 5 where 4.5 is exact.
+3. It changed `median`, and the answer to the edit quoted the README, which it had not opened: "the average of the two
+   middle readings of an even one". This time the documentation and the change agree.
+4. It added a test for an even window, ran the tests and the example, and closed on `median_error` 0.
+
+**Checked separately, and not by the model:** the exported patch applies, and the new `median` agrees with a definition that
+counts and does not sort, on 20,000 random windows of 1 to 40 readings.
+
+It is an easy defect. A comment in the library says what a median is, and the example prints the exact value beside the
+wrong one. What the run adds is that the way through a Rust project works from beginning to end.
+
+**What it showed about the host.** After the fix the model ran two commands. The host compared the example with the original files
+and said nothing about `cargo test`. Rust prints its tests as they end, in another order each time, and the host took that for
+random output ([#169](https://github.com/bhogesararam23/aporia-engine/issues/169)). The test written for it then showed worse:
+with short lines the host said "the same output" when the values in them had changed. Both are fixed.
+
 ## What this establishes, and what it does not
 
 **Established:**
@@ -381,21 +405,18 @@ evidence against the fix does not move it.** One model and one case; another may
   committed record is what showed it.
 
 **Not established:**
-- **A rate.** Two blind runs on two small demonstrations each fixed the defect, and of the field trial's six cases four
+- **A rate.** Three blind runs on the three small demonstrations each fixed the defect, and of the field trial's six cases four
   were fixed and two broken. That is one attempt or two at each, and the cases were chosen. Runs 1 to 24 are not attempts at the same thing: the project told
   them the answer.
 - **A small model.** The 4B model never got a plan approved without the plan deadline, and its one change (run 15)
   broke the experiment.
 - **A hosted model.** No vendor's endpoint has been used; every run here is a local server.
-- **A fix in the Rust demonstration.** It has had one live run (18, the 4B model, not blind), which ended on the
-  server's window before any fix. A published crate was fixed in run 37.
 - **That a closed investigation is a correct one.** In runs 22 to 24 a model wrote a test that failed and did not
   run it. The host now insists that it is run. It cannot tell whether a test, or a fix, is the right one.
 
 ## Next
 
-The Rust demonstration, blind, with this model; more projects or a sampling temperature
-above 0, for a rate (at temperature 0 run 16 repeated run 15 to the byte, so repetition alone gives none); a hosted model
+More projects or a sampling temperature above 0, for a rate (at temperature 0 run 16 repeated run 15 to the byte, so repetition alone gives none); a hosted model
 (any OpenAI-compatible endpoint: `live-model.sh`). And a check for the thing the quantity check cannot see: a finding whose *claims*
 about a file are not in what the model read (run 2). That needs a comparison of statements with text, which
 is a research question, not a patch.

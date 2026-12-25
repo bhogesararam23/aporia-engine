@@ -317,7 +317,7 @@ them; its own limits are in the next section, and the first slice keeps working 
 - **Approval is one-shot.** The model cannot add or change a task afterwards. A follow-up it suggests is
   recorded and reported, not executed. `aporia investigate` cannot resume an interrupted investigation
   (`aporia agent resume` can).
-- **Live language models have been tried on local servers only**, in thirty-nine runs: twenty-six on the demonstration
+- **Live language models have been tried on local servers only**, in forty runs: twenty-seven on the demonstration
   projects and thirteen on published packages. Of the six cases of the
   [field trial](field-trial.md), four were fixed and two were broken while the model reported a success
   ([live-model.md](live-model.md)). The automated tests use a mock server and human-authored scripted
@@ -419,7 +419,7 @@ What the workbench does not claim, in the same spirit. Its contract is
   response and the retries together; a server that trickles bytes cannot extend it. A name lookup that
   blocks past the deadline is abandoned, not interrupted: its helper thread lives until the system
   resolver returns. Live models have been used only
-  on local servers over plain HTTP (`live-model.md`): two blind runs each found and fixed one planted defect,
+  on local servers over plain HTTP (`live-model.md`): three blind runs each found and fixed one planted defect,
   and the field trial has more; each is an observation and not a claim about how often a model succeeds. The tests' demonstrations remain
   scripted transcripts.
 - **The conversation is bounded, the record is not.** Past 256 KiB of tool output the oldest results

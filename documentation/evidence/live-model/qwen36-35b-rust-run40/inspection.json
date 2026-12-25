@@ -1,0 +1,42 @@
+{
+  "facts": [
+    {
+      "id": "F1",
+      "kind": "tree",
+      "path": ".",
+      "detail": "9 entries, 6 files, 2765 bytes, depth limit 4"
+    },
+    {
+      "id": "F2",
+      "kind": "extension",
+      "path": ".",
+      "detail": ".rs: 3, .md: 1, .toml: 1"
+    },
+    {
+      "id": "F3",
+      "kind": "manifest",
+      "path": "Cargo.toml",
+      "detail": "Rust manifest: windowstats"
+    },
+    {
+      "id": "F4",
+      "kind": "readme",
+      "path": "README.md",
+      "detail": "# windowstats\n\nSummary statistics for a window of sensor readings: `mean` and `median`. The median is the usual one: the\nmiddle reading of an odd window, and the average of the two middle readings of an even one.\n\n| file | what it is |\n|---|---|\n| `src/lib.rs` | the library |\n| `tests/stats.rs` | the tests |\n| `examples/check.rs` | compares the library's output with the exact values for eight readings, as JSON |\n| `Cargo.toml` | no dependencies, so nothing is downloaded |\n\n```sh\ncargo test --offline                      # the tests\ncargo run --offline --example check       # the comparison, as JSON\n```\n"
+    },
+    {
+      "id": "F5",
+      "kind": "test",
+      "path": "tests/stats.rs",
+      "detail": "383 bytes"
+    }
+  ],
+  "summary": {
+    "entries": 9,
+    "files": 6,
+    "bytes": 2765,
+    "truncated": false,
+    "skipped": [],
+    "git_head": null
+  }
+}
