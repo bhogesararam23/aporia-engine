@@ -8,6 +8,7 @@ the same in the terminal.
 |---|---|---|
 | [`aporia doctor`](#aporia-doctor) | checks this machine: sandbox, toolchains, model | asks it for one tool call, with `--model` |
 | [`aporia demo`](#aporia-demo) | a complete investigation of a small built-in project | no, a script |
+| [`aporia sandbox DIR -- PROGRAM`](#aporia-sandbox) | runs one command in the box an investigation uses | no |
 | [`aporia agent PROJECT`](#aporia-agent) | investigates a project | **yes** |
 | [`aporia agent list, report, status, diff, export, resume`](#after-an-investigation) | works with the record | only `resume` |
 | [`aporia run MODEL`](#aporia-run) | maps where a computation can be trusted | no |
@@ -36,6 +37,29 @@ aporia demo
 Writes a small project to `.aporia/demo` and investigates it. The model's replies are a script; the plan, the
 sandbox, the measurements and the record are real. Needs Python or Node.js. Takes `--batch`, `--step` and
 `--allow-degraded-sandbox`, as below. Status `1` is the expected end, because it finds a critical defect.
+
+## `aporia sandbox`
+
+```sh
+aporia sandbox . -- python3 -m pytest
+aporia sandbox . --timeout 600000 -- cargo test
+```
+
+Runs one command as an investigation would, without a model: in a copy of the directory, in the same view, with the
+same limits and environment, and with no network. Use it to find out whether your tests work in there before you
+start an investigation. The copy is removed afterwards, so nothing the program does reaches your project. What the
+program printed is shown when it ends, and the last line on standard error says how it was confined.
+
+| flag | meaning | default |
+|---|---|---|
+| `--timeout MS` | stop the program after this long | 120000 (2 minutes) |
+| `--no-dependencies` | do not show it what is installed for the project | it is shown |
+
+It also takes `--allow-network`, `--allow-host`, `--allow-private-addresses`, `--expose-ro`, `--require-hardening`,
+`--seccomp-profile` and `--allow-degraded-sandbox`, which mean [what they mean for `agent`](#what-a-program-may-see-and-reach).
+
+The status is the program's own. `124` means that it ran out of time, `125` that `aporia` could not run it (the
+reason is printed), and `128` plus a signal's number that the signal ended it.
 
 ## `aporia agent`
 

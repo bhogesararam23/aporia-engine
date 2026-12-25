@@ -195,6 +195,7 @@ fn help() -> String {
         vec!["agent", "--help"],
         vec!["doctor", "--help"],
         vec!["demo", "--help"],
+        vec!["sandbox", "--help"],
         vec!["investigate", "--help"],
         vec!["bench"],
     ]

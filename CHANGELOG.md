@@ -9,6 +9,8 @@ those are read later, possibly by another build.
 
 ### Changed behaviour you can see
 
+- **`aporia sandbox DIR -- PROGRAM` runs one command in the box an investigation uses** (#156): in a copy that is
+  removed afterwards, without the network and without a model. It answers "will my tests work in there?".
 - **On Linux, a program in the box can end itself with a signal** (#157). It was process 1 of its PID namespace,
   and the kernel drops a signal that process 1 sends itself, so a program that ended by raising one went on and could
   end with status 0. The launcher now stays as process 1, confined like the program and closed to it, and passes on
