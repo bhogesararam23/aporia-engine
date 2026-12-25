@@ -103,6 +103,7 @@ fn parse_response(value: &Json) -> Result<ModelResponse, String> {
     Ok(ModelResponse {
         content,
         tool_calls,
+        cut: None,
     })
 }
 

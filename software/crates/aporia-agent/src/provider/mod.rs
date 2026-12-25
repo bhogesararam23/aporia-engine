@@ -8,8 +8,10 @@
 pub mod http;
 pub mod https;
 pub mod proxy;
+pub mod repetition;
 pub mod scripted;
 pub mod spec;
+mod stream;
 pub mod wire;
 
 use aporia_store::Json;
@@ -117,6 +119,8 @@ pub struct ModelRequest {
 pub struct ModelResponse {
     pub content: Option<String>,
     pub tool_calls: Vec<ToolCall>,
+    /// Why the reply ends before the model ended it, when it does. Its last call may be incomplete.
+    pub cut: Option<String>,
 }
 
 impl ModelResponse {
@@ -125,6 +129,7 @@ impl ModelResponse {
         Self {
             content: Some(content.into()),
             tool_calls: Vec::new(),
+            cut: None,
         }
     }
 
@@ -133,6 +138,7 @@ impl ModelResponse {
         Self {
             content: None,
             tool_calls: calls,
+            cut: None,
         }
     }
 }
@@ -170,6 +176,8 @@ pub enum ProviderError {
     Exhausted,
     /// The provider's answer was not what the boundary promised.
     Malformed(String),
+    /// A streamed answer whose events make no reply; the same server may still answer well in one piece.
+    Stream(String),
     /// The endpoint could not be reached at all.
     Unreachable(String),
     /// The endpoint answered with a non-success status.
@@ -193,6 +201,9 @@ impl fmt::Display for ProviderError {
         match self {
             Self::Exhausted => write!(f, "the scripted transcript has no further responses"),
             Self::Malformed(reason) => write!(f, "the provider's answer is not usable: {reason}"),
+            Self::Stream(reason) => {
+                write!(f, "the provider's streamed answer is not usable: {reason}")
+            }
             Self::Unreachable(reason) => {
                 write!(f, "the provider endpoint is unreachable: {reason}")
             }
@@ -221,6 +232,20 @@ impl std::error::Error for ProviderError {}
 /// The one seam between the application and a language model.
 pub trait ModelProvider {
     fn complete(&mut self, request: &ModelRequest) -> Result<ModelResponse, ProviderError>;
+
+    /// [`Self::complete`], telling `watch` how many bytes the model has written so far, for a provider
+    /// that sees the reply while it is written.
+    ///
+    /// # Errors
+    /// Those of [`Self::complete`].
+    fn complete_watched(
+        &mut self,
+        request: &ModelRequest,
+        watch: &mut dyn FnMut(u64),
+    ) -> Result<ModelResponse, ProviderError> {
+        let _ = watch;
+        self.complete(request)
+    }
 
     /// A stable description for the record: which provider, and which transcript or endpoint.
     fn describe(&self) -> String;

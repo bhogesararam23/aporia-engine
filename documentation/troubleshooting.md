@@ -74,18 +74,22 @@ The model's window is smaller than the conversation.
 
 When the server refuses a request as too long, older tool output is left out and the request is sent again.
 
-### It does not end one reply
+### `the reply was cut off: after ... bytes it was repeating itself`
 
-A model can get stuck repeating itself. There is no limit on the length of a reply yet
-([#151](https://github.com/bhogesararam23/aporia-engine/issues/151)); it ends at `--provider-timeout`. Stop it with
-Ctrl-C and resume.
+Small models can get stuck in a loop. APORIA reads the reply while it is written, stops it, and tells the model to go on
+in smaller steps. If it happens again and again, stop with Ctrl-C and ask for something smaller, or use a stronger
+model.
+
+`the server ended it at its limit on tokens or at the end of the model's window` is the other reason: start the server
+with a larger window.
 
 ## During an investigation
 
 ### `turn 1` stays on the screen and nothing happens
 
 It is waiting for the model. A model on a CPU can take minutes for each turn, and the first is the slowest because
-it reads the whole prompt.
+it reads the whole prompt. Once the model writes, a long reply is announced every half minute: `the model is writing:
+2310 bytes after 61 s`.
 
 ### A program cannot find a package that is installed
 

@@ -1339,6 +1339,7 @@ fn a_server_that_never_returns_a_call_ends_the_session_and_says_what_it_returned
     let text = || ModelResponse {
         content: Some("functions.list_files:".to_string()),
         tool_calls: Vec::new(),
+        cut: None,
     };
     // Five silent replies, a call, then six: only an unbroken run counts.
     let mut responses: Vec<ModelResponse> = (0..5).map(|_| text()).collect();
@@ -1658,4 +1659,50 @@ fn a_request_that_does_not_fit_the_window_is_shortened_and_sent_again() {
             .expect("reason")
             .contains("--context-limit-kb")
     );
+}
+
+#[test]
+fn a_reply_that_was_cut_off_is_not_run_and_the_model_is_told_once() {
+    let source = project();
+    let workdir = Temp::new("work-cut");
+    let mut cut = ModelResponse::calls(vec![call("w", "read_file", r#"{"path":"notes.m"#)]);
+    cut.content = Some("and again ".repeat(500));
+    cut.cut = Some("after 5000 bytes it was repeating itself".to_string());
+    let mut engine = engine_for(
+        &source,
+        &workdir,
+        vec![
+            cut,
+            ModelResponse::calls(vec![call("r", "read_file", r#"{"path":"notes.md"}"#)]),
+            ModelResponse::calls(vec![call("s", "read_file", r#"{"path":"notes.md"}"#)]),
+        ],
+        Vec::new(),
+    );
+    for _ in 0..3 {
+        engine.step().expect("step");
+    }
+    let journal = fs::read_to_string(engine.record_root().join("journal.jsonl")).expect("journal");
+    let of = |kind: &str| -> Vec<&str> {
+        let kind = format!("\"kind\":\"{kind}\"");
+        journal
+            .lines()
+            .filter(|line| line.contains(&kind))
+            .collect()
+    };
+    let responses = of("model.response");
+    assert!(responses[0].contains(r#""cut":"after 5000 bytes it was repeating itself""#));
+    assert!(responses[0].len() > 5_000, "the record keeps all of it");
+    assert!(!responses[1].contains("\"cut\""));
+    let completed = of("tool.completed");
+    assert!(
+        completed[0].contains("the arguments are not JSON"),
+        "{}",
+        completed[0]
+    );
+    let notes: Vec<&str> = of("host.note")
+        .into_iter()
+        .filter(|note| note.contains("was cut off"))
+        .collect();
+    assert_eq!(notes.len(), 1, "{notes:?}");
+    assert!(notes[0].contains("repeating itself"));
 }

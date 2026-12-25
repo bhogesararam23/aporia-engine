@@ -213,9 +213,10 @@ values are timestamps in milliseconds. Find out why, fix it, and check the fix."
   - the server was once killed at this machine's memory limit.
 
   The same record was resumed after each fix and went on. It was stopped by hand during a second reply without an end,
-  which nothing limits yet ([#151](https://github.com/bhogesararam23/aporia-engine/issues/151)).
+  which nothing limited then ([#151](https://github.com/bhogesararam23/aporia-engine/issues/151)). Replies are now read
+  while they are written, and the first of the two would be stopped after 6.4 of its 11.8 KB.
 
-Everything named here except the last is fixed, with tests. The records of runs 28 and 29 are kept as
+Everything named here is fixed, with tests. The records of runs 28 and 29 are kept as
 `evidence/live-model/qwen3-30b-run28` and `-run29`, with the scripts the model wrote and without the copy of the package.
 Run 28 is the clearest example so far of an accepted finding that is false.
 

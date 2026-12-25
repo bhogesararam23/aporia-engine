@@ -349,6 +349,10 @@ fn render_event(event: &EngineEvent) {
             "  the request did not fit the model's window; older tool output was left out ({} KiB kept) and it was sent again",
             limit / 1024
         ),
+        EngineEvent::Writing { bytes, seconds } => {
+            outln!("  the model is writing: {bytes} bytes after {seconds} s");
+        }
+        EngineEvent::Cut { reason } => outln!("  the reply was cut off: {}", line(reason)),
         EngineEvent::Said { text } => {
             // The whole reply is in the journal; here it is a glance at what the model is about.
             let text = line(text.trim());

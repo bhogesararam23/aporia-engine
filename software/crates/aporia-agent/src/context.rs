@@ -179,6 +179,28 @@ pub fn stalled_note(messages: &[Message]) -> Option<String> {
     ))
 }
 
+/// How much of the text of a reply that was cut off stays in the conversation. The journal keeps it all.
+const CUT_TEXT_CHARS: usize = 1_000;
+
+/// The text of a reply as the conversation keeps it. A model that is shown pages of its own loop goes on
+/// with it, so of a reply that was cut off only the beginning stays.
+#[must_use]
+pub fn kept_text(content: Option<String>, cut: bool) -> String {
+    let content = content.unwrap_or_default();
+    match content.char_indices().nth(CUT_TEXT_CHARS) {
+        Some((end, _)) if cut => format!("{} [cut off]", &content[..end]),
+        _ => content,
+    }
+}
+
+/// What the model is told after a reply that was cut off.
+#[must_use]
+pub fn cut_note(reason: &str) -> String {
+    format!(
+        "Your last reply was cut off: {reason}. A tool call that was cut off was not run. Go on in smaller steps: write a short file first and extend it with edit_file, and let a program generate long data instead of writing it out."
+    )
+}
+
 /// How many replies in a row without a tool call end the session. Each one is answered with what is
 /// expected, so this many say that no call is coming.
 pub const SILENT_REPLIES: usize = 6;

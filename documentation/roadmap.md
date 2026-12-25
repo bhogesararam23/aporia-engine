@@ -37,7 +37,8 @@ integrity check of the record (`software/crates/aporia-cli/tests/agent_*.rs`).
       installed for them (#140), links and oddly named directories are copied (#141, #142), a program may use every
       core and a long suite may finish (#143), and the end of long output reaches the model (#145)
 - [x] notice a recorded result that was edited by hand (#139)
-- [ ] a live model fixing a project that was not written for this repository; a limit on a reply that never ends (#151)
+- [x] a reply that never ends is noticed and cut off (#151), and a patch no longer undoes a person's own edits (#152)
+- [ ] a live model fixing a project that was not written for this repository
 - [ ] a blind fix in the Rust demonstration, and enough different runs for a rate. A finding's quantities are
       checked against the evidence it cites (#129); a check for invented *content* without numbers is a research
       question.

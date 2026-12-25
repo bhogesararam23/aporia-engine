@@ -201,8 +201,9 @@ aporia replay run-1
 
 ![A recording: the model is printed, aporia run reports 25 suspicious regions starting with dt above 0.5, and aporia replay reproduces all 551 executions of the archive identically](media/instrument.gif)
 
-It ran the model 640 times and found that it goes wrong above `dt = 0.5`, which nobody told it. Then `replay`
-repeated the run from the archive and got the same bits.
+It spent 640 evaluations and found that the model goes wrong above `dt = 0.5`, which nobody told it. 551 of them ran the
+model; the other 89 repeated some of those in lower and higher precision, to see whether the arithmetic can be trusted.
+Then `replay` repeated the 551 from the archive and got the same bits.
 
 With two inputs the result is a map. Here the decay rate `k` is free as well:
 
@@ -211,7 +212,7 @@ With two inputs the result is a map. Here the decay rate `k` is free as well:
 The black line was worked out by hand and drawn on top: beyond it the exact result of the method is negative. The
 instrument did not have it. Two things to notice:
 
-- **Grey is an answer.** Where 640 runs were not enough to decide, it says so.
+- **Grey is an answer.** Where 640 evaluations were not enough to decide, it says so.
 - **One orange region lies on the good side of the line** (top left). It is flagged for another reason: in 32-bit
   arithmetic the answer there moves by a few millionths, more than it usually does for this model.
 

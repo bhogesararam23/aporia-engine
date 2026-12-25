@@ -101,6 +101,15 @@ pub enum EngineEvent {
     Shortened {
         limit: u64,
     },
+    /// The model is still writing its reply: this many bytes after this many seconds.
+    Writing {
+        bytes: u64,
+        seconds: u64,
+    },
+    /// The reply was stopped, or the server stopped it, before the model ended it.
+    Cut {
+        reason: String,
+    },
     /// What the model said beside its tool calls.
     Said {
         text: String,
@@ -124,6 +133,36 @@ pub enum EngineEvent {
     Finished {
         outcome: String,
     },
+}
+
+/// Says now and then how far a reply has come, so that a slow model can be told from a dead one.
+struct Progress {
+    started: Instant,
+    next: u64,
+    bytes: u64,
+}
+
+impl Progress {
+    /// The seconds between two notices; the first comes after as many.
+    const EVERY: u64 = 30;
+
+    fn new() -> Self {
+        Self {
+            started: Instant::now(),
+            next: Self::EVERY,
+            bytes: 0,
+        }
+    }
+
+    fn wrote(&mut self, bytes: u64) -> Option<EngineEvent> {
+        self.bytes = bytes;
+        let seconds = self.started.elapsed().as_secs();
+        if seconds < self.next || bytes == 0 {
+            return None;
+        }
+        self.next = seconds + Self::EVERY;
+        Some(EngineEvent::Writing { bytes, seconds })
+    }
 }
 
 /// The plan version an approval is about, when it is about one.
@@ -305,6 +344,10 @@ pub struct Engine {
     pub(crate) phase: Phase,
     pub(crate) status: SessionStatus,
     pub(crate) failure: Option<String>,
+    /// Why the last reply was cut off, until the model has been told.
+    pub(crate) cut: Option<String>,
+    /// How many bytes of a reply had come when the time for it was over.
+    pub(crate) written: u64,
     pub(crate) deadline: Instant,
     pub(crate) cancel: Arc<AtomicBool>,
     pub(crate) started: String,
@@ -425,6 +468,8 @@ impl Engine {
             phase: Phase::Inspecting,
             status: SessionStatus::Active,
             failure: None,
+            cut: None,
+            written: 0,
             deadline,
             cancel: Arc::new(AtomicBool::new(false)),
             started,
@@ -656,11 +701,12 @@ impl Engine {
                 self.finish(SessionStatus::Failed, Some(reason)),
             ));
         };
-        let calls = response.tool_calls.clone();
+        let calls = response.tool_calls;
         self.messages.push(Message::assistant(
-            response.content.unwrap_or_default(),
+            crate::context::kept_text(response.content, response.cut.is_some()),
             calls.clone(),
         ));
+        self.cut = response.cut;
         if calls.is_empty() {
             if let Some(reason) = crate::context::silence(&self.messages[self.opened_with..]) {
                 return Ok(Step::Finished(
@@ -1174,7 +1220,20 @@ impl Engine {
             tools,
         };
         loop {
-            let answer = self.config.provider.complete(&request);
+            let mut progress = Progress::new();
+            let controller = &mut self.controller;
+            let answer = self
+                .config
+                .provider
+                .complete_watched(&request, &mut |bytes| {
+                    if let Some(event) = progress.wrote(bytes) {
+                        controller.event(&event);
+                    }
+                });
+            self.written = match answer {
+                Err(crate::provider::ProviderError::Timeout) => progress.bytes,
+                _ => 0,
+            };
             if !answer
                 .as_ref()
                 .is_err_and(crate::provider::ProviderError::is_too_long)
@@ -1203,6 +1262,9 @@ impl Engine {
         // The conversation stays bounded; the journal keeps everything. Pruning is a pure
         // function of the messages, so a resume reconstructs the same bounded transcript.
         crate::context::prune(&mut self.messages, self.config.context_limit);
+        if let Some(reason) = self.cut.take() {
+            self.host_note(crate::context::cut_note(&reason))?;
+        }
         // Near the end of the budget the model is told to converge, once. An agent that knows
         // it is running out of room should record and finish, not start new work.
         let remaining_turns = self.config.max_turns.saturating_sub(self.turns);
@@ -1249,8 +1311,14 @@ impl Engine {
                 let event = Event::ModelResponse {
                     content: response.content.clone(),
                     calls: calls_json(&response.tool_calls),
+                    cut: response.cut.clone(),
                 };
                 self.journal(event.kind(), event.payload())?;
+                if let Some(reason) = &response.cut {
+                    self.controller.event(&EngineEvent::Cut {
+                        reason: reason.clone(),
+                    });
+                }
                 if let Some(text) = &response.content
                     && !text.trim().is_empty()
                 {
@@ -1262,7 +1330,13 @@ impl Engine {
             Err(error) => {
                 // A request nobody answered is not a turn the model had. `resume` counts the same way.
                 self.turns -= 1;
-                self.failure = Some(format!("the provider did not answer: {error}"));
+                let written = match self.written {
+                    0 => String::new(),
+                    bytes => format!(
+                        "; {bytes} bytes of a reply had come, so the server works and needs more time (--provider-timeout)"
+                    ),
+                };
+                self.failure = Some(format!("the provider did not answer: {error}{written}"));
                 Ok(None)
             }
         }

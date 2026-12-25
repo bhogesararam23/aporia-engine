@@ -949,6 +949,7 @@ fn silence_before_a_resume_is_not_held_against_the_server_after_it() {
     let prose = || ModelResponse {
         content: Some("functions.list_files:".to_string()),
         tool_calls: Vec::new(),
+        cut: None,
     };
     let mut engine = Engine::start(
         config(&source, &workdir, (0..6).map(|_| prose()).collect(), false),

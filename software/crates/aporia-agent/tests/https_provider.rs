@@ -191,7 +191,7 @@ fn a_tls_round_trip_carries_the_bearer_credential_and_parses_the_answer() {
         Some(format!("Bearer {KEY}").as_str())
     );
     assert!(received[0].body.contains("\"model\":\"test-model\""));
-    assert!(received[0].body.contains("\"stream\":false"));
+    assert!(received[0].body.contains("\"stream\":true"));
 }
 
 #[test]

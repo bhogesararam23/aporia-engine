@@ -1,13 +1,12 @@
 //! An OpenAI-compatible endpoint over plain HTTP, with no TLS.
 //!
 //! The first slice runs a model locally: llama.cpp, Ollama's `OpenAI` compatibility, LM Studio and
-//! friends all speak this shape. The client is deliberately small and strict -- one request, one
-//! `Content-Length` response, no chunked transfer, no TLS. An HTTPS endpoint belongs behind the
-//! same trait with the TLS-capable provider ([`super::https`]), not a half-supported one here.
+//! friends all speak this shape. The client is deliberately small and strict: one request, one
+//! response, no TLS. An HTTPS endpoint belongs behind the same trait with the TLS-capable provider
+//! ([`super::https`]), not a half-supported one here.
 
 use super::wire::{self, Endpoint};
 use super::{ModelProvider, ModelRequest, ModelResponse, ProviderError};
-use aporia_store::Json;
 use std::time::{Duration, Instant};
 
 /// A client for a local OpenAI-compatible chat-completions endpoint.
@@ -19,6 +18,8 @@ pub struct HttpProvider {
     model: String,
     timeout: Duration,
     label: String,
+    /// Whether to ask for the reply as it is written; off once the server has refused that.
+    streams: bool,
 }
 
 impl HttpProvider {
@@ -50,6 +51,7 @@ impl HttpProvider {
             model: model.to_string(),
             timeout,
             label,
+            streams: true,
         })
     }
 
@@ -65,16 +67,28 @@ impl HttpProvider {
 
 impl ModelProvider for HttpProvider {
     fn complete(&mut self, request: &ModelRequest) -> Result<ModelResponse, ProviderError> {
-        let body = wire::encode_request(&self.model, request).to_compact();
+        self.complete_watched(request, &mut |_| {})
+    }
+
+    fn complete_watched(
+        &mut self,
+        request: &ModelRequest,
+        watch: &mut dyn FnMut(u64),
+    ) -> Result<ModelResponse, ProviderError> {
         // One deadline for the whole call -- name lookup, connection, request and response -- so a
         // slow endpoint cannot hold it open by trickling bytes.
         let deadline = Instant::now() + self.timeout;
-        let mut stream = wire::connect(&self.host, self.port, deadline)?;
-        let (_, text) = wire::exchange(&mut stream, &self.host, self.port, &self.path, &body, &[])?;
-        let document = Json::parse(&text).map_err(|error| {
-            ProviderError::Malformed(format!("the answer is not JSON: {error}"))
-        })?;
-        wire::decode_response(&document)
+        wire::ask(&self.model, request, &mut self.streams, |body| {
+            let mut stream = wire::connect(&self.host, self.port, deadline)?;
+            wire::chat(
+                &mut stream,
+                (&self.host, self.port),
+                &self.path,
+                body,
+                &[],
+                watch,
+            )
+        })
     }
 
     fn describe(&self) -> String {
