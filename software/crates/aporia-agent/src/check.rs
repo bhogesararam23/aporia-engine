@@ -51,6 +51,8 @@ pub struct Run {
     argv: Vec<String>,
     directory: String,
     environment: Vec<String>,
+    /// The agent's own script that it ran was deleted afterwards, so nobody can run it again.
+    pub script_deleted: bool,
     /// It failed because it could not find a module, which its environment may be the reason for.
     lacked: bool,
 }
@@ -62,6 +64,8 @@ pub struct Ledger {
     /// Programs that never started, or were given a script that is not there: an observation only of a
     /// script the change removed.
     unstarted: Vec<Run>,
+    /// The files that were run as programs, or as tests, at any time.
+    scripts: std::collections::BTreeSet<String>,
     /// Whether `finish` was already refused since the last change or run.
     close_refused: bool,
 }
@@ -98,7 +102,27 @@ impl Run {
 impl Ledger {
     /// A file changed: whatever ran before says nothing about the workspace as it now is.
     pub fn changed(&mut self) {
-        *self = Self::default();
+        *self = Self {
+            scripts: std::mem::take(&mut self.scripts),
+            ..Self::default()
+        };
+    }
+
+    /// The agent deleted `path`, a file that it had made itself. Whether what ran before stands: it does when
+    /// all of it succeeded and the file was only a script to run, which leaves the project as it was tested
+    /// (#164). A failure is not kept by this, and not hidden either: the change is then one like any other.
+    pub fn outlives_deletion(&mut self, path: &str) -> bool {
+        let path = workspace_path(path);
+        let stands = self.scripts.contains(&path)
+            && !self.runs.is_empty()
+            && self.unstarted.is_empty()
+            && self.runs.iter().all(|run| run.ok);
+        if stands {
+            for run in &mut self.runs {
+                run.script_deleted |= script(&run.argv, &run.directory).as_ref() == Some(&path);
+            }
+        }
+        stands
     }
 
     /// A tool call completed. Only a program that actually ran counts: a call that was denied or
@@ -127,6 +151,8 @@ impl Ledger {
         self.unstarted.retain(|run| run.key != program.key);
         let runs = if started {
             self.close_refused = false;
+            self.scripts
+                .extend(script(&program.argv, &program.directory));
             // The later run of the same check stands. One that did not start takes nothing back.
             self.runs
                 .retain(|run| run.key != program.key && !(ok && run.wanted_only(&program)));
@@ -151,6 +177,7 @@ impl Ledger {
             argv: program.argv,
             directory: program.directory,
             environment: program.environment,
+            script_deleted: false,
             lacked: !ok
                 && [
                     "ModuleNotFoundError",
@@ -373,6 +400,9 @@ impl ChangeCheck {
                             if let Some(original) = &run.original {
                                 fields.push(("with_original_files", Json::text(original)));
                             }
+                            if run.script_deleted {
+                                fields.push(("script_deleted", Json::Bool(true)));
+                            }
                             Json::object(fields)
                         })
                         .collect(),
@@ -397,8 +427,13 @@ fn describe_runs(runs: &[Run]) -> String {
             let original = run.original.as_ref().map_or_else(String::new, |original| {
                 format!(" (with the original files: {original})")
             });
+            let gone = if run.script_deleted {
+                " (its script was deleted afterwards)"
+            } else {
+                ""
+            };
             format!(
-                "`{}` [{}]{original}{said}",
+                "`{}` [{}]{original}{gone}{said}",
                 one_line(&run.command),
                 run.invocation
             )
@@ -427,6 +462,32 @@ fn net_changed(changes: &[FileChange]) -> Vec<&FileChange> {
         }
     }
     net
+}
+
+/// The file that a command runs as a program: `check.py` of `python3 check.py`, or the test file of a test
+/// runner. A file that is only read, by `cat` or as the program's input, is not one.
+fn script(argv: &[String], directory: &str) -> Option<String> {
+    let (program, arguments) = argv.split_first()?;
+    let name = program.rsplit(['/', '\\']).next().unwrap_or(program);
+    let interprets = ["python", "node", "ruby", "perl", "bash", "sh", "pytest"]
+        .iter()
+        .any(|known| {
+            name.strip_prefix(known)
+                .is_some_and(|rest| rest.chars().all(|c| c.is_ascii_digit() || c == '.'))
+        });
+    let named = match arguments {
+        [flag, runner, rest @ ..]
+            if flag == "-m" && ["pytest", "unittest"].contains(&runner.as_str()) =>
+        {
+            rest
+        }
+        // The program is in the command itself, or a module of the project.
+        [flag, ..] if ["-c", "-e", "-m", "-p"].contains(&flag.as_str()) => return None,
+        all => all,
+    };
+    let file = named.iter().find(|word| !word.starts_with('-'))?;
+    let file = file.split("::").next().unwrap_or(file);
+    interprets.then(|| workspace_path(&format!("{directory}/{file}")))
 }
 
 /// One spelling for a path inside the workspace: `./rule.py` and `a/../rule.py` are `rule.py`. By the text
@@ -717,6 +778,7 @@ mod tests {
             argv: Vec::new(),
             directory: String::new(),
             environment: Vec::new(),
+            script_deleted: false,
             lacked: false,
         };
         for check in [
@@ -759,6 +821,97 @@ mod tests {
         // And a later change starts again.
         ledger.changed();
         assert_eq!(ledger.check(&changes), ChangeCheck::NotRun);
+    }
+
+    /// As runs 32 and 36 ended: fixed, tested, tidied up (#164).
+    #[test]
+    fn deleting_ones_own_script_does_not_undo_what_it_showed() {
+        let written = |path: &str| change(path, None, Some("t"));
+        let deleted = |path: &str| change(path, Some("t"), None);
+        let ended = |steps: &[Result<FileChange, (&ToolCall, bool)>]| {
+            let mut seen = crate::investigation::Investigation::default();
+            for step in steps {
+                match step {
+                    Ok(change) => seen.apply_change(change.clone()),
+                    Err((call, true)) => seen.completed("I1", call, None, "exited 0"),
+                    Err((call, false)) => {
+                        seen.completed("I1", call, Some("execution"), TRACEBACK);
+                    }
+                }
+            }
+            seen.change_check()
+        };
+        let fix = || Ok(change("rule.py", Some("a"), Some("b")));
+        let (old, new) = (run("old.py"), run("./new.py"));
+        let tested = || {
+            vec![
+                Ok(written("old.py")),
+                Err((&old, true)),
+                fix(),
+                Ok(written("new.py")),
+                Err((&new, true)),
+            ]
+        };
+        let mut steps = tested();
+        steps.extend([Ok(deleted("old.py")), Ok(deleted("new.py"))]);
+        let ChangeCheck::RanClean(runs) = ended(&steps) else {
+            panic!("{:?}", ended(&steps));
+        };
+        assert!(runs[0].script_deleted, "and the report says so");
+        assert!(ended(&steps).describe().contains("deleted afterwards"));
+
+        // A file of the project; one that was only read; one that nobody ran; a change after it.
+        for more in [
+            deleted("rule.py"),
+            written("other.py"),
+            change("rule.py", Some("b"), Some("c")),
+        ] {
+            let mut steps = tested();
+            steps.push(Ok(more));
+            assert_eq!(ended(&steps), ChangeCheck::NotRun);
+        }
+        let read = call("run_command", r#"{"argv":["cat","helper.py"]}"#);
+        let steps = [
+            Ok(written("helper.py")),
+            fix(),
+            Err((&read, true)),
+            Ok(deleted("helper.py")),
+        ];
+        assert_eq!(ended(&steps), ChangeCheck::NotRun);
+
+        // A failure is not made to look like a success by deleting what showed it.
+        let steps = [
+            fix(),
+            Ok(written("new.py")),
+            Err((&new, false)),
+            Ok(deleted("new.py")),
+        ];
+        assert_eq!(ended(&steps), ChangeCheck::NotRun);
+    }
+
+    #[test]
+    fn the_script_of_a_command_is_what_it_runs_and_not_what_it_reads() {
+        for (argv, directory, wanted) in [
+            (&["python3", "a.py", "b.txt"][..], "", Some("a.py")),
+            (&["/usr/bin/python3.12", "-u", "a.py"], "t", Some("t/a.py")),
+            (&["node", "../a.js"], "t", Some("a.js")),
+            (
+                &["python3", "-m", "pytest", "-q", "t/test_a.py::one"],
+                "",
+                Some("t/test_a.py"),
+            ),
+            (&["pytest", "test_a.py"], "", Some("test_a.py")),
+            (&["python3", "-c", "import a"], "", None),
+            (&["python3", "-m", "a"], "", None),
+            (&["node", "-e", "require('./a')"], "", None),
+            (&["cat", "a.py"], "", None),
+            (&["shasum", "a.py"], "", None),
+            (&["cargo", "test"], "", None),
+            (&["node"], "", None),
+        ] {
+            let argv: Vec<String> = argv.iter().map(ToString::to_string).collect();
+            assert_eq!(script(&argv, directory).as_deref(), wanted, "{argv:?}");
+        }
     }
 
     #[test]

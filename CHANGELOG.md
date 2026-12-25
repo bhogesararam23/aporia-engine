@@ -9,6 +9,10 @@ those are read later, possibly by another build.
 
 ### Changed behaviour you can see
 
+- **The agent may delete its own test script after a change without having to test the change again** (#164). In the
+  field trial a model fixed the code, tested it, deleted the script, and was refused: "nothing has been run since". One
+  run lost its last minutes to that, and its report said "NOT RUN". It now says what was run, and that the script was
+  deleted afterwards. After a failure nothing changes, and neither does it for a file of the project.
 - **A long session on a local server spends less time reading the same text again** (#163). When a conversation reached
   its limit, a little was cut from its beginning each time something was added, and the server then had to read the rest
   again, 10 to 22 minutes each time on four processor cores. Room is now made in steps of a quarter of the limit. In a
@@ -595,6 +599,8 @@ Changes within a schema, with the reader's treatment of records that predate the
   why (#151). A reader from before it ignores the field.
 - **Agent `model.unfinished` events** — new, with `turn`, `bytes` and `text`: what a model had written when no whole
   reply came, up to 32 KB of it, reasoning left out (#160). A reader from before it ignores the event.
+- **Agent `investigation.json`, `script_deleted`** — a run in the change check gained this optional `true`: the agent
+  deleted its own script after the run (#164).
 - **Agent `investigation.json`, `with_original_files`** — a run in the change check gained an optional text: what the same
   command did with the original files (#162). `session.started` has `compare_with_original: false` in `isolation` when
   the session was started with `--no-comparison`; a reader from before it refuses that record.

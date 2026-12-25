@@ -563,8 +563,17 @@ impl Investigation {
     pub fn apply_change(&mut self, change: FileChange) {
         // Writing the bytes that were already there leaves what ran as good as it was.
         let altered = change.before != change.after;
+        let own = self
+            .changes
+            .iter()
+            .find(|earlier| {
+                crate::check::workspace_path(&earlier.path)
+                    == crate::check::workspace_path(&change.path)
+            })
+            .is_some_and(|first| first.before.is_none());
+        let tidied = change.after.is_none() && own && self.ledger.outlives_deletion(&change.path);
         self.changes.push(change);
-        if altered {
+        if altered && !tidied {
             self.ledger.changed();
         }
     }
