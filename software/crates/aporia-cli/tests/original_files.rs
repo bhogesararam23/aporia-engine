@@ -214,3 +214,52 @@ fn it_can_be_left_out() {
     assert!(!ended.journal.contains("with the original files"));
     assert!(ended.journal.contains("\"compare_with_original\":false"));
 }
+
+/// Rust runs tests on several threads and prints them as they end, so `cargo test` was never compared (#169).
+#[test]
+fn lines_that_come_in_another_order_each_time_are_compared_without_it() {
+    let Some(python) = python() else { return };
+    let temp = Temp::new("shuffled");
+    let project = project(&temp);
+    // The file named as the first argument has the lines; the second says what is between them and the verdict.
+    let shuffle = "import random, sys\nfrom seconds import seconds\nlines = [f'{sys.argv[1]}{n}{sys.argv[2]}{seconds(n)}' for n in range(1000, 1100, 5)]\nrandom.SystemRandom().shuffle(lines)\nprint('running 20 tests')\nprint('\\n'.join(lines))\nprint('done')\n";
+    std::fs::write(project.join("shuffle.py"), shuffle).expect("file");
+    std::fs::write(
+        project.join("order.py"),
+        "from seconds import seconds\nprint('\\n'.join(sorted('ba', key=lambda c: seconds(1130) * ord(c) * (1 if seconds(1130) > 1.125 else -1))))\n",
+    )
+    .expect("file");
+    let ended = investigate(
+        &project,
+        &[python],
+        &[
+            edit("import math", "import math  # no effect"),
+            run(&[python, "shuffle.py", "reading ", " is "]),
+            run(&[python, "shuffle.py", "test at_", " ... ok "]),
+            edit("math.floor(ms / 1000 * 100)", "round(ms / 1000 * 100)"),
+            run(&[python, "shuffle.py", "reading ", " is "]),
+            run(&[python, "shuffle.py", "test at_", " ... ok "]),
+            // An order that stays is what the program says.
+            run(&[python, "order.py"]),
+        ],
+    );
+    let runs = runs(&ended);
+    for same in &runs[..2] {
+        assert!(
+            same.contains("with the original files: the same output"),
+            "{same}"
+        );
+    }
+    for (altered, line) in runs[2..4]
+        .iter()
+        .zip(["reading 1055 is ", "test at_1055 ... ok "])
+    {
+        assert!(altered.contains("the output differs"), "{altered}");
+        assert!(altered.contains(&format!("\n+ {line}1.06")), "{altered}");
+        assert!(
+            !altered.contains("- reading 1000") && !altered.contains("- done"),
+            "{altered}"
+        );
+    }
+    assert!(runs[4].contains("the output differs"), "{}", runs[4]);
+}
