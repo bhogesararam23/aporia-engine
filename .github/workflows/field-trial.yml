@@ -38,7 +38,9 @@ jobs:
         working-directory: software
       # What a run does before the model starts.
       - run: |
-          for case in $(python3 -c 'import json; print(*[c["name"] for c in json.load(open("field-trial/cases.json"))["cases"]])'); do
+          cases=$(python3 -c 'import json; print(*[c["id"] for c in json.load(open("field-trial/cases.json"))["cases"]])')
+          test -n "$cases"
+          for case in $cases; do
             python3 scripts/field_trial.py prepare "$case" "target/field-trial/prepared/$case"
           done
         working-directory: software
