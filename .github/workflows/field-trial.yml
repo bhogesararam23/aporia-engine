@@ -36,3 +36,9 @@ jobs:
         working-directory: software
       - run: python3 scripts/field_trial.py verify
         working-directory: software
+      # What a run does before the model starts.
+      - run: |
+          for case in $(python3 -c 'import json; print(*[c["name"] for c in json.load(open("field-trial/cases.json"))["cases"]])'); do
+            python3 scripts/field_trial.py prepare "$case" "target/field-trial/prepared/$case"
+          done
+        working-directory: software
