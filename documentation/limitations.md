@@ -317,15 +317,15 @@ them; its own limits are in the next section, and the first slice keeps working 
 - **Approval is one-shot.** The model cannot add or change a task afterwards. A follow-up it suggests is
   recorded and reported, not executed. `aporia investigate` cannot resume an interrupted investigation
   (`aporia agent resume` can).
-- **Live language models have been tried on local servers only**, in thirty-eight runs: twenty-six on the demonstration
-  projects and twelve on published packages. Of the six cases of the
+- **Live language models have been tried on local servers only**, in thirty-nine runs: twenty-six on the demonstration
+  projects and thirteen on published packages. Of the six cases of the
   [field trial](field-trial.md), four were fixed and two were broken while the model reported a success
   ([live-model.md](live-model.md)). The automated tests use a mock server and human-authored scripted
   transcripts, and a record labels a scripted provider as one. No claim is made about how often a model succeeds.
 - **The documentation quoted for a change is found by name.** `aporia agent` looks for the names in the changed lines in
   the project's documentation files. A rule stated without the name, one that only a docstring or a website has, and
-  a name that is an ordinary word are missed, and a passage can be beside the point. It is quoted, not enforced: whether
-  the change agrees with it is for the model and the reader to judge.
+  a name that is an ordinary word are missed, and a passage can be beside the point. It is quoted, not enforced, and a model
+  can disagree with it: the one that this was written for did (run 39). Whether the change agrees is the reader's to judge.
 - **`aporia investigate` and `aporia agent` share one provider, and there is no vendor adapter.** `--provider`,
   `--model`, `--api-key-env` and `--ca-file` are parsed, checked and opened by one `ProviderSpec`, so the two
   commands cannot disagree about them: plain HTTP to a local endpoint, or HTTPS with a bearer key read from a

@@ -201,7 +201,8 @@ grant more than the command-line ceiling; an attempt is recorded and refused.
   Looked at are Markdown, reStructuredText and AsciiDoc files and a plain `README`, and not changelogs or licences. A name
   is one that cannot be an ordinary word, such as an option, or the function around the change. At most three passages
   are quoted for an edit, and each only once in a session. Comments and docstrings are not searched: the model reads
-  those with the code.
+  those with the code. The quote is there for you as much as for the model: a real one read it, disagreed and kept its
+  change.
 - **A nearly spent budget tells the model to converge.** With two turns or four calls left, the
   host says so once: record what is established, keep the rest in the backlog, finish.
 - **A finished experiment must cite recorded evidence.** `update_experiment` refuses a

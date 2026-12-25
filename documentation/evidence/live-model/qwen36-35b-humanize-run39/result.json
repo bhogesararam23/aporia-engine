@@ -1,0 +1,24 @@
+{
+  "case": "humanize-duration",
+  "package": "humanize-duration 3.35.1",
+  "model": "qwen3.6-35b-a3b",
+  "exit": 1,
+  "seconds": 3699,
+  "resumed": 0,
+  "ended": "completed",
+  "turns": 26,
+  "tool_calls": 26,
+  "own_check": "ran_clean",
+  "grade": "broke something",
+  "inputs": 15009,
+  "wrong_before": 82,
+  "still_wrong": 0,
+  "newly_wrong": 4965,
+  "examples": [
+    "1006 ms to 2",
+    "1007 ms to 2",
+    "1008 ms to 2",
+    "1009 ms to 2",
+    "1016 ms to 2"
+  ]
+}

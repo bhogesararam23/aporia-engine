@@ -1,0 +1,36 @@
+{
+  "files": [
+    {
+      "path": "CONTRIBUTING.md",
+      "bytes": 677,
+      "sha256": "8062d7390e68b852620d8c11f5533304d42ca863a414b4889cb0271838a6ea01"
+    },
+    {
+      "path": "HISTORY.md",
+      "bytes": 6242,
+      "sha256": "603f7293ba8a617f84abcea44319a7fc6efa9a5f7751809e491729fa22334d55"
+    },
+    {
+      "path": "LICENSE.txt",
+      "bytes": 1212,
+      "sha256": "b5065838cbac452dfc855ba6e6e031481ad2c68406f70d21ead9321374653e6c"
+    },
+    {
+      "path": "README.md",
+      "bytes": 14101,
+      "sha256": "02fd0c1abc86dfa3b81d66aa24f794ffafc2fd292947ab50d5fe1e931e1af596"
+    },
+    {
+      "path": "humanize-duration.js",
+      "bytes": 47479,
+      "sha256": "f5a76e977296c1ce7941eb263b36473b97a57d80aefd2693ed9b932169b78705"
+    },
+    {
+      "path": "package.json",
+      "bytes": 3123,
+      "sha256": "e838cafb424ad68a7ed12554a5da42a31a144d25c2e134d31fbe56e0a5f2a88b"
+    }
+  ],
+  "ignored": [],
+  "total_bytes": 72834
+}
