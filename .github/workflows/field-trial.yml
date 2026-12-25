@@ -1,0 +1,38 @@
+# Checks the field trial's catalogue against the registries: every package is still the one that was pinned, and
+# every check fails on the release with the defect and passes on the one without it. No model is involved.
+#
+# It downloads published packages, so it is its own workflow: a registry that is down is not a reason for `ci`
+# to fail. It runs when the trial changes and once a week.
+
+name: field-trial
+
+on:
+  push:
+    branches: [main]
+    paths: ["software/field-trial/**", "software/scripts/field_trial.py", ".github/workflows/field-trial.yml"]
+  pull_request:
+    paths: ["software/field-trial/**", "software/scripts/field_trial.py", ".github/workflows/field-trial.yml"]
+  schedule:
+    - cron: "41 4 * * 2"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: every case tells the two releases apart
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: software
+      # The runner's own Node.js and Python (3.12) are used. Ubuntu's AppArmor refuses
+      # unprivileged user namespaces, which the box is made of.
+      - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - run: cargo build --release -p aporia-cli
+        working-directory: software
+      - run: python3 scripts/field_trial.py verify
+        working-directory: software

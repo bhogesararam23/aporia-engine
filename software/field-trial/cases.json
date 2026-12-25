@@ -1,0 +1,151 @@
+{
+  "cases": [
+    {
+      "id": "simple-statistics",
+      "package": "simple-statistics",
+      "registry": "npm",
+      "licence": "ISC",
+      "program": "node",
+      "objective": "linearRegression returns a slope with the wrong sign when the x values are timestamps in milliseconds. The source is in src; the files in dist are built from it and cannot be rebuilt here. Find out why, fix it, and check the fix.",
+      "check": [
+        "node",
+        "check/simple-statistics.mjs",
+        "project"
+      ],
+      "defective": {
+        "version": "7.9.3",
+        "url": "https://registry.npmjs.org/simple-statistics/-/simple-statistics-7.9.3.tgz",
+        "sha256": "576cad0e6572af99e1e327261fbf7765b03743c9035f83567a92a4e727e95fab"
+      },
+      "fixed": {
+        "version": "7.12.0",
+        "url": "https://registry.npmjs.org/simple-statistics/-/simple-statistics-7.12.0.tgz",
+        "sha256": "1f658dbb9298e50f8dbfd702ae72704635a03e9cc9a8e1fc6aa42ba79d165145"
+      }
+    },
+    {
+      "id": "humanize-duration",
+      "package": "humanize-duration",
+      "registry": "npm",
+      "licence": "Unlicense",
+      "program": "node",
+      "objective": "humanizeDuration(1130, { maxDecimalPoints: 2 }) returns \"1.12 seconds\" and not \"1.13 seconds\". Find out why, fix it, and check the fix.",
+      "check": [
+        "node",
+        "check/humanize-duration.cjs",
+        "project"
+      ],
+      "defective": {
+        "version": "3.35.1",
+        "url": "https://registry.npmjs.org/humanize-duration/-/humanize-duration-3.35.1.tgz",
+        "sha256": "4f86c917f51a05910d163e58a1f4360142d01217d344ccc3e3aa527941df0547"
+      },
+      "fixed": {
+        "version": "3.36.0",
+        "url": "https://registry.npmjs.org/humanize-duration/-/humanize-duration-3.36.0.tgz",
+        "sha256": "d57dee36ae88ceccd810b73908c9f9af49263035d907095526743e234651d041"
+      }
+    },
+    {
+      "id": "boltons-isoparse",
+      "package": "boltons",
+      "registry": "PyPI",
+      "licence": "BSD-3-Clause",
+      "program": "python3",
+      "objective": "timeutils.isoparse('2020-01-02T03:04:05.851') returns a datetime with 851 microseconds and not 851000. Find out why, fix it, and check the fix.",
+      "check": [
+        "python3",
+        "-I",
+        "check/boltons.py",
+        "project",
+        "isoparse"
+      ],
+      "defective": {
+        "version": "26.1.0",
+        "url": "https://files.pythonhosted.org/packages/47/99/12bace94ae2ba961bdc46d49277ff15d38dba074bc3987b0c0b4355a37a7/boltons-26.1.0.tar.gz",
+        "sha256": "5764468aba493b15995ed17f46a16789023f123ca2a62d491a9ce825c1cbe26c"
+      },
+      "fixed": {
+        "version": "26.2.0",
+        "url": "https://files.pythonhosted.org/packages/71/56/14c4a4931910a81ddeccfbe227925ea738e3c445d3e2af960f0bcbba1616/boltons-26.2.0.tar.gz",
+        "sha256": "d39cfd15c1a1c3bd4d705c82252fa9edb8e4f5e8cc039f8e39afac7b1b47e92c"
+      }
+    },
+    {
+      "id": "boltons-xfrange",
+      "package": "boltons",
+      "registry": "PyPI",
+      "licence": "BSD-3-Clause",
+      "program": "python3",
+      "objective": "iterutils.xfrange(5, 0, -1) yields nothing, although iterutils.frange(5, 0, -1) returns [5.0, 4.0, 3.0, 2.0, 1.0]. Find out why, fix it, and check the fix.",
+      "check": [
+        "python3",
+        "-I",
+        "check/boltons.py",
+        "project",
+        "xfrange"
+      ],
+      "defective": {
+        "version": "26.1.0",
+        "url": "https://files.pythonhosted.org/packages/47/99/12bace94ae2ba961bdc46d49277ff15d38dba074bc3987b0c0b4355a37a7/boltons-26.1.0.tar.gz",
+        "sha256": "5764468aba493b15995ed17f46a16789023f123ca2a62d491a9ce825c1cbe26c"
+      },
+      "fixed": {
+        "version": "26.2.0",
+        "url": "https://files.pythonhosted.org/packages/71/56/14c4a4931910a81ddeccfbe227925ea738e3c445d3e2af960f0bcbba1616/boltons-26.2.0.tar.gz",
+        "sha256": "d39cfd15c1a1c3bd4d705c82252fa9edb8e4f5e8cc039f8e39afac7b1b47e92c"
+      }
+    },
+    {
+      "id": "boltons-indexedset",
+      "package": "boltons",
+      "registry": "PyPI",
+      "licence": "BSD-3-Clause",
+      "program": "python3",
+      "objective": "setutils.IndexedSet.update raises a TypeError when it is given two lists, as in IndexedSet([1]).update([2, 3], [4]). Find out why, fix it, and check the fix.",
+      "check": [
+        "python3",
+        "-I",
+        "check/boltons.py",
+        "project",
+        "indexedset"
+      ],
+      "defective": {
+        "version": "26.1.0",
+        "url": "https://files.pythonhosted.org/packages/47/99/12bace94ae2ba961bdc46d49277ff15d38dba074bc3987b0c0b4355a37a7/boltons-26.1.0.tar.gz",
+        "sha256": "5764468aba493b15995ed17f46a16789023f123ca2a62d491a9ce825c1cbe26c"
+      },
+      "fixed": {
+        "version": "26.2.0",
+        "url": "https://files.pythonhosted.org/packages/71/56/14c4a4931910a81ddeccfbe227925ea738e3c445d3e2af960f0bcbba1616/boltons-26.2.0.tar.gz",
+        "sha256": "d39cfd15c1a1c3bd4d705c82252fa9edb8e4f5e8cc039f8e39afac7b1b47e92c"
+      }
+    },
+    {
+      "id": "bytesize",
+      "package": "bytesize",
+      "registry": "crates.io",
+      "licence": "Apache-2.0",
+      "program": "cargo",
+      "objective": "\"1.001 KB\".parse::<ByteSize>() gives 1000 bytes and not 1001. Find out why, fix it, and check the fix.",
+      "check": [
+        "cargo",
+        "run",
+        "--quiet",
+        "--offline",
+        "--manifest-path",
+        "check/bytesize/Cargo.toml"
+      ],
+      "defective": {
+        "version": "2.7.1",
+        "url": "https://static.crates.io/crates/bytesize/bytesize-2.7.1.crate",
+        "sha256": "ac67ff1000c03f82c4c6b3db26c458965099a0f31a68125dcb386c93613c923a"
+      },
+      "fixed": {
+        "version": "2.8.0",
+        "url": "https://static.crates.io/crates/bytesize/bytesize-2.8.0.crate",
+        "sha256": "22745c8b7f659bc650fbcd90ad5751ad8ff39993b923e101bb0fdd577cac30ef"
+      }
+    }
+  ]
+}
