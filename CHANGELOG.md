@@ -9,6 +9,10 @@ those are read later, possibly by another build.
 
 ### Changed behaviour you can see
 
+- **A reply that goes round in exact rounds is cut after 1 KiB of them** instead of 4 (#161). A live model wrote the same
+  call with other digits for 25 minutes on one line. No file of 1 495 that people wrote has such a stretch.
+- **A reply that ran out of time is kept.** The record has the start of what the model had written, so a slow reply
+  can be told from one that goes round in circles (#160).
 - **On macOS, a program that does not exist is reported as not started.** `sandbox-exec` says so with status 71 of its
   own, which was passed on as if the program had run and ended with it.
 - **`read_file` and `read_file_range` say how to read on** (#158). A long file was cut at 32 KB with "output
@@ -580,6 +584,8 @@ Changes within a schema, with the reader's treatment of records that predate the
   digest, and a file that is present but unlisted is an integrity problem (#28, #29).
 - **Agent `model.response` events, `cut`** — an optional text, written only when a reply ended before the model ended it:
   why (#151). A reader from before it ignores the field.
+- **Agent `model.unfinished` events** — new, with `turn`, `bytes` and `text`: what a model had written when no whole
+  reply came, up to 32 KB of it, reasoning left out (#160). A reader from before it ignores the event.
 - **Agent `context.shortened` events** — new, with one field `limit` in bytes: the size the conversation was cut to when
   the server said it did not fit (#149). A reader from before it ignores the event.
 - **Agent `finding.recorded` events, `cites_only_own_change`** — a finding gained an optional `true`, written only when

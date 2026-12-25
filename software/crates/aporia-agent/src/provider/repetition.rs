@@ -11,14 +11,22 @@
 //! that people wrote (this repository, Python's standard library, npm packages; the first 60 KB of each)
 //! none does, and the nearest, a table of character widths, has 935 in a thousand. Long tables of numbers
 //! do reach it, and a model should write a program for those.
+//!
+//! The same thing in exact rounds is noticed sooner: 1 KiB of them, and at least sixteen. In the first run of
+//! the field trial (#155) a model on a processor wrote `print(repr(isoparse('2020-01-02T03:04:05.1')));` with
+//! other digits for 25 minutes, and had not yet written 4 KiB as counted here. Of 1 495 source files (those
+//! kinds and Rust crates) none has such a stretch; the longest is 589 bytes, a list of constants.
 
-use std::collections::{HashSet, VecDeque};
+use std::collections::{HashMap, VecDeque};
 
 const SHINGLE: usize = 16;
 /// How many bytes in a row are judged.
 const STRETCH: usize = 4096;
 /// How many in a thousand of them must have occurred before.
 const PER_MILLE: usize = 980;
+/// How many bytes in a row make a loop when they are exact rounds.
+const ROUNDS_STRETCH: usize = 1024;
+const ROUNDS: usize = 16;
 
 /// The reply so far, as far as repetition is concerned.
 #[derive(Debug, Default)]
@@ -27,7 +35,11 @@ pub struct Repetition {
     shingle: u128,
     fed: usize,
     after_digit: bool,
-    seen: HashSet<u128>,
+    /// Where each shingle last ended.
+    seen: HashMap<u128, usize>,
+    /// How far back the newest shingle last occurred, and for how many bytes that has been the same.
+    period: usize,
+    in_rounds: usize,
     /// For each of the last [`STRETCH`] positions, whether its shingle had occurred before.
     recent: VecDeque<bool>,
     repeated: usize,
@@ -47,7 +59,18 @@ impl Repetition {
             if self.fed < SHINGLE {
                 continue;
             }
-            let repeated = !self.seen.insert(self.shingle);
+            let before = self.seen.insert(self.shingle, self.fed);
+            let repeated = before.is_some();
+            let period = before.map_or(0, |at| self.fed - at);
+            if repeated && period == self.period {
+                self.in_rounds += 1;
+            } else {
+                self.in_rounds = 0;
+                self.period = period;
+            }
+            if self.in_rounds >= ROUNDS_STRETCH && self.in_rounds >= ROUNDS * period {
+                return true;
+            }
             self.recent.push_back(repeated);
             self.repeated += usize::from(repeated);
             if self.recent.len() > STRETCH && self.recent.pop_front() == Some(true) {
@@ -91,6 +114,27 @@ mod tests {
         }
         let at = noticed(&text).expect("a loop");
         assert!(at < 8 * 1024, "noticed only after {at} bytes");
+    }
+
+    #[test]
+    fn exact_rounds_are_noticed_early() {
+        let mut text =
+            r#"{"argv":["python3","-c","from boltons.timeutils import isoparse; "#.to_string();
+        for n in 1..400 {
+            let _ = write!(text, "print(repr(isoparse('2020-01-02T03:04:05.{n}'))); ");
+        }
+        let at = noticed(&text).expect("a loop");
+        assert!(at < 2 * 1024, "noticed only after {at} bytes");
+        // A dozen cases in a row are a test, and so is a short list of numbers.
+        let dozen = |line: &str| format!("start\n{}end\n", line.repeat(15));
+        assert_eq!(
+            noticed(&dozen(&format!(
+                "{}\n",
+                "x".repeat(20) + &"abcdefgh".repeat(9)
+            ))),
+            None
+        );
+        assert_eq!(noticed(&"12, ".repeat(250)), None);
     }
 
     #[test]
