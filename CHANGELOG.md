@@ -9,6 +9,9 @@ those are read later, possibly by another build.
 
 ### Changed behaviour you can see
 
+- **`read_file` and `read_file_range` say how to read on** (#158). A long file was cut at 32 KB with "output
+  truncated" and nothing else, so a live model read the same 32 KB three times. They now show whole lines, say which
+  ones out of how many, and name the call that shows the next.
 - **`aporia sandbox DIR -- PROGRAM` runs one command in the box an investigation uses** (#156): in a copy that is
   removed afterwards, without the network and without a model. It answers "will my tests work in there?".
 - **On Linux, a program in the box can end itself with a signal** (#157). It was process 1 of its PID namespace,

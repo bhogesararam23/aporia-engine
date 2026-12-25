@@ -18,7 +18,10 @@ use std::io::Read as _;
 use std::path::{Path, PathBuf};
 
 const OUTPUT_LIMIT: usize = 32 * 1024;
-const READ_DEFAULT: u64 = 32 * 1024;
+/// How many lines one ranged read may ask for.
+const RANGE_MAX: u64 = 500;
+/// What one read shows at most: the output limit, less room for the line that says what was left out.
+const SHOWN_MAX: usize = OUTPUT_LIMIT - 1024;
 pub(super) const SCAN_CAP: usize = 20_000;
 const SEARCH_FILE_MAX: u64 = 1024 * 1024;
 const LINE_DISPLAY: usize = 512;
@@ -257,8 +260,8 @@ impl ReadFile {
         Self {
             meta: ToolMeta::new(
                 "read_file",
-                "Read one workspace file, bounded (default 32 KiB, max 64 KiB). Reports bytes, digest and truncation.",
-                r#"{"type":"object","properties":{"path":{"type":"string","minLength":1},"max_bytes":{"type":"integer","minimum":1,"maximum":65536}},"required":["path"],"additionalProperties":false}"#,
+                "Read one workspace file from its start, at most 31 KiB of it, and say which lines were shown. For the rest of a longer file use read_file_range; to find the place first, search_text.",
+                r#"{"type":"object","properties":{"path":{"type":"string","minLength":1},"max_bytes":{"type":"integer","minimum":1}},"required":["path"],"additionalProperties":false}"#,
                 Risk::ReadOnly,
                 OUTPUT_LIMIT,
             ),
@@ -274,26 +277,44 @@ impl Tool for ReadFile {
     fn run(&self, context: &mut ToolContext, arguments: &Json) -> ToolResult {
         let fields = crate::json::fields(arguments).expect("validated object");
         let path = json::string(fields, "path")?;
-        let limit = json::optional_u64(fields, "max_bytes")?.unwrap_or(READ_DEFAULT);
+        let limit = json::optional_u64(fields, "max_bytes")?
+            .and_then(|asked| usize::try_from(asked).ok())
+            .map_or(SHOWN_MAX, |asked| asked.min(SHOWN_MAX));
         let resolved = resolve_file(context, path)?;
-        let file = fs::File::open(&resolved).map_err(|error| {
-            ToolFailure::new(ErrorClass::Io, format!("cannot read `{path}`: {error}"))
-        })?;
+        let failed =
+            |error| ToolFailure::new(ErrorClass::Io, format!("cannot read `{path}`: {error}"));
+        let file = fs::File::open(&resolved).map_err(failed)?;
+        let size = file.metadata().map_err(failed)?.len();
+        // The whole file when a range could be read of it, because then its number of lines is worth knowing.
+        let enough = if size > SEARCH_FILE_MAX {
+            limit as u64 + 1
+        } else {
+            SEARCH_FILE_MAX
+        };
         let mut bytes = Vec::new();
-        file.take(limit + 1)
-            .read_to_end(&mut bytes)
-            .map_err(|error| {
-                ToolFailure::new(ErrorClass::Io, format!("cannot read `{path}`: {error}"))
-            })?;
-        let truncated = bytes.len() as u64 > limit;
-        if truncated {
-            bytes.truncate(limit as usize);
-        }
+        file.take(enough).read_to_end(&mut bytes).map_err(failed)?;
+        let lines = String::from_utf8_lossy(&bytes).lines().count();
+        let truncated = bytes.len() > limit;
+        bytes.truncate(whole_lines(&bytes, limit));
         let digest = sha256_hex(&bytes);
         let text = String::from_utf8_lossy(&bytes).to_string();
         let mut shown = format!("{path} ({} bytes, sha256 {digest}):\n{text}", bytes.len());
         if truncated {
-            let _ = write!(shown, "\n[read stopped at {limit} bytes]");
+            let ended = bytes.ends_with(b"\n");
+            let last = text.lines().count();
+            let _ = if size > SEARCH_FILE_MAX {
+                write!(
+                    shown,
+                    "\n[this is the start, {} of {size} bytes; of a file over 1 MiB only the start can be read]",
+                    bytes.len()
+                )
+            } else {
+                write!(
+                    shown,
+                    "\n[lines 1 to {last} of {lines} shown; read_file_range reads on from start_line {}, at most {RANGE_MAX} lines a call]",
+                    last + usize::from(ended)
+                )
+            };
         }
         Ok(ToolOutput {
             text: shown,
@@ -306,6 +327,22 @@ impl Tool for ReadFile {
             artifacts: Vec::new(),
         })
     }
+}
+
+/// How much of `bytes` to show for at most `limit` of them: up to the end of a line, or of a character
+/// where one line is longer than that.
+fn whole_lines(bytes: &[u8], limit: usize) -> usize {
+    if bytes.len() <= limit {
+        return bytes.len();
+    }
+    if let Some(end) = bytes[..limit].iter().rposition(|byte| *byte == b'\n') {
+        return end + 1;
+    }
+    // A byte 10xxxxxx continues a character.
+    (0..=limit)
+        .rev()
+        .find(|end| bytes[*end] & 0b1100_0000 != 0b1000_0000)
+        .unwrap_or(limit)
 }
 
 struct ReadFileRange {
@@ -335,8 +372,8 @@ impl Tool for ReadFileRange {
         let fields = crate::json::fields(arguments).expect("validated object");
         let path = json::string(fields, "path")?;
         let start = json::u64_value(fields, "start_line")?;
-        let end = json::u64_value(fields, "end_line")?;
-        if end < start || end - start + 1 > 500 {
+        let mut end = json::u64_value(fields, "end_line")?;
+        if end < start || end - start + 1 > RANGE_MAX {
             return Err(ToolFailure::new(
                 ErrorClass::InvalidArguments,
                 "end_line must be at least start_line and the range at most 500 lines",
@@ -371,6 +408,15 @@ impl Tool for ReadFileRange {
         for (index, line) in text.lines().enumerate() {
             let number = index as u64 + 1;
             if number >= start && number <= end {
+                // The first line is shown whatever its length, so that a call always gets further.
+                if number > start && shown.len() + line.len() > SHOWN_MAX {
+                    let _ = writeln!(
+                        shown,
+                        "[stopped before line {number}, because this is all that one read shows; go on with start_line {number}]"
+                    );
+                    end = number - 1;
+                    break;
+                }
                 let _ = writeln!(shown, "{number}: {line}");
             }
             if number > end {
@@ -749,6 +795,72 @@ mod tests {
         )
         .expect_err("escape");
         assert_eq!(escape.class, ErrorClass::Denied);
+    }
+
+    /// A live model read the first 32 KB of a file three times, because nothing told it which lines it had
+    /// or how to get the others (#158).
+    #[test]
+    fn a_long_file_says_which_lines_were_shown_and_how_to_read_on() {
+        let (source, _ws, sandbox, instrument) = fixture();
+        let read = |name: &str, arguments: &str| {
+            run_tool(&sandbox, &source.0, &instrument, name, arguments).expect("read")
+        };
+        let line = |number: usize| format!("line {number} {}\n", "é".repeat(40));
+        let long: String = (1..=1000).map(line).collect();
+        fs::write(sandbox.root().join("long.txt"), &long).expect("write");
+        for asked in ["", r#","max_bytes":65536"#] {
+            let first = read("read_file", &format!(r#"{{"path":"long.txt"{asked}}}"#)).text;
+            let (body, last) = first.rsplit_once("\n[").expect("a closing line");
+            assert!(first.len() <= OUTPUT_LIMIT, "{}", first.len());
+            assert!(last.contains("read_file_range"), "{last}");
+            let shown = body.lines().count() - 1;
+            assert!(
+                last.starts_with(&format!("lines 1 to {shown} of 1000 shown")),
+                "{last}"
+            );
+            assert!(
+                body.trim_end().ends_with(line(shown).trim_end()),
+                "whole lines"
+            );
+            // The call it names shows the next line, and nothing twice.
+            let on = shown + 1;
+            assert!(last.contains(&format!("start_line {on},")), "{last}");
+            let next = read(
+                "read_file_range",
+                &format!(
+                    r#"{{"path":"long.txt","start_line":{on},"end_line":{}}}"#,
+                    on + 9
+                ),
+            );
+            assert!(
+                next.text.starts_with(&format!("{on}: line {on} ")),
+                "{}",
+                next.text
+            );
+        }
+        // A range that is longer than one read shows says where to go on.
+        let wide = format!("{}\n", "x".repeat(200)).repeat(400);
+        fs::write(sandbox.root().join("wide.txt"), wide).expect("write");
+        let ranged = read(
+            "read_file_range",
+            r#"{"path":"wide.txt","start_line":1,"end_line":400}"#,
+        );
+        assert!(ranged.text.len() <= OUTPUT_LIMIT);
+        let last = ranged.text.trim_end().lines().last().expect("lines");
+        let next = ranged.text.lines().count();
+        assert!(
+            last.ends_with(&format!("go on with start_line {next}]")),
+            "{last}"
+        );
+        // One line longer than a read is cut at a character, and the call still ends.
+        fs::write(sandbox.root().join("one.txt"), "é".repeat(40_000)).expect("write");
+        let one = read("read_file", r#"{"path":"one.txt"}"#).text;
+        assert!(!one.contains('\u{fffd}'));
+        assert!(
+            one.contains("lines 1 to 1 of 1 shown"),
+            "{}",
+            &one[one.len() - 200..]
+        );
     }
 
     #[test]
