@@ -1086,6 +1086,7 @@ impl Engine {
             experiments,
             changes: &self.investigation.changes,
             verdict: self.verdict(),
+            altered: self.investigation.change_check().altered(),
             failure: self.failure.as_deref(),
             notes: &self.notes,
             root: self.record.root(),

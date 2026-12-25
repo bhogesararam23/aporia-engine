@@ -307,6 +307,7 @@ pub fn render_changes(
         );
     }
     let _ = writeln!(out, "checked by the host: {verdict}");
+    out.push_str(&investigation.change_check().altered());
     out
 }
 
@@ -332,6 +333,7 @@ fn render_failure(err: &mut dyn Write, engine: &Engine, reason: &str) {
 fn render_check(out: &mut dyn Write, engine: &Engine) {
     if !engine.investigation().changes.is_empty() {
         let _ = writeln!(out, "changes, checked by the host: {}", engine.verdict());
+        let _ = write!(out, "{}", engine.investigation().change_check().altered());
     }
 }
 

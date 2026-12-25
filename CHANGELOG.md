@@ -9,6 +9,9 @@ those are read later, possibly by another build.
 
 ### Changed behaviour you can see
 
+- **The report lists the lines of output that a change altered** (#167), and so do the end of a session and its list of
+  changes. It said only "other output". In the field trial's last run the one line that shows the change is wrong,
+  `0.99 seconds` turned into `1 second`, was in the journal and nowhere a person looks.
 - **The agent may delete its own test script after a change without having to test the change again** (#164). In the
   field trial a model fixed the code, tested it, deleted the script, and was refused: "nothing has been run since". One
   run lost its last minutes to that, and its report said "NOT RUN". It now says what was run, and that the script was
@@ -599,6 +602,8 @@ Changes within a schema, with the reader's treatment of records that predate the
   why (#151). A reader from before it ignores the field.
 - **Agent `model.unfinished` events** — new, with `turn`, `bytes` and `text`: what a model had written when no whole
   reply came, up to 32 KB of it, reasoning left out (#160). A reader from before it ignores the event.
+- **Agent `investigation.json`, `altered_output`** — a run in the change check gained this optional list: the lines of
+  its output that differ from what the same command printed with the original files (#167).
 - **Agent `investigation.json`, `script_deleted`** — a run in the change check gained this optional `true`: the agent
   deleted its own script after the run (#164).
 - **Agent `investigation.json`, `with_original_files`** — a run in the change check gained an optional text: what the same

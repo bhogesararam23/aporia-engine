@@ -97,6 +97,14 @@ fn a_value_that_the_change_altered_is_shown_beside_the_one_it_was() {
         "{}",
         ended.report
     );
+    // And what it altered, line by line: "other output" does not say that 1.09 became 1.1 (#167).
+    assert!(
+        ended
+            .report
+            .contains("    - 1.09 seconds\n    + 1.13 seconds\n    + 1.1 seconds\n"),
+        "{}",
+        ended.report
+    );
     assert_eq!(
         std::fs::read_to_string(project.join("seconds.py")).expect("file"),
         SECONDS

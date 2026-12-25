@@ -18,7 +18,7 @@ use crate::json;
 use crate::provider::ToolCall;
 use crate::testfile::{exercises, is_test_file};
 use crate::text::one_line;
-use crate::tools::compare::{MARK, in_short};
+use crate::tools::compare::{MARK, differing, in_short};
 use aporia_store::Json;
 
 /// The most of a failure's own words the verdict repeats.
@@ -47,6 +47,8 @@ pub struct Run {
     pub said: String,
     /// What the same command did with the original files, in a few words, when the host tried it.
     pub original: Option<String>,
+    /// The lines of its output that differ from what it printed with them: `-` original, `+` now.
+    pub altered: Vec<String>,
     key: String,
     argv: Vec<String>,
     directory: String,
@@ -173,6 +175,7 @@ impl Ledger {
                 telling_line(text)
             },
             original: in_short(text),
+            altered: differing(text),
             key: program.key,
             argv: program.argv,
             directory: program.directory,
@@ -376,14 +379,41 @@ impl ChangeCheck {
         }
     }
 
+    fn runs(&self) -> &[Run] {
+        match self {
+            Self::Failing(runs) | Self::RanClean(runs) | Self::TestNotRun { runs, .. } => runs,
+            Self::Unchanged | Self::NotRun => &[],
+        }
+    }
+
+    /// What the change altered in the output of the commands that ran since, for a person to judge: an exit
+    /// status cannot say that 0.99 became 1, and in run 38 neither did the report (#167). Empty when there is
+    /// nothing to show, and otherwise a heading and the lines, each with a line break.
+    #[must_use]
+    pub fn altered(&self) -> String {
+        const SHOWN: usize = 40;
+        let mut lines: Vec<String> = Vec::new();
+        for run in self.runs().iter().filter(|run| !run.altered.is_empty()) {
+            lines.push(format!("[{}]", run.invocation));
+            lines.extend(run.altered.iter().map(|line| one_line(line)));
+        }
+        if lines.is_empty() {
+            return String::new();
+        }
+        let more = lines.len().saturating_sub(SHOWN);
+        lines.truncate(SHOWN);
+        if more > 0 {
+            lines.push(format!("({more} more lines; the journal has them)"));
+        }
+        format!(
+            "what the change altered in the output of these commands (`-` original files, `+` now):\n    {}\n",
+            lines.join("\n    ")
+        )
+    }
+
     #[must_use]
     pub fn to_json(&self) -> Json {
-        let runs = match self {
-            Self::Failing(runs) | Self::RanClean(runs) | Self::TestNotRun { runs, .. } => {
-                runs.as_slice()
-            }
-            Self::Unchanged | Self::NotRun => &[],
-        };
+        let runs = self.runs();
         let mut fields = vec![
             ("state", Json::text(self.as_str())),
             (
@@ -399,6 +429,10 @@ impl ChangeCheck {
                             ];
                             if let Some(original) = &run.original {
                                 fields.push(("with_original_files", Json::text(original)));
+                            }
+                            if !run.altered.is_empty() {
+                                let lines = run.altered.iter().map(Json::text).collect();
+                                fields.push(("altered_output", Json::Arr(lines)));
                             }
                             if run.script_deleted {
                                 fields.push(("script_deleted", Json::Bool(true)));
@@ -774,6 +808,7 @@ mod tests {
             ok: false,
             said: "x\u{1b}[8m\ny".to_string(),
             original: None,
+            altered: Vec::new(),
             key: String::new(),
             argv: Vec::new(),
             directory: String::new(),
