@@ -29,7 +29,7 @@ so. New here? Read [getting started](getting-started.md); it has pictures.
 | page | what it answers |
 |---|---|
 | [Limitations](limitations.md) | what APORIA does not do, does not know and has not measured |
-| [The agent against a real model](live-model.md) | thirty-six runs: what each showed, what was fixed, what is established and what is not |
+| [The agent against a real model](live-model.md) | thirty-eight runs: what each showed, what was fixed, what is established and what is not |
 | [The field trial](field-trial.md) | real defects in four published packages, how a fix is graded without the model, and how to repeat it with yours |
 | [The measurements](../software/benchmarks/results/README.md) | the instrument's results, where it loses, and earlier claims that were corrected |
 | [Prior work](prior-work.md) | the published literature nearest to it, and the claims that this removed |

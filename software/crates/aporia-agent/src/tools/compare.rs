@@ -45,19 +45,39 @@ impl Compared {
     }
 }
 
-/// What the text of a completed command says about the original files, in a few words for the change check:
-/// `Compared::text` read back, because the text is what the record keeps.
-pub(crate) fn in_short(text: &str) -> Option<String> {
+/// What the text of a completed command says about the original files: `Compared::text` read back, because the
+/// text is what the record keeps.
+fn said(text: &str) -> Option<&str> {
     // The host's own lines come before what the program wrote, or, for a failure, in brackets after it.
     let own = ["\nstdout:\n", "\nstderr:\n"]
         .iter()
         .filter_map(|start| text.find(start))
         .min()
         .map_or(text, |end| &text[..end]);
-    let said = own
-        .split_once(&format!("\n{MARK}"))
-        .or_else(|| text.rsplit_once(&format!("\n[{MARK}")))?
-        .1;
+    own.split_once(&format!("\n{MARK}"))
+        .or_else(|| text.rsplit_once(&format!("\n[{MARK}")))
+        .map(|(_, said)| said)
+}
+
+/// The lines that differ, when the output did.
+pub(crate) fn differing(text: &str) -> Vec<String> {
+    let Some(lines) = said(text).filter(|said| said.starts_with("the output differs")) else {
+        return Vec::new();
+    };
+    lines
+        .trim_end_matches(']')
+        .lines()
+        .skip(1)
+        .take_while(|line| {
+            line.starts_with("- ") || line.starts_with("+ ") || line.starts_with('(')
+        })
+        .map(str::to_string)
+        .collect()
+}
+
+/// The same in a few words, for the change check.
+pub(crate) fn in_short(text: &str) -> Option<String> {
+    let said = said(text)?;
     Some(if said.starts_with("the same output") {
         "the same".to_string()
     } else if said.starts_with("the output differs") {
@@ -298,6 +318,13 @@ mod tests {
             assert_eq!(in_short(&good).as_deref(), Some(short));
             let bad = format!("`x` exited 1: boom\nstdout:\nred\n[{text}]");
             assert_eq!(in_short(&bad).as_deref(), Some(short));
+            let lines: &[&str] = if short == "other output" {
+                &["- 1.09 seconds", "+ 1.1 seconds"]
+            } else {
+                &[]
+            };
+            assert_eq!(differing(&good), lines);
+            assert_eq!(differing(&bad), lines);
         }
         let faked = format!("`x` exited 0 in 3 ms\nstdout:\n{MARK}this command flew\n");
         assert_eq!(in_short(&faked), None);

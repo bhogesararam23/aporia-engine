@@ -101,13 +101,14 @@ longer accepted:
 ## What to expect
 
 - **It is early.** Version 0.1, one author.
-- **The evidence that a live model can do this is thin.** A 30B model on four CPU cores, not told what was wrong,
-  found the defect in the Python demonstration in 85 minutes and in the Node.js one in 35, fixed both and measured
-  the fixes. That is one run on each of two small projects, not a success rate. On a published npm package with a real
-  defect the same model failed three times: its best attempt planned the right fix and never got a test script to
-  run. Runs 1 to 24 were on projects whose text gave the defect away.
-  [All of them are written up](documentation/live-model.md).
-- **"Exited 0" is not "correct".** The host says what was run after a change and how it ended. Read the diff.
+- **A live model can do this, and can also get it wrong and say it is right.** In the
+  [field trial](documentation/field-trial.md) a 35B model on four CPU cores got a one-sentence report about a real defect
+  in a published package, and a check it never sees graded the result. Of the six defects it fixed
+  four. The other two changes broke something else, and the model reported both as successes. That is one or two runs of
+  each, not a success rate, and each took from 44 minutes to four hours.
+  [Every run is written up](documentation/live-model.md), the failures too.
+- **"Exited 0" is not "correct".** The host says what was run after a change, how it ended, and what the same command did
+  with the original files. Read the diff.
 - **The sandbox is strongest on Linux.** macOS has a narrower one. On Windows, toolchains do not run inside it
   yet: `--allow-degraded-sandbox` runs them with resource limits only, so use it on projects you trust.
 - **With a hosted model, what the agent reads is sent to that host.** Nothing else is sent anywhere.

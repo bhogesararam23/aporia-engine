@@ -37,6 +37,30 @@ A check is only trusted if it can tell the two releases apart. `verify` runs it 
 unless the check finds the defect in one and nothing wrong in the other. The
 [`field-trial` workflow](../.github/workflows/field-trial.yml) does that every week.
 
+## Results
+
+One model so far: Qwen3.6-35B-A3B at 2 bits (UD-Q2_K_XL), thinking turned off, on llama.cpp's server with four processor
+cores and a 40,960-token window. December 2026.
+
+| case | grade | wrong before | still wrong | newly wrong | minutes |
+|---|---|---|---|---|---|
+| `simple-statistics` | **fixed** | 36 of 64 | 0 | 0 | 249 |
+| `humanize-duration` | **broke something** | 82 of 15,009 | 0 | 4,965 | 49 |
+| `boltons-isoparse` | **broke something** | 9 of 19 | 3 | 3 | 66 |
+| `boltons-xfrange` | **fixed** | 49 of 101 | 0 | 0 | 44 |
+| `boltons-indexedset` | **fixed** | 8 of 15 | 0 | 0 | 75 |
+| `bytesize` | **fixed** | 554 of 30,012 | 0 | 0 | 79 |
+
+Four of six are fixed. In the other two the model reported a success, and every program it ran after its change had
+exited 0. That is why there is a grade.
+
+The table has the first run of each case that was not stopped by the host or by hand. `humanize-duration` and
+`boltons-isoparse` each had an earlier attempt like that, without a fix, and `aporia` was improved between the runs.
+`humanize-duration` was tried once more afterwards, with what the change altered shown to the model, and broke the same
+inputs. `simple-statistics` was interrupted once and went on from its record.
+[The agent against a real model](live-model.md) tells the story of each run, and
+[the records](evidence/live-model/README.md) can be verified.
+
 ## Repeat it
 
 You need Linux or macOS, Python 3.12, Node.js and Rust, and a model behind an address `aporia` can use.

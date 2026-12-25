@@ -1,0 +1,15 @@
+{
+  "schema": 1,
+  "id": "inv-1798217141",
+  "phase": "finished",
+  "status": "completed",
+  "objective": "humanizeDuration(1130, { maxDecimalPoints: 2 }) returns \"1.12 seconds\" and not \"1.13 seconds\". Find out why, fix it, and check the fix.",
+  "source": "/home/user/aporia-engine/software/target/field-trial/runs/humanize-duration-20261225-164541/project",
+  "provider": "openai-compatible http://127.0.0.1:8081/v1/chat/completions model qwen3.6-35b-a3b (timeout 3600000 ms)",
+  "started": "2026-12-25T16:45:41Z",
+  "updated": "2026-12-25T17:44:06Z",
+  "turns": 26,
+  "calls": 26,
+  "plan_version": 1,
+  "approved_version": 1
+}

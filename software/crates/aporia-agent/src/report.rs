@@ -531,6 +531,8 @@ pub struct V2Summary<'a> {
     pub changes: &'a [FileChange],
     /// What the host says about the changes.
     pub verdict: String,
+    /// See [`crate::check::ChangeCheck::altered`].
+    pub altered: String,
     pub failure: Option<&'a str>,
     /// What the host said about the project when the session began.
     pub notes: &'a [String],
@@ -589,6 +591,9 @@ pub fn render_v2_report(summary: &V2Summary<'_>) -> String {
             );
         }
         let _ = writeln!(out, "\nChecked by the host: {}.", summary.verdict);
+        if let Some((heading, lines)) = summary.altered.split_once('\n') {
+            let _ = write!(out, "\nLook at {heading}\n\n{lines}");
+        }
         out.push_str(
             "\nThe original project was never written. To take these changes home, review and\n\
              authorise an export: `aporia agent export <this-directory> --out <patch-file>`.\n",
