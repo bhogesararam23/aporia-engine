@@ -9,6 +9,11 @@ those are read later, possibly by another build.
 
 ### Changed behaviour you can see
 
+- **The answer to an edit quotes what the project's documentation says about the changed names** (#166), with file and
+  line, and the report has the passages too. Twice in the field trial a model turned a `floor` into a `round` for an
+  option whose section in the README says "This does not round any numbers", and it never opened the README. At most
+  three short passages, each once in a session, and none when the documentation says nothing: on the changes between
+  releases of seven real packages, 4 of 73 changed files get one.
 - **The report lists the lines of output that a change altered** (#167), and so do the end of a session and its list of
   changes. It said only "other output". In the field trial's last run the one line that shows the change is wrong,
   `0.99 seconds` turned into `1 second`, was in the journal and nowhere a person looks.
@@ -602,6 +607,9 @@ Changes within a schema, with the reader's treatment of records that predate the
   why (#151). A reader from before it ignores the field.
 - **Agent `model.unfinished` events** — new, with `turn`, `bytes` and `text`: what a model had written when no whole
   reply came, up to 32 KB of it, reasoning left out (#160). A reader from before it ignores the event.
+- **Agent `documentation.quoted` events** — new, with `name`, `path`, `line` and `text`: a passage of the project's
+  documentation that the model was shown (#166). `investigation.json` has them as `documentation`, when there are any.
+  An older reader ignores both.
 - **Agent `investigation.json`, `altered_output`** — a run in the change check gained this optional list: the lines of
   its output that differ from what the same command printed with the original files (#167).
 - **Agent `investigation.json`, `script_deleted`** — a run in the change check gained this optional `true`: the agent

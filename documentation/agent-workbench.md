@@ -189,6 +189,19 @@ grant more than the command-line ceiling; an attempt is recorded and refused.
   This is done only where a second run can have no effect outside: in the full box, without a network. A command that
   took over 20 seconds, or a project over 10,000 files or 128 MB, is not compared, and neither is output that changes
   from run to run. `--no-comparison` leaves it out.
+- **A change is held against the project's own documentation.** When an edit touches a name that the documentation has
+  something to say about, the answer to the edit quotes it, and so does the report:
+
+  ```
+  README.md:210, on `maxDecimalPoints`:
+  > Integer that defines the maximum number of decimal points to show, if relevant. ...
+  > This does not round any numbers. See the `round` option.
+  ```
+
+  Looked at are Markdown, reStructuredText and AsciiDoc files and a plain `README`, and not changelogs or licences. A name
+  is one that cannot be an ordinary word, such as an option, or the function around the change. At most three passages
+  are quoted for an edit, and each only once in a session. Comments and docstrings are not searched: the model reads
+  those with the code.
 - **A nearly spent budget tells the model to converge.** With two turns or four calls left, the
   host says so once: record what is established, keep the rest in the backlog, finish.
 - **A finished experiment must cite recorded evidence.** `update_experiment` refuses a
