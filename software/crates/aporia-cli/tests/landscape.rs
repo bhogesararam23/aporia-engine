@@ -138,8 +138,14 @@ fn place(idea: &Json) -> Option<(u64, u64)> {
     Some((milestone, issue.expect("an issue")))
 }
 
-fn ideas() -> String {
+/// `new` ones were found in no product; `proven` ones were shown to work long ago and are hardly used.
+fn ideas(kind: &str) -> String {
     let data = data("ideas.json");
+    let chosen: Vec<&Json> = list(&data, "ideas")
+        .iter()
+        .filter(|idea| text(idea, "kind") == kind)
+        .collect();
+    assert!(!chosen.is_empty(), "no idea is {kind}");
     table(
         &[
             "idea",
@@ -148,7 +154,7 @@ fn ideas() -> String {
             "measured here",
             "next",
         ],
-        list(&data, "ideas").iter().map(|idea| {
+        chosen.into_iter().map(|idea| {
             let next = if let Some((milestone, issue)) = place(idea) {
                 format!("{milestone}: {}", link(issue))
             } else {
@@ -230,9 +236,11 @@ fn made(name: &str) -> String {
     }
     match name {
         "features" => return features(),
-        "ideas" => return ideas(),
         "searches" => return searches(),
         _ => {}
+    }
+    if let Some(kind) = name.strip_prefix("ideas: ") {
+        return ideas(kind);
     }
     if let Some(topic) = name.strip_prefix("papers: ") {
         return papers(topic);
@@ -368,7 +376,8 @@ fn the_tables_are_what_the_data_says() {
     }
     assert!(names.contains("datasets"));
     assert!(names.contains("features"));
-    assert!(names.contains("ideas"));
+    assert!(names.contains("ideas: new"));
+    assert!(names.contains("ideas: proven"));
     assert!(names.contains("searches"));
 }
 
@@ -451,6 +460,10 @@ fn every_entry_names_its_source_and_the_day() {
     for idea in list(&ideas, "ideas") {
         let id = text(idea, "id");
         assert!(ids.insert(format!("idea {id}")), "idea {id} is there twice");
+        assert!(
+            ["new", "proven"].contains(&text(idea, "kind")),
+            "{id}: neither new nor proven"
+        );
         // "Not found" is worth nothing without what was looked for.
         assert!(!list(idea, "searches").is_empty(), "{id}: no search");
         assert!(!list(idea, "sources").is_empty(), "{id}: no source");

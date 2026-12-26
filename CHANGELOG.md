@@ -9,6 +9,14 @@ those are read later, possibly by another build.
 
 ### Changed behaviour you can see
 
+- **Old results that hardly anybody uses** are on [the frontier](documentation/frontier.md#proven-and-hardly-used) too:
+  thirteen, each with the nearest thing that exists and the searches made. Seven are on the
+  [roadmap](documentation/roadmap.md) (#212 to #218), six are left out with the reason. Twenty-one more papers are in [related
+  research](documentation/related-research.md). No behaviour of the program changes.
+- **Eight of them were tried** (`software/research/proven`). A solver beside the sweep shows 53 or 54 of 57 hidden
+  defects, where the sweep alone shows 43 or 44. Stopping a timing when it looks good
+  finds a difference between equal programs in 24% of the sessions, and in 3% with a rule made for looking. A made-up
+  solution finds twelve of twelve planted mistakes in a solver. Three did not do what was hoped.
 - **What no product was found to do** ([documentation/frontier.md](documentation/frontier.md)): thirteen ideas, most of
   them on paper only, each with the nearest thing that exists, its sources and the searches made, as data in
   `documentation/data/ideas.json`. Eleven are on the [roadmap](documentation/roadmap.md) (#200 to #210), which has a sixth

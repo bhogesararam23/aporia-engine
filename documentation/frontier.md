@@ -1,8 +1,8 @@
 # The frontier: on paper, and hardly anywhere else
 
 Things that would make an answer worth more than it is today, and that we found in no product as they are described
-here. What the tools *do* have is in [the field](landscape.md); the papers are in
-[related research](related-research.md#papers).
+here: [new ideas](#the-ideas), and [old results that hardly anybody uses](#proven-and-hardly-used). What the tools *do*
+have is in [the field](landscape.md); the papers are in [related research](related-research.md#papers).
 
 **How to read "not found".** It means: not found by the searches at the end of this page, made on 26 December 2026. It does
 not mean that nobody has it. Products change weekly, we did not install them, and an idea can have a name we did not search
@@ -19,13 +19,15 @@ corrected.
 3. **Ask people things they can answer.** One input and what the change does with it, and not "is this right?".
 4. **Keep what was learned.** A valid range beside the code, an answer that has become a test, a report that its reader can
    run again.
+5. **Use what was proved.** An agent looks at noisy numbers again and again, asks the same test data hundreds of times and
+   says "it converges". For each of these somebody showed long ago how one is fooled, and how not.
 
 The combination of an agent with a comparison of two versions *and* an instrument for boundaries is what makes the first
 and the last of these natural here.
 
 ## The ideas
 
-<!-- table: ideas -->
+<!-- table: ideas: new -->
 
 | idea | on paper | nearest that exists | measured here | next |
 |---|---|---|---|---|
@@ -48,6 +50,32 @@ and the last of these natural here.
 *Next* is the milestone of the [roadmap](roadmap.md) and the issue with the design. The table is made from
 [`data/ideas.json`](data/ideas.json), where each idea has its sources.
 
+## Proven, and hardly used
+
+These have a proof or decades of evidence behind them. What is new is only the place: a host that runs every command
+itself can apply them each time, where a person would have to remember to. Eight were [tried
+here](../software/research/proven/README.md) before anything was planned, and not all of them did well.
+
+<!-- table: ideas: proven -->
+
+| idea | on paper | nearest that exists | measured here | next |
+|---|---|---|---|---|
+| A solver looks for the input that differs, or says there is none | symbolic execution, 1970s; for two versions of a function, a free tool ([1](https://crosshair.readthedocs.io/en/latest/diff_behavior.html), [2](https://crosshair.readthedocs.io/en/latest/limitations.html), [3](https://arxiv.org/abs/2602.15761)) | CrossHair has the command for Python; no agent was found that runs it on its own change | finds 139 of 153 defects; with the sweep 53 or 54 of the 57 that one example does not show, where the sweep alone finds 43 or 44 | 1: [#218](https://github.com/bhogesararam23/aporia-engine/issues/218) |
+| What "no difference in 1,000 inputs" is worth | the rule of three (1983); testing as discovery of species (2018) ([1](https://arxiv.org/abs/1803.02130), [2](https://conf.researchr.org/details/icse-2026/icse-2026-research-track/138/Dependency-aware-Residual-Risk-Analysis), [3](https://www.nist.gov/node/785616)) | research on fuzzers; none found in an agent | broken by 2 to 6 of about 860 changes, so it holds; it speaks of the inputs that were made and not of all, and 33 times a defect stayed silent to the end | 1: [#212](https://github.com/bhogesararam23/aporia-engine/issues/212) |
+| Which edits does the change need, and which would no check miss? | delta debugging (1999); by whole attempts of a session (2026) ([1](https://arxiv.org/abs/2607.18161), [2](https://pypi.org/project/slopcut/)) | slopcut (MIT), a command for sessions of Claude Code and others | no; the tool reports its own measurements | 1: [#213](https://github.com/bhogesararam23/aporia-engine/issues/213) |
+| Measure until it is clear, and be allowed to look | betting on the result (Ville 1939; e-values, 2019) ([1](https://arxiv.org/abs/1906.07801), [2](https://arxiv.org/abs/1810.08240)) | research on ranking language models; none found for timing programs or in an agent | looking after each of 100 pairs finds a difference that is not there in 24% of the sessions; with the bet in 3% | 4: [#214](https://github.com/bhogesararam23/aporia-engine/issues/214) |
+| Test data the model cannot reach, opened once | data that are asked again and again lose their worth (2015); the best of many runs is partly luck (2026) ([1](https://arxiv.org/abs/1506.02629), [2](https://arxiv.org/abs/2604.20200), [3](https://neurips.cc/virtual/2026/157611), [4](https://neurips.cc/virtual/2026/164098)) | benchmarks do it, and people by hand; none found that an agent offers for the person's own data | when nothing can be found, 300 attempts reach 63% on the used data and 50% on sealed ones | 4: [#215](https://github.com/bhogesararam23/aporia-engine/issues/215) |
+| Check a solver against a solution that was made up | the method of manufactured solutions (2000) ([1](https://www.osti.gov/biblio/759450), [2](https://arxiv.org/abs/1602.06747), [3](https://arxiv.org/abs/2608.03600)) | in the procedures of some simulation groups, and agents that write the test; none found where the host judges the result | of 12 planted mistakes the order finds 12, one ordinary grid 6, "it settles" 3 | 4: [#216](https://github.com/bhogesararam23/aporia-engine/issues/216) |
+| A prediction with a date that nobody can move back | linking hashes so that a date can be checked (1991); signed time stamps (2001) ([1](https://pypi.org/project/opentimestamps-client/), [2](https://datatracker.ietf.org/doc/html/draft-fassbender-scitt-time-anchor-07)) | OpenTimestamps and time-stamping services, used by hand; none found in an agent | no | 5: [#217](https://github.com/bhogesararam23/aporia-engine/issues/217) |
+| Properties that must stay true though results may change | metamorphic testing (1998) ([1](https://arxiv.org/abs/2612.00686)) | for scientific kernels, in a project of December 2026 | a fixed list of 21 properties: 15% of the defects break one | left out: a general list finds too little; relations for one field, written down in a procedure (#199), may do better |
+| A score that only moves for a real step | the ladder, with proof (2015) ([1](https://arxiv.org/abs/1502.04585), [2](https://arxiv.org/abs/2606.11045)) | none found in an agent | protects, and stops real progress at 63% where the plain score gets to 76% | left out: sealed data give the honest number without that price |
+| Old and new at the same time | duet benchmarking (2020) ([1](https://arxiv.org/abs/2001.05811), [2](https://arxiv.org/abs/2511.03533)) | none found in an agent | not confirmed on this machine: no better than taking turns, in three runs | left out: taking turns (#190) is simpler; to be tried again in a cloud, where the gains were found |
+| Point the model at the lines that failing tests run | fault localization by coverage (2002 and later) ([1](https://arxiv.org/abs/2609.00854)) | research tools | no; there is a study with a placebo | left out: rewriting just those lines lost to a fresh attempt, 3 to 40, and few failures point anywhere; a hint alone was not studied |
+| Know when to give up and start again | the best schedule of restarts (1993); for a list of tasks (2026) ([1](https://arxiv.org/abs/2608.03222), [2](https://arxiv.org/abs/2610.35971), [3](https://arxiv.org/abs/2601.21522)) | research prototypes | no | left out: the two newest studies measure differently and point in opposite directions |
+| Check that metres are not added to seconds | units as types (1990s and later) ([1](https://arxiv.org/abs/2406.02174)) | CamFort for Fortran; our own models state their units | no | left out: for a program somebody has to write the units down first |
+
+<!-- end of table -->
+
 ## What it would look like
 
 These are sketches of a report. **None of this exists yet**, and the numbers in it are invented.
@@ -57,6 +85,8 @@ What else did the change alter?
   310 of 1,000 inputs give another result: every list with a repeated value.
   (chosen on 500 inputs; on the other 500 right for 100%, finds 100%)
   for example  unique([5, 3, 5])   before [3, 5]   after [3, 5, 5]
+
+  A solver looked too: unique([0, 0]) differs. It cannot say more about lists of whole numbers.
 
 One question for you
   unique([5, 3, 5]) gives [3, 5, 5] after the change. Is that what you want?
@@ -69,6 +99,11 @@ Experiment 3 of 4   expected before it ran, and kept by the host
   "the solver tolerance causes it"     error stays within 10%
   measured                             error falls by 4.02       the second is refuted
   control: a constant answer           reaches 0.91 of the score you want to improve. Is it the right score?
+
+Old and new timed in turn            different, after 31 pairs; the new one is 3 to 7% faster
+Score on the test data               0.84, asked 212 times
+Score on the sealed data             0.79, opened once
+Order of the solver                  1.02 where 2 was expected. The error does not fall as fast as it must.
 ```
 
 ```text
@@ -79,7 +114,7 @@ After a commit, in CI: the valid range of drag()
 
 ## What was tried already
 
-Three of the ideas could be tried without a model ([scripts and results](../software/research/frontier/README.md)):
+Of the new ideas three could be tried without a model ([scripts and results](../software/research/frontier/README.md)):
 
 - **A rule in words** exists for about half of the changes that alter only some results. For the others the report has to
   say that there is none.
@@ -87,6 +122,17 @@ Three of the ideas could be tried without a model ([scripts and results](../soft
   area, and our own instrument leaves 17 to 49% of it undecided. It has to get better before it is used for this.
 - **How strong a check is**, counted by planted mistakes, ranks checks hardly better than the number of lines they run. It
   was planned as a line of the report and is left out.
+
+Of the proven ones ([scripts and results](../software/research/proven/README.md)):
+
+- **A solver beside the sweep** shows 53 or 54 of 57 defects that one example does not, where the sweep alone shows 43 or
+  44. It said "the same" about a defect once, because it had been told the wrong type.
+- **Stopping when it looks good** finds a difference between equal programs in 24% of the sessions, and in 3% with a rule
+  that was made for looking.
+- **Test data that are asked 300 times** say 63% where 50% is true. Sealed data say 50%.
+- **A made-up solution** finds all of twelve planted mistakes in a solver; the two usual checks find six and three.
+- **Three disappointed**: general properties of functions, a score that only moves for a real step, and running old and new at the
+  same moment.
 
 ## What speaks against all this
 
@@ -131,7 +177,25 @@ Three of the ideas could be tried without a model ([scripts and results](../soft
 | mutation testing measures strength of evidence for an AI agent's patch verification mutate the fix arXiv 2026 | How many small mistakes would this check have noticed? |
 | mutation testing product for AI generated code pull request "mutation score" of changed lines agent verifies tests would catch wrong fix tool 2026 | How many small mistakes would this check have noticed? |
 | deterministic replay of LLM agent session counterfactual replay change one step what would have happened time-travel debugging agents 2026 | Which step of the session went wrong? |
+| coding agent refactoring equivalence proof SMT symbolic execution proves old and new function equivalent product tool 2026 Python CrossHair diffbehavior agent | A solver looks for the input that differs, or says there is none |
+| AI coding agent uses SMT solver or symbolic execution counterexample old vs new function behavior difference built in "CrossHair" agent skill MCP 2026 | A solver looks for the input that differs, or says there is none |
+| residual risk fuzzing Good-Turing estimator STADS probability of discovering new behavior after campaign without bug applied to LLM generated code testing 2026 | What "no difference in 1,000 inputs" is worth |
+| covering arrays combinatorial interaction testing options configuration scientific experiments agent pairwise most failures triggered by few parameters NIST 2026 LLM | What "no difference in 1,000 inputs" is worth |
+| delta debugging minimize AI agent patch remove unnecessary edits keep tests passing minimal patch tool 2026 | Which edits does the change need, and which would no check miss? |
+| anytime-valid inference e-values confidence sequences benchmarking tool software performance stop when significant coding agent LLM evaluation implementation 2026 | Measure until it is clear, and be allowed to look |
+| benchmark tool command line A/B compare two binaries sequential test optional stopping valid confidence sequence hyperfine criterion tango paired interleaved noise | Measure until it is clear, and be allowed to look |
+| AI agent autonomous experiments repeated peeking validation set overfitting adaptive data analysis reusable holdout Thresholdout agent implementation 2026 | Test data the model cannot reach, opened once; A score that only moves for a real step |
+| autoresearch agent runs many experiments keeps best result winner's curse false improvements noise fresh seeds confirmation multiple comparisons tool 2026 | Test data the model cannot reach, opened once |
+| coding agent "one-bit feedback" OR "holdout" hidden validation harness withholds score from agent prevents overfitting tool autoresearch 2026 | Test data the model cannot reach, opened once |
+| coding agent hidden test set sealed evaluation file inaccessible to agent opened once at end product feature machine learning agent Kaggle-style holdout sandbox tool | Test data the model cannot reach, opened once |
+| method of manufactured solutions observed order of accuracy automatically LLM agent verify PDE solver code verification rarely used in practice 2026 | Check a solver against a solution that was made up |
+| trusted timestamp RFC 3161 OpenTimestamps preregistration AI agent experiment log anchored before run proof of time 2026 | A prediction with a date that nobody can move back |
+| metamorphic testing scientific software LLM infers metamorphic relations agent coding assistant oracle problem 2026 tool | Properties that must stay true though results may change |
+| duet benchmarking parallel execution cloud noise "Producing wrong data without doing anything obviously wrong" measurement bias environment size layout randomization arXiv performance regression | Old and new at the same time |
+| spectrum-based fault localization Ochiai given to LLM coding agent small local model improves repair 2026 hints tool | Point the model at the lines that failing tests run |
+| when to stop retrying LLM coding agent optimal stopping restart strategy Luby universal restarts heavy-tailed agent runs budget 2026 arXiv | Know when to give up and start again |
+| units of measure inference scientific code CamFort dimensional analysis checker Python agent LLM detects unit mismatch bugs 2026 tool | Check that metres are not added to seconds |
 
 <!-- end of table -->
 
-Beside these, 19 searches for the [comparison](landscape.md) were made on the same day.
+The searches for the [comparison](landscape.md) were made on the same day.

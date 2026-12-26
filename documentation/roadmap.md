@@ -48,6 +48,13 @@ has one maintainer.
 - [ ] **Said in words** (#200): "every list with a repeated value", with how often the sentence is right on inputs it was
       not made from. [Tried](../software/research/frontier/README.md): it works for about half of the changes that alter
       only some results. For the others the report says that there is no short description.
+- [ ] **A solver looks too** (#218): CrossHair, for Python functions with known types, finds an input that differs or says that
+      there is none for these types. [Tried](../software/research/proven/README.md): together with the sweep it
+      shows 53 or 54 of those 57 wrong changes.
+- [ ] **What "no difference" is worth** (#212). *Nothing differed in 1,000 inputs, so fewer than 0.3% of inputs like these
+      do*, and what "like these" leaves out: the pairs of options that were never tried together.
+- [ ] **Which edits are needed** (#213). Taken away one by one: what no check misses is either not needed or not tested, and
+      the report names it.
 - [ ] **No repair without a problem that was seen** (#202). The host has seen the problem on the original files and has
       seen it gone, or the report says in its first line that it has not. "There is nothing to repair" is a result.
 - [ ] **What was read** (#172): the report lists the files the model opened and how much of each.
@@ -103,12 +110,18 @@ record still passes its check.
 
 *An improvement that is smaller than the noise is not one.*
 
-- [ ] **Measure more than once** (#190), old and new in turn, and say *not told apart* when their ranges overlap.
+- [ ] **Measure more than once** (#190), old and new in turn, and say *not told apart* when the runs do not show
+      more. How long is decided by a rule that allows looking after every pair (#214). Without one, equal programs are
+      called different in [24% of the sessions](../software/research/proven/README.md).
+- [ ] **Sealed test data** (#215). The person names them, the box does not contain them, and the host opens them once at the
+      end. The best of many runs is measured again with fresh seeds.
 - [ ] **What is expected, before it runs** (#206). The host keeps the prediction of each explanation and prints it beside
       the result. An experiment for which all of them expect the same is pointed out before it costs an hour, and a
       measure on which a constant answer does as well is no measure.
 - [ ] **A parameter sweep as one experiment** (#191): one approval, one table, one plot, and the observed order of
       convergence worked out by the host.
+- [ ] **A solver checked against a solution that was made up** (#216). The agent does the algebra, the host judges how fast
+      the error falls. Of twelve planted mistakes this finds twelve, where the usual looks find six and three.
 - [ ] **Go on from what was left open** (#194): the backlog of earlier investigations is offered at the start, each item
       with its evidence, and marked when the files have changed since.
 - [ ] **Several attempts beside each other** (#192), each in its own copy, compared by the same measurements. The person
@@ -136,6 +149,8 @@ tables can be put into a paper as they are.
       parameter a tool does something near to this, and it is worth learning from.
 - [ ] **A report its reader can run again** (#208). `--rerun` repeats the measurements of a record in the box, without a
       model: the same, within its spread, different, or cannot be run here.
+- [ ] **A prediction with a date nobody can move back** (#217): a hash that the person stamps, or a service does if they
+      allow it.
 - [ ] **A probability that was counted** (#210), and "I do not know" below a line the person draws. A question until the
       runs of #175 exist.
 
@@ -212,6 +227,9 @@ forbid force-pushes and deletion.
 
 ## Left out on purpose
 
+- **What was shown to work and did not here, or not yet.** Repairing just the suspicious lines, a rule for giving up and
+  starting again, timing old and new at the same moment, a list of general properties, units for every number. The reasons
+  are [on the frontier](frontier.md#proven-and-hardly-used).
 - **A mode without limits.** `--batch` answers the questions in advance, inside the limits given on the command line. There
   will be no switch that removes the limits.
 - **A grade for a check, counted by planted mistakes.** Tried, and hardly better than counting the lines that ran

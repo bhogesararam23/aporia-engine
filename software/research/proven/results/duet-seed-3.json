@@ -1,0 +1,6 @@
+[
+ {"seed": 3, "cores": 4, "work": 400000},
+ {"way": "one after the other", "pairs": 8, "rounds": 12, "same program: typical error": 0.1421, "same program: largest error": 0.3796, "5% less work: median found": 0.0113, "5% less work: range found": [-0.207, 0.2775]},
+ {"way": "in turn", "pairs": 8, "rounds": 12, "same program: typical error": 0.0276, "same program: largest error": 0.4529, "5% less work: median found": 0.0091, "5% less work: range found": [-0.1569, 0.0958]},
+ {"way": "at the same time", "pairs": 8, "rounds": 12, "same program: typical error": 0.0418, "same program: largest error": 0.2968, "5% less work: median found": 0.0394, "5% less work: range found": [-0.0479, 0.1076]}
+]
