@@ -287,6 +287,10 @@ them; its own limits are in the next section, and the first slice keeps working 
   below: a seccomp denylist by default and an allowlist on request, and a Landlock ruleset, not a virtual machine (the kernel is shared); per-tree memory and task limits only where a cgroup v2 is delegated to the user; no
   protection from a toolchain directory that holds a secret; and a granted network is the host's.
 
+- **What else a change alters is tried for Python functions only**, with arguments that can be written as literals, and when the
+  model asks for it. Methods of an object, functions that take files, arrays or objects, and other languages are not
+  covered. It is tested on Linux and macOS, and not on Windows. And 15 of 59 defects
+  of the [trial](../software/research/change-sweep/README.md#the-driver-that-was-built) stay hidden.
 - **A secret in an ordinary file is not noticed.** Files that hold credentials are told by their name, and a few ambiguous
   ones (`.pem`, `.key`, `.json`, `.npmrc`) by a mark inside ([which](agent-workbench.md#files-that-hold-credentials)). A
   password in `config.py`, in a notebook's output or in test data is copied, the model can read it, and it is in the

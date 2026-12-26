@@ -9,6 +9,14 @@ those are read later, possibly by another build.
 
 ### Changed behaviour you can see
 
+- **What else does the change alter?** (#171, #222) The new tool `try_inputs` calls the original and the changed version of a
+  Python function with a thousand inputs made from an example, and shows one input of [each kind of
+  difference](documentation/agent-workbench.md#what-else-a-change-alters) to the model, on the screen and in the report. Both versions run
+  in the full sandbox with the project's files read-only. When nothing differs, the report says what that is worth, and when
+  nobody tried, it says that.
+- **Ideas made of two or three results put together** ([frontier](documentation/frontier.md#put-together)): twelve, each with its
+  parts, the nearest thing that exists and the searches made. Six were tried
+  ([trials](software/research/combined/README.md)), eight are on the roadmap or done, and four are left out with the reason.
 - **Files that hold credentials stay out of the copy** (#179): `.env` and its variants, private keys, key stores and the logins
   of known tools ([the list](documentation/agent-workbench.md#files-that-hold-credentials)). Until now a `.env` was copied
   like any other file, and its text went to the model server when the model read it. Such files are named at the start
