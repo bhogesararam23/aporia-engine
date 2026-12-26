@@ -287,6 +287,11 @@ them; its own limits are in the next section, and the first slice keeps working 
   below: a seccomp denylist by default and an allowlist on request, and a Landlock ruleset, not a virtual machine (the kernel is shared); per-tree memory and task limits only where a cgroup v2 is delegated to the user; no
   protection from a toolchain directory that holds a secret; and a granted network is the host's.
 
+- **A file that holds a secret is a file like any other** (#179). A `.env` in the project is copied, the model can read it,
+  its text is then part of the next request to the model server, and it is in the record. With a server on your own machine
+  it stays there; with a hosted model it does not. Until this is changed, investigate a copy of the project without such
+  files.
+
 - **On macOS or Unix degraded, a timeout or cancellation ends the process group, not every descendant.**
   (Under an enforced Linux view the kernel ends the whole PID namespace with it, and on Windows a job
   object ends the whole tree, so nothing outlives the command.) On Unix the child leads a
