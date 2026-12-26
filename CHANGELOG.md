@@ -14,6 +14,9 @@ those are read later, possibly by another build.
   difference](documentation/agent-workbench.md#what-else-a-change-alters) to the model, on the screen and in the report. Both versions run
   in the full sandbox with the project's files read-only. When nothing differs, the report says what that is worth, and when
   nobody tried, it says that.
+- **macOS and Windows: a view with a read-only workspace.** The self-test of the view expected that every command can write
+  where it runs, and refused those that must not. It now holds the system to what was asked, in both directions: where
+  the workspace is to be read-only, being able to write there refuses the command.
 - **A project's own list of what the model must not see** (#220): [`.aporiaignore`](documentation/agent-workbench.md#what-a-project-keeps-to-itself).
   What it names is not copied, inspected or shown. A line that finds nothing is mentioned, and one that is not
   understood stops the session. While it was built, `read_results` turned out to show a JSON file that holds credentials when

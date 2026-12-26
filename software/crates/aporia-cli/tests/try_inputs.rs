@@ -131,10 +131,9 @@ fn a_function_that_writes_cannot_touch_the_workspace() {
 
     let listed = ended.read("list_files");
     assert!(!listed[1].contains("kept-"), "{}", listed[1]);
-    if cfg!(target_os = "linux") {
-        let said = ended.read("try_inputs")[0];
-        assert!(said.contains("none of"), "both fail alike: {said}");
-    }
+    // It ran, and both versions failed alike. A tool that never started would leave no file either.
+    let said = ended.read("try_inputs")[0];
+    assert!(said.contains("none of"), "{said}");
 }
 
 #[test]
