@@ -1,0 +1,6 @@
+model growth "where continuous interest differs from yearly interest by more than one percent" {
+  input rate : 1 in [0, 0.1]
+  input years : 1 in [1, 40]
+  output change : 1
+  require change <= 0.01
+}

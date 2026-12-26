@@ -1,0 +1,6 @@
+model root "where the textbook form of a small root differs from the careful one" {
+  input b : 1 in [1, 100000]
+  input c : 1 in [0.01, 0.2]
+  output change : 1
+  require change <= 0.000000001
+}
