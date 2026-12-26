@@ -242,3 +242,24 @@ does). A change that is put back needs nothing run.
 
 **Why not judge the summary's text.** Whether a sentence agrees with a traceback is a comprehension problem, and
 the thing that would judge it is the thing being judged. The order of two recorded facts is not.
+
+## Look at the field first, and measure an idea before building it
+
+**What was found.** Reading the pages of thirty-three tools and thirty-four papers ([the field](landscape.md),
+[related research](related-research.md)) turned up our own ideas under other names. Running a check on the original
+files too (#162) had been published in July 2026, with measurements. The hash-chained record exists three times,
+signed or with a witness.
+
+**Decision.** The comparison is kept as data, each entry with the page it is from and the day it was read, and the tables are made
+from it. "Not looked up" is written where nothing was looked up. A comparison in which we win every row would be worth
+nothing, and one from memory less.
+
+**An idea is measured before it is built** when it can be. The next item on the roadmap is to show what else a
+change altered. Before writing any of it, 163 functions with a known defect were used to ask how much it would show
+that a documented example does not ([change-sweep](../software/research/change-sweep/README.md)). It is worth building,
+and the measurement gave a rule that nobody had thought of: most of the misses had only an empty list or an empty text
+as their example, so the program has to say "nothing to vary" and must not say "no difference".
+
+**What it does not decide.** The defects were put in by hand and are plain. Whether the sweep would have helped the
+model in runs 32 and 35 is not known, and the published result says that telling the model may change little. It is
+for the person who reads the report.

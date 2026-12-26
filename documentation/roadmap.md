@@ -44,10 +44,18 @@ integrity check of the record (`software/crates/aporia-cli/tests/agent_*.rs`).
       the model from the same mistake in run 38
 - [x] the answer to an edit quotes what the project's own documentation says about the changed names, and so does the
       report (#166). In run 39 the model read the sentence that its change went against, and kept the change
-- [ ] a fix that is wrong in a way no command showed: in run 32 no input that went wrong was tried after the change
+- [ ] a fix that is wrong in a way no command showed: in run 32 no input that went wrong was tried after the change.
+      **Next** (#171): run the old and the new function on many inputs and show which results changed. Measured before
+      building ([change-sweep](../software/research/change-sweep/README.md)): of 57 wrong changes that one documented
+      example does not show, that shows 43 or 44
+- [x] who else does this, what they do better and what to take from it: [the field](landscape.md) and
+      [related research](related-research.md), as data with a source and a day for each entry
+- [ ] the report says which files were read and how much of each (#172)
+- [ ] a record that was rewritten whole is noticed: a head the reader has kept, then a signature (#173)
+- [ ] a number in a finding is shown with the run and the line it is from (#174)
 - [x] a blind fix in the Rust demonstration (run 40), which completes the three. It showed that `cargo test` was hardly ever
       compared with the original files (#169)
-- [ ] enough different runs for a rate. A finding's quantities are
+- [ ] enough different runs for a rate, on public defects and against a hundred-line agent (#175). A finding's quantities are
       checked against the evidence it cites (#129); a check for invented *content* without numbers is a research
       question.
 - [x] per-host network (`aporia agent --allow-host`, Linux and macOS): see §2, item 5
@@ -94,7 +102,8 @@ Open, in order of value:
    level, has to be measured) so the Python, Node.js and Rust demonstrations run enforced instead of
    through the degraded mode, which on Windows now skips the container; adversarial tests beyond the probe
    (named pipes and the registry; a child of the command was measured to be inside the same view); other
-   Windows versions. Done since the first slice: the network grant is measured to connect, and the access
+   Windows versions. Another design to measure (#176): a local account of its own behind a firewall filter, as
+   Anthropic's sandbox-runtime has it. Done since the first slice: the network grant is measured to connect, and the access
    a killed host leaves is swept by the next command.
 2. **Older kernels, really.** Landlock is tested at every ABI ceiling on the one kernel the test runs on,
    which is the same code with a lower number and not an older kernel. A kernel without Landlock, below
@@ -114,7 +123,8 @@ Open, in order of value:
    only from a config file the view can read, and any inspection of the tunnel's content. A plan can ask for
    named hosts in its scope (`scope.network_hosts`, under `--ask-network`), and a person approves the list.
 6. **A stronger backend for the people who need one.** The kernel is shared in every view. A microVM or a
-   user-space kernel backend, selectable, with the same four-state report.
+   user-space kernel backend, selectable, with the same four-state report. microsandbox (a virtual machine per
+   program) and gVisor (offered by Gemini CLI) are the ones to look at first ([the field](landscape.md)).
 
 ## 3. Portability: where the numbers and the tools are known to work
 
@@ -143,6 +153,7 @@ Nothing here is a code defect, and none of it moved in this milestone.
 - the definition of `TRUSTED` is unresolved after E1.3b, E1.4 and E1.5; the next pre-registration should
   target the mechanism question E1.5 could not compute
 - no ladder has ever used an external program: the adapter is tested, not measured
+- the comparison with AK-MCS itself, which exists as a program (#177), instead of with our own arm of that shape
 - resolution: regions narrower than a depth-12 leaf are unreachable by construction (3 of 9 geometry
   entries); decide between a finer policy and per-region reporting before more corpus is added
 
