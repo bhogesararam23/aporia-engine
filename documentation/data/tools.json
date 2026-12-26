@@ -1,0 +1,1003 @@
+{
+  "about": "Tools near APORIA, as their own pages describe them on the day given. The tables of documentation/landscape.md are made from this file; software/crates/aporia-cli/tests/landscape.rs checks that they agree. 'not looked up' means what it says and never means 'no'.",
+  "checked": "2026-12-26",
+  "groups": {
+    "agent": "Agents that change code for a person",
+    "record": "Sandboxes, records and evaluation",
+    "research": "Agents that do research",
+    "numerics": "Floating-point tools",
+    "reliability": "Boundaries under a budget",
+    "testing": "Finding inputs that matter"
+  },
+  "tools": [
+    {
+      "id": "aporia",
+      "name": "APORIA",
+      "group": "agent",
+      "licence": "MIT",
+      "release": "none yet",
+      "cells": {
+        "asks first": "yes: a plan with its scope, before the first command",
+        "system sandbox": "on; Linux and macOS, on Windows not for every toolchain",
+        "network of a command": "none",
+        "going back": "works on a copy; a patch leaves when you say so",
+        "local model": "any OpenAI-compatible server"
+      },
+      "sources": [
+        {
+          "url": "agent-workbench.md",
+          "read": "2026-12-26",
+          "says": "this repository"
+        }
+      ]
+    },
+    {
+      "id": "codex",
+      "name": "Codex CLI",
+      "group": "agent",
+      "licence": "Apache-2.0",
+      "release": {
+        "registry": "npm",
+        "package": "@openai/codex",
+        "version": "0.180.0",
+        "date": "2026-12-23"
+      },
+      "cells": {
+        "asks first": "for files outside the folder and for the network",
+        "system sandbox": "on; macOS Seatbelt, Linux bubblewrap, native Windows",
+        "network of a command": "none",
+        "going back": "version control; `.git` is read-only to it",
+        "local model": "Ollama, LM Studio, custom"
+      },
+      "sources": [
+        {
+          "url": "https://learn.chatgpt.com/docs/sandboxing",
+          "read": "2026-12-26",
+          "says": "the default permissions mode applies the sandbox; Seatbelt, bubblewrap, a native Windows sandbox"
+        },
+        {
+          "url": "https://learn.chatgpt.com/docs/agent-approvals-security",
+          "read": "2026-12-26",
+          "says": "network off by default; .git and .agents read-only; a folder without version control starts read-only"
+        },
+        {
+          "url": "https://learn.chatgpt.com/docs/config-file/config-advanced",
+          "read": "2026-12-26",
+          "says": "--oss with Ollama or LM Studio; custom providers"
+        }
+      ],
+      "worth_taking": "a sandbox that is on, on native Windows as well"
+    },
+    {
+      "id": "claude-code",
+      "name": "Claude Code",
+      "group": "agent",
+      "licence": "its own terms",
+      "release": {
+        "registry": "npm",
+        "package": "@anthropic-ai/claude-code",
+        "version": "2.1.358",
+        "date": "2026-12-24"
+      },
+      "cells": {
+        "asks first": "starts in auto mode, where a second model reviews actions; Manual mode asks",
+        "system sandbox": "off until turned on; macOS, Linux, WSL2; its page says it is not a security boundary",
+        "network of a command": "any, unless the sandbox is on",
+        "going back": "checkpoints of its own edits; not of files only a command changed",
+        "local model": "not stated on the pages read"
+      },
+      "sources": [
+        {
+          "url": "https://code.claude.com/docs/en/sandboxing",
+          "read": "2026-12-26",
+          "says": "sandboxing is off until you turn it on; is not a security boundary; not on native Windows"
+        },
+        {
+          "url": "https://code.claude.com/docs/en/permission-modes",
+          "read": "2026-12-26",
+          "says": "auto mode is the built-in starting mode since 2.1.283; a classifier model reviews actions; Manual asks before most actions"
+        },
+        {
+          "url": "https://code.claude.com/docs/en/checkpointing",
+          "read": "2026-12-26",
+          "says": "rewind; changes only a Bash command made are not tracked"
+        }
+      ],
+      "worth_taking": "a page that says plainly what the sandbox does not cover"
+    },
+    {
+      "id": "copilot-cli",
+      "name": "GitHub Copilot CLI",
+      "group": "agent",
+      "licence": "its own terms",
+      "release": {
+        "registry": "npm",
+        "package": "@github/copilot",
+        "version": "1.0.129",
+        "date": "2026-12-18"
+      },
+      "cells": {
+        "asks first": "yes, unless a tool is allowed in advance",
+        "system sandbox": "off by default; Linux, macOS, Windows; a hosted one can be bought",
+        "network of a command": "any, unless the sandbox is on",
+        "going back": "not looked up",
+        "local model": "any OpenAI-compatible server; finds Ollama by itself"
+      },
+      "sources": [
+        {
+          "url": "https://docs.github.com/en/copilot/concepts/about-cloud-and-local-sandboxes",
+          "read": "2026-12-26",
+          "says": "local sandboxing is turned off by default; built on Microsoft eXecution Container; the built-in file tools are not sandboxed"
+        },
+        {
+          "url": "https://docs.github.com/en/copilot/concepts/copilot-surfaces/copilot-cli",
+          "read": "2026-12-26",
+          "says": "approval options for tools; your own model provider, Ollama and vLLM included"
+        },
+        {
+          "url": "https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-llm-models",
+          "read": "2026-12-26",
+          "says": "discovers models served by Ollama"
+        }
+      ],
+      "worth_taking": "one interface over what each system has"
+    },
+    {
+      "id": "gemini-cli",
+      "name": "Gemini CLI",
+      "group": "agent",
+      "licence": "Apache-2.0",
+      "release": {
+        "registry": "npm",
+        "package": "@google/gemini-cli",
+        "version": "0.74.1",
+        "date": "2026-12-17"
+      },
+      "cells": {
+        "asks first": "yes, in the default approval mode",
+        "system sandbox": "on request: Seatbelt, Docker, Podman, gVisor, LXC",
+        "network of a command": "depends on the sandbox chosen",
+        "going back": "`/restore` from a shadow Git repository, off by default",
+        "local model": "only to choose between hosted models, experimental"
+      },
+      "sources": [
+        {
+          "url": "https://geminicli.com/docs/cli/sandbox",
+          "read": "2026-12-26",
+          "says": "-s, GEMINI_SANDBOX or a setting turns it on; docker, podman, sandbox-exec, runsc, lxc"
+        },
+        {
+          "url": "https://geminicli.com/docs/cli/checkpointing/",
+          "read": "2026-12-26",
+          "says": "checkpointing is disabled by default"
+        },
+        {
+          "url": "https://geminicli.com/docs/core/local-model-routing/",
+          "read": "2026-12-26",
+          "says": "a local Gemma model for routing decisions"
+        },
+        {
+          "url": "https://geminicli.com/docs/reference/configuration/",
+          "read": "2026-12-26",
+          "says": "the default approval mode prompts for approval"
+        }
+      ],
+      "worth_taking": "gVisor as a choice for people who need more than a shared kernel"
+    },
+    {
+      "id": "qwen-code",
+      "name": "Qwen Code",
+      "group": "agent",
+      "licence": "not in the package data",
+      "release": {
+        "registry": "npm",
+        "package": "@qwen-code/qwen-code",
+        "version": "0.32.0",
+        "date": "2026-12-26"
+      },
+      "cells": {
+        "asks first": "starts in auto mode, where a second model reviews actions; asks in a folder that is not trusted",
+        "system sandbox": "on request: bubblewrap or Landlock, Seatbelt, containers",
+        "network of a command": "open or closed, by setting",
+        "going back": "`/restore` from a shadow Git repository",
+        "local model": "any OpenAI-compatible server"
+      },
+      "sources": [
+        {
+          "url": "https://qwenlm.github.io/qwen-code-docs/en/users/features/sandbox/",
+          "read": "2026-12-26",
+          "says": "the tool sandbox is enabled in the user's settings; a project's own settings cannot change it"
+        },
+        {
+          "url": "https://qwenlm.github.io/qwen-code-docs/en/users/features/approval-mode/",
+          "read": "2026-12-26",
+          "says": "Auto Mode is the default, a classifier approves safe actions; Ask Permissions in untrusted folders"
+        },
+        {
+          "url": "https://qwenlm.github.io/qwen-code-docs/en/users/features/checkpointing/",
+          "read": "2026-12-26",
+          "says": "a commit in a shadow Git repository; /restore"
+        },
+        {
+          "url": "https://qwenlm.github.io/qwen-code-docs/en/users/configuration/model-providers/",
+          "read": "2026-12-26",
+          "says": "local servers through the OpenAI-compatible interface"
+        }
+      ],
+      "worth_taking": "a project's settings file cannot weaken the sandbox"
+    },
+    {
+      "id": "opencode",
+      "name": "OpenCode",
+      "group": "agent",
+      "licence": "MIT",
+      "release": {
+        "registry": "npm",
+        "package": "opencode-ai",
+        "version": "1.19.6",
+        "date": "2026-11-17"
+      },
+      "cells": {
+        "asks first": "no: the base policy allows everything but `.env` files",
+        "system sandbox": "none: the shell has the person's own files, processes and network",
+        "network of a command": "any",
+        "going back": "`/undo` and `/redo`",
+        "local model": "finds Ollama, LM Studio, vLLM by itself"
+      },
+      "sources": [
+        {
+          "url": "https://opencode.ai/docs/permissions",
+          "read": "2026-12-26",
+          "says": "base policy: action * resource * effect allow; .env asks; paths outside the project are not prompted"
+        },
+        {
+          "url": "https://opencode.ai/docs/tools",
+          "read": "2026-12-26",
+          "says": "Shell has the host user's filesystem, process, and network"
+        },
+        {
+          "url": "https://opencode.ai/docs/cli/tui/",
+          "read": "2026-12-26",
+          "says": "/undo reverts the latest message and the work that followed"
+        },
+        {
+          "url": "https://opencode.ai/docs/providers",
+          "read": "2026-12-26",
+          "says": "local discovery of Ollama, LM Studio and vLLM"
+        }
+      ],
+      "worth_taking": "a local model server is found without being configured"
+    },
+    {
+      "id": "goose",
+      "name": "goose",
+      "group": "agent",
+      "licence": "Apache-2.0",
+      "release": null,
+      "cells": {
+        "asks first": "no: autonomous is the default mode",
+        "system sandbox": "not looked up",
+        "network of a command": "not looked up",
+        "going back": "not looked up",
+        "local model": "Ollama, LM Studio, Ramalama and others"
+      },
+      "sources": [
+        {
+          "url": "https://goose-docs.ai/",
+          "read": "2026-12-26",
+          "says": "open source, Apache 2.0, Agentic AI Foundation"
+        },
+        {
+          "url": "https://goose-docs.ai/docs/guides/managing-tools/goose-permissions.md",
+          "read": "2026-12-26",
+          "says": "Autonomous Mode is applied by default; manual, smart and chat modes"
+        },
+        {
+          "url": "https://goose-docs.ai/docs/getting-started/providers.md",
+          "read": "2026-12-26",
+          "says": "local providers"
+        },
+        {
+          "url": "https://goose-docs.ai/docs/guides/security/adversary-mode.md",
+          "read": "2026-12-26",
+          "says": "a second model call reviews each tool call; if the reviewer fails the call is allowed"
+        }
+      ],
+      "note": "No version is given: the crates named goose on crates.io and goose-ai on PyPI are other projects."
+    },
+    {
+      "id": "cline",
+      "name": "Cline",
+      "group": "agent",
+      "licence": "Apache-2.0",
+      "release": {
+        "registry": "npm",
+        "package": "cline",
+        "version": "3.0.77",
+        "date": "2026-12-16"
+      },
+      "cells": {
+        "asks first": "in a chat; a one-shot run approves every tool",
+        "system sandbox": "none on the pages read",
+        "network of a command": "not looked up",
+        "going back": "checkpoints in a shadow Git repository, on by default",
+        "local model": "Ollama, LM Studio, Atomic Chat"
+      },
+      "sources": [
+        {
+          "url": "https://docs.cline.bot/core-workflows/checkpoints",
+          "read": "2026-12-26",
+          "says": "a snapshot after each tool use; Cline is joining Replit"
+        },
+        {
+          "url": "https://docs.cline.bot/features/auto-approve",
+          "read": "2026-12-26",
+          "says": "which actions run without asking"
+        },
+        {
+          "url": "https://docs.cline.bot/running-models-locally/overview",
+          "read": "2026-12-26",
+          "says": "local models"
+        },
+        {
+          "url": "https://registry.npmjs.org/cline",
+          "read": "2026-12-26",
+          "says": "the package's readme: a one-shot prompt runs in yolo mode; --auto-approve false"
+        }
+      ],
+      "worth_taking": "a snapshot after every step, to go back to any of them"
+    },
+    {
+      "id": "aider",
+      "name": "Aider",
+      "group": "agent",
+      "licence": "Apache-2.0",
+      "release": {
+        "registry": "PyPI",
+        "package": "aider-chat",
+        "version": "0.86.2",
+        "date": "2026-02-12"
+      },
+      "cells": {
+        "asks first": "yes, unless `--yes-always`",
+        "system sandbox": "none on the pages read",
+        "network of a command": "not looked up",
+        "going back": "every edit is a Git commit; `/undo`",
+        "local model": "Ollama and others"
+      },
+      "sources": [
+        {
+          "url": "https://aider.chat/docs/git.html",
+          "read": "2026-12-26",
+          "says": "commits each edit; /undo"
+        },
+        {
+          "url": "https://aider.chat/docs/config/options.html",
+          "read": "2026-12-26",
+          "says": "--yes-always: always say yes to every confirmation"
+        },
+        {
+          "url": "https://aider.chat/docs/llms/ollama.html",
+          "read": "2026-12-26",
+          "says": "local Ollama models"
+        },
+        {
+          "url": "https://aider.chat/docs/usage/lint-test.html",
+          "read": "2026-12-26",
+          "says": "lints after each edit; --auto-test runs your tests and tries to fix what fails"
+        }
+      ],
+      "worth_taking": "runs the project's linter after every edit"
+    },
+    {
+      "id": "openhands",
+      "name": "OpenHands",
+      "group": "agent",
+      "licence": "MIT",
+      "release": {
+        "registry": "PyPI",
+        "package": "openhands",
+        "version": "1.16.0",
+        "date": "2026-05-08"
+      },
+      "cells": {
+        "asks first": "a policy: always, never, or for risky actions",
+        "system sandbox": "a Docker container by default; a plain process can be chosen",
+        "network of a command": "not looked up",
+        "going back": "not looked up",
+        "local model": "LM Studio, Ollama, vLLM, SGLang"
+      },
+      "sources": [
+        {
+          "url": "https://docs.openhands.dev/openhands/usage/sandboxes/overview",
+          "read": "2026-12-26",
+          "says": "docker is the default provider; process is called unsafe; the page is marked legacy"
+        },
+        {
+          "url": "https://docs.openhands.dev/sdk/guides/security",
+          "read": "2026-12-26",
+          "says": "AlwaysConfirm, NeverConfirm, ConfirmRisky"
+        },
+        {
+          "url": "https://docs.openhands.dev/openhands/usage/llms/local-llms",
+          "read": "2026-12-26",
+          "says": "local servers"
+        }
+      ],
+      "worth_taking": "a library that others build on"
+    },
+    {
+      "id": "mini-swe-agent",
+      "name": "mini-SWE-agent",
+      "group": "agent",
+      "licence": "MIT",
+      "release": {
+        "registry": "PyPI",
+        "package": "mini-swe-agent",
+        "version": "3.1.0",
+        "date": "2026-12-18"
+      },
+      "cells": {
+        "asks first": "yes, each command, unless `--yolo`",
+        "system sandbox": "by choice: Docker, Podman, Apptainer, bubblewrap and others",
+        "network of a command": "depends on the environment chosen",
+        "going back": "not looked up",
+        "local model": "through litellm"
+      },
+      "sources": [
+        {
+          "url": "https://mini-swe-agent.com/latest/",
+          "read": "2026-12-26",
+          "says": "about 100 lines, bash is the only tool, linear history; says it scores over 74% on SWE-bench Verified"
+        },
+        {
+          "url": "https://mini-swe-agent.com/latest/usage/mini/",
+          "read": "2026-12-26",
+          "says": "starts in confirm mode by default; --yolo"
+        }
+      ],
+      "worth_taking": "the baseline to measure against: if a hundred lines do as well, our tools earn nothing"
+    },
+    {
+      "id": "nono",
+      "name": "nono",
+      "group": "record",
+      "licence": "Apache-2.0",
+      "release": {
+        "registry": "crates.io",
+        "package": "nono-cli",
+        "version": "0.84.0",
+        "date": "2026-12-16"
+      },
+      "cells": {
+        "what it does": "wraps any agent: Landlock and Seatbelt, a sandbox for each tool call, credentials added outside the box; a supervisor writes a Merkle audit log and can sign its root; snapshots to go back to",
+        "what it does not": "no native Windows; its own page: without a signature or an outside anchor, who can rewrite session and ledger can forge both"
+      },
+      "sources": [
+        {
+          "url": "https://nono.sh/docs/cli/internals/security-model.md",
+          "read": "2026-12-26",
+          "says": "audit integrity limits"
+        },
+        {
+          "url": "https://nono.sh/docs/cli/features/audit.md",
+          "read": "2026-12-26",
+          "says": "every run is recorded by default"
+        },
+        {
+          "url": "https://nono.sh/docs/cli/features/atomic-rollbacks.md",
+          "read": "2026-12-26",
+          "says": "snapshots"
+        },
+        {
+          "url": "https://nono.sh/docs/cli/getting_started/installation.md",
+          "read": "2026-12-26",
+          "says": "Windows (native): not supported"
+        }
+      ],
+      "worth_taking": "a signature over the record's head, checked against a key the reader already has"
+    },
+    {
+      "id": "halo-record",
+      "name": "halo-record",
+      "group": "record",
+      "licence": "Apache-2.0",
+      "release": {
+        "registry": "PyPI",
+        "package": "halo-record",
+        "version": "0.2.47",
+        "date": "2026-11-01"
+      },
+      "cells": {
+        "what it does": "hash-chained records of an agent's actions, a report that checks the chain in the reader's browser, checkpoints at an outside witness, RFC 3161 timestamps",
+        "what it does not": "records what the instrumentation catches; no sandbox"
+      },
+      "sources": [
+        {
+          "url": "https://pypi.org/project/halo-record/",
+          "read": "2026-12-26",
+          "says": "a chain you hold yourself proves records were not edited, relative to a head someone already holds; only checkpoints held outside the operator prove none were removed"
+        }
+      ],
+      "worth_taking": "the report checks itself in the browser"
+    },
+    {
+      "id": "tracekit",
+      "name": "Tracekit",
+      "group": "record",
+      "licence": "MIT",
+      "release": null,
+      "cells": {
+        "what it does": "a signer the agent cannot reach, Ed25519 records in a Merkle tree, checkpoints a witness can sign, a portable bundle and two independent verifiers",
+        "what it does not": "its own test: a signed log alone finds 6 of 8 kinds of tampering, a witness the other two"
+      },
+      "sources": [
+        {
+          "url": "https://arxiv.org/abs/2609.35659",
+          "read": "2026-12-26",
+          "says": "design and measurement, version 2"
+        }
+      ],
+      "worth_taking": "a list of the kinds of tampering, and a test for each",
+      "note": "Not the PyPI package tracekit, which analyses waveforms."
+    },
+    {
+      "id": "sandbox-runtime",
+      "name": "Anthropic sandbox-runtime",
+      "group": "record",
+      "licence": "Apache-2.0",
+      "release": {
+        "registry": "npm",
+        "package": "@anthropic-ai/sandbox-runtime",
+        "version": "0.0.84",
+        "date": "2026-12-18"
+      },
+      "cells": {
+        "what it does": "wraps any command: bubblewrap, Seatbelt, and on Windows a separate local account behind a firewall filter; no network but the hosts named",
+        "what it does not": "a beta research preview, in its own words; no record"
+      },
+      "sources": [
+        {
+          "url": "https://registry.npmjs.org/@anthropic-ai/sandbox-runtime",
+          "read": "2026-12-26",
+          "says": "the package's readme"
+        }
+      ],
+      "worth_taking": "on Windows a separate account and a firewall filter, where our AppContainer stops cargo"
+    },
+    {
+      "id": "sandlock",
+      "name": "Sandlock",
+      "group": "record",
+      "licence": "Apache-2.0",
+      "release": {
+        "registry": "PyPI",
+        "package": "sandlock",
+        "version": "0.9.3",
+        "date": "2026-12-16"
+      },
+      "cells": {
+        "what it does": "Landlock, seccomp and seccomp notification without root or containers, about 5 ms to start; file effects can be undone",
+        "what it does not": "Linux 6.7 or newer only"
+      },
+      "sources": [
+        {
+          "url": "https://arxiv.org/abs/2605.26298",
+          "read": "2026-12-26",
+          "says": "design and timing"
+        },
+        {
+          "url": "https://pypi.org/project/sandlock/",
+          "read": "2026-12-26",
+          "says": "requires Linux 6.7+ with Landlock ABI v6"
+        }
+      ]
+    },
+    {
+      "id": "microsandbox",
+      "name": "microsandbox",
+      "group": "record",
+      "licence": "Apache-2.0",
+      "release": {
+        "registry": "crates.io",
+        "package": "microsandbox",
+        "version": "0.8.7",
+        "date": "2026-12-19"
+      },
+      "cells": {
+        "what it does": "a small virtual machine with a kernel of its own for each program, on the person's own computer; installs on Linux, macOS and Windows",
+        "what it does not": "no agent and no record"
+      },
+      "sources": [
+        {
+          "url": "https://docs.microsandbox.dev/getting-started/introduction",
+          "read": "2026-12-26",
+          "says": "each sandbox is a VM, not a container namespace on the host kernel"
+        }
+      ],
+      "worth_taking": "a kernel of its own for people who need that"
+    },
+    {
+      "id": "inspect",
+      "name": "Inspect AI",
+      "group": "record",
+      "licence": "MIT",
+      "release": {
+        "registry": "PyPI",
+        "package": "inspect-ai",
+        "version": "0.3.298",
+        "date": "2026-12-16"
+      },
+      "cells": {
+        "what it does": "the UK AI Security Institute's framework for evaluating models: tasks, tools, scorers, logs with a viewer, sandboxes",
+        "what it does not": "measures models, does not work for a person; logs can be edited, with provenance for tags and metadata"
+      },
+      "sources": [
+        {
+          "url": "https://inspect.aisi.org.uk/sandboxing.html",
+          "read": "2026-12-26",
+          "says": "sandboxes for tools"
+        },
+        {
+          "url": "https://inspect.aisi.org.uk/eval-logs.html",
+          "read": "2026-12-26",
+          "says": "log format, redaction, edits"
+        }
+      ],
+      "worth_taking": "known log format: a rate measured in it can be read by others"
+    },
+    {
+      "id": "ai-scientist",
+      "name": "AI Scientist, v1 and v2",
+      "group": "research",
+      "licence": "not looked up",
+      "release": null,
+      "cells": {
+        "what it does": "goes from an idea to a written paper on machine-learning questions; v2 searches over experiments as a tree",
+        "what it does not": "aims at a paper, not at a decision a person takes"
+      },
+      "sources": [
+        {
+          "url": "https://arxiv.org/abs/2408.06292",
+          "read": "2026-12-26",
+          "says": "v1"
+        },
+        {
+          "url": "https://arxiv.org/abs/2504.08066",
+          "read": "2026-12-26",
+          "says": "v2"
+        }
+      ]
+    },
+    {
+      "id": "aide",
+      "name": "AIDE",
+      "group": "research",
+      "licence": "MIT",
+      "release": {
+        "registry": "PyPI",
+        "package": "aideml",
+        "version": "0.2.2",
+        "date": "2025-11-05"
+      },
+      "cells": {
+        "what it does": "tree search in the space of programs to improve one score, for machine-learning tasks",
+        "what it does not": "needs a score to climb"
+      },
+      "sources": [
+        {
+          "url": "https://arxiv.org/abs/2502.13138",
+          "read": "2026-12-26",
+          "says": "method"
+        },
+        {
+          "url": "https://pypi.org/project/aideml/",
+          "read": "2026-12-26",
+          "says": "MIT badge"
+        }
+      ],
+      "worth_taking": "tries several repairs and keeps the best by measurement"
+    },
+    {
+      "id": "rd-agent",
+      "name": "RD-Agent",
+      "group": "research",
+      "licence": "MIT",
+      "release": {
+        "registry": "PyPI",
+        "package": "rdagent",
+        "version": "1.0.0",
+        "date": "2026-09-23"
+      },
+      "cells": {
+        "what it does": "proposes and carries out changes to data-science and trading models in a loop; most scenarios run in Docker",
+        "what it does not": "built around scenarios it knows"
+      },
+      "sources": [
+        {
+          "url": "https://pypi.org/project/rdagent/",
+          "read": "2026-12-26",
+          "says": "the package's readme"
+        }
+      ]
+    },
+    {
+      "id": "denario",
+      "name": "Denario",
+      "group": "research",
+      "licence": "GPL-3.0",
+      "release": {
+        "registry": "PyPI",
+        "package": "denario",
+        "version": "1.0.1",
+        "date": "2025-11-04"
+      },
+      "cells": {
+        "what it does": "several agents that help with an idea, a method, results and a paper",
+        "what it does not": "not looked up"
+      },
+      "sources": [
+        {
+          "url": "https://pypi.org/project/denario/",
+          "read": "2026-12-26",
+          "says": "the package's readme"
+        }
+      ]
+    },
+    {
+      "id": "herbie",
+      "name": "Herbie",
+      "group": "numerics",
+      "licence": "not looked up",
+      "release": null,
+      "cells": {
+        "what it does": "finds inaccurate floating-point expressions and rewrites them, with the improvement measured on sampled inputs",
+        "what it does not": "works on expressions given to it, not on a program it cannot see into"
+      },
+      "sources": [
+        {
+          "url": "https://herbie.uwplse.org/",
+          "read": "2026-12-26",
+          "says": "Herbie 2.3 on 28 July; detects inaccurate expressions and finds more accurate ones"
+        },
+        {
+          "url": "https://herbie.uwplse.org/doc/latest/input.html",
+          "read": "2026-12-26",
+          "says": "FPCore input"
+        }
+      ],
+      "worth_taking": "after a boundary is found, offer a better expression",
+      "note": "The packages named herbie on PyPI are another project."
+    },
+    {
+      "id": "verrou",
+      "name": "Verrou",
+      "group": "numerics",
+      "licence": "not looked up",
+      "release": null,
+      "cells": {
+        "what it does": "runs a compiled program under Valgrind with random rounding, and narrows an instability down to functions and lines by delta debugging",
+        "what it does not": "compiled programs under Valgrind; answers for the inputs it was run on"
+      },
+      "sources": [
+        {
+          "url": "https://edf-hpc.github.io/verrou/vr-manual.html",
+          "read": "2026-12-26",
+          "says": "random rounding; verrou_dd_sym, verrou_dd_line"
+        }
+      ],
+      "worth_taking": "random rounding needs no source: a sixth kind of evidence for external programs"
+    },
+    {
+      "id": "fpchecker",
+      "name": "FPChecker",
+      "group": "numerics",
+      "licence": "Apache-2.0",
+      "release": null,
+      "cells": {
+        "what it does": "instruments C and C++ (MPI, OpenMP, CUDA) at compile time and reports infinities, NaN, cancellation and underflow as they happen",
+        "what it does not": "for specific inputs, as its page says"
+      },
+      "sources": [
+        {
+          "url": "https://hpc.llnl.gov/software/development-environment-software/fpchecker",
+          "read": "2026-12-26",
+          "says": "description and licence"
+        }
+      ]
+    },
+    {
+      "id": "openturns",
+      "name": "OpenTURNS with ot-AK",
+      "group": "reliability",
+      "licence": "LGPL",
+      "release": {
+        "registry": "PyPI",
+        "package": "openturns",
+        "version": "1.28",
+        "date": "2026-11-19"
+      },
+      "cells": {
+        "what it does": "reliability methods (FORM, subset simulation and others); ot-AK adds AK-MCS, AK-IS and AK-SS, which spend few evaluations to place a limit state",
+        "what it does not": "wants a limit state given as a function; no evidence channels, no replay archive on the pages read"
+      },
+      "sources": [
+        {
+          "url": "https://openturns.github.io/openturns/latest/theory/theory.html",
+          "read": "2026-12-26",
+          "says": "contents"
+        },
+        {
+          "url": "https://m-balesdent.github.io/otak/master/",
+          "read": "2026-12-26",
+          "says": "AK methods on top of OpenTURNS"
+        }
+      ],
+      "worth_taking": "the published method nearest to our search, ready to be run against it"
+    },
+    {
+      "id": "dakota",
+      "name": "Dakota",
+      "group": "reliability",
+      "licence": "LGPL",
+      "release": null,
+      "cells": {
+        "what it does": "Sandia's toolkit for optimisation, calibration and uncertainty around an external simulation",
+        "what it does not": "not looked up"
+      },
+      "sources": [
+        {
+          "url": "https://dakota.sandia.gov/license/",
+          "read": "2026-12-26",
+          "says": "versions 5.0 and newer: LGPL"
+        }
+      ]
+    },
+    {
+      "id": "uqpy",
+      "name": "UQpy",
+      "group": "reliability",
+      "licence": "MIT",
+      "release": {
+        "registry": "PyPI",
+        "package": "UQpy",
+        "version": "4.2.1",
+        "date": "2025-08-19"
+      },
+      "cells": {
+        "what it does": "uncertainty quantification in Python",
+        "what it does not": "not looked up"
+      },
+      "sources": [
+        {
+          "url": "https://pypi.org/project/UQpy/",
+          "read": "2026-12-26",
+          "says": "package data"
+        }
+      ]
+    },
+    {
+      "id": "salib",
+      "name": "SALib",
+      "group": "reliability",
+      "licence": "MIT",
+      "release": {
+        "registry": "PyPI",
+        "package": "SALib",
+        "version": "1.6.0",
+        "date": "2026-09-19"
+      },
+      "cells": {
+        "what it does": "which inputs matter: Sobol, Morris, FAST and other sensitivity measures",
+        "what it does not": "says which input matters, not where an answer stops being right"
+      },
+      "sources": [
+        {
+          "url": "https://pypi.org/project/SALib/",
+          "read": "2026-12-26",
+          "says": "the package's readme"
+        }
+      ],
+      "worth_taking": "name the input that decides a boundary"
+    },
+    {
+      "id": "psy-taliro",
+      "name": "PSY-TaLiRo",
+      "group": "reliability",
+      "licence": "not in the package data",
+      "release": {
+        "registry": "PyPI",
+        "package": "psy-taliro",
+        "version": "3.2.0",
+        "date": "2026-09-29"
+      },
+      "cells": {
+        "what it does": "searches for a run of a system that breaks a requirement in temporal logic",
+        "what it does not": "needs the requirement written down"
+      },
+      "sources": [
+        {
+          "url": "https://pypi.org/project/psy-taliro/",
+          "read": "2026-12-26",
+          "says": "the package's readme"
+        }
+      ]
+    },
+    {
+      "id": "hypothesis",
+      "name": "Hypothesis",
+      "group": "testing",
+      "licence": "MPL-2.0",
+      "release": {
+        "registry": "PyPI",
+        "package": "hypothesis",
+        "version": "6.179.0",
+        "date": "2026-12-25"
+      },
+      "cells": {
+        "what it does": "makes inputs from a description and shrinks a failing one; `hypothesis write --equivalent` writes a test that two functions agree",
+        "what it does not": "Python; someone has to state the property"
+      },
+      "sources": [
+        {
+          "url": "https://hypothesis.readthedocs.io/en/latest/reference/integrations.html",
+          "read": "2026-12-26",
+          "says": "--equivalent very useful when optimising or refactoring code"
+        }
+      ],
+      "worth_taking": "old and new function as the property: the sweep"
+    },
+    {
+      "id": "crosshair",
+      "name": "CrossHair",
+      "group": "testing",
+      "licence": "MIT",
+      "release": {
+        "registry": "PyPI",
+        "package": "crosshair-tool",
+        "version": "0.0.118",
+        "date": "2026-12-11"
+      },
+      "cells": {
+        "what it does": "`crosshair diffbehavior` searches symbolically for an input on which two versions of a Python function differ",
+        "what it does not": "Python only"
+      },
+      "sources": [
+        {
+          "url": "https://crosshair.readthedocs.io/en/latest/diff_behavior.html",
+          "read": "2026-12-26",
+          "says": "the command and an example"
+        }
+      ],
+      "worth_taking": "one input that separates old from new, already small"
+    },
+    {
+      "id": "mutation",
+      "name": "cargo-mutants, mutmut",
+      "group": "testing",
+      "licence": "MIT; BSD-3-Clause",
+      "release": {
+        "registry": "crates.io",
+        "package": "cargo-mutants",
+        "version": "27.1.0",
+        "date": "2026-06-02"
+      },
+      "cells": {
+        "what it does": "put defects into code and see whether the tests notice",
+        "what it does not": "say something about the tests, not about a change"
+      },
+      "sources": [
+        {
+          "url": "https://crates.io/crates/cargo-mutants",
+          "read": "2026-12-26",
+          "says": "package data"
+        },
+        {
+          "url": "https://pypi.org/project/mutmut/",
+          "read": "2026-12-26",
+          "says": "package data: 3.10.0, BSD-3-Clause"
+        }
+      ]
+    }
+  ]
+}

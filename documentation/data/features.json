@@ -1,0 +1,601 @@
+{
+  "about": "What agents that change code can do, feature by feature, as their own pages describe it on the day given, and where APORIA stands. The table 'features' in documentation/landscape.md is made from this file. Not every agent was looked up for every feature: a name that is missing means nothing.",
+  "checked": "2026-12-26",
+  "features": [
+    {
+      "id": "instructions",
+      "name": "Reads the project's instructions for agents",
+      "others": "`AGENTS.md`: Codex, Gemini CLI, OpenCode, goose, Aider and others; Claude Code",
+      "aporia": "no; the model finds the file or does not",
+      "plan": {
+        "milestone": 2,
+        "issues": [
+          181
+        ]
+      },
+      "sources": [
+        {
+          "url": "https://agents.md/",
+          "read": "2026-12-26",
+          "says": "an open format; lists the agents that support it"
+        },
+        {
+          "url": "https://code.claude.com/docs/en/memory.md",
+          "read": "2026-12-26",
+          "says": "CLAUDE.md, or a repository's AGENTS.md in its place; context and not enforced"
+        }
+      ]
+    },
+    {
+      "id": "check-after-edit",
+      "name": "Checks each edit with the project's own tools",
+      "others": "Aider lints what it edits; OpenCode and Qwen Code can use language servers; Claude Code by hooks",
+      "aporia": "says which names an edit took away and what the documentation says about them; runs no checker",
+      "plan": {
+        "milestone": 1,
+        "issues": [
+          180
+        ]
+      },
+      "sources": [
+        {
+          "url": "https://aider.chat/docs/usage/lint-test.html",
+          "read": "2026-12-26",
+          "says": "by default lints any files it edits; a test command can be given"
+        },
+        {
+          "url": "https://opencode.ai/v1/docs/lsp",
+          "read": "2026-12-26",
+          "says": "diagnostics of language servers as feedback for the agent (documentation of version 1)"
+        },
+        {
+          "url": "https://qwenlm.github.io/qwen-code-docs/en/users/features/lsp/",
+          "read": "2026-12-26",
+          "says": "language servers for definitions, references and diagnostics, once configured"
+        },
+        {
+          "url": "https://code.claude.com/docs/en/hooks-guide.md",
+          "read": "2026-12-26",
+          "says": "commands that always run at a point of the session, such as a formatter after an edit"
+        }
+      ]
+    },
+    {
+      "id": "map",
+      "name": "A map of the code",
+      "others": "Aider: signatures from the whole repository within a token budget",
+      "aporia": "searches text and reads files; scans top-level definitions for its own warnings only",
+      "plan": {
+        "milestone": 2,
+        "issues": [
+          182
+        ]
+      },
+      "sources": [
+        {
+          "url": "https://aider.chat/docs/repomap.html",
+          "read": "2026-12-26",
+          "says": "classes, functions and signatures; 1k tokens by default"
+        }
+      ]
+    },
+    {
+      "id": "notebooks",
+      "name": "Notebooks by cell",
+      "others": "Cline",
+      "aporia": "reads the file as text, pictures and all",
+      "plan": {
+        "milestone": 2,
+        "issues": [
+          183
+        ]
+      },
+      "sources": [
+        {
+          "url": "https://docs.cline.bot/features/jupyter-notebooks.md",
+          "read": "2026-12-26",
+          "says": "edits notebooks with the context of the cells"
+        }
+      ]
+    },
+    {
+      "id": "ignore",
+      "name": "Files the agent must not see",
+      "others": "Gemini CLI: `.geminiignore`; OpenCode asks before a `.env`; Claude Code: a hook can refuse edits of named files",
+      "aporia": "leaves out caches and environments; copies a `.env` like any other file",
+      "plan": {
+        "milestone": 1,
+        "issues": [
+          179
+        ]
+      },
+      "sources": [
+        {
+          "url": "https://geminicli.com/docs/cli/gemini-ignore/",
+          "read": "2026-12-26",
+          "says": "paths in .geminiignore are left out by the tools that support it"
+        },
+        {
+          "url": "https://code.claude.com/docs/en/hooks-guide.md",
+          "read": "2026-12-26",
+          "says": "example: block edits to protected files such as .env"
+        },
+        {
+          "url": "https://opencode.ai/docs/permissions",
+          "read": "2026-12-26",
+          "says": "the base policy allows most things and asks for .env"
+        }
+      ]
+    },
+    {
+      "id": "trust",
+      "name": "What a project's own files may switch on",
+      "others": "Gemini CLI: trusted folders, off by default",
+      "aporia": "a project's files switch nothing on; there is no settings file yet",
+      "plan": {
+        "milestone": 2,
+        "issues": [
+          184
+        ]
+      },
+      "sources": [
+        {
+          "url": "https://geminicli.com/docs/cli/trusted-folders/",
+          "read": "2026-12-26",
+          "says": "asks for approval of a folder before its settings are used; disabled by default"
+        }
+      ]
+    },
+    {
+      "id": "back",
+      "name": "Goes back to an earlier step",
+      "others": "Claude Code, OpenCode, Cline, Gemini CLI, Aider",
+      "aporia": "works in a copy and keeps the originals; no step in between",
+      "plan": {
+        "milestone": 3,
+        "issues": [
+          185
+        ]
+      },
+      "sources": [
+        {
+          "url": "https://code.claude.com/docs/en/checkpointing.md",
+          "read": "2026-12-26",
+          "says": "/rewind restores code, conversation or both"
+        },
+        {
+          "url": "https://opencode.ai/docs/snapshots",
+          "read": "2026-12-26",
+          "says": "/undo and /redo, by snapshots; capture is best effort"
+        },
+        {
+          "url": "https://docs.cline.bot/core-workflows/checkpoints.md",
+          "read": "2026-12-26",
+          "says": "a snapshot after each tool use, in a shadow Git repository"
+        },
+        {
+          "url": "https://geminicli.com/docs/cli/rewind/",
+          "read": "2026-12-26",
+          "says": "/rewind for conversation and, if wanted, files"
+        }
+      ]
+    },
+    {
+      "id": "cost",
+      "name": "Shows tokens, cost and context",
+      "others": "Claude Code, Copilot CLI, OpenHands",
+      "aporia": "no",
+      "plan": {
+        "milestone": 3,
+        "issues": [
+          186
+        ]
+      },
+      "sources": [
+        {
+          "url": "https://code.claude.com/docs/en/headless.md",
+          "read": "2026-12-26",
+          "says": "total_cost_usd and a breakdown per model in the JSON output"
+        },
+        {
+          "url": "https://docs.github.com/en/copilot/concepts/copilot-surfaces/copilot-cli",
+          "read": "2026-12-26",
+          "says": "/context shows token usage in detail"
+        },
+        {
+          "url": "https://docs.openhands.dev/sdk/guides/metrics.md",
+          "read": "2026-12-26",
+          "says": "tokens, cost and latency per call and in all"
+        }
+      ]
+    },
+    {
+      "id": "condense",
+      "name": "Shortens a long conversation without losing the thread",
+      "others": "OpenHands and Copilot CLI: a condensed history",
+      "aporia": "cuts the oldest outputs; the record keeps everything",
+      "plan": {
+        "milestone": 3,
+        "issues": [
+          188
+        ]
+      },
+      "sources": [
+        {
+          "url": "https://docs.openhands.dev/sdk/guides/context-condenser.md",
+          "read": "2026-12-26",
+          "says": "a context condenser for the growing history"
+        },
+        {
+          "url": "https://docs.github.com/en/copilot/concepts/copilot-surfaces/copilot-cli",
+          "read": "2026-12-26",
+          "says": "/compact"
+        }
+      ]
+    },
+    {
+      "id": "local-start",
+      "name": "Sets up a local model for the person",
+      "others": "Cline: recommends, downloads and sets up; OpenCode finds a server",
+      "aporia": "`aporia doctor` finds servers and lists models; the session has to be told",
+      "plan": {
+        "milestone": 2,
+        "issues": [
+          187
+        ]
+      },
+      "sources": [
+        {
+          "url": "https://docs.cline.bot/running-models-locally/overview.md",
+          "read": "2026-12-26",
+          "says": "Ollama, LM Studio or Atomic Chat; recommends models for the hardware"
+        },
+        {
+          "url": "https://opencode.ai/docs/providers",
+          "read": "2026-12-26",
+          "says": "local discovery of Ollama, LM Studio and vLLM"
+        }
+      ]
+    },
+    {
+      "id": "git",
+      "name": "Leaves the change in Git",
+      "others": "Aider: a commit for each edit",
+      "aporia": "a patch, after asking; `git apply` is up to the person",
+      "plan": {
+        "milestone": 3,
+        "issues": [
+          189
+        ]
+      },
+      "sources": [
+        {
+          "url": "https://aider.chat/docs/git.html",
+          "read": "2026-12-26",
+          "says": "commits each change with a message; /undo"
+        }
+      ]
+    },
+    {
+      "id": "review",
+      "name": "A review apart from the author",
+      "others": "Codex CLI, Claude Code; OpenHands has a critic (experimental)",
+      "aporia": "no",
+      "plan": {
+        "milestone": 4,
+        "issues": [
+          193
+        ]
+      },
+      "sources": [
+        {
+          "url": "https://learn.chatgpt.com/docs/codex/cli",
+          "read": "2026-12-26",
+          "says": "a dedicated review with prioritised findings that does not change the files"
+        },
+        {
+          "url": "https://code.claude.com/docs/en/code-review-local.md",
+          "read": "2026-12-26",
+          "says": "runs as a subagent with its own context"
+        },
+        {
+          "url": "https://docs.openhands.dev/openhands/usage/agent-canvas/critic.md",
+          "read": "2026-12-26",
+          "says": "a score for how likely the task is to succeed; experimental"
+        }
+      ]
+    },
+    {
+      "id": "attempts",
+      "name": "Several attempts, compared",
+      "others": "Qwen Code: Agent Arena (experimental); AIDE",
+      "aporia": "no",
+      "plan": {
+        "milestone": 4,
+        "issues": [
+          192
+        ]
+      },
+      "sources": [
+        {
+          "url": "https://qwenlm.github.io/qwen-code-docs/en/users/features/arena/",
+          "read": "2026-12-26",
+          "says": "several models on one task, each in its own worktree; the person selects"
+        },
+        {
+          "url": "https://arxiv.org/abs/2502.13138",
+          "read": "2026-12-26",
+          "says": "tree search over programs for a score"
+        }
+      ]
+    },
+    {
+      "id": "memory",
+      "name": "Carries something over between sessions",
+      "others": "Claude Code: notes it writes itself; Cline: Memory Bank",
+      "aporia": "records stay and can be read; a new session does not use them",
+      "plan": {
+        "milestone": 4,
+        "issues": [
+          194
+        ]
+      },
+      "sources": [
+        {
+          "url": "https://code.claude.com/docs/en/memory.md",
+          "read": "2026-12-26",
+          "says": "auto memory: notes Claude writes itself from corrections and preferences"
+        },
+        {
+          "url": "https://docs.cline.bot/llms.txt",
+          "read": "2026-12-26",
+          "says": "Memory Bank: a structured documentation system for context across sessions"
+        }
+      ]
+    },
+    {
+      "id": "events",
+      "name": "Events and results for programs",
+      "others": "Codex, Claude Code, Qwen Code",
+      "aporia": "exit statuses, and a JSON file at the end",
+      "plan": {
+        "milestone": 5,
+        "issues": [
+          195
+        ]
+      },
+      "sources": [
+        {
+          "url": "https://learn.chatgpt.com/docs/non-interactive-mode",
+          "read": "2026-12-26",
+          "says": "codex exec --json: one event per line; --output-schema for the answer"
+        },
+        {
+          "url": "https://code.claude.com/docs/en/headless.md",
+          "read": "2026-12-26",
+          "says": "JSON and streamed JSON output"
+        },
+        {
+          "url": "https://qwenlm.github.io/qwen-code-docs/en/users/features/structured-output/",
+          "read": "2026-12-26",
+          "says": "--json-schema"
+        }
+      ]
+    },
+    {
+      "id": "editor",
+      "name": "Works in editors",
+      "others": "through the Agent Client Protocol: OpenCode, goose, Gemini CLI, Qwen Code, Cline, OpenHands; Codex and Claude by adapters",
+      "aporia": "no",
+      "plan": {
+        "milestone": 5,
+        "issues": [
+          196
+        ]
+      },
+      "sources": [
+        {
+          "url": "https://agentclientprotocol.com/get-started/agents",
+          "read": "2026-12-26",
+          "says": "the list of agents and how each is started"
+        }
+      ]
+    },
+    {
+      "id": "mcp",
+      "name": "Uses tools over MCP",
+      "others": "Codex, Claude Code, Gemini CLI, Qwen Code, OpenCode, goose, Cline, OpenHands",
+      "aporia": "no",
+      "plan": {
+        "milestone": 5,
+        "issues": [
+          197,
+          198
+        ]
+      },
+      "sources": [
+        {
+          "url": "https://modelcontextprotocol.io/docs/2026-07-28/getting-started/intro",
+          "read": "2026-12-26",
+          "says": "an open standard for connecting AI applications to external systems"
+        },
+        {
+          "url": "https://opencode.ai/docs/mcp-servers",
+          "read": "2026-12-26",
+          "says": "local and remote servers; notes that their tools consume context"
+        },
+        {
+          "url": "https://learn.chatgpt.com/docs/codex/cli",
+          "read": "2026-12-26",
+          "says": "add local or remote MCP servers"
+        },
+        {
+          "url": "https://geminicli.com/docs/",
+          "read": "2026-12-26",
+          "says": "MCP servers"
+        },
+        {
+          "url": "https://qwenlm.github.io/qwen-code-docs/en/users/overview/",
+          "read": "2026-12-26",
+          "says": "MCP is a page of its own among the features"
+        }
+      ]
+    },
+    {
+      "id": "skills",
+      "name": "Procedures a person can add",
+      "others": "`SKILL.md`: Claude Code, Codex, Gemini CLI, Qwen Code, OpenCode, goose, Cline, OpenHands",
+      "aporia": "no",
+      "plan": {
+        "milestone": 5,
+        "issues": [
+          199
+        ]
+      },
+      "sources": [
+        {
+          "url": "https://agentskills.io/home",
+          "read": "2026-12-26",
+          "says": "a folder with a SKILL.md; an open format"
+        },
+        {
+          "url": "https://opencode.ai/docs/skills",
+          "read": "2026-12-26",
+          "says": "loads a skill's instructions when it is relevant"
+        },
+        {
+          "url": "https://learn.chatgpt.com/docs/codex/cli",
+          "read": "2026-12-26",
+          "says": "package repeatable instructions as skills"
+        },
+        {
+          "url": "https://geminicli.com/docs/",
+          "read": "2026-12-26",
+          "says": "Agent Skills"
+        },
+        {
+          "url": "https://docs.cline.bot/llms.txt",
+          "read": "2026-12-26",
+          "says": "Skills"
+        },
+        {
+          "url": "https://docs.openhands.dev/llms.txt",
+          "read": "2026-12-26",
+          "says": "Skills"
+        },
+        {
+          "url": "https://goose-docs.ai/llms.txt",
+          "read": "2026-12-26",
+          "says": "Skills"
+        }
+      ]
+    },
+    {
+      "id": "web",
+      "name": "Searches the web",
+      "others": "Codex, Gemini CLI, OpenCode",
+      "aporia": "no; programs can be given named hosts",
+      "plan": {
+        "milestone": 5,
+        "issues": [
+          198
+        ]
+      },
+      "sources": [
+        {
+          "url": "https://learn.chatgpt.com/docs/codex/cli",
+          "read": "2026-12-26",
+          "says": "a run can be switched to live web search"
+        },
+        {
+          "url": "https://geminicli.com/docs/",
+          "read": "2026-12-26",
+          "says": "web search and fetch"
+        },
+        {
+          "url": "https://opencode.ai/docs/llms.txt",
+          "read": "2026-12-26",
+          "says": "web search"
+        }
+      ]
+    },
+    {
+      "id": "teams",
+      "name": "Agents that hand work to agents",
+      "others": "Codex, Claude Code, Qwen Code, Gemini CLI, Cline",
+      "aporia": "no",
+      "plan": {
+        "not_planned": "one local model on one computer gains nothing from it"
+      },
+      "sources": [
+        {
+          "url": "https://learn.chatgpt.com/docs/codex/cli",
+          "read": "2026-12-26",
+          "says": "delegates to specialised agents"
+        },
+        {
+          "url": "https://code.claude.com/docs/llms.txt",
+          "read": "2026-12-26",
+          "says": "subagents"
+        },
+        {
+          "url": "https://qwenlm.github.io/qwen-code-docs/en/users/overview/",
+          "read": "2026-12-26",
+          "says": "subagents"
+        },
+        {
+          "url": "https://geminicli.com/docs/",
+          "read": "2026-12-26",
+          "says": "subagents"
+        },
+        {
+          "url": "https://docs.cline.bot/llms.txt",
+          "read": "2026-12-26",
+          "says": "subagents and agent teams"
+        }
+      ]
+    },
+    {
+      "id": "away",
+      "name": "Schedules, chat connectors, control of a browser",
+      "others": "Claude Code, Qwen Code, Cline (schedules and connectors)",
+      "aporia": "no",
+      "plan": {
+        "not_planned": "does not make an answer easier to check"
+      },
+      "sources": [
+        {
+          "url": "https://code.claude.com/docs/llms.txt",
+          "read": "2026-12-26",
+          "says": "scheduled tasks, Chrome, Slack"
+        },
+        {
+          "url": "https://qwenlm.github.io/qwen-code-docs/en/users/overview/",
+          "read": "2026-12-26",
+          "says": "scheduled tasks, channels, browser use"
+        },
+        {
+          "url": "https://docs.cline.bot/llms.txt",
+          "read": "2026-12-26",
+          "says": "cron schedules; Telegram, Slack and others"
+        }
+      ]
+    },
+    {
+      "id": "goal",
+      "name": "Keeps going until a condition holds",
+      "others": "Claude Code: `/goal`, judged by a model",
+      "aporia": "goes on by itself; an experiment can be finished only with recorded evidence",
+      "plan": {
+        "here": true
+      },
+      "sources": [
+        {
+          "url": "https://code.claude.com/docs/en/goal.md",
+          "read": "2026-12-26",
+          "says": "after each turn a model checks whether the condition holds"
+        }
+      ]
+    }
+  ]
+}

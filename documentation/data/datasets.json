@@ -1,0 +1,116 @@
+{
+  "about": "Datasets that could measure APORIA. Sizes and licences are those of the dataset's own card, or of the server that holds it, on the day given.",
+  "checked": "2026-12-26",
+  "datasets": [
+    {
+      "id": "humanevalpack",
+      "name": "HumanEvalPack",
+      "size": "984 defects: 164 in each of six languages",
+      "licence": "MIT",
+      "what": "small functions with a defect put in by a person, and tests",
+      "use": "used: 164 Python defects for the sweep",
+      "url": "https://huggingface.co/datasets/bigcode/humanevalpack",
+      "state": "in the repository"
+    },
+    {
+      "id": "swe-bench-verified",
+      "name": "SWE-bench Verified",
+      "size": "500 rows",
+      "licence": "not stated on the card",
+      "what": "real issues of 12 Python projects",
+      "use": "a rate others can compare; every task wants a container image",
+      "url": "https://huggingface.co/datasets/SWE-bench/SWE-bench_Verified",
+      "state": "linked"
+    },
+    {
+      "id": "swe-bench-live",
+      "name": "SWE-bench Live",
+      "size": "3,688 rows",
+      "licence": "MIT",
+      "what": "newer issues, so less likely to be in a model's training",
+      "use": "the better choice for a rate",
+      "url": "https://huggingface.co/datasets/SWE-bench-Live/SWE-bench-Live",
+      "state": "candidate"
+    },
+    {
+      "id": "swe-bench-pro",
+      "name": "SWE-bench Pro",
+      "size": "1,424 rows",
+      "licence": "tooling MIT, tasks under their projects' licences",
+      "what": "longer tasks in several languages",
+      "use": "beyond a model on four processor cores",
+      "url": "https://huggingface.co/datasets/ScaleAI/SWE-bench_Pro",
+      "state": "linked"
+    },
+    {
+      "id": "swe-rebench",
+      "name": "SWE-rebench",
+      "size": "27,878 rows",
+      "licence": "CC-BY-4.0",
+      "what": "issues collected by machine",
+      "use": "too many to run here; a sample would do",
+      "url": "https://huggingface.co/datasets/nebius/SWE-rebench",
+      "state": "linked"
+    },
+    {
+      "id": "pbt-bench",
+      "name": "PBT-Bench",
+      "size": "100 problems, 365 defects, 40 libraries",
+      "licence": "CC-BY-4.0",
+      "what": "defects that go against the documentation, with 4,800 recorded runs",
+      "use": "whether quoting the documentation (#166) helps",
+      "url": "https://huggingface.co/datasets/pbtbench-team/pbt-bench",
+      "state": "candidate"
+    },
+    {
+      "id": "scicode",
+      "name": "SciCode",
+      "size": "80 rows",
+      "licence": "Apache-2.0",
+      "what": "problems from science, to be programmed",
+      "use": "writes code; does not check it",
+      "url": "https://huggingface.co/datasets/SciCode1/SciCode",
+      "state": "linked"
+    },
+    {
+      "id": "scienceagentbench",
+      "name": "ScienceAgentBench",
+      "size": "102 rows",
+      "licence": "CC-BY-4.0",
+      "what": "data-driven tasks from papers",
+      "use": "near the use we aim at; 12 defects confirmed by its authors (arXiv 2604.24955)",
+      "url": "https://huggingface.co/datasets/osunlp/ScienceAgentBench",
+      "state": "candidate"
+    },
+    {
+      "id": "core-bench",
+      "name": "CORE-Bench",
+      "size": "270 tasks",
+      "licence": "MIT",
+      "what": "repeat the result of a paper from its code",
+      "use": "near the use we aim at; large environments",
+      "url": "https://huggingface.co/datasets/siegelz/core-bench",
+      "state": "candidate"
+    },
+    {
+      "id": "quixbugs",
+      "name": "QuixBugs",
+      "size": "40 rows in this copy",
+      "licence": "not stated on the card",
+      "what": "classic algorithms with a defect in one line",
+      "use": "ask the licence first",
+      "url": "https://huggingface.co/datasets/Muennighoff/quixbugs",
+      "state": "linked"
+    },
+    {
+      "id": "fpbench",
+      "name": "FPBench",
+      "size": "not counted",
+      "licence": "not confirmed",
+      "what": "floating-point kernels in one format",
+      "use": "numerical defects we did not write; the licence could not be read from here",
+      "url": "https://fpbench.org/",
+      "state": "linked"
+    }
+  ]
+}

@@ -42,7 +42,7 @@ test double, not a model. What each leaves open for the backlog: non-uniform gri
 differ as the sample grows; a window that contains `NaN` (the sort panics).
 
 **Windows:** the demonstrations run there with `--allow-degraded-sandbox`, because toolchains such as `cargo` and `node` do not run
-inside the Windows container yet ([roadmap](../../documentation/roadmap.md)).
+inside the Windows container yet ([what works today](../../documentation/status.md)).
 
 ## Running one
 

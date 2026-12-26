@@ -70,7 +70,7 @@ expansion put to the person again. The recorded isolation config gains `ask_netw
 and `allow_network` is optional on read, so every older record reads as it ran.
 
 **What it does not do.** Narrow the network: the grant is still the host's whole network. Per-host
-filtering is the roadmap's item 5 and needs a proxy, which is a different project.
+filtering needs a proxy, which was a different project and has been built since (`--allow-host`).
 
 ## D5. Readers of untrusted input get a deterministic mutation test (2026-12)
 
@@ -242,3 +242,37 @@ does). A change that is put back needs nothing run.
 
 **Why not judge the summary's text.** Whether a sentence agrees with a traceback is a comprehension problem, and
 the thing that would judge it is the thing being judged. The order of two recorded facts is not.
+
+## Look at the field first, and measure an idea before building it
+
+**What was found.** Reading the pages of thirty-three tools and thirty-four papers ([the field](landscape.md),
+[related research](related-research.md)) turned up our own ideas under other names. Running a check on the original
+files too (#162) had been published in July 2026, with measurements. The hash-chained record exists three times,
+signed or with a witness.
+
+**Decision.** The comparison is kept as data, each entry with the page it is from and the day it was read, and the tables are made
+from it. "Not looked up" is written where nothing was looked up. A comparison in which we win every row would be worth
+nothing, and one from memory less.
+
+**An idea is measured before it is built** when it can be. The roadmap has an item to show what else a
+change altered. Before writing any of it, 163 functions with a known defect were used to ask how much it would show
+that a documented example does not ([change-sweep](../software/research/change-sweep/README.md)). It is worth building,
+and the measurement gave a rule that nobody had thought of: most of the misses had only an empty list or an empty text
+as their example, so the program has to say "nothing to vary" and must not say "no difference".
+
+**What it does not decide.** The defects were put in by hand and are plain. Whether the sweep would have helped the
+model in runs 32 and 35 is not known, and the published result says that telling the model may change little. It is
+for the person who reads the report.
+
+## A roadmap in the order of what a wrong answer costs
+
+**What was there.** Four lists beside each other, finished and open items mixed, and hardly anything about daily use.
+
+**Decision.** What is finished moved to [a page of its own](status.md). What is open is in five milestones, each with a
+last line that can be tested. They are ordered by what goes wrong without them: first the answer that looks right and is
+not, then the time lost on finding things out, then the person who cannot step in, then experiments, and last the ways to
+reach the program from elsewhere. Features that other agents have were taken in where they serve one of those, and are
+left out where they do not; [feature by feature](landscape.md#feature-by-feature) says which.
+
+**What the comparison turned up in our own program.** Asking who protects a `.env` led to trying it here: the file is
+copied, the model can read it, and its text goes to the model server (#179). It is the first item for that reason.

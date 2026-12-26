@@ -137,6 +137,7 @@ and every call passes host validation before anything runs.
 | inspection | `list_files`, `search_files`, `search_text`, `read_file`, `read_file_range` |
 | discovery | `inspect_project`, `inspect_dependencies`, `inspect_configuration`, `inspect_test_structure`, `inspect_experiment_files` |
 | source | `source_git` — head, status, diff and log from the original project, with fixed read-only commands |
+| change | `write_file`, `edit_file`, `delete_file`, `revert_file` — in the workspace copy only, and only when the approved scope allows writing |
 | execution | `run_command` — an approved program, by bare name, in the workspace, with a timeout, a minimal environment, bounded output and declared artefacts |
 | instrument | `instrument_run` — the Trust Atlas, still a separate process with its archive contract |
 | results | `read_results`, `compare_results` — a result file, and the differences between two of them |

@@ -96,7 +96,7 @@ longer accepted:
 ![A recording: a report is verified, one word in it is replaced with sed, and aporia agent report refuses it because its hash is not the recorded one](documentation/media/tamper.gif)
 
 [Architecture](documentation/architecture.md) ·
-[what the sandbox enforces on each system](documentation/roadmap.md#2-execution-security-what-a-program-the-model-starts-can-and-cannot-do)
+[what the sandbox enforces on each system](documentation/status.md#execution-security-what-a-program-the-model-starts-can-and-cannot-do)
 
 ## What to expect
 
@@ -107,6 +107,8 @@ longer accepted:
   four. The other two changes broke something else, and the model reported both as successes. That is one or two runs of
   each, not a success rate, and each took from 44 minutes to four hours.
   [Every run is written up](documentation/live-model.md), the failures too.
+- **There are bigger tools for most of this.** [The field](documentation/landscape.md) compares APORIA with thirty-three
+  others: what they do better, and what we found nowhere else.
 - **"Exited 0" is not "correct".** The host says what was run after a change, how it ended, and what the same command did
   with the original files. Read the diff.
 - **The sandbox is strongest on Linux.** macOS has a narrower one. On Windows, toolchains do not run inside it

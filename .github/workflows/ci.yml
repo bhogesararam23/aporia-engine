@@ -125,7 +125,7 @@ jobs:
         run: cargo test --release -p aporia-sandbox --test appcontainer --no-fail-fast -- --nocapture
 
   # Targets nobody runs on yet, type-checked so that a change cannot quietly break them. This is a
-  # check, not a test: nothing here is claimed to *work* on these targets (see the roadmap, section 3).
+  # check, not a test: nothing here is claimed to *work* on these targets (see documentation/status.md).
   # The two crates with an HTTPS provider (`aporia-agent`, `aporia-cli`) need the target's OpenSSL through
   # `native-tls` and are only checked where that is available (Windows ARM64 uses the system TLS).
   portability:
