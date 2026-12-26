@@ -106,6 +106,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "aporia-proof"
+version = "0.1.0"
+dependencies = [
+ "aporia-dsl",
+ "aporia-ir",
+ "aporia-numerics",
+ "aporia-runtime",
+]
+
+[[package]]
 name = "aporia-properties"
 version = "0.1.0"
 dependencies = [
