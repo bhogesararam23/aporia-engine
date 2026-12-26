@@ -213,6 +213,33 @@ monotonicity, scaling as a power, symmetry, conservation within a tolerance, a L
 are checked as dimension *and* exact SI scale, so `km^2/h^2 / (m/s^2)` compared against a bare zero is
 rejected before anything executes.
 
+**Units** are those of the International System of Units, by symbol or by name: the seven base units (`s`, `m`, `kg`,
+`A`, `K`, `mol`, `cd`) and the units with special names (`rad`, `sr`, `Hz`, `N`, `Pa`, `J`, `W`, `C`, `V`, `F`, `ohm`,
+`S`, `Wb`, `T`, `H`, `lm`, `lx`, `Bq`, `Gy`, `Sv`, `kat`). The degree Celsius is refused, because converting it needs an
+offset: work in kelvin. Common multiples (`km`, `mm`, `g`, `ms` and so on) and some units accepted beside the SI (`min`,
+`h`, `day`, `L`, `t`, `eV`, `au`, `deg`) are there too; other prefixes are written out, as `1000 * N`.
+
+**Constants** without a unit are `pi`, `tau`, `e` (Euler's number), `sqrt2` and `inf`. These constants of nature bring
+their unit, and their values are exact by definition ([SI Brochure](https://www.bipm.org/en/publications/si-brochure),
+9th edition):
+
+| name | value | unit |
+|---|---|---|
+| `caesium_frequency` | 9 192 631 770 | Hz |
+| `speed_of_light` | 299 792 458 | m/s |
+| `planck_constant` | 6.626 070 15 × 10⁻³⁴ | J s |
+| `elementary_charge` | 1.602 176 634 × 10⁻¹⁹ | C |
+| `boltzmann_constant` | 1.380 649 × 10⁻²³ | J/K |
+| `avogadro_constant` | 6.022 140 76 × 10²³ | 1/mol |
+| `luminous_efficacy` | 683 | lm/W |
+| `reduced_planck_constant` | `planck_constant` / 2π | J s |
+| `molar_gas_constant` | `avogadro_constant` × `boltzmann_constant` | J/(mol K) |
+| `faraday_constant` | `avogadro_constant` × `elementary_charge` | C/mol |
+| `stefan_boltzmann_constant` | 2π⁵k⁴ / (15h³c²) | W/(m² K⁴) |
+
+Newton's constant of gravitation is measured and not exact, so a model writes the value it means. A name that the model
+declares itself means what the model says, also when it is spelled like one of these.
+
 ## Proofs instead of samples
 
 `aporia run` evaluates a model at some hundreds of points. Whatever lies between them is an inference. `aporia prove`

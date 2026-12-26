@@ -4,6 +4,9 @@
 //! and can it be folded into a constant — so the parser, the checker and the lowering all agree
 //! without repeating themselves.
 
+use crate::units::Unit;
+use aporia_ir::Dimension;
+
 /// A builtin and how it is called.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Func {
@@ -215,6 +218,62 @@ pub const NAMED_CONSTANTS: &[(&str, f64)] = &[
     ("inf", f64::INFINITY),
 ];
 
+/// A constant of nature: its name, its value in coherent SI units, and the whole exponents of its
+/// dimension in metre, kilogram, second, ampere, kelvin, mole and candela.
+type Physical = (&'static str, f64, [i8; 7]);
+
+/// Constants of nature whose value is exact by definition.
+///
+/// The first seven define the International System of Units (SI Brochure, 9th edition, section 2.2);
+/// the others follow from them. A constant that is measured, such as Newton's constant of
+/// gravitation, has an uncertainty and is not here: a model writes the value it means.
+pub const PHYSICAL_CONSTANTS: &[Physical] = &[
+    // The hyperfine transition frequency of caesium 133.
+    ("caesium_frequency", 9_192_631_770.0, [0, 0, -1, 0, 0, 0, 0]),
+    ("speed_of_light", 299_792_458.0, [1, 0, -1, 0, 0, 0, 0]),
+    ("planck_constant", 6.626_070_15e-34, [2, 1, -1, 0, 0, 0, 0]),
+    (
+        "elementary_charge",
+        1.602_176_634e-19,
+        [0, 0, 1, 1, 0, 0, 0],
+    ),
+    ("boltzmann_constant", 1.380_649e-23, [2, 1, -2, 0, -1, 0, 0]),
+    ("avogadro_constant", 6.022_140_76e23, [0, 0, 0, 0, 0, -1, 0]),
+    // Lumens per watt, for light of 540 THz.
+    ("luminous_efficacy", 683.0, [-2, -1, 3, 0, 0, 0, 1]),
+    // Planck's constant over 2 pi.
+    (
+        "reduced_planck_constant",
+        1.054_571_817_646_156_5e-34,
+        [2, 1, -1, 0, 0, 0, 0],
+    ),
+    // Avogadro's constant times Boltzmann's constant, and times the elementary charge.
+    (
+        "molar_gas_constant",
+        8.314_462_618_153_24,
+        [2, 1, -2, 0, -1, -1, 0],
+    ),
+    (
+        "faraday_constant",
+        96_485.332_123_310_01,
+        [0, 0, 1, 1, 0, -1, 0],
+    ),
+    // 2 pi^5 k^4 / (15 h^3 c^2).
+    (
+        "stefan_boltzmann_constant",
+        5.670_374_419_184_429e-8,
+        [0, 1, -3, 0, -4, 0, 0],
+    ),
+];
+
+/// A constant of nature, with its unit.
+#[must_use]
+pub fn physical_constant(name: &str) -> Option<(f64, Unit)> {
+    let (_, value, exponents) = PHYSICAL_CONSTANTS.iter().find(|(n, ..)| *n == name)?;
+    let doubled = exponents.map(|e| e * 2);
+    Some((*value, Unit::si(Dimension::from_halves(doubled))))
+}
+
 #[must_use]
 pub fn named_constant(name: &str) -> Option<f64> {
     NAMED_CONSTANTS
@@ -226,6 +285,7 @@ pub fn named_constant(name: &str) -> Option<f64> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::units;
 
     #[test]
     fn every_function_name_is_unique_and_usable() {
@@ -236,6 +296,50 @@ mod tests {
                 assert_ne!(a.name, b.name, "duplicate builtin");
             }
         }
+    }
+
+    #[test]
+    fn the_constants_that_follow_from_others_are_what_they_follow_from() {
+        let of = |name: &str| physical_constant(name).unwrap_or_else(|| panic!("{name}"));
+        let near = |(a, u): (f64, Unit), (b, v): (f64, Unit), name: &str| {
+            assert!(((a - b) / a).abs() < 1e-15, "{name}: {a} and {b}");
+            assert_eq!(u.dim, v.dim, "{name}");
+        };
+        let times = |(a, u): (f64, Unit), (b, v): (f64, Unit)| (a * b, u.mul(&v));
+        let (h, hu) = of("planck_constant");
+        near(
+            of("reduced_planck_constant"),
+            (h / std::f64::consts::TAU, hu),
+            "reduced",
+        );
+        let n = of("avogadro_constant");
+        near(
+            of("molar_gas_constant"),
+            times(n, of("boltzmann_constant")),
+            "gas",
+        );
+        near(
+            of("faraday_constant"),
+            times(n, of("elementary_charge")),
+            "faraday",
+        );
+        let ((k, ku), (c, cu)) = (of("boltzmann_constant"), of("speed_of_light"));
+        near(
+            of("stefan_boltzmann_constant"),
+            (
+                2.0 * std::f64::consts::PI.powi(5) * k.powi(4) / (15.0 * h.powi(3) * c * c),
+                ku.pow(4).div(&hu.pow(3).mul(&cu.pow(2))),
+            ),
+            "Stefan-Boltzmann",
+        );
+        // And the units are the ones they are usually written in.
+        let unit = |name: &str| units::lookup(name).unwrap();
+        assert_eq!(of("elementary_charge").1.dim, unit("C").dim);
+        assert_eq!(of("planck_constant").1.dim, unit("J").mul(&unit("s")).dim);
+        assert_eq!(
+            of("luminous_efficacy").1.dim,
+            unit("lm").div(&unit("W")).dim
+        );
     }
 
     #[test]

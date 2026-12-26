@@ -9,6 +9,10 @@ those are read later, possibly by another build.
 
 ### Changed behaviour you can see
 
+- **All units of the SI, and its constants.** The language knew 14 of the 22 units with special names and five of the seven
+  base units. All are there now (the degree Celsius is refused with the reason), with a test against the table of the SI
+  Brochure. Eleven constants of nature that are exact by definition, such as `speed_of_light` and `planck_constant`,
+  can be used by name and [bring their unit](documentation/instrument.md#a-model-looks-like-this).
 - **A name that a model declares is never read as a constant** (#232). In a range, a tolerance or a scaling exponent, a
   model's own `e` was silently taken for 2.718281828459045, so its rule was checked against a number that nobody wrote.
   That is an error now, which says why.

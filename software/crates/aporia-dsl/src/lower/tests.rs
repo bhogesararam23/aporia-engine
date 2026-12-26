@@ -528,3 +528,19 @@ fn a_declared_name_does_not_adopt_a_unit_as_a_number_does() {
                 require y <= pi\n}\n";
     assert!(!expect_errors(text).is_empty());
 }
+
+#[test]
+fn a_constant_of_nature_brings_its_unit() {
+    ok(
+        "model photon \"\" {\n input frequency : Hz in [1e14, 1e15]\n let energy = planck_constant * frequency\n \
+         let mass = energy / speed_of_light ^ 2\n let limit : J = 1e-18\n require energy <= limit\n \
+         check monotone_up(mass wrt frequency)\n}\n",
+    );
+    let msgs = expect_errors(
+        "model m \"\" {\n input v : m/s in [1, 2]\n let y = v + planck_constant\n}\n",
+    );
+    assert!(!msgs.is_empty());
+    let msgs =
+        expect_errors("model m \"\" {\n input v : m/s in [0, speed_of_light]\n let y = v\n}\n");
+    assert!(msgs.iter().any(|m| m.contains("has a unit")), "{msgs:?}");
+}
