@@ -1,0 +1,6 @@
+[
+ {"inputs without a difference": 10, "changes asked, in 6 runs": 864, "silent so far": 128, "the rule says at most": 0.3, "more than that differed later": 6, "of all asked": 0.0069, "silent to the end, though each is a defect": 33},
+ {"inputs without a difference": 30, "changes asked, in 6 runs": 862, "silent so far": 79, "the rule says at most": 0.1, "more than that differed later": 3, "of all asked": 0.0035, "silent to the end, though each is a defect": 33},
+ {"inputs without a difference": 100, "changes asked, in 6 runs": 857, "silent so far": 47, "the rule says at most": 0.03, "more than that differed later": 3, "of all asked": 0.0035, "silent to the end, though each is a defect": 33},
+ {"inputs without a difference": 300, "changes asked, in 6 runs": 848, "silent so far": 36, "the rule says at most": 0.01, "more than that differed later": 2, "of all asked": 0.0024, "silent to the end, though each is a defect": 33}
+]
