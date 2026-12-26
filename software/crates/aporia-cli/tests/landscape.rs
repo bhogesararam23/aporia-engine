@@ -130,7 +130,7 @@ fn link(issue: u64) -> String {
     format!("[#{issue}]({ISSUES}/{issue})")
 }
 
-/// The milestone and the issue of an idea, or nothing when it is left out.
+/// The milestone and the issue of an idea, or nothing when it is left out or done.
 fn place(idea: &Json) -> Option<(u64, u64)> {
     let plan = idea.get("plan").expect("plan");
     let milestone = plan.get("milestone").and_then(Json::as_u64)?;
@@ -160,7 +160,10 @@ fn ideas(kind: &str) -> String {
                 format!("{milestone}: {}", link(issue))
             } else {
                 let plan = idea.get("plan").expect("plan");
-                format!("left out: {}", text(plan, "left_out"))
+                match plan.get("done").and_then(Json::as_u64) {
+                    Some(issue) => format!("done: {}", link(issue)),
+                    None => format!("left out: {}", text(plan, "left_out")),
+                }
             };
             let sources: Vec<String> = list(idea, "sources")
                 .iter()

@@ -1,7 +1,8 @@
 # The frontier: on paper, and hardly anywhere else
 
 Things that would make an answer worth more than it is today, and that we found in no product as they are described
-here: [new ideas](#the-ideas), and [old results that hardly anybody uses](#proven-and-hardly-used). What the tools *do*
+here: [new ideas](#the-ideas), [old results that hardly anybody uses](#proven-and-hardly-used), and [two or three of them put
+together](#put-together). What the tools *do*
 have is in [the field](landscape.md); the papers are in [related research](related-research.md#papers).
 
 **How to read "not found".** It means: not found by the searches at the end of this page, made on 26 December 2026. It does
@@ -21,6 +22,8 @@ corrected.
    run again.
 5. **Use what was proved.** An agent looks at noisy numbers again and again, asks the same test data hundreds of times and
    says "it converges". For each of these somebody showed long ago how one is fooled, and how not.
+6. **Borrow from people who were fooled before.** Forensic labs, airports, psychology and particle physics each have a
+   procedure against fooling oneself. Put beside a program that compares two versions, several become a line in a report.
 
 The combination of an agent with a comparison of two versions *and* an instrument for boundaries is what makes the first
 and the last of these natural here.
@@ -76,6 +79,30 @@ here](../software/research/proven/README.md) before anything was planned, and no
 
 <!-- end of table -->
 
+## Put together
+
+Here the parts are known and the combination is what we did not find. The left column says what it is for, the second what
+was put together. Six could be [tried here](../software/research/combined/README.md), one of them with two local models.
+
+<!-- table: ideas: combined -->
+
+| idea | on paper | nearest that exists | measured here | next |
+|---|---|---|---|---|
+| One example of each kind of difference | comparing two versions + grouping crashes by the path that led there ([1](https://arxiv.org/abs/2503.18597), [2](https://arxiv.org/abs/2306.06956)) | Testora asks a model which differences were meant | a person who looks at five examples sees a broken result in 77 to 80% of the hard cases, and in 12 to 30% with examples in any order | done: [#222](https://github.com/bhogesararam23/aporia-engine/issues/222) |
+| The program's own rounding decides what counts as a difference | comparing two versions + rounding each operation a little differently (Parker 1997) ([1](https://arxiv.org/abs/1509.01347), [2](https://arxiv.org/abs/2112.11508)) | Verificarlo and PyTracer measure the rounding; none found that uses it to sort the differences a change made | without a tolerance to choose: all of 12 mistakes found, and 2 of 13 harmless rewrites called different; with 1e-9 it is 9 and 2 | 1: [#223](https://github.com/bhogesararam23/aporia-engine/issues/223) |
+| A plan names what would sink it, and that is checked first | the premortem + asking for assumptions + cheapest experiment first ([1](https://arxiv.org/abs/2601.18033), [2](https://arxiv.org/abs/2407.13717), [3](https://arxiv.org/abs/2603.14225)) | plans that a person reads and approves | no; to be measured before it is built | 3: [#229](https://github.com/bhogesararam23/aporia-engine/issues/229) |
+| A session cannot end quietly on a result that contradicts it | predictions kept by the host + a checklist whose items need an answer ([1](https://arxiv.org/abs/2604.18805), [2](https://arxiv.org/abs/2609.33446), [3](https://arxiv.org/abs/2612.15554)) | HESP, a controller for security alerts that accepts only verdicts backed by evidence | no | 4: [#227](https://github.com/bhogesararam23/aporia-engine/issues/227) |
+| A conclusion, with the choices it depends on | multiverse analysis from psychology + a parameter sweep + a rule in words ([1](https://arxiv.org/abs/2607.01507), [2](https://arxiv.org/abs/2602.18710), [3](https://neurips.cc/virtual/2026/156553)) | Branchpoint forks a running analysis; a value for how unusual a path is (2026) | with nothing to find, the best of 24 ways to analyse finds something in 19% of the studies, one way in 5% | 4: [#225](https://github.com/bhogesararam23/aporia-engine/issues/225) |
+| One question that decides between several attempts | several attempts + an input on which they differ + a question with a concrete input ([1](https://arxiv.org/abs/2208.05950), [2](https://arxiv.org/abs/2404.10100), [3](https://arxiv.org/abs/2606.20158)) | TiCoder, for writing new functions | one question is enough in 47 to 48% of the cases, and in 27 to 28% with any input that differs | 4: [#224](https://github.com/bhogesararam23/aporia-engine/issues/224) |
+| Seeds that nobody chose | a challenge made from a hash of what was fixed (Fiat and Shamir 1986) + predictions kept by the host + sealed data ([1](https://arxiv.org/abs/2611.09889), [2](https://csrc.nist.gov/projects/interoperable-randomness-beacons)) | SciCheck chooses the parts to check after the commitment | no | 4: [#228](https://github.com/bhogesararam23/aporia-engine/issues/228) |
+| A failed idea keeps its check, and gets a second chance | dead ends of a lab notebook + measurements that can be repeated + running what a change touches ([1](https://arxiv.org/abs/2606.12329), [2](https://github.blog/ai-and-ml/github-copilot/building-an-agentic-memory-system-for-github-copilot/), [3](https://arxiv.org/abs/2611.19359)) | projectmem warns before a file is edited; Copilot checks the lines a note cites | no | 5: [#226](https://github.com/bhogesararam23/aporia-engine/issues/226) |
+| The one who judges is not told whose work it is | blind analysis in physics and medicine + unmasking in steps from forensics + a second reader ([1](https://nij.ojp.gov/library/publications/letter-editor-context-management-toolbox-linear-sequential-unmasking-lsu), [2](https://arxiv.org/abs/2601.14553), [3](https://arxiv.org/abs/2603.18740)) | none found in a coding agent | one small model called its own change better in 10 of 30 cases without a difference, and without the names in 1; but then it missed 21 of 30 real ones. A t-test missed 5 and was never wrong. An author's note about code made no difference | left out: the host works the comparison out (#190), and then nobody has to judge it. For the second reader (#193) it is worth trying again with a larger model |
+| How many defects are still in there? | counting animals: caught, marked, caught again (capture and recapture) ([1](https://lup.lub.lu.se/search/publication/282e2518-f7d2-49e0-bd9c-49934bcf9849)) | used for software inspections since 1992 | for all 57 defects the estimate is 55.8, which is good; for ten of them it says too few are missing in 35% of the draws | left out: one change has too few defects to count; at most for the rate over many (#175) |
+| Mark a finding as outdated when code it ran has changed | test selection by coverage + memory of an agent ([1](https://arxiv.org/abs/2609.25130)) | test runners do it for tests | no; a study found that 42% of such alarms are right | left out: running the check again (#208) is as cheap and always right |
+| Now and then a planted dangerous request, to see whether the person still reads | planted threats in airport screening + approvals of an agent ([1](https://arxiv.org/abs/2603.14225)) | airports; for agents none found | no | left out: it deceives the person who has to trust this program. Fewer and better questions (#203, #229) are the honest way |
+
+<!-- end of table -->
+
 ## What it would look like
 
 These are sketches of a report. **None of this exists yet**, and the numbers in it are invented.
@@ -107,6 +134,20 @@ Order of the solver                  1.02 where 2 was expected. The error does n
 ```
 
 ```text
+1,000 inputs   700 as before, 300 differ, of 3 kinds
+  212   one element more           unique([5, 3, 5])   [3, 5]  ->  [3, 5, 5]
+   85   the same in another order  unique([2, 1])      [1, 2]  ->  [2, 1]
+    3   raises an error            unique([])          []      ->  IndexError
+  Differences below 3e-14 are this program's own rounding and are not listed.
+
+Loose ends
+  the memory grew in run 4, and nobody expected it      explained in words only: "caching"
+  the check test_order failed once in 5 runs            not answered
+
+The conclusion holds in 21 of 24 ways to analyse the data. Not when the first 100 samples are kept.
+```
+
+```text
 After a commit, in CI: the valid range of drag()
   valid before   Reynolds number below 1,000,000
   valid now      Reynolds number below 1,000        SHRUNK, first seen at v = 1.6, d = 0.0096
@@ -134,8 +175,25 @@ Of the proven ones ([scripts and results](../software/research/proven/README.md)
 - **Three disappointed**: general properties of functions, a score that only moves for a real step, and running old and new at the
   same moment.
 
+Of the combinations ([scripts and results](../software/research/combined/README.md)):
+
+- **One example of each kind** beats the shortest examples from the third one on, and any order by far. A single example is
+  better chosen as the shortest.
+- **The program's own rounding as the tolerance** finds all of twelve mistakes and calls two of thirteen harmless rewrites
+  different. Both are of a chaotic map. No fixed tolerance does as well.
+- **The question that splits the attempts best** ends the matter at once in 47 to 48% of the cases, any question in 27 to 28%.
+- **The best of 24 ways to analyse** finds something in 19% of the studies in which there is nothing.
+- **Counting what is left** from two reviewers who overlap works for 57 defects and not for ten.
+- **A judge who is not told whose work it is** claims less that is false, and less that is true. A t-test did better than the
+  model with or without the names. So the host has to calculate, and nobody has to judge.
+
 ## What speaks against all this
 
+- **Scaffolds may matter less than one hopes.** In 25,000 runs of AI scientists, the model accounted for 41.4% of the explained
+  variance and what was built around it for 1.5%. The authors say that no scaffold repairs the reasoning
+  ([source](https://arxiv.org/abs/2604.18805)). Another study took a small model from 0.125 to 1.000 with a controller around
+  it, in a narrow field ([source](https://arxiv.org/abs/2609.33446)). So the aim here is not a cleverer model. It is a report
+  in which a person can see what was passed over.
 - **A checkable report is not a right one.** A study of an agent with pre-registration found that 86% and more of its
   numbers could be traced, where it had been 22%, and no measurable change in wrong headlines
   ([source](https://arxiv.org/abs/2612.15554)). A wrong experiment can be repeated perfectly
@@ -195,6 +253,45 @@ Of the proven ones ([scripts and results](../software/research/proven/README.md)
 | spectrum-based fault localization Ochiai given to LLM coding agent small local model improves repair 2026 hints tool | Point the model at the lines that failing tests run |
 | when to stop retrying LLM coding agent optimal stopping restart strategy Luby universal restarts heavy-tailed agent runs budget 2026 arXiv | Know when to give up and start again |
 | units of measure inference scientific code CamFort dimensional analysis checker Python agent LLM detects unit mismatch bugs 2026 tool | Check that metres are not added to seconds |
+| invariant mining Daikon likely invariants difference between versions behavioral change report agent patch dynamic invariants LLM 2026 | One example of each kind of difference |
+| information value of human attention which part of AI diff should reviewer look at first ordering review by risk evidence study order of files bugs missed 2026 | One example of each kind of difference |
+| cluster behavioral differences between two program versions show reviewer one representative per kind of difference coverage signature differential testing regression summarization LLM code change 2026 | One example of each kind of difference |
+| simplest surrogate baseline "null model" agent proposes complex fix symbolic regression distill program behaviour into simple formula explain change numerics 2026 | One example of each kind of difference |
+| test diversity selection show user diverse examples of program behavior by execution path cluster differential testing "path" signature triage unwanted regressions reviewer first examples study | One example of each kind of difference |
+| Monte Carlo arithmetic Verificarlo stochastic arithmetic numerical noise floor compare two versions of scientific code regression significant digits CI | The program's own rounding decides what counts as a difference |
+| condition number error amplification perturb inputs measure sensitivity automatic Python function numerical stability test "structured perturbation" floating point differences refactoring tolerance choose automatically | The program's own rounding decides what counts as a difference |
+| automatic tolerance for floating-point regression tests derived from ulp perturbation of inputs numerical differences after refactoring benign rounding vs bug tool scientific software 2025 2026 | The program's own rounding decides what counts as a difference |
+| Python Monte Carlo arithmetic pure Python fuzzy numpy "fuzzy" Verificarlo numpy scipy numerical variability tool pip compare refactoring agent numerics | The program's own rounding decides what counts as a difference |
+| cognitive forcing functions reduce overreliance on AI coding assistant approval fatigue experiment developers review agent 2026 | A plan names what would sink it, and that is checked first |
+| premortem prospective hindsight improves identifying reasons for failure study LLM agent plan premortem | A plan names what would sink it, and that is checked first |
+| optimal experimental design discriminating between hypotheses LLM agent debugging choose most informative experiment expected information gain 2026 arXiv | A session cannot end quietly on a result that contradicts it |
+| assurance case safety case generated for AI agent code change claims arguments evidence defeaters automatically 2026 arXiv | A session cannot end quietly on a result that contradicts it |
+| severe testing Mayo severity criterion evaluation machine learning claims LLM agent "severity" test would have failed if claim false 2026 | A session cannot end quietly on a result that contradicts it |
+| proof-carrying code idea agents "proof-carrying" OR "evidence-carrying" pull request AI agent verifiable report claims machine-checkable 2026 | A session cannot end quietly on a result that contradicts it |
+| minimum description length anomaly "surprise" agent notices unexpected result scientific discovery LLM ignore anomalies benchmark 2026 arXiv | A session cannot end quietly on a result that contradicts it |
+| AI scientist agents ignore contradictory evidence 68 percent traces chemistry "ignored evidence" arXiv 2026 epistemic agents reasoning traces | A session cannot end quietly on a result that contradicts it |
+| adversarial collaboration OR "devil's advocate" two agents agree in advance on experiment that would settle disagreement LLM "crucial experiment" 2026 arXiv | A session cannot end quietly on a result that contradicts it |
+| controller outside the LLM keeps ledger of hypotheses selects experiments debugging agent small local models harness predictions journaled before observation 2026 arXiv | A session cannot end quietly on a result that contradicts it |
+| multiverse analysis specification curve automated by LLM agent robustness of conclusion across analysis choices 2026 arXiv tool | A conclusion, with the choices it depends on |
+| LLM code generation multiple candidates distinguishing input ask user one question to select intended program interactive disambiguation TiCoder 2026 | One question that decides between several attempts |
+| interlaboratory comparison N-version programming independent reimplementation LLM agents reproduce result from description disagreement reveals bug scientific code 2026 arXiv | One question that decides between several attempts |
+| coding agent several candidate patches ask developer which behavior wanted distinguishing test input choose among patches interactive patch selection 2026 | One question that decides between several attempts |
+| seed cherry-picking verifiable randomness seed derived from hash of code commitment Fiat-Shamir experiments machine learning random beacon preregistration | Seeds that nobody chose |
+| conclusions go stale when code changes dependency tracking of claims in notebooks incremental recomputation "stale" results provenance LLM agent memory invalidation 2026 | A failed idea keeps its check, and gets a second chance |
+| coding agent memory stale facts validation against code change "memory" invalidation verified facts citations repository Copilot memory 2026 | A failed idea keeps its check, and gets a second chance |
+| agent repeats failed approaches negative results memory "failed attempts" shared log across sessions coding agent dead ends registry 2026 arXiv | A failed idea keeps its check, and gets a second chance |
+| agent memory previously failed idea becomes viable after code change re-test abandoned approaches automatically "negative results" expire revisit | A failed idea keeps its check, and gets a second chance |
+| blind analysis hidden offset physics applied to AI agents or LLM data analysis blinding labels to prevent confirmation bias 2026 arXiv | The one who judges is not told whose work it is |
+| placebo null comparison A/A test inserted secretly to detect whether LLM agent reports improvement that is not there, blinded labels old new coding agent experiment tool | The one who judges is not told whose work it is |
+| linear sequential unmasking forensic examiners order of information bias applied to code review LLM reviewer sees code before author's explanation | The one who judges is not told whose work it is |
+| registered report LLM research agent unblinding withheld labels treatment condition agent interprets results before knowing which arm "blinded" autonomous research evaluation 2026 | The one who judges is not told whose work it is |
+| Klayman-Ha OR "wisdom of crowds" same LLM asked twice "assume you were wrong" second answer dialectical bootstrapping improves accuracy small language model 2026 | The one who judges is not told whose work it is |
+| risk-limiting audit idea applied to code review or AI-generated changes sampling human verification statistical guarantee 2026 arXiv | How many defects are still in there? |
+| capture-recapture estimate remaining defects software inspection independent reviewers LLM review agents 2026 | How many defects are still in there? |
+| conformal prediction or selective abstention coding agent decide when patch can be trusted guarantee error rate accepted patches 2026 arXiv | How many defects are still in there? |
+| pytest-testmon dependency tracking applied to scientific claims or agent memory: re-verify a stored finding only when the lines it depended on change, coverage-based invalidation | Mark a finding as outdated when code it ran has changed |
+| data provenance number in paper trace to code run "claim" level verification tool LLM manuscript numbers mismatch computational results 2026 tool scientific integrity | Mark a finding as outdated when code it ran has changed |
+| threat image projection airport screening fake threat insertion vigilance applied to human oversight of AI agents approvals catch trials 2026 | Now and then a planted dangerous request, to see whether the person still reads |
 
 <!-- end of table -->
 

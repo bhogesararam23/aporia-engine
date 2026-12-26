@@ -42,17 +42,18 @@ has one maintainer.
 
 - [ ] **A project's own list of what the model must not see** (#220): `.aporiaignore`. Files that hold credentials by their
       name stay out [already](status.md#the-agent).
-- [ ] **What else did the change alter?** (#171) Run the old and the new function on many inputs and list the results that
-      differ. [Measured before building](../software/research/change-sweep/README.md): of 57 wrong changes that one
-      documented example does not show, this shows 43 or 44.
+- [ ] **What else did the change alter, in Node.js?** (#230) For Python functions [this is done](agent-workbench.md#what-else-a-change-alters):
+      a thousand inputs, the old and the new function, and one example of each kind of difference.
 - [ ] **Said in words** (#200): "every list with a repeated value", with how often the sentence is right on inputs it was
       not made from. [Tried](../software/research/frontier/README.md): it works for about half of the changes that alter
       only some results. For the others the report says that there is no short description.
+- [ ] **What counts as a difference** (#223). For numbers nobody has to guess a tolerance: the host measures how far the
+      program's own rounding moves the result, and reports what moves further.
 - [ ] **A solver looks too** (#218): CrossHair, for Python functions with known types, finds an input that differs or says that
       there is none for these types. [Tried](../software/research/proven/README.md): together with the sweep it
       shows 53 or 54 of those 57 wrong changes.
-- [ ] **What "no difference" is worth** (#212). *Nothing differed in 1,000 inputs, so fewer than 0.3% of inputs like these
-      do*, and what "like these" leaves out: the pairs of options that were never tried together.
+- [ ] **What "no difference" is worth** (#212). That fewer than 0.3% of such inputs differ is said already. Missing is what
+      "such" leaves out: the pairs of options that were never tried together.
 - [ ] **Which edits are needed** (#213). Taken away one by one: what no check misses is either not needed or not tested, and
       the report names it.
 - [ ] **No repair without a problem that was seen** (#202). The host has seen the problem on the original files and has
@@ -96,6 +97,8 @@ gone up or the turns to the first plan have gone down.
       record takes the place of what was cut.
 - [ ] **One question with an input** (#203): "`unique([5, 3, 5])` gives `[3, 5, 5]` after the change. Is that what you
       want?" The answer is kept as a test, and later changes are held against it.
+- [ ] **What would sink the plan, first** (#229). A plan has one line that says when it is in vain, and the cheapest command that
+      would show it. That runs before the rest. First it is measured whether a local model names anything that matters.
 - [ ] **What it had read when it asked** (#204): a request for the network names the files and outputs that came in since
       the last approval, and where they are from.
 - [ ] **Ask a stronger model one thing** (#205), after the person has seen the text that would leave the machine. First
@@ -115,17 +118,24 @@ record still passes its check.
       called different in [24% of the sessions](../software/research/proven/README.md).
 - [ ] **Sealed test data** (#215). The person names them, the box does not contain them, and the host opens them once at the
       end. The best of many runs is measured again with fresh seeds.
+- [ ] **Seeds that nobody chose** (#228), worked out from the change and the prediction, so that nobody can look for a lucky one,
+      and anybody with the record can work them out again.
 - [ ] **What is expected, before it runs** (#206). The host keeps the prediction of each explanation and prints it beside
       the result. An experiment for which all of them expect the same is pointed out before it costs an hour, and a
       measure on which a constant answer does as well is no measure.
+- [ ] **No result is passed over** (#227). What contradicts a prediction or an earlier run stays open until an experiment
+      explains it, or a sentence does. The report says which of the two it was.
 - [ ] **A parameter sweep as one experiment** (#191): one approval, one table, one plot, and the observed order of
       convergence worked out by the host.
+- [ ] **A conclusion with the choices it depends on** (#225): "better in 21 of 24 ways to analyse it, and not when the first 100
+      samples are kept". With nothing to find, the best of 24 ways finds something in
+      [19% of the studies](../software/research/combined/README.md).
 - [ ] **A solver checked against a solution that was made up** (#216). The agent does the algebra, the host judges how fast
       the error falls. Of twelve planted mistakes this finds twelve, where the usual looks find six and three.
 - [ ] **Go on from what was left open** (#194): the backlog of earlier investigations is offered at the start, each item
       with its evidence, and marked when the files have changed since.
 - [ ] **Several attempts beside each other** (#192), each in its own copy, compared by the same measurements. The person
-      chooses.
+      chooses, or answers one question about one input that decides between them (#224).
 - [ ] **A second reader** (#193): a new conversation, or another model, reads the finished change and says what it doubts.
       Beside it, unmarked, it gets copies with a small planted mistake (#207), so that the report can say how many of
       those it found.
@@ -149,6 +159,8 @@ tables can be put into a paper as they are.
       parameter a tool does something near to this, and it is worth learning from.
 - [ ] **A report its reader can run again** (#208). `--rerun` repeats the measurements of a record in the box, without a
       model: the same, within its spread, different, or cannot be run here.
+- [ ] **A failed idea gets a second chance** (#226). It is kept with the check that refuted it. When the code it depended on has
+      changed, the check can be run again, without a model.
 - [ ] **A prediction with a date nobody can move back** (#217): a hash that the person stamps, or a service does if they
       allow it.
 - [ ] **A probability that was counted** (#210), and "I do not know" below a line the person draws. A question until the
@@ -234,7 +246,10 @@ forbid force-pushes and deletion.
   will be no switch that removes the limits.
 - **A grade for a check, counted by planted mistakes.** Tried, and hardly better than counting the lines that ran
   ([measurement](../software/research/frontier/README.md)).
-- **Notes a model writes for itself between sessions.** Nobody can check them. What carries over is the record (#194).
+- **Notes a model writes for itself between sessions.** Nobody can check them. What carries over is the record (#194), and a
+  check that runs (#226).
+- **Planted requests that test whether the person still reads.** Airports do it to their screeners. A program that asks to be
+  trusted should not deceive the person who sits in front of it.
 - **Teams of agents.** On one computer with one local model they wait for each other. Several attempts and a second reader
   are the two cases with a question behind them, and both have to earn their time.
 - **A hosted service, schedules, chat connectors, voice, control of a browser or a desktop.** Others do these well, and none

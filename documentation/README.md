@@ -34,7 +34,7 @@ so. New here? Read [getting started](getting-started.md); it has pictures.
 | [The measurements](../software/benchmarks/results/README.md) | the instrument's results, where it loses, and earlier claims that were corrected |
 | [The field](landscape.md) | the other agents, sandboxes, record keepers and numerical tools: what they do, what they do better, what we take from them, and what we must not claim |
 | [The frontier](frontier.md) | new ideas, and old results that hardly anybody uses, with the nearest thing that exists, the searches, what was tried, and what speaks against them |
-| [Related research](related-research.md) | eighty-four papers near the agent and what follows from each, and the datasets that could measure it |
+| [Related research](related-research.md) | 111 papers near the agent and what follows from each, and the datasets that could measure it |
 | [Prior work](prior-work.md) | the published literature nearest to the instrument, and the claims that this removed |
 | [Portability](portability.md) | which platforms have been measured and which are only expected |
 | [Performance](performance.md) | where the time goes, what was changed, and what was measured and not built |
