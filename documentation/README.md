@@ -32,7 +32,9 @@ so. New here? Read [getting started](getting-started.md); it has pictures.
 | [The agent against a real model](live-model.md) | forty runs: what each showed, what was fixed, what is established and what is not |
 | [The field trial](field-trial.md) | real defects in four published packages, how a fix is graded without the model, and how to repeat it with yours |
 | [The measurements](../software/benchmarks/results/README.md) | the instrument's results, where it loses, and earlier claims that were corrected |
-| [Prior work](prior-work.md) | the published literature nearest to it, and the claims that this removed |
+| [The field](landscape.md) | the other agents, sandboxes, record keepers and numerical tools: what they do, what they do better, what we take from them, and what we must not claim |
+| [Related research](related-research.md) | thirty-four papers near the agent and what follows from each, and the datasets that could measure it |
+| [Prior work](prior-work.md) | the published literature nearest to the instrument, and the claims that this removed |
 | [Portability](portability.md) | which platforms have been measured and which are only expected |
 | [Performance](performance.md) | where the time goes, what was changed, and what was measured and not built |
 
