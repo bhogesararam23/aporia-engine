@@ -20,6 +20,7 @@ const USAGE: &str = "usage: aporia sandbox DIR [flags] -- PROGRAM [ARGS]
   system's own directories and the toolchains, it has no network, and the copy is removed afterwards.
   What it prints is shown when it ends.
   --timeout MS              stop it after this long (default 120000)
+  --include-file NAME       put this file in the copy although it holds credentials; repeat for more
   --no-dependencies         do not show it what is installed for the project
   --allow-network           give it the network
   --allow-host HOST         give it only this host; repeat for more
@@ -56,6 +57,7 @@ struct Request {
     argv: Vec<String>,
     timeout_ms: u64,
     isolation: IsolationConfig,
+    include_files: Vec<String>,
 }
 
 /// The command. Returns the status to exit with, which is the program's own when it ran.
@@ -66,7 +68,7 @@ pub fn command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
         let _ = write!(out, "{USAGE}");
         return 0;
     }
-    match parse(args).and_then(|request| run(&request)) {
+    match parse(args).and_then(|request| run(&request, err)) {
         Ok(outcome) => show(&outcome, out, err),
         Err(reason) => {
             let _ = writeln!(err, "aporia sandbox: {reason}");
@@ -92,10 +94,13 @@ fn parse(args: &[String]) -> Result<Request, String> {
         can_ask_network: false,
     });
     let mut dependencies = true;
+    let mut include_files = Vec::new();
     let mut cursor = Cursor::new(&args[..split]);
     while let Some(word) = cursor.next_word() {
         if word == "--no-dependencies" {
             dependencies = false;
+        } else if word == "--include-file" {
+            include_files.push(cursor.value(word)?);
         } else if SHARED.contains(&word) {
             flags.accept(word, &mut cursor)?;
         } else if word.starts_with("--") {
@@ -114,15 +119,27 @@ fn parse(args: &[String]) -> Result<Request, String> {
         argv,
         timeout_ms,
         isolation,
+        include_files,
     })
 }
 
-fn run(request: &Request) -> Result<ExecOutcome, String> {
+fn run(request: &Request, err: &mut dyn Write) -> Result<ExecOutcome, String> {
     let instrument =
         std::env::current_exe().map_err(|error| format!("cannot find this executable: {error}"))?;
     let place = Place::new()?;
-    let (sandbox, copy) = Sandbox::create(&request.directory, &place.0.join("workspace"))
-        .map_err(|error| error.to_string())?;
+    let (sandbox, copy) = Sandbox::create_including(
+        &request.directory,
+        &place.0.join("workspace"),
+        &request.include_files,
+    )
+    .map_err(|error| error.to_string())?;
+    for entry in &copy.left_out {
+        let _ = writeln!(
+            err,
+            "aporia sandbox: not in the copy: {}: {}",
+            entry.path, entry.reason
+        );
+    }
     let installed = installed(request, &sandbox, &copy)?;
     let settings =
         IsolationSettings::new(request.isolation.clone(), &place.0).with_dependencies(&installed);

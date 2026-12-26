@@ -114,6 +114,9 @@ fn header(out: &mut String, report: &RunReport) {
         report.turns,
         report.calls
     );
+    for entry in &report.copy.left_out {
+        let _ = writeln!(out, "- Not in the copy: {}: {}.", entry.path, entry.reason);
+    }
 }
 
 fn gaps_section(out: &mut String, plan: Option<&Plan>) {

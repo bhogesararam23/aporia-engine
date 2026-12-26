@@ -83,6 +83,7 @@ fn config(source: &Temp, workdir: &Temp, responses: Vec<ModelResponse>) -> Engin
         private_home: false,
         isolation: aporia_agent::isolation::IsolationConfig::degraded(),
         context_limit: aporia_agent::context::CONTEXT_LIMIT,
+        include_files: Vec::new(),
     }
 }
 

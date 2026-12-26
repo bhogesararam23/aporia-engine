@@ -9,7 +9,7 @@ use super::result::{ErrorClass, ToolFailure, ToolOutput, ToolResult};
 use super::{Tool, ToolContext, ToolMeta};
 use crate::json;
 use crate::scope::Risk;
-use aporia_sandbox::PathError;
+use aporia_sandbox::{PathError, holds_credentials};
 use aporia_store::Json;
 use aporia_store::digest::sha256_hex;
 use std::fmt::Write as _;
@@ -458,14 +458,12 @@ fn files_to_search(context: &ToolContext, name: &str) -> Result<(Vec<String>, bo
     if let Ok(path) = context.sandbox().resolve(name)
         && path.is_file()
     {
+        refuse_credentials(context, name)?;
         let relative = path.strip_prefix(root).unwrap_or(&path);
         return Ok((vec![relative.to_string_lossy().replace('\\', "/")], false));
     }
-    Ok(walk_files(
-        root,
-        &resolve_directory(context, name)?,
-        SCAN_CAP,
-    ))
+    let (files, truncated) = walk_files(root, &resolve_directory(context, name)?, SCAN_CAP);
+    Ok((without_credentials(root, files), truncated))
 }
 
 fn resolve_directory(context: &ToolContext, name: &str) -> Result<PathBuf, ToolFailure> {
@@ -491,7 +489,37 @@ fn resolve_directory(context: &ToolContext, name: &str) -> Result<PathBuf, ToolF
     Ok(path)
 }
 
+/// No tool reads or writes a file that holds credentials, whether it was left out of the copy or put in for the
+/// programs that need it. What a tool returns is sent to the model.
+pub(super) fn refuse_credentials(context: &ToolContext, name: &str) -> Result<(), ToolFailure> {
+    let resolved = context.sandbox().resolve(name).ok();
+    let asked = context.sandbox().root().join(name);
+    let found = resolved
+        .as_deref()
+        .and_then(holds_credentials)
+        .or_else(|| holds_credentials(&asked));
+    match found {
+        None => Ok(()),
+        Some(what) => Err(ToolFailure::new(
+            ErrorClass::Denied,
+            format!(
+                "`{name}` holds {what}, so it is not shown and not changed. Work without what is in it; \
+                 the code that reads it says which names it expects"
+            ),
+        )),
+    }
+}
+
+/// The files of a walk whose content may be shown.
+pub(super) fn without_credentials(root: &Path, files: Vec<String>) -> Vec<String> {
+    files
+        .into_iter()
+        .filter(|file| holds_credentials(&root.join(file)).is_none())
+        .collect()
+}
+
 fn resolve_file(context: &ToolContext, name: &str) -> Result<PathBuf, ToolFailure> {
+    refuse_credentials(context, name)?;
     let path = context
         .sandbox()
         .resolve(name)

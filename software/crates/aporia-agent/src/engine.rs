@@ -259,6 +259,8 @@ pub struct EngineConfig {
     /// one: at four bytes to a token the default is about 64 000 tokens. Recorded in `session.started`
     /// when it is not the default, so a resume prunes exactly as the session did.
     pub context_limit: usize,
+    /// Files of the project, by name, that are copied although they hold credentials. No tool shows them.
+    pub include_files: Vec<String>,
 }
 
 impl std::fmt::Debug for EngineConfig {
@@ -277,6 +279,7 @@ impl std::fmt::Debug for EngineConfig {
             .field("private_home", &self.private_home)
             .field("isolation", &self.isolation)
             .field("context_limit", &self.context_limit)
+            .field("include_files", &self.include_files)
             .finish()
     }
 }
@@ -401,8 +404,9 @@ impl Engine {
         let started = format_utc(now_seconds());
         let provider_name = config.provider.describe();
         let mut record = RecordDir::create(&config.workdir).map_err(EngineError::Record)?;
-        let (sandbox, copy) = Sandbox::create(&config.source, record.workspace())
-            .map_err(|error| EngineError::Sandbox(error.to_string()))?;
+        let (sandbox, copy) =
+            Sandbox::create_including(&config.source, record.workspace(), &config.include_files)
+                .map_err(|error| EngineError::Sandbox(error.to_string()))?;
         record
             .write_json("sandbox.json", &copy_json(&copy))
             .map_err(EngineError::Record)?;
@@ -422,7 +426,7 @@ impl Engine {
         }
 
         let dependencies = installed(&config, &copy);
-        let notes = opening_notes(&copy, &dependencies);
+        let notes = opening_notes(&copy, &config.include_files, &dependencies);
         let messages = opening_messages(&config, &inspection, &notes);
 
         let mut started_fields = vec![
@@ -2004,7 +2008,8 @@ fn calls_json(calls: &[ToolCall]) -> Json {
     )
 }
 
-fn copy_json(copy: &CopyReport) -> Json {
+/// What `sandbox.json` says about the copy.
+pub(crate) fn copy_json(copy: &CopyReport) -> Json {
     let mut fields = vec![
         (
             "files",
@@ -2085,9 +2090,21 @@ fn opening_messages(
 /// What is said before the investigation begins: what the copy lacks, and what programs will find installed.
 fn opening_notes(
     copy: &CopyReport,
+    included: &[String],
     dependencies: &crate::dependencies::Dependencies,
 ) -> Vec<String> {
     let mut notes: Vec<String> = left_out_note(copy).into_iter().collect();
+    if !included.is_empty() {
+        notes.push(format!(
+            "In the workspace because the person asked for it: {}. Programs can use it. No tool shows it, and no \
+             command should print it.",
+            included
+                .iter()
+                .map(|name| format!("`{}`", one_line(name)))
+                .collect::<Vec<_>>()
+                .join(", ")
+        ));
+    }
     let installed = dependencies.sentences();
     if !installed.is_empty() {
         notes.push(installed.join("\n"));

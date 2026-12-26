@@ -663,6 +663,8 @@ pub fn resume_session(
         private_home: started.private_home,
         isolation: started.isolation.clone(),
         context_limit: started.context_limit,
+        // The copy was made when the session started, and a resume goes on in it.
+        include_files: Vec::new(),
         max_turns: usize::try_from(started.max_turns).unwrap_or(usize::MAX),
         max_tool_calls: usize::try_from(started.max_tool_calls).unwrap_or(usize::MAX),
         total_timeout_ms: started.timeout_ms,

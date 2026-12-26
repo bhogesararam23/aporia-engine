@@ -10,6 +10,9 @@ at any time, /help for the commands. `aporia doctor` says whether this machine i
 What it may do
   --allow-exec PROGRAM      a program a plan may run, by bare name; repeat for more (default: none)
   --allow-write             a plan may edit the investigation's copy
+  --include-file NAME       copy this file although it holds credentials (a .env, a private key), for programs
+                            that need it; repeat for more. No tool shows it to the model, but a program that
+                            prints it does. Without this such files stay out and are named at the start
   --batch                   do not ask: grant every approval inside these limits
   --step                    stop after every turn and wait for a line (always so when input is a pipe)
 
