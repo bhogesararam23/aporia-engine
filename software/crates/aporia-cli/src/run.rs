@@ -115,7 +115,12 @@ pub struct Loaded {
 pub fn load_model(path: &Path) -> Result<Loaded, String> {
     let text = std::fs::read_to_string(path)
         .map_err(|e| format!("cannot read {}: {e}", path.display()))?;
-    let named = path
+    compile_model(&path.display().to_string(), text)
+}
+
+/// Lower the text of a model that came from `path`, or from somewhere else that has a name.
+pub fn compile_model(path: &str, text: String) -> Result<Loaded, String> {
+    let named = Path::new(path)
         .file_name()
         .map_or_else(|| "model.ap".to_string(), |n| n.display().to_string());
     let source = aporia_dsl::span::Source::new(&named, text);
@@ -123,8 +128,7 @@ pub fn load_model(path: &Path) -> Result<Loaded, String> {
     let compiled = aporia_dsl::lower::compile(&named, source.text());
     if compiled.diagnostics.has_errors() {
         return Err(format!(
-            "{} did not compile:\n{}",
-            path.display(),
+            "{path} did not compile:\n{}",
             compiled.diagnostics.render_all(&source)
         ));
     }
@@ -136,12 +140,11 @@ pub fn load_model(path: &Path) -> Result<Loaded, String> {
     }
     let model = compiled
         .into_model()
-        .ok_or_else(|| format!("{} produced no model", path.display()))?;
+        .ok_or_else(|| format!("{path} produced no model"))?;
     let report = aporia_ir::verify(&model);
     if !report.is_ok() {
         return Err(format!(
-            "{} lowered to A-IR that does not verify:\n{}",
-            path.display(),
+            "{path} lowered to A-IR that does not verify:\n{}",
             report
                 .errors
                 .iter()

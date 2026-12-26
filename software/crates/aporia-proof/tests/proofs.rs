@@ -75,7 +75,7 @@ fn whole_numbers_and_choices_are_counted() {
     let p = proof(text, Reading::Exact);
     assert!((p.holds - 0.6).abs() < 1e-12, "{}", p.holds);
     assert!((p.broken - 0.4).abs() < 1e-12, "{}", p.broken);
-    assert!(p.undecided == 0.0);
+    assert_eq!(p.undecided, 0.0);
 }
 
 #[test]

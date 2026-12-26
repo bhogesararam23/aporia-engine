@@ -9,6 +9,10 @@ those are read later, possibly by another build.
 
 ### Changed behaviour you can see
 
+- **A rule can be proven for every input.** The new command [`aporia prove`](documentation/instrument.md#proofs-instead-of-samples)
+  decides each `require` of a model over its whole domain, by interval arithmetic: proven, proven to be broken, or
+  undecided, and where. It reads the model twice, as mathematics and as IEEE 754 binary64 calculates, because a rule can
+  be true in one and false in the other. It needs no model server and no solver.
 - **What else does the change alter?** (#171, #222) The new tool `try_inputs` calls the original and the changed version of a
   Python function with a thousand inputs made from an example, and shows one input of [each kind of
   difference](documentation/agent-workbench.md#what-else-a-change-alters) to the model, on the screen and in the report. Both versions run

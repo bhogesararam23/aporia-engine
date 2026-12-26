@@ -81,7 +81,7 @@ sequenceDiagram
 ## The crates
 
 An arrow means "depends on". A dependency that already follows from a longer path is not drawn. `aporia-cli` depends on
-most crates; only its three main ones are shown. A test compares this picture with the crates' `Cargo.toml` files.
+most crates; only its four main ones are shown. A test compares this picture with the crates' `Cargo.toml` files.
 
 ```mermaid
 flowchart TD
@@ -89,6 +89,7 @@ flowchart TD
     cli --> agent
     cli --> bench
     cli --> adapter
+    cli --> proof
 
     subgraph application [The agent]
         agent[aporia-agent: engine, tools, provider, journal, report]
@@ -106,6 +107,7 @@ flowchart TD
         boundary[aporia-boundary: the atlas]
         numerics[aporia-numerics: higher precision]
         runtime[aporia-runtime: interpreter]
+        proof[aporia-proof: rules proven for every input]
         dsl[aporia-dsl: the language]
         adapter[aporia-adapter: external programs]
         ir[aporia-ir: A-IR]
@@ -114,6 +116,7 @@ flowchart TD
         minimize --> properties
         properties --> evidence & numerics & runtime
         numerics --> ir
+        proof --> ir
         boundary --> ir
         runtime --> ir
         dsl --> ir

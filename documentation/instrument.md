@@ -213,6 +213,57 @@ monotonicity, scaling as a power, symmetry, conservation within a tolerance, a L
 are checked as dimension *and* exact SI scale, so `km^2/h^2 / (m/s^2)` compared against a bare zero is
 rejected before anything executes.
 
+## Proofs instead of samples
+
+`aporia run` evaluates a model at some hundreds of points. Whatever lies between them is an inference. `aporia prove`
+answers a harder question about the same file: does each `require` hold for *every* input of the declared domain?
+
+```sh
+aporia prove model.ap
+```
+
+```
+rule   final > 0
+  in the real numbers     proven for 83.3055%, broken for 16.6945%, undecided for less than 0.0001%
+                          holds      dt in [0.001, 0.49999999342672524]
+                          undecided  dt in [0.49999999342672524, 0.500000006399201]
+                          broken     dt in [0.500000006399201, 0.6]
+  as binary64 calculates  proven for 8.6121%, broken for 0%, undecided for 91.3879%
+                          holds      dt in [0.001, 0.052586242675781256]
+                          undecided  dt in [0.052586242675781256, 0.6]
+```
+
+That is the model above. Theory puts the change at a step of exactly 1/2, and nobody told the program.
+
+**The two readings.** A program can be read as mathematics or as what the machine calculates. A rule can be true in one
+and false in the other: `finite(exp(x))` holds for every real number and is broken from x = 709.79 on in IEEE 754
+binary64. A number written in the model means the binary64 number nearest to it, in both readings, and so do `pi` and `e`.
+
+**How it works.** Everything here is old and has a name.
+
+| step | what it is |
+|---|---|
+| a value for a whole box of inputs | interval arithmetic, and Moore's fundamental theorem of it |
+| rounding outwards only where needed | the error-free transformations of Knuth (addition) and Dekker (product) |
+| `exp`, `ln`, `sin` and the others | Taylor's theorem with the Lagrange form of the remainder, after the Cody-Waite reduction of the argument; the machine's own functions are not asked |
+| a tighter value | the mean value theorem, with derivatives by forward automatic differentiation |
+| going to the end of an input | the monotonicity test: where a derivative keeps its sign, the extremes are at the ends |
+| `e - k * e * dt` read as `e * (1 - k * dt)` | the distributive law, for the real numbers only |
+| which box next | branch and bound: the largest undecided box is halved |
+
+**What it does not do.**
+
+- *Undecided is not a warning.* It means that the arithmetic was too coarse, as it mostly is for a long computation read
+  as binary64, where the laws of algebra may not be used.
+- It decides `require`. The `check` relations (monotone, symmetric, conserved) are measured by `aporia run` and are not
+  proven.
+- For `exp`, `sin` and the like, IEEE 754 promises no accuracy. The binary64 reading assumes 8 units in the last place
+  and the right sign, and says so under every result that uses it.
+- A model whose values come from a program, or are in binary32, is not followed.
+- The proof depends on this code being right. It is tested by running the programs at points of the proven boxes: the
+  whole corpus, every operation, and hundreds of programs made at random. No proof assistant has checked it. That is
+  [on the roadmap](roadmap.md).
+
 ## The research question
 
 Stated as a hypothesis to be measured, not a claim. It was rewritten on 2026-10-06 after a prior-work

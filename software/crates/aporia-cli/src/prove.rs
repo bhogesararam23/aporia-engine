@@ -1,0 +1,296 @@
+//! `aporia prove`: does a rule hold for every input, and not only for those that were tried?
+//!
+//! The proof itself is `aporia-proof`'s; this file reads the words and says the result, for a person
+//! and for a program. A rule is judged in the two readings of the model, because they can differ and a
+//! reader who is told only one of them would not know.
+
+use crate::refuse::unknown_flag;
+use crate::run::{Exit, Loaded, compile_model, load_model};
+use aporia_ir::Model;
+use aporia_proof::{Interval, LIBRARY_ULPS, Limits, Part, Proof, Reading, prove};
+use aporia_store::Json;
+use std::fmt::Write as _;
+use std::io::{Read, Write};
+use std::path::Path;
+
+const FLAGS: &str = "--reading --boxes --json";
+
+/// More stretches of one input than this are counted instead of listed.
+const MOST_BANDS: usize = 9;
+
+struct Args {
+    path: String,
+    readings: Vec<Reading>,
+    limits: Limits,
+    json: bool,
+}
+
+fn parse(flags: &[String]) -> Result<Args, String> {
+    let mut args = Args {
+        path: String::new(),
+        readings: vec![Reading::Exact, Reading::Computed],
+        limits: Limits::default(),
+        json: false,
+    };
+    let mut rest = flags.iter();
+    while let Some(flag) = rest.next() {
+        match flag.as_str() {
+            "--json" => args.json = true,
+            "--reading" => {
+                args.readings = match rest.next().map(String::as_str) {
+                    Some("real") => vec![Reading::Exact],
+                    Some("binary64") => vec![Reading::Computed],
+                    Some("both") => vec![Reading::Exact, Reading::Computed],
+                    _ => return Err("--reading needs `real`, `binary64` or `both`".to_string()),
+                };
+            }
+            "--boxes" => {
+                let value = rest.next().and_then(|v| v.parse::<usize>().ok());
+                args.limits.boxes = value
+                    .filter(|n| *n > 0)
+                    .ok_or("--boxes needs a positive number")?;
+            }
+            "-" if args.path.is_empty() => args.path = "-".to_string(),
+            other if other.starts_with('-') => return Err(unknown_flag(other, FLAGS)),
+            other if args.path.is_empty() => args.path = other.to_string(),
+            _ => return Err("prove takes one model file".to_string()),
+        }
+    }
+    if args.path.is_empty() {
+        return Err("prove needs a model file, e.g. aporia prove model.ap".to_string());
+    }
+    Ok(args)
+}
+
+/// The command. Returns what the process should exit with.
+pub fn command(flags: &[String], out: &mut dyn Write, err: &mut dyn Write) -> Exit {
+    let args = match parse(flags) {
+        Ok(args) => args,
+        Err(message) => {
+            let _ = writeln!(err, "aporia: {message}\nusage: see `aporia help`");
+            return Exit::Usage;
+        }
+    };
+    let loaded = if args.path == "-" {
+        let mut text = String::new();
+        match std::io::stdin().read_to_string(&mut text) {
+            Ok(_) => compile_model("standard input", text),
+            Err(e) => Err(format!("cannot read standard input: {e}")),
+        }
+    } else {
+        load_model(Path::new(&args.path))
+    };
+    let loaded = match loaded {
+        Ok(loaded) => loaded,
+        Err(message) => {
+            let _ = writeln!(err, "aporia: {message}");
+            return Exit::Input;
+        }
+    };
+    if loaded.model.constraints.is_empty() {
+        let _ = writeln!(
+            err,
+            "aporia: the model declares no `require`, so there is nothing to prove"
+        );
+        return Exit::Input;
+    }
+    let mut proofs = Vec::new();
+    for rule in 0..loaded.model.constraints.len() {
+        for reading in &args.readings {
+            match prove(&loaded.model, rule, *reading, args.limits) {
+                Ok(proof) => proofs.push(proof),
+                Err(message) => {
+                    let _ = writeln!(err, "aporia: {message}");
+                    return Exit::Input;
+                }
+            }
+        }
+    }
+    let text = if args.json {
+        json(&loaded, &proofs).to_pretty()
+    } else {
+        for notice in &loaded.notices {
+            let _ = writeln!(out, "{notice}");
+        }
+        describe(&loaded.model, &proofs)
+    };
+    let _ = write!(out, "{text}");
+    verdict(&proofs)
+}
+
+/// `Clean` only when every rule is proven everywhere in every reading that was asked for.
+fn verdict(proofs: &[Proof]) -> Exit {
+    let mut parts = proofs.iter().flat_map(|p| &p.parts);
+    if proofs.iter().all(Proof::everywhere) {
+        Exit::Clean
+    } else if parts.any(|p| p.verdict == Some(false)) {
+        Exit::Suspicious
+    } else {
+        Exit::Incomplete
+    }
+}
+
+fn describe(model: &Model, proofs: &[Proof]) -> String {
+    let mut out = String::new();
+    let _ = writeln!(out, "model  {}  {}", model.name, model.doc);
+    let mut rule = "";
+    for proof in proofs {
+        if proof.rule != rule {
+            let _ = writeln!(out, "\nrule   {}", proof.rule);
+            rule = &proof.rule;
+        }
+        one(&mut out, model, proof);
+    }
+    if proofs.iter().any(|p| p.assumed_library) {
+        let _ = writeln!(
+            out,
+            "\nassumed  that this machine's exp, sin and the like are right to {LIBRARY_ULPS} units in \
+             the last place\n         and in their sign. IEEE 754 does not promise that."
+        );
+    }
+    out.push_str(
+        "\nnote   Proven means for every input, by interval arithmetic. No proof assistant has checked \
+         it,\n       and it is about the rule as written, not about whether it is the right rule.\n",
+    );
+    out
+}
+
+fn reading_name(reading: Reading) -> &'static str {
+    match reading {
+        Reading::Exact => "in the real numbers",
+        Reading::Computed => "as binary64 calculates",
+    }
+}
+
+fn one(out: &mut String, model: &Model, proof: &Proof) {
+    let whole = |wanted| proof.parts.iter().all(|p| p.verdict == wanted);
+    let summary = if whole(Some(true)) {
+        "PROVEN for every input".to_string()
+    } else if whole(Some(false)) {
+        "BROKEN for every input".to_string()
+    } else {
+        format!(
+            "proven for {}, broken for {}, undecided for {}",
+            share(proof.holds),
+            share(proof.broken),
+            share(proof.undecided)
+        )
+    };
+    let _ = writeln!(out, "  {:<23} {summary}", reading_name(proof.reading));
+    let continuous = matches!(&model.params[..], [only]
+        if matches!(only.domain, aporia_ir::Domain::Interval { .. }));
+    if continuous {
+        bands(out, &model.params[0].name, proof);
+    } else if let Some(part) = proof.largest_broken() {
+        let _ = writeln!(out, "  {:<23} broken     {}", "", region(model, part));
+    }
+    for reason in &proof.reasons {
+        let _ = writeln!(out, "  {:<23} not followed: {reason}", "");
+    }
+}
+
+/// A share of the domain. What is not everything is never printed as 100%, nor something as 0%.
+fn share(v: f64) -> String {
+    let percent = v * 100.0;
+    if v > 0.0 && percent < 0.0001 {
+        "less than 0.0001%".to_string()
+    } else if v < 1.0 && percent > 99.9999 {
+        "more than 99.9999%".to_string()
+    } else {
+        let text = format!("{percent:.4}");
+        let text = text.trim_end_matches('0').trim_end_matches('.');
+        format!("{text}%")
+    }
+}
+
+fn bands(out: &mut String, input: &str, proof: &Proof) {
+    let bands = proof.bands();
+    if bands.len() < 2 {
+        return;
+    }
+    for (range, verdict) in bands.iter().take(MOST_BANDS) {
+        let word = match verdict {
+            Some(true) => "holds",
+            Some(false) => "broken",
+            None => "undecided",
+        };
+        let _ = writeln!(out, "  {:<23} {word:<10} {input} in {}", "", span(*range));
+    }
+    if bands.len() > MOST_BANDS {
+        let _ = writeln!(
+            out,
+            "  {:<23} and {} more stretches",
+            "",
+            bands.len() - MOST_BANDS
+        );
+    }
+}
+
+fn span(range: Interval) -> String {
+    if range.is_point() {
+        format!("{{{}}}", range.lo)
+    } else {
+        format!("[{}, {}]", range.lo, range.hi)
+    }
+}
+
+fn region(model: &Model, part: &Part) -> String {
+    let sides = model.params.iter().zip(&part.sides);
+    sides
+        .map(|(input, side)| format!("{} in {}", input.name, span(side.range)))
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+/// The same for a program. `everywhere` is the claim; the shares are for a picture of it.
+fn json(loaded: &Loaded, proofs: &[Proof]) -> Json {
+    let model = &loaded.model;
+    let rules = proofs.iter().map(|proof| {
+        let broken = proof.largest_broken().map_or(Json::Null, |part| {
+            let sides = model.params.iter().zip(&part.sides);
+            Json::Arr(
+                sides
+                    .map(|(input, side)| {
+                        Json::object(vec![
+                            ("input", Json::text(&input.name)),
+                            ("lo", Json::Num(side.range.lo)),
+                            ("hi", Json::Num(side.range.hi)),
+                        ])
+                    })
+                    .collect(),
+            )
+        });
+        let reasons = proof.reasons.iter().map(|r| Json::text(*r)).collect();
+        Json::object(vec![
+            ("rule", Json::text(&proof.rule)),
+            (
+                "reading",
+                Json::text(match proof.reading {
+                    Reading::Exact => "real",
+                    Reading::Computed => "binary64",
+                }),
+            ),
+            ("everywhere", Json::Bool(proof.everywhere())),
+            ("holds", Json::Num(proof.holds)),
+            ("broken", Json::Num(proof.broken)),
+            ("undecided", Json::Num(proof.undecided)),
+            ("broken_region", broken),
+            ("boxes", Json::count(proof.judged as u64)),
+            (
+                "assumes_library_accuracy",
+                Json::Bool(proof.assumed_library),
+            ),
+            ("not_followed", Json::Arr(reasons)),
+        ])
+    });
+    Json::object(vec![
+        ("schema", Json::text("aporia.proof/1")),
+        ("model", Json::text(&model.name)),
+        (
+            "notices",
+            Json::Arr(loaded.notices.iter().map(Json::text).collect()),
+        ),
+        ("method", Json::text("interval branch and bound")),
+        ("rules", Json::Arr(rules.collect())),
+    ])
+}

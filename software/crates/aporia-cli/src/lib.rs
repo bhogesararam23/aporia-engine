@@ -29,6 +29,7 @@ pub mod demo;
 pub mod doctor;
 pub mod flags;
 pub mod investigate;
+pub mod prove;
 mod records;
 pub mod refuse;
 pub mod replay;

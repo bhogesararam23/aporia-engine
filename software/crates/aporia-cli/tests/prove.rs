@@ -1,0 +1,96 @@
+//! `aporia prove` through the real binary.
+
+use std::io::Write;
+use std::path::PathBuf;
+use std::process::{Command, Stdio};
+
+fn aporia(args: &[&str]) -> (i32, String, String) {
+    let out = Command::new(env!("CARGO_BIN_EXE_aporia"))
+        .args(args)
+        .output()
+        .expect("the binary starts");
+    (
+        out.status.code().unwrap_or(-1),
+        String::from_utf8_lossy(&out.stdout).into_owned(),
+        String::from_utf8_lossy(&out.stderr).into_owned(),
+    )
+}
+
+fn corpus(entry: &str) -> String {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../benchmarks");
+    root.join(entry).join("model.ap").display().to_string()
+}
+
+#[test]
+fn a_rule_that_holds_for_every_input_exits_with_zero() {
+    let (code, out, _) = aporia(&["prove", &corpus("aerospace/projectile_clean")]);
+    assert_eq!(code, 0, "{out}");
+    assert_eq!(out.matches("PROVEN for every input").count(), 2, "{out}");
+    assert!(
+        out.contains("IEEE 754 does not promise that"),
+        "it calls sin, and has to say what it assumes: {out}"
+    );
+    assert!(out.contains("No proof assistant has checked it"), "{out}");
+}
+
+#[test]
+fn a_rule_that_is_broken_somewhere_exits_with_one_and_says_where() {
+    let model = corpus("ode/euler_decay");
+    let (code, out, _) = aporia(&["prove", &model, "--reading", "real", "--boxes", "2000"]);
+    assert_eq!(code, 1, "{out}");
+    assert!(out.contains("holds      dt in [0.001, 0.49999"), "{out}");
+    assert!(out.contains("broken     dt in [0.50000"), "{out}");
+    assert!(
+        !out.contains("binary64"),
+        "only one reading was asked for: {out}"
+    );
+}
+
+#[test]
+fn what_is_left_undecided_is_not_a_success() {
+    let model = corpus("linear_algebra/quadratic_small_root");
+    let (code, out, _) = aporia(&["prove", &model, "--boxes", "50"]);
+    assert_eq!(code, 9, "{out}");
+    assert!(out.contains("undecided for 100%"), "{out}");
+}
+
+#[test]
+fn a_model_can_be_read_from_standard_input_and_answered_to_a_program() {
+    let mut child = Command::new(env!("CARGO_BIN_EXE_aporia"))
+        .args(["prove", "-", "--json", "--reading", "real"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .expect("the binary starts");
+    let text = "model means \"\" {\n input x in [0, 4]\n input y in [0, 4]\n \
+                let gap = (x + y) * (x + y) - 4 * x * y\n require gap >= 0\n}\n";
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(text.as_bytes())
+        .unwrap();
+    let out = child.wait_with_output().unwrap();
+    let json = aporia_store::Json::parse(&String::from_utf8_lossy(&out.stdout)).expect("JSON");
+    let rule = &json.get("rules").unwrap().as_array().unwrap()[0];
+    assert_eq!(rule.get("reading").unwrap().as_str(), Some("real"));
+    // (x + y)^2 - 4xy = (x - y)^2 is never negative, but the arithmetic does not know that identity:
+    // whatever it says, it must not say "broken".
+    assert_eq!(rule.get("broken").unwrap().as_f64(), Some(0.0));
+    assert!(rule.get("holds").unwrap().as_f64().unwrap() > 0.9);
+}
+
+#[test]
+fn what_cannot_be_proven_is_refused_with_a_reason() {
+    let dir = std::env::temp_dir().join(format!("aporia-prove-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("m.ap");
+    std::fs::write(&file, "model m \"\" {\n input x in [0, 1]\n let y = x\n}\n").unwrap();
+    let (code, _, err) = aporia(&["prove", &file.display().to_string()]);
+    assert_eq!(code, 3, "{err}");
+    assert!(err.contains("declares no `require`"), "{err}");
+    let (code, _, err) = aporia(&["prove", &file.display().to_string(), "--readings", "real"]);
+    assert_eq!(code, 2);
+    assert!(err.contains("did you mean `--reading`"), "{err}");
+    std::fs::remove_dir_all(&dir).unwrap();
+}

@@ -4,6 +4,12 @@
 //! are series summed there. Each value is written as two binary64 numbers whose exact sum is the value
 //! to about 32 digits, so "is it inside" can be asked far below the last digit of a single one.
 
+#![allow(
+    clippy::unreadable_literal,
+    clippy::approx_constant,
+    reason = "a table of calculated digits"
+)]
+
 use aporia_proof::{Interval, elementary as f};
 
 type Function = fn(Interval) -> Interval;

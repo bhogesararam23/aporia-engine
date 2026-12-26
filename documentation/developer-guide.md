@@ -68,6 +68,8 @@ The crates:
                     f64/f32 modes, traces, flags
   aporia-numerics   double-double arithmetic, ulp/relative/cancellation metrics, splitmix64,
                     a reference evaluator that shares no arithmetic with the runtime
+  aporia-proof      interval arithmetic and branch and bound: does a rule hold for every input; its own
+                    arithmetic and elementary functions, nothing shared with the runtime
   aporia-properties probes, constraints, divergence, declared relations, inferred patterns,
                     sensitivity
   aporia-evidence   five evidence channels, calibration by excess over typical, correlation-aware
