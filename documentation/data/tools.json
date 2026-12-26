@@ -924,6 +924,30 @@
       ]
     },
     {
+      "id": "phaseprobe",
+      "name": "PhaseProbe",
+      "group": "reliability",
+      "licence": "Apache-2.0",
+      "release": {
+        "registry": "PyPI",
+        "package": "phaseprobe",
+        "version": "0.3.0",
+        "date": "2026-09-02"
+      },
+      "cells": {
+        "what it does": "scans one parameter of a simulation for a change of behaviour, narrows the boundary down, keeps it as a replay and makes a pytest of it that can fail in CI",
+        "what it does not": "one parameter at a time; two sides of a boundary and no region; Windows and Linux, by its page"
+      },
+      "sources": [
+        {
+          "url": "https://pypi.org/project/phaseprobe/",
+          "read": "2026-12-26",
+          "says": "scan, perturb, check, replay, generate-test, verify-evidence; exit statuses for CI"
+        }
+      ],
+      "worth_taking": "a boundary that becomes a test in the project, for #209"
+    },
+    {
       "id": "hypothesis",
       "name": "Hypothesis",
       "group": "testing",

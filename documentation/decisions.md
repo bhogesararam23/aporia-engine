@@ -268,7 +268,7 @@ for the person who reads the report.
 
 **What was there.** Four lists beside each other, finished and open items mixed, and hardly anything about daily use.
 
-**Decision.** What is finished moved to [a page of its own](status.md). What is open is in five milestones, each with a
+**Decision.** What is finished moved to [a page of its own](status.md). What is open is in milestones, each with a
 last line that can be tested. They are ordered by what goes wrong without them: first the answer that looks right and is
 not, then the time lost on finding things out, then the person who cannot step in, then experiments, and last the ways to
 reach the program from elsewhere. Features that other agents have were taken in where they serve one of those, and are
@@ -276,3 +276,23 @@ left out where they do not; [feature by feature](landscape.md#feature-by-feature
 
 **What the comparison turned up in our own program.** Asking who protects a `.env` led to trying it here: the file is
 copied, the model can read it, and its text goes to the model server (#179). It is the first item for that reason.
+
+## Ideas nobody ships have to earn their place like any other
+
+**The question.** What could this do that no other tool does? The searches found eleven things worth planning that no
+product was seen to do whole. [The frontier](frontier.md) lists them with the searches and with what comes nearest.
+
+**Decision.** They are on the roadmap where the person needs them and not in a list of wonders at its end, and one
+milestone is new: *knowledge that outlives the session*. It comes before reaching people in other programs, because it is
+what the agent and the instrument can only do together.
+
+**What was tried first.** Three were cheap to try. A sentence about where a change alters the result works for about half
+of the changes: planned, with its score shown. A grade for how strong a check is does hardly better than counting lines:
+left out, although it had been planned as a line of every report. A map of a numerical change can be drawn, but random
+points with the answer of the nearest one draw it better than our instrument does today: planned, with that as the first
+thing to beat.
+
+**What was corrected.** Comparing the old and the new code on many inputs (#171) was described as if it stood alone.
+Others had published it for pull requests, with measurements. The pages and the issue say so now. Two ideas were
+first written down as found nowhere, until a second search turned up a tool and two people who come near. That is why the
+table has a column for the nearest thing.

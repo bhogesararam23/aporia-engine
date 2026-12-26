@@ -110,11 +110,11 @@ the other pages read are in [`data/features.json`](data/features.json).
 | A review apart from the author | Codex CLI, Claude Code; OpenHands has a critic (experimental) ([source](https://learn.chatgpt.com/docs/codex/cli)) | no | 4: [#193](https://github.com/bhogesararam23/aporia-engine/issues/193) |
 | Several attempts, compared | Qwen Code: Agent Arena (experimental); AIDE ([source](https://qwenlm.github.io/qwen-code-docs/en/users/features/arena/)) | no | 4: [#192](https://github.com/bhogesararam23/aporia-engine/issues/192) |
 | Carries something over between sessions | Claude Code: notes it writes itself; Cline: Memory Bank ([source](https://code.claude.com/docs/en/memory.md)) | records stay and can be read; a new session does not use them | 4: [#194](https://github.com/bhogesararam23/aporia-engine/issues/194) |
-| Events and results for programs | Codex, Claude Code, Qwen Code ([source](https://learn.chatgpt.com/docs/non-interactive-mode)) | exit statuses, and a JSON file at the end | 5: [#195](https://github.com/bhogesararam23/aporia-engine/issues/195) |
-| Works in editors | through the Agent Client Protocol: OpenCode, goose, Gemini CLI, Qwen Code, Cline, OpenHands; Codex and Claude by adapters ([source](https://agentclientprotocol.com/get-started/agents)) | no | 5: [#196](https://github.com/bhogesararam23/aporia-engine/issues/196) |
-| Uses tools over MCP | Codex, Claude Code, Gemini CLI, Qwen Code, OpenCode, goose, Cline, OpenHands ([source](https://modelcontextprotocol.io/docs/2026-07-28/getting-started/intro)) | no | 5: [#197](https://github.com/bhogesararam23/aporia-engine/issues/197), [#198](https://github.com/bhogesararam23/aporia-engine/issues/198) |
-| Procedures a person can add | `SKILL.md`: Claude Code, Codex, Gemini CLI, Qwen Code, OpenCode, goose, Cline, OpenHands ([source](https://agentskills.io/home)) | no | 5: [#199](https://github.com/bhogesararam23/aporia-engine/issues/199) |
-| Searches the web | Codex, Gemini CLI, OpenCode ([source](https://learn.chatgpt.com/docs/codex/cli)) | no; programs can be given named hosts | 5: [#198](https://github.com/bhogesararam23/aporia-engine/issues/198) |
+| Events and results for programs | Codex, Claude Code, Qwen Code ([source](https://learn.chatgpt.com/docs/non-interactive-mode)) | exit statuses, and a JSON file at the end | 6: [#195](https://github.com/bhogesararam23/aporia-engine/issues/195) |
+| Works in editors | through the Agent Client Protocol: OpenCode, goose, Gemini CLI, Qwen Code, Cline, OpenHands; Codex and Claude by adapters ([source](https://agentclientprotocol.com/get-started/agents)) | no | 6: [#196](https://github.com/bhogesararam23/aporia-engine/issues/196) |
+| Uses tools over MCP | Codex, Claude Code, Gemini CLI, Qwen Code, OpenCode, goose, Cline, OpenHands ([source](https://modelcontextprotocol.io/docs/2026-07-28/getting-started/intro)) | no | 6: [#197](https://github.com/bhogesararam23/aporia-engine/issues/197), [#198](https://github.com/bhogesararam23/aporia-engine/issues/198) |
+| Procedures a person can add | `SKILL.md`: Claude Code, Codex, Gemini CLI, Qwen Code, OpenCode, goose, Cline, OpenHands ([source](https://agentskills.io/home)) | no | 6: [#199](https://github.com/bhogesararam23/aporia-engine/issues/199) |
+| Searches the web | Codex, Gemini CLI, OpenCode ([source](https://learn.chatgpt.com/docs/codex/cli)) | no; programs can be given named hosts | 6: [#198](https://github.com/bhogesararam23/aporia-engine/issues/198) |
 | Agents that hand work to agents | Codex, Claude Code, Qwen Code, Gemini CLI, Cline ([source](https://learn.chatgpt.com/docs/codex/cli)) | no | left out: one local model on one computer gains nothing from it |
 | Schedules, chat connectors, control of a browser | Claude Code, Qwen Code, Cline (schedules and connectors) ([source](https://code.claude.com/docs/llms.txt)) | no | left out: does not make an answer easier to check |
 | Keeps going until a condition holds | Claude Code: `/goal`, judged by a model ([source](https://code.claude.com/docs/en/goal.md)) | goes on by itself; an experiment can be finished only with recorded evidence | it is there |
@@ -194,6 +194,7 @@ together. Someone with one expression should use Herbie and not APORIA.
 | [UQpy](https://pypi.org/project/UQpy/) | MIT | 4.2.1, 2025-08-19 | uncertainty quantification in Python | not looked up |  |
 | [SALib](https://pypi.org/project/SALib/) | MIT | 1.6.0, 2026-09-19 | which inputs matter: Sobol, Morris, FAST and other sensitivity measures | says which input matters, not where an answer stops being right | name the input that decides a boundary |
 | [PSY-TaLiRo](https://pypi.org/project/psy-taliro/) | not in the package data | 3.2.0, 2026-09-29 | searches for a run of a system that breaks a requirement in temporal logic | needs the requirement written down |  |
+| [PhaseProbe](https://pypi.org/project/phaseprobe/) | Apache-2.0 | 0.3.0, 2026-09-02 | scans one parameter of a simulation for a change of behaviour, narrows the boundary down, keeps it as a replay and makes a pytest of it that can fail in CI | one parameter at a time; two sides of a boundary and no region; Windows and Linux, by its page | a boundary that becomes a test in the project, for #209 |
 
 <!-- end of table -->
 
@@ -235,6 +236,10 @@ rounding of external programs with Verrou, which needs Valgrind.
 - **That comparing with the original files is our idea.** [Xu and one other author](https://arxiv.org/abs/2607.28871) published it in July
   2026, with measurements: it makes agents stop less often on checks that show nothing, and was not seen to make them
   repair more.
+- **That running old and new code on many inputs is our idea** (#171). [Testora](https://arxiv.org/abs/2503.18597),
+  [PatchGuru](https://arxiv.org/abs/2602.05270) and [ORION](https://arxiv.org/abs/2610.35223) do it for pull requests, with
+  a model that writes the tests and judges the differences, and there is work from before language models
+  ([2013](https://mboehme.github.io/paper/ICSE13.pdf)).
 - **That a chain of hashes is new, or that it is enough.** Three tools above have one, and go further.
 - **That our sandbox is new.** Landlock, seccomp and namespaces are what others use as well.
 - **That we are safer than any of these.** We read their pages and did not attack their programs, or ours with theirs.
@@ -243,6 +248,17 @@ rounding of external programs with Verrou, which needs Valgrind.
 What can be said is the combination: a session whose record, comparison, sandbox and report are made by one host that the
 model cannot reach, for models small enough to run on the person's own computer, together with an instrument for
 numerical boundaries. We found nobody else with that combination in these searches.
+
+Ideas that go beyond the tools here, with the searches made, are on [a page of their own](frontier.md).
+
+## The name
+
+*Aporia* is not ours alone. The packages [`aporia` on PyPI](https://pypi.org/project/aporia/) (a client for a service that
+watches machine-learning models), [on crates.io](https://crates.io/crates/aporia) (random numbers) and
+[on npm](https://www.npmjs.com/package/aporia) (interface components) belong to others, and a study of April 2026 about
+programming with agents calls its prototype [Aporia](https://arxiv.org/abs/2604.05203) too. None is related to this
+project. The crates here are called `aporia-*` and are not published. A package cannot be published under the bare name on
+any of the three.
 
 ## What could not be read
 

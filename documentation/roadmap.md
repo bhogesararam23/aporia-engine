@@ -8,11 +8,13 @@ items have an issue with their design, and the tracking issue (#89) points here.
 
 A person has a project that half works. They start `aporia agent` in it, with a model on their own computer if they like.
 It knows the project's own rules, looks at what is there, and says what it would try. They agree. It works in a copy,
-shows what it is doing, runs the experiments and compares them. At the end they hold a change, the measurements behind it,
-what else the change altered, and what is still open; and somebody else can check all of it without trusting the model,
-the person or us.
+shows what it is doing, says what it expects before it measures, runs the experiments and compares them. At the end they
+hold a change, the measurements behind it, a sentence about what else the change altered, and what is still open; and
+somebody else can run all of it again without trusting the model, the person or us. A month later, when the code changes,
+what was learned is still there and is checked.
 
-Most of that chain works today. What is missing decides the order:
+The middle of that chain works today: the plan, the agreement, the copy, the runs, the comparison and a record that can be
+checked. The two ends do not yet. What is missing decides the order:
 
 1. [An answer that can be checked](#1-an-answer-that-can-be-checked), because a wrong change that looks right is the worst
    thing this program can hand over, and it has done so.
@@ -22,13 +24,17 @@ Most of that chain works today. What is missing decides the order:
    for the end to disagree.
 4. [Experiments, and not only repairs](#4-experiments-and-not-only-repairs), which is what the
    [charter](product-charter.md) wants APORIA for.
-5. [Where people already work](#5-where-people-already-work), last, because it multiplies whatever is there by then.
+5. [Knowledge that outlives the session](#5-knowledge-that-outlives-the-session), because an answer that is forgotten has
+   to be found again, and because this is what an agent *and* an instrument can do together.
+6. [Where people already work](#6-where-people-already-work), last, because it multiplies whatever is there by then.
 
 The sandbox, the platforms and the science go on [beside this](#beside-the-milestones) and do not wait for it.
 
 **How it is decided.** What can be measured first is measured first, on the [field trial](field-trial.md) or on public
-defects, and is not built when the number does not move ([why](decisions.md)). A milestone is finished when its last line
-is true, through the real binary, and not when its boxes are ticked. There are no dates: this has one maintainer.
+defects, and is not built when the number does not move ([why](decisions.md)). Several items below were found in no
+product as they are described; [the frontier](frontier.md) says which, what comes nearest, and what was tried. A milestone is
+finished when its last line is true, through the real binary, and not when its boxes are ticked. There are no dates: this
+has one maintainer.
 
 ## 1. An answer that can be checked
 
@@ -39,6 +45,11 @@ is true, through the real binary, and not when its boxes are ticked. There are n
 - [ ] **What else did the change alter?** (#171) Run the old and the new function on many inputs and list the results that
       differ. [Measured before building](../software/research/change-sweep/README.md): of 57 wrong changes that one
       documented example does not show, this shows 43 or 44.
+- [ ] **Said in words** (#200): "every list with a repeated value", with how often the sentence is right on inputs it was
+      not made from. [Tried](../software/research/frontier/README.md): it works for about half of the changes that alter
+      only some results. For the others the report says that there is no short description.
+- [ ] **No repair without a problem that was seen** (#202). The host has seen the problem on the original files and has
+      seen it gone, or the report says in its first line that it has not. "There is nothing to repair" is a result.
 - [ ] **What was read** (#172): the report lists the files the model opened and how much of each.
 - [ ] **The project's own checks after each edit** (#180): does it still compile, what do its type checker and linter say
       that they did not say before.
@@ -76,6 +87,12 @@ gone up or the turns to the first plan have gone down.
 - [ ] **Go back a step** (#185): `/steps` and `/back N`. What was undone stays in the record as tried and taken back.
 - [ ] **A long session does not forget what it measured** (#188): when the conversation is shortened, a page made from the
       record takes the place of what was cut.
+- [ ] **One question with an input** (#203): "`unique([5, 3, 5])` gives `[3, 5, 5]` after the change. Is that what you
+      want?" The answer is kept as a test, and later changes are held against it.
+- [ ] **What it had read when it asked** (#204): a request for the network names the files and outputs that came in since
+      the last approval, and where they are from.
+- [ ] **Ask a stronger model one thing** (#205), after the person has seen the text that would leave the machine. First
+      it is measured how many more defects a small model repairs that way.
 - [ ] **Take the change home as a branch** (#189), with the measurements in the commit message, and without touching the
       branch that is checked out.
 
@@ -87,6 +104,9 @@ record still passes its check.
 *An improvement that is smaller than the noise is not one.*
 
 - [ ] **Measure more than once** (#190), old and new in turn, and say *not told apart* when their ranges overlap.
+- [ ] **What is expected, before it runs** (#206). The host keeps the prediction of each explanation and prints it beside
+      the result. An experiment for which all of them expect the same is pointed out before it costs an hour, and a
+      measure on which a constant answer does as well is no measure.
 - [ ] **A parameter sweep as one experiment** (#191): one approval, one table, one plot, and the observed order of
       convergence worked out by the host.
 - [ ] **Go on from what was left open** (#194): the backlog of earlier investigations is offered at the start, each item
@@ -94,14 +114,35 @@ record still passes its check.
 - [ ] **Several attempts beside each other** (#192), each in its own copy, compared by the same measurements. The person
       chooses.
 - [ ] **A second reader** (#193): a new conversation, or another model, reads the finished change and says what it doubts.
+      Beside it, unmarked, it gets copies with a small planted mistake (#207), so that the report can say how many of
+      those it found.
 - [ ] **The instrument against the published method nearest to it** (#177), AK-MCS, on the same corpus.
 
-The last three cost time per run. They are built only if they beat one attempt that is given the same time.
+Attempts, second reader and AK-MCS cost time per run. They are built only if they beat one attempt that is
+given the same time.
 
 **Finished when** a study with a sweep, a repeated measurement and a rejected idea is done from one objective, and its
 tables can be put into a paper as they are.
 
-## 5. Where people already work
+## 5. Knowledge that outlives the session
+
+*The instrument finds where a computation stops being right, and the next commit does not know.*
+
+- [ ] **A map of a change** (#201): for code with numbers as inputs, the region in which the new version differs by more
+      than the person accepts. Today's instrument can be asked that without a change to it, and
+      [a plain method draws the better map](../software/research/frontier/README.md). It has to beat that first.
+- [ ] **A valid range beside the code** (#209), measured, in a file made to be read and reviewed. In CI it is measured
+      again, and a change that shrinks it is told where: "it used to hold up to 60 N and now holds up to 45". For one
+      parameter a tool does something near to this, and it is worth learning from.
+- [ ] **A report its reader can run again** (#208). `--rerun` repeats the measurements of a record in the box, without a
+      model: the same, within its spread, different, or cannot be run here.
+- [ ] **A probability that was counted** (#210), and "I do not know" below a line the person draws. A question until the
+      runs of #175 exist.
+
+**Finished when** a commit that shrinks the valid range of a real numerical function is stopped in CI and told where, and
+somebody with nothing but the record of that session runs its report again on another machine.
+
+## 6. Where people already work
 
 - [ ] **Progress and result for programs** (#195): one event per line, with a versioned schema. The rest of this list stands
       on it.
@@ -158,7 +199,11 @@ Open, in order of value:
 
 ### For the owner
 
-Branch protection on `main`, private vulnerability reporting and Dependabot's security updates are repository settings. They
+**The name.** `aporia` is taken on PyPI, crates.io and npm, and a research prototype for programming with agents has it as
+well ([details](landscape.md#the-name)). Before the first release, decide whether to keep it, with packages called
+`aporia-engine` for example, or to choose another. It gets dearer with every user.
+
+**Settings.** Branch protection on `main`, private vulnerability reporting and Dependabot's security updates are repository settings. They
 were refused through the API (HTTP 403), so they are **not enabled**; they are under Settings (#85). For branch protection,
 require these checks (the job names in `.github/workflows/ci.yml`): `fmt and clippy`, `minimum supported Rust (1.88)`,
 `documentation links`, `corpus gate`, `test (ubuntu-latest, release)`, `test (ubuntu-latest, debug)`, `test
@@ -169,6 +214,8 @@ forbid force-pushes and deletion.
 
 - **A mode without limits.** `--batch` answers the questions in advance, inside the limits given on the command line. There
   will be no switch that removes the limits.
+- **A grade for a check, counted by planted mistakes.** Tried, and hardly better than counting the lines that ran
+  ([measurement](../software/research/frontier/README.md)).
 - **Notes a model writes for itself between sessions.** Nobody can check them. What carries over is the record (#194).
 - **Teams of agents.** On one computer with one local model they wait for each other. Several attempts and a second reader
   are the two cases with a question behind them, and both have to earn their time.

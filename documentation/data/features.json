@@ -359,7 +359,7 @@
       "others": "Codex, Claude Code, Qwen Code",
       "aporia": "exit statuses, and a JSON file at the end",
       "plan": {
-        "milestone": 5,
+        "milestone": 6,
         "issues": [
           195
         ]
@@ -388,7 +388,7 @@
       "others": "through the Agent Client Protocol: OpenCode, goose, Gemini CLI, Qwen Code, Cline, OpenHands; Codex and Claude by adapters",
       "aporia": "no",
       "plan": {
-        "milestone": 5,
+        "milestone": 6,
         "issues": [
           196
         ]
@@ -407,7 +407,7 @@
       "others": "Codex, Claude Code, Gemini CLI, Qwen Code, OpenCode, goose, Cline, OpenHands",
       "aporia": "no",
       "plan": {
-        "milestone": 5,
+        "milestone": 6,
         "issues": [
           197,
           198
@@ -447,7 +447,7 @@
       "others": "`SKILL.md`: Claude Code, Codex, Gemini CLI, Qwen Code, OpenCode, goose, Cline, OpenHands",
       "aporia": "no",
       "plan": {
-        "milestone": 5,
+        "milestone": 6,
         "issues": [
           199
         ]
@@ -496,7 +496,7 @@
       "others": "Codex, Gemini CLI, OpenCode",
       "aporia": "no; programs can be given named hosts",
       "plan": {
-        "milestone": 5,
+        "milestone": 6,
         "issues": [
           198
         ]

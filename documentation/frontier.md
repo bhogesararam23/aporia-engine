@@ -1,0 +1,137 @@
+# The frontier: on paper, and hardly anywhere else
+
+Things that would make an answer worth more than it is today, and that we found in no product as they are described
+here. What the tools *do* have is in [the field](landscape.md); the papers are in
+[related research](related-research.md#papers).
+
+**How to read "not found".** It means: not found by the searches at the end of this page, made on 26 December 2026. It does
+not mean that nobody has it. Products change weekly, we did not install them, and an idea can have a name we did not search
+for. The table names the nearest thing we did find. If you know a nearer one, an issue is welcome and the page will be
+corrected.
+
+## In short
+
+1. **Say where, and not only that.** Reviewers get a list of differences today, or a verdict. What helps is a sentence
+   ("every list with a repeated value") or, for numbers, a map.
+2. **Let the host hold what a model can bend.** The expected result before the experiment, the problem that was seen before
+   the repair, the planted mistakes a second reader should find. As instructions to a model, the first changed no
+   result in the studies we read, and the second helped in part.
+3. **Ask people things they can answer.** One input and what the change does with it, and not "is this right?".
+4. **Keep what was learned.** A valid range beside the code, an answer that has become a test, a report that its reader can
+   run again.
+
+The combination of an agent with a comparison of two versions *and* an instrument for boundaries is what makes the first
+and the last of these natural here.
+
+## The ideas
+
+<!-- table: ideas -->
+
+| idea | on paper | nearest that exists | measured here | next |
+|---|---|---|---|---|
+| Say in words where a change alters the result | regions of input for two versions of a program (2013); what stays true before and after a change (2025) ([1](https://mboehme.github.io/paper/ICSE13.pdf), [2](https://arxiv.org/abs/2510.15512)) | none found in a product; research prototypes list the differing tests | for about half of the changes that alter only some results, a rule of two conditions is at least 90% right and finds at least 90% | 1: [#200](https://github.com/bhogesararam23/aporia-engine/issues/200) |
+| No repair without a problem that was seen | agents change code that needs no change, and being told to reproduce first helps in part (2026) ([1](https://arxiv.org/abs/2605.07769), [2](https://dev.to/yureki_lab/how-i-taught-my-ai-coding-agent-to-reproduce-bugs-before-fixing-them-594g), [3](https://dev.to/diegoprieri/nothing-gets-committed-on-the-agents-word-re-running-typecheck-and-tests-as-a-gate-2oaj)) | rules people add to an agent themselves, by a hook that refuses edits before a failing reproduction (2026) | no | 1: [#202](https://github.com/bhogesararam23/aporia-engine/issues/202) |
+| One question with a concrete input, and the answer kept as a test | a question when candidates disagree (2023); choices kept as records that run (2026) ([1](https://arxiv.org/abs/2610.03237), [2](https://arxiv.org/abs/2310.10996), [3](https://arxiv.org/abs/2612.17115)) | none found | no | 3: [#203](https://github.com/bhogesararam23/aporia-engine/issues/203) |
+| What the model had read when it asks for more | labels that follow data through an agent (2025) ([1](https://arxiv.org/abs/2505.23643), [2](https://arxiv.org/abs/2606.02668)) | none found | no | 3: [#204](https://github.com/bhogesararam23/aporia-engine/issues/204) |
+| One question to a stronger model, and the text that leaves is shown | models that cut a request down to what is needed (2026) ([1](https://arxiv.org/abs/2605.16630), [2](https://arxiv.org/abs/2606.04067)) | none found that shows the text | no; to be measured before it is built | 3: [#205](https://github.com/bhogesararam23/aporia-engine/issues/205) |
+| The expected result is written down before the experiment, and the host keeps it | falsification with error control (2025); pre-registration as instructions for agents (2026), without a measured effect on wrong headlines ([1](https://arxiv.org/abs/2612.15554), [2](https://neurips.cc/virtual/2026/156477), [3](https://neurips.cc/virtual/2026/156509)) | a plugin for Claude Code that freezes a plan before the run (2026) | no | 4: [#206](https://github.com/bhogesararam23/aporia-engine/issues/206) |
+| A second reader whose hit rate is known | advice to test a reviewer on planted defects (2026) ([1](https://www.infoworld.com/article/4255140/plant-a-bug-before-you-trust-an-ai-code-reviewer.html)) | done by hand: a set of planted defects, scored once | no; to be measured before it is built | 4: [#207](https://github.com/bhogesararam23/aporia-engine/issues/207) |
+| A map of where a change alters a numerical result | the region around a failing input (2020), not for a change ([1](https://arxiv.org/abs/2007.15231)) | none found | it can be drawn; random points and the nearest one are right on 94 to 99% of the area, and today's instrument leaves more than a quarter of it undecided in most runs | 5: [#201](https://github.com/bhogesararam23/aporia-engine/issues/201) |
+| A valid range that is kept with the code and checked when it changes | contracts that state where a simulation model is valid (2024) ([1](https://arxiv.org/abs/2404.19356), [2](https://pypi.org/project/phaseprobe/)) | PhaseProbe: finds a boundary along one parameter and keeps it as a test; it passes or fails, and does not say that a range has shrunk | no | 5: [#209](https://github.com/bhogesararam23/aporia-engine/issues/209) |
+| A report that its reader can run again | numbers of a manuscript bound to their runs (2026, a plugin for one agent); agents that repeat papers (2026) ([1](https://neurips.cc/virtual/2026/156509), [2](https://neurips.cc/virtual/2026/156477), [3](https://neurips.cc/virtual/2026/171439), [4](https://arxiv.org/abs/2607.02134)) | the same plugin, for manuscripts; PhaseProbe replays its own findings | no | 5: [#208](https://github.com/bhogesararam23/aporia-engine/issues/208) |
+| A probability that was counted | rules for not answering, with a guarantee (2026); filters for hopeless patches (2025) ([1](https://arxiv.org/abs/2602.06948), [2](https://arxiv.org/abs/2605.17029), [3](https://arxiv.org/abs/2510.03217)) | none found | one candidate signal was tried and is weak, see below | 5: [#210](https://github.com/bhogesararam23/aporia-engine/issues/210) |
+| How many small mistakes would this check have noticed? | planted faults to find weak tests (2025), and to reject wrong patches of a benchmark (2026) ([1](https://arxiv.org/abs/2501.12862), [2](https://arxiv.org/abs/2603.00520)) | tools for mutation testing grade the tests of a project | hardly better than counting the lines that ran | left out: the number does not say enough |
+| Which step of the session went wrong? | repeat a run with one step changed (2026, open source) ([1](https://arxiv.org/abs/2606.08275)) | an open-source research tool | no | left out: needs many runs of a session, and one takes minutes to hours with a local model; going back a step (#185) helps sooner |
+
+<!-- end of table -->
+
+*Next* is the milestone of the [roadmap](roadmap.md) and the issue with the design. The table is made from
+[`data/ideas.json`](data/ideas.json), where each idea has its sources.
+
+## What it would look like
+
+These are sketches of a report. **None of this exists yet**, and the numbers in it are invented.
+
+```text
+What else did the change alter?
+  310 of 1,000 inputs give another result: every list with a repeated value.
+  (chosen on 500 inputs; on the other 500 right for 100%, finds 100%)
+  for example  unique([5, 3, 5])   before [3, 5]   after [3, 5, 5]
+
+One question for you
+  unique([5, 3, 5]) gives [3, 5, 5] after the change. Is that what you want?
+  Your answer is kept as a test in tests/decisions, and later changes are held against it.
+```
+
+```text
+Experiment 3 of 4   expected before it ran, and kept by the host
+  "the step size causes the drift"     error falls by a factor of 3.5 to 4.5
+  "the solver tolerance causes it"     error stays within 10%
+  measured                             error falls by 4.02       the second is refuted
+  control: a constant answer           reaches 0.91 of the score you want to improve. Is it the right score?
+```
+
+```text
+After a commit, in CI: the valid range of drag()
+  valid before   Reynolds number below 1,000,000
+  valid now      Reynolds number below 1,000        SHRUNK, first seen at v = 1.6, d = 0.0096
+```
+
+## What was tried already
+
+Three of the ideas could be tried without a model ([scripts and results](../software/research/frontier/README.md)):
+
+- **A rule in words** exists for about half of the changes that alter only some results. For the others the report has to
+  say that there is none.
+- **A map** of a change can be drawn. But points at random with the answer of the nearest one are right on 94 to 99% of the
+  area, and our own instrument leaves 17 to 49% of it undecided. It has to get better before it is used for this.
+- **How strong a check is**, counted by planted mistakes, ranks checks hardly better than the number of lines they run. It
+  was planned as a line of the report and is left out.
+
+## What speaks against all this
+
+- **A checkable report is not a right one.** A study of an agent with pre-registration found that 86% and more of its
+  numbers could be traced, where it had been 22%, and no measurable change in wrong headlines
+  ([source](https://arxiv.org/abs/2612.15554)). A wrong experiment can be repeated perfectly
+  ([source](https://neurips.cc/virtual/2026/156477)).
+- **Reading has a price.** Each line in the report takes attention from the others. A new one has to replace something or
+  earn its place on the set of #175.
+- **Most of it is unmeasured.** The column says so. An idea on this page is a reason to measure and not a promise.
+
+## The searches
+
+<!-- table: searches -->
+
+| search | for |
+|---|---|
+| coding agent patch shows region of inputs where behavior changed, summarize behavioral difference as a condition on inputs, semantic differencing LLM 2026 | Say in words where a change alters the result |
+| differential testing partition input space where two program versions differ decision tree rule explain "behavioral differences" learned predicate paper | Say in words where a change alters the result; A map of where a change alters a numerical result |
+| likely invariants old function satisfied broken by patch Daikon invariants LLM patch review explain behavior change "invariant" regression 2025 2026 arXiv | Say in words where a change alters the result |
+| product pull request behavioral diff runs old and new version of code on generated inputs shows changed outputs AI code review tool | Say in words where a change alters the result |
+| calibrated success prediction coding agent local model learns from user's accept reject history "abstain" product shows probability patch is correct reliability diagram 2026 | No repair without a problem that was seen; A probability that was counted |
+| coding agent refuses to submit fix until bug reproduced fail-to-pass gate enforced by harness "reproduce first" test must fail before patch product agent hook 2026 | No repair without a problem that was seen |
+| distinguishing input clarification question user intent candidate programs disagree code generation interactive arXiv | One question with a concrete input, and the answer kept as a test |
+| coding agent asks user to choose expected output for a concrete input where candidate implementations disagree product feature IDE 2026 | One question with a concrete input, and the answer kept as a test |
+| information flow control taint tracking LLM agents prompt injection secure by design capabilities CaMeL FIDES coding agent 2026 | What the model had read when it asks for more |
+| coding agent marks permission request with provenance "influenced by untrusted content" taint label shown to user approval prompt injection product 2026 | What the model had read when it asks for more |
+| local small model agent asks stronger cloud model only minimal redacted question privacy delegation coding "minimal disclosure" 2026 | One question to a stronger model, and the text that leaves is shown |
+| coding agent that runs locally and consults cloud model showing exactly what text leaves the machine approval hybrid local frontier "advisor" open source agent 2026 | One question to a stronger model, and the text that leaves is shown |
+| pre-registration for AI agents hypothesis prediction before experiment falsification agent framework arXiv 2026 | The expected result is written down before the experiment, and the host keeps it |
+| LLM agent expected information gain choose next experiment discriminate hypotheses debugging Bayesian experimental design arXiv 2026 | The expected result is written down before the experiment, and the host keeps it |
+| agent harness enforces prediction before running experiment host records expected outcome then compares surprise score coding agent tool "expected outcome" | The expected result is written down before the experiment, and the host keeps it |
+| inject known bugs to test AI code reviewer attention seeded defects canary measure reviewer reliability per session agent 2026 | A second reader whose hit rate is known |
+| AI coding agents silently change numerical results scientific code floating point regression agent 2026 | A map of where a change alters a numerical result |
+| domain of validity of scientific software automatically determined "validity region" simulation code certificate card trust region where results can be trusted tool | A valid range that is kept with the code and checked when it changes |
+| continuous integration check that validity domain or failure region of a simulation shrank after code change regression of failure boundary numerical software | A valid range that is kept with the code and checked when it changes |
+| performance or accuracy "operating envelope" OR "validity envelope" regression test numerical simulation CI tool tracks boundary shift between code versions | A valid range that is kept with the code and checked when it changes |
+| report whose claims can be re-executed by the reader agent "claim" verification re-run evidence executable report AI scientist reproducibility 2026 arXiv | A report that its reader can run again |
+| proof-carrying code changes AI agent patch comes with checkable certificate reviewer verifies cheaply 2026 arXiv | A report that its reader can run again |
+| tool re-runs all measurements in a computational notebook or report and verifies each stated number "executable paper" continuous verification of claims open source Quarto ReproZip 2026 | A report that its reader can run again |
+| conformal prediction abstention coding agent patch correctness guarantee risk control selective acceptance arXiv 2026 | A probability that was counted |
+| mutation testing measures strength of evidence for an AI agent's patch verification mutate the fix arXiv 2026 | How many small mistakes would this check have noticed? |
+| mutation testing product for AI generated code pull request "mutation score" of changed lines agent verifies tests would catch wrong fix tool 2026 | How many small mistakes would this check have noticed? |
+| deterministic replay of LLM agent session counterfactual replay change one step what would have happened time-travel debugging agents 2026 | Which step of the session went wrong? |
+
+<!-- end of table -->
+
+Beside these, 19 searches for the [comparison](landscape.md) were made on the same day.

@@ -9,15 +9,24 @@ those are read later, possibly by another build.
 
 ### Changed behaviour you can see
 
-- **A new roadmap** ([documentation/roadmap.md](documentation/roadmap.md)): five milestones in order, each with a line that
+- **What no product was found to do** ([documentation/frontier.md](documentation/frontier.md)): thirteen ideas, most of
+  them on paper only, each with the nearest thing that exists, its sources and the searches made, as data in
+  `documentation/data/ideas.json`. Eleven are on the [roadmap](documentation/roadmap.md) (#200 to #210), which has a sixth
+  milestone, *knowledge that outlives the session*. Two are left out, with the reason. Twenty-nine more papers are in
+  [related research](documentation/related-research.md). No behaviour of the program changes.
+- **Three of them were tried** (`software/research/frontier`): a short rule describes about half of the changes that alter
+  only some results; a grade for the strength of a check says hardly more than the lines it runs; and the map of a
+  numerical change is drawn better by a plain method than by the instrument as it is.
+- **The name is not ours alone:** `aporia` is taken on PyPI, crates.io and npm ([details](documentation/landscape.md#the-name)).
+- **A new roadmap** ([documentation/roadmap.md](documentation/roadmap.md)): milestones in order, each with a line that
   says when it is finished, issues with the design of its items (#171 to #199), and what is left out on purpose. What is finished moved
   to [what works today](documentation/status.md). The [comparison](documentation/landscape.md#feature-by-feature) goes
   feature by feature now. No behaviour of the program changes.
 - **Known problem, written down:** a `.env` in the project is copied and can be read by the model, so with a hosted model
   its text leaves the machine (#179). See [limitations](documentation/limitations.md).
 - **Two new pages compare APORIA with the others, and say where it is behind.** [The field](documentation/landscape.md)
-  has thirty-three tools: agents, sandboxes, record keepers, numerical and reliability tools. [Related
-  research](documentation/related-research.md) has thirty-four papers and eleven datasets. The tables are made from
+  has thirty-four tools: agents, sandboxes, record keepers, numerical and reliability tools. [Related
+  research](documentation/related-research.md) has papers and eleven datasets. The tables are made from
   `documentation/data/*.json`, where each entry names its source and the day it was read, and a test keeps pages and data
   together. Seven things worth taking became issues #171 to #177.
 - **A measurement of what a sweep over many inputs would show** (`software/research/change-sweep`), with the 164 Python

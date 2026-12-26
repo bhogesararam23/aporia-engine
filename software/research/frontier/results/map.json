@@ -1,0 +1,20 @@
+[
+ {"change": "root", "limit": 1e-09, "budget": 100, "leaves": 54, "leaves_without_an_evaluation": 12, "their_area": 0.165, "area": {"changed SUSPICIOUS": 0.809, "changed UNKNOWN": 0.1612, "same SUSPICIOUS": 0.0257, "same UNKNOWN": 0.0041}},
+ {"change": "root", "limit": 1e-09, "budget": 300, "leaves": 177, "leaves_without_an_evaluation": 46, "their_area": 0.2048, "area": {"changed SUSPICIOUS": 0.7595, "changed UNKNOWN": 0.2107, "same SUSPICIOUS": 0.0184, "same UNKNOWN": 0.0115}},
+ {"change": "root", "limit": 1e-09, "budget": 1000, "leaves": 577, "leaves_without_an_evaluation": 148, "their_area": 0.2256, "area": {"changed SUSPICIOUS": 0.7426, "changed UNKNOWN": 0.2276, "same SUSPICIOUS": 0.0199, "same UNKNOWN": 0.01}},
+ {"change": "drag", "limit": 0.01, "budget": 100, "leaves": 52, "leaves_without_an_evaluation": 12, "their_area": 0.1338, "area": {"changed SUSPICIOUS": 0.4793, "changed UNKNOWN": 0.0873, "same SUSPICIOUS": 0.0547, "same TRUSTED": 0.0469, "same UNKNOWN": 0.3318}},
+ {"change": "drag", "limit": 0.01, "budget": 300, "leaves": 155, "leaves_without_an_evaluation": 43, "their_area": 0.2219, "area": {"changed SUSPICIOUS": 0.3674, "changed UNKNOWN": 0.1992, "same SUSPICIOUS": 0.0252, "same TRUSTED": 0.1199, "same UNKNOWN": 0.2883}},
+ {"change": "drag", "limit": 0.01, "budget": 1000, "leaves": 430, "leaves_without_an_evaluation": 109, "their_area": 0.1716, "area": {"changed SUSPICIOUS": 0.4345, "changed TRUSTED": 0.0001, "changed UNKNOWN": 0.1321, "same SUSPICIOUS": 0.0111, "same TRUSTED": 0.2744, "same UNKNOWN": 0.1479}},
+ {"change": "growth", "limit": 0.01, "budget": 100, "leaves": 53, "leaves_without_an_evaluation": 11, "their_area": 0.1201, "area": {"changed SUSPICIOUS": 0.5048, "changed UNKNOWN": 0.1092, "same SUSPICIOUS": 0.0462, "same TRUSTED": 0.0039, "same UNKNOWN": 0.3358}},
+ {"change": "growth", "limit": 0.01, "budget": 300, "leaves": 160, "leaves_without_an_evaluation": 37, "their_area": 0.1836, "area": {"changed SUSPICIOUS": 0.4625, "changed TRUSTED": 0.0, "changed UNKNOWN": 0.1515, "same SUSPICIOUS": 0.021, "same TRUSTED": 0.0946, "same UNKNOWN": 0.2703}},
+ {"change": "growth", "limit": 0.01, "budget": 1000, "leaves": 448, "leaves_without_an_evaluation": 113, "their_area": 0.1951, "area": {"changed SUSPICIOUS": 0.4111, "changed TRUSTED": 0.0008, "changed UNKNOWN": 0.2021, "same SUSPICIOUS": 0.0107, "same TRUSTED": 0.2362, "same UNKNOWN": 0.139}},
+ {"change": "root", "budget": 100, "seeds": 10, "nearest_point_is_right": [0.952, 0.9768]},
+ {"change": "root", "budget": 300, "seeds": 10, "nearest_point_is_right": [0.9668, 0.9744]},
+ {"change": "root", "budget": 1000, "seeds": 10, "nearest_point_is_right": [0.9668, 0.9784]},
+ {"change": "drag", "budget": 100, "seeds": 10, "nearest_point_is_right": [0.9384, 0.9696]},
+ {"change": "drag", "budget": 300, "seeds": 10, "nearest_point_is_right": [0.9676, 0.9792]},
+ {"change": "drag", "budget": 1000, "seeds": 10, "nearest_point_is_right": [0.982, 0.9904]},
+ {"change": "growth", "budget": 100, "seeds": 10, "nearest_point_is_right": [0.9432, 0.9616]},
+ {"change": "growth", "budget": 300, "seeds": 10, "nearest_point_is_right": [0.9648, 0.9816]},
+ {"change": "growth", "budget": 1000, "seeds": 10, "nearest_point_is_right": [0.9832, 0.9876]}
+]

@@ -1,0 +1,6 @@
+model drag "where a sphere's drag differs without the turbulent branch" {
+  input v : 1 in [0.01, 10]
+  input d : 1 in [0.0001, 0.01]
+  output change : 1
+  require change <= 0.01
+}
