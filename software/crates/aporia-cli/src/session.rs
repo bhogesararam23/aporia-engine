@@ -309,6 +309,7 @@ pub fn render_changes(
     let _ = writeln!(out, "checked by the host: {verdict}");
     out.push_str(&investigation.change_check().altered());
     out.push_str(&tried(investigation));
+    out.push_str(&unread(investigation));
     out
 }
 
@@ -336,6 +337,7 @@ fn render_check(out: &mut dyn Write, engine: &Engine) {
         let _ = writeln!(out, "changes, checked by the host: {}", engine.verdict());
         let _ = write!(out, "{}", engine.investigation().change_check().altered());
         let _ = write!(out, "{}", tried(engine.investigation()));
+        let _ = write!(out, "{}", unread(engine.investigation()));
     }
 }
 
@@ -344,6 +346,14 @@ fn tried(investigation: &aporia_agent::investigation::Investigation) -> String {
     match investigation.ledger.tried(&investigation.changes) {
         nothing if nothing.is_empty() => nothing,
         said => format!("what else the change alters:\n{said}"),
+    }
+}
+
+/// Which changed files the model did not read to the end, under a heading.
+fn unread(investigation: &aporia_agent::investigation::Investigation) -> String {
+    match investigation.reading.changed_unread(&investigation.changes) {
+        nothing if nothing.is_empty() => nothing,
+        files => format!("changed without reading all of it:\n{files}"),
     }
 }
 
