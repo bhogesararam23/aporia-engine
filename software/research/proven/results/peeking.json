@@ -1,0 +1,6 @@
+[
+ {"new is faster by": 0.0, "noise of a run": 0.05, "repeats": 2000, "p below 0.05": {"says different": 0.244, "pairs until then, median": 25.0}, "bet": {"says different": 0.0305, "pairs until then, median": 19}, "one look after 100 pairs": {"says different": 0.054}},
+ {"new is faster by": 0.02, "noise of a run": 0.05, "repeats": 2000, "p below 0.05": {"says different": 0.509, "pairs until then, median": 24.0}, "bet": {"says different": 0.253, "pairs until then, median": 50.0}, "one look after 100 pairs": {"says different": 0.19}},
+ {"new is faster by": 0.05, "noise of a run": 0.05, "repeats": 2000, "p below 0.05": {"says different": 0.9305, "pairs until then, median": 13}, "bet": {"says different": 0.982, "pairs until then, median": 31.0}, "one look after 100 pairs": {"says different": 0.778}},
+ {"new is faster by": 0.1, "noise of a run": 0.05, "repeats": 2000, "p below 0.05": {"says different": 1.0, "pairs until then, median": 6.0}, "bet": {"says different": 1.0, "pairs until then, median": 12.0}, "one look after 100 pairs": {"says different": 0.9995}}
+]

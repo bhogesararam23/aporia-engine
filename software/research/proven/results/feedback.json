@@ -1,0 +1,6 @@
+[
+ {"world": "nothing_to_find", "told": "the score", "questions": 1000, "attempts": 300, "repeats": 40, "score on the test data": 0.626, "on a sealed set, opened once": 0.5, "true score": 0.5},
+ {"world": "nothing_to_find", "told": "the ladder", "questions": 1000, "attempts": 300, "repeats": 40, "score on the test data": 0.534, "on a sealed set, opened once": 0.5, "true score": 0.5},
+ {"world": "real_progress", "told": "the score", "questions": 1000, "attempts": 300, "repeats": 40, "score on the test data": 0.789, "on a sealed set, opened once": 0.758, "true score": 0.76, "changes kept that are no better": 8.35},
+ {"world": "real_progress", "told": "the ladder", "questions": 1000, "attempts": 300, "repeats": 40, "score on the test data": 0.662, "on a sealed set, opened once": 0.626, "true score": 0.63, "changes kept that are no better": 0.475}
+]
