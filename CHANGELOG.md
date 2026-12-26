@@ -9,6 +9,14 @@ those are read later, possibly by another build.
 
 ### Changed behaviour you can see
 
+- **Two new pages compare APORIA with the others, and say where it is behind.** [The field](documentation/landscape.md)
+  has thirty-three tools: agents, sandboxes, record keepers, numerical and reliability tools. [Related
+  research](documentation/related-research.md) has thirty-four papers and eleven datasets. The tables are made from
+  `documentation/data/*.json`, where each entry names its source and the day it was read, and a test keeps pages and data
+  together. Seven things worth taking became issues #171 to #177. No behaviour of the program changes.
+- **A measurement of what a sweep over many inputs would show** (`software/research/change-sweep`), with the 164 Python
+  defects of HumanEvalPack (MIT). Of 57 wrong changes that one documented example does not show, running old and new code
+  on up to 1,000 inputs made from that example shows 43 or 44. This is what #171 will be built on.
 - **`cargo test` is compared with the original files** (#169). Rust runs tests on several threads and prints them as they
   end, four tests in 17 orders in 40 runs. The host took that for random output and said nothing, or, when the lines were
   short, said "the same output" whatever was in them. Lines that come in another order each time are now compared without
