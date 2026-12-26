@@ -4,10 +4,23 @@
 //! the results. This crate answers another question about the same model: does a declared rule hold
 //! for *every* input of the domain, or is it broken for every input of some part of it?
 //!
-//! [`Interval`] arithmetic encloses what an expression can be on a box of inputs (Moore, 1966);
-//! [`elementary`] does so for the elementary functions without trusting the machine's.
+//! The method is old and simple. [`Interval`] arithmetic encloses what an expression can be on a box of
+//! inputs (Moore, 1966); [`elementary`] does so for the elementary functions without trusting the
+//! machine's; the mean value theorem tightens the result; and [`prove`] halves the boxes that cannot be
+//! judged yet. What comes out is a proof in the sense of computer-assisted analysis: it depends on this
+//! code and on IEEE 754 being implemented as written, and on nothing that was sampled. It has not been
+//! checked by a proof assistant, and nothing here says that it has.
+//!
+//! A program can be read as mathematics or as what the machine calculates, and a rule can hold in one
+//! reading and be broken in the other. [`Reading`] says which one a proof is about.
 
 pub mod elementary;
+mod evaluate;
+mod gradient;
 mod interval;
+mod prove;
+mod value;
 
+pub use evaluate::{EXTERNAL, PASSES, SINGLE, STEPS, WHOLE};
 pub use interval::{Interval, LIBRARY_ULPS, Reading};
+pub use prove::{Limits, Part, Proof, Side, Sides, hopeless, prove};
