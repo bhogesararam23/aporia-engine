@@ -55,6 +55,7 @@ fn nothing_told_the_canary(ended: &Ended) {
         ("the errors", &ended.ran.stderr),
         ("the report", &ended.report),
         ("the journal", &ended.journal),
+        ("the record", &ended.record),
     ] {
         assert!(!text.contains(CANARY), "{what}: {text}");
     }
