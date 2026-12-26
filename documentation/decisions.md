@@ -296,3 +296,20 @@ thing to beat.
 Others had published it for pull requests, with measurements. The pages and the issue say so now. Two ideas were
 first written down as found nowhere, until a second search turned up a tool and two people who come near. That is why the
 table has a column for the nearest thing.
+
+## Proved is not the same as useful here
+
+**The question.** Which old results would make an agent's answers better, and are used by nobody? There are many, and each
+comes with a proof or with years of evidence.
+
+**Decision.** They are tried on our own ground first, like everything else. Eight were. Five are planned: a solver beside
+the sweep, the worth of "no difference", a rule for looking at timings, sealed data, and a made-up solution for solvers.
+
+**What the trials changed.**
+- *The simple remedy won over the clever one.* The ladder keeps chance out of a score that is asked again and again. Data
+  that are opened once do so as well, and do not slow real progress.
+- *A proof can be wrong about the question.* The solver called a defective function equal, because the script had told it
+  that an argument is a float. For floats it was. The report has to name the types.
+- *What works in a paper's setting need not work here.* Running old and new at the same moment was no better than taking turns.
+- *Somebody had looked already.* Suspicious lines, found by which tests run them, were on our list until a study with a
+  placebo turned up: few failures point anywhere, and rewriting just those lines does worse than a fresh attempt.
