@@ -25,6 +25,7 @@
 pub mod appcontainer;
 pub mod cgroup;
 pub mod copy;
+pub mod credentials;
 pub mod exec;
 pub mod exposure;
 #[cfg(target_os = "linux")]
@@ -43,6 +44,7 @@ pub mod seatbelt;
 pub use copy::{
     CopyLimits, CopyReport, FileRecord, LeftOut, Sandbox, SandboxError, Tree, is_left_out,
 };
+pub use credentials::holds_credentials;
 pub use exec::{
     Captured, ExecOutcome, ExecSpec, ExecStatus, exec_in, exec_in_with_cancel, is_sensitive_env,
     minimal_environment, platform_environment, signal_name,
