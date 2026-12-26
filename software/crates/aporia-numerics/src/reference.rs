@@ -11,7 +11,7 @@
 //! disagreement measured at them is an understatement, which the report must not present as a bound.
 
 use crate::dd::Dd;
-use aporia_ir::{Binop, BlockId, Builtin, Id, InstrKind, Lit, Model, Operand, Unop};
+use aporia_ir::{Binop, BlockId, Builtin, Id, InstrKind, Lit, Model, NumType, Operand, Unop};
 
 /// What happened while evaluating a model in reference precision.
 #[derive(Clone, Debug)]
@@ -148,7 +148,7 @@ impl Evaluator<'_> {
             InstrKind::Bin { op, a, b } => {
                 let x = self.operand(a);
                 let y = self.operand(b);
-                self.bin(*op, x, y, instr.ty.num == aporia_ir::NumType::Bool)
+                self.bin(*op, x, y, instr.ty.num == NumType::Bool)
             }
             InstrKind::Un { op, a } => {
                 let x = self.operand(a);
@@ -295,7 +295,14 @@ impl Evaluator<'_> {
     fn operand(&mut self, o: &Operand) -> Dd {
         match o {
             Operand::Lit(l) => Dd::from_f64(lit(*l)),
-            Operand::Param(i) => Dd::from_f64(self.x.get(*i as usize).copied().unwrap_or(f64::NAN)),
+            Operand::Param(i) => {
+                let raw = self.x.get(*i as usize).copied().unwrap_or(f64::NAN);
+                let input = self.model.params.get(*i as usize);
+                // What an input means belongs to the model and not to the arithmetic: a whole number is
+                // whole on both paths, or they would be compared at two different inputs.
+                let whole = input.is_some_and(|p| p.ty.num == NumType::I64);
+                Dd::from_f64(if whole { raw.trunc() } else { raw })
+            }
             Operand::Slot(i) => self.slots.get(*i as usize).copied().unwrap_or(Dd::zero()),
             Operand::Node(id) => {
                 let cached = self.env.get(*id as usize).copied();
@@ -351,6 +358,18 @@ mod tests {
         let c = compile("t.ap", text);
         assert!(!c.diagnostics.has_errors(), "{}\n{text}", c.diagnostics);
         c.model
+    }
+
+    #[test]
+    fn a_whole_number_input_is_truncated_as_the_interpreter_does() {
+        let m = model("model w \"\" {\n input n : count in [0, 6]\n let y = n * 0.5\n}\n");
+        for sampled in [0.0, 0.07, 2.18, 5.999, 6.0] {
+            // The interpreter truncates, and so does this.
+            assert_eq!(
+                evaluate(&m, &[sampled], 100).values(),
+                [sampled.trunc() * 0.5]
+            );
+        }
     }
 
     #[test]

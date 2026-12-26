@@ -9,7 +9,12 @@ those are read later, possibly by another build.
 
 ### Changed behaviour you can see
 
-- **All units of the SI, and its constants.** The language knew 14 of the 22 units with special names and five of the seven
+- **No more false differences on whole-number inputs** (#233). For an input declared `count` the higher-precision path used
+  the sampled value without rounding it, so `aporia run` compared two different inputs and reported what it found. One
+  small model went from 36 findings to none. One published experiment counted such false alarms on a control;
+  [the correction](software/benchmarks/results/README.md#e2-what-the-five-evidence-channels-bought) says which, and why its
+  conclusion stands.
+- **All units of the SI, and its constants.** The language knew 10 of the 22 units with special names and five of the seven
   base units. All are there now (the degree Celsius is refused with the reason), with a test against the table of the SI
   Brochure. Eleven constants of nature that are exact by definition, such as `speed_of_light` and `planck_constant`,
   can be used by name and [bring their unit](documentation/instrument.md#a-model-looks-like-this).

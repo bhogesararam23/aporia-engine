@@ -494,6 +494,15 @@ vacuity details remain in the machine-readable results and the CLI report; in pa
 trusted volume on controls are reported for inspection, not automatically treated as defects or
 successes. The control ledger shows those changes alongside suspicious and unknown volume.
 
+**A correction, added later** ([issue 233](https://github.com/bhogesararam23/aporia-engine/issues/233)). In this
+experiment the control `electromagnetics/coupled_coils` raised a false alarm in all 15 campaigns of the full arm, and in
+those of −Behavioral, −Physical and −Sensitivity; without Numerical or Differential it raised none. The cause was a
+defect of the instrument and not of the idea: its two inputs are whole numbers, the interpreter rounded a sampled value to
+one, and the higher-precision path did not, so the two were compared at different inputs. With the defect fixed, the model
+is clean at the same settings (`aporia run`, budgets 160 and 640). The files here are left as they were measured. The
+deciding metric is localisation, a control has no region to localise, and so the table above does not change. What the
+report of this experiment says about suspicious volume on that control is wrong.
+
 ### The one row where fusion did something no subset could
 
 Registering localisation as the deciding metric does not mean detection was unmeasured, and on one

@@ -52,6 +52,24 @@ fn a_discrete_perturbation_lands_on_a_declared_choice() {
 }
 
 #[test]
+fn a_correct_model_with_a_whole_number_input_has_no_findings() {
+    let m = model(
+        "model half \"\" {\n input n : count in [0, 6]\n let y = n * 0.5\n require y >= 0\n}\n",
+    );
+    let campaign = run(
+        &m,
+        Config {
+            budget: 320,
+            differential_every: 3,
+            numerical_every: 3,
+            ..Config::default()
+        },
+    );
+    assert!(campaign.applied.iter().sum::<u64>() > 0);
+    assert!(campaign.findings.is_empty(), "{:?}", campaign.findings);
+}
+
+#[test]
 fn a_choice_set_with_one_value_cannot_be_perturbed() {
     let m = model(
         "model one \"\" {
