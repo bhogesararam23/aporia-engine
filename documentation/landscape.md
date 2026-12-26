@@ -23,7 +23,7 @@ A tool that is described wrongly here is a defect: please open an issue with the
 | **What we did not find elsewhere** | A report made by the host from a record that can be checked: what was planned, approved, run and changed, what each command did on the original files too, and the failures. The others show logs or let a model sum up, as far as we read. And the instrument: no agent on this page has one |
 | **What we share** | The sandbox on and the network off from the start: Codex CLI has both. A plan to approve before any change: Jules has it. Work in a copy: hosted agents do that anyway, and Qwen Code can use a Git worktree. A chain of hashes over the record: nono, halo-record and Tracekit have it, and go further. Local models: most have them |
 | **What others do better** | The large ones are finished products with many users. nono, halo-record and Tracekit can sign a record or have it witnessed. nono adds a credential outside the box, so that a program can use it and not read it; microsandbox gives each program its own kernel; sandbox-runtime and Codex have an answer for Windows. Others go back to any step, find a local model by themselves, connect to editors and tools, and some have a published success rate |
-| **What we do next** | See [What to take](#what-to-take-from-them), in order |
+| **What follows** | [Feature by feature](#feature-by-feature) says where APORIA stands in what a working day needs; the order in which it is built is the [roadmap](roadmap.md) |
 
 ## Agents that change code for a person
 
@@ -84,6 +84,42 @@ sandbox or in GitHub Actions and shows logs of the session. [Devin](https://docs
 hosted and a terminal version. Cursor's documentation leads to pages that call the product
 [Grok Build](https://docs.grok.com/build/agents-window/agent/security) since; they call its guardrails best effort and
 not a hard security boundary. Kilo Code (MIT), Continue (Apache-2.0) and Crush (FSL-1.1-MIT) were found in the registries and not read further.
+
+## Feature by feature
+
+The sandbox and the record are what APORIA was built for. Most of a working day is spent on other things, and there the
+others are ahead. The last column is the milestone of the [roadmap](roadmap.md) and the issue with the design, or the
+reason why it is left out. Not every agent was looked up for every feature, so a name that is missing means nothing;
+the other pages read are in [`data/features.json`](data/features.json).
+
+<!-- table: features -->
+
+| what | who has it | APORIA today | next |
+|---|---|---|---|
+| Reads the project's instructions for agents | `AGENTS.md`: Codex, Gemini CLI, OpenCode, goose, Aider and others; Claude Code ([source](https://agents.md/)) | no; the model finds the file or does not | 2: [#181](https://github.com/bhogesararam23/aporia-engine/issues/181) |
+| Checks each edit with the project's own tools | Aider lints what it edits; OpenCode and Qwen Code can use language servers; Claude Code by hooks ([source](https://aider.chat/docs/usage/lint-test.html)) | says which names an edit took away and what the documentation says about them; runs no checker | 1: [#180](https://github.com/bhogesararam23/aporia-engine/issues/180) |
+| A map of the code | Aider: signatures from the whole repository within a token budget ([source](https://aider.chat/docs/repomap.html)) | searches text and reads files; scans top-level definitions for its own warnings only | 2: [#182](https://github.com/bhogesararam23/aporia-engine/issues/182) |
+| Notebooks by cell | Cline ([source](https://docs.cline.bot/features/jupyter-notebooks.md)) | reads the file as text, pictures and all | 2: [#183](https://github.com/bhogesararam23/aporia-engine/issues/183) |
+| Files the agent must not see | Gemini CLI: `.geminiignore`; OpenCode asks before a `.env`; Claude Code: a hook can refuse edits of named files ([source](https://geminicli.com/docs/cli/gemini-ignore/)) | leaves out caches and environments; copies a `.env` like any other file | 1: [#179](https://github.com/bhogesararam23/aporia-engine/issues/179) |
+| What a project's own files may switch on | Gemini CLI: trusted folders, off by default ([source](https://geminicli.com/docs/cli/trusted-folders/)) | a project's files switch nothing on; there is no settings file yet | 2: [#184](https://github.com/bhogesararam23/aporia-engine/issues/184) |
+| Goes back to an earlier step | Claude Code, OpenCode, Cline, Gemini CLI, Aider ([source](https://code.claude.com/docs/en/checkpointing.md)) | works in a copy and keeps the originals; no step in between | 3: [#185](https://github.com/bhogesararam23/aporia-engine/issues/185) |
+| Shows tokens, cost and context | Claude Code, Copilot CLI, OpenHands ([source](https://code.claude.com/docs/en/headless.md)) | no | 3: [#186](https://github.com/bhogesararam23/aporia-engine/issues/186) |
+| Shortens a long conversation without losing the thread | OpenHands and Copilot CLI: a condensed history ([source](https://docs.openhands.dev/sdk/guides/context-condenser.md)) | cuts the oldest outputs; the record keeps everything | 3: [#188](https://github.com/bhogesararam23/aporia-engine/issues/188) |
+| Sets up a local model for the person | Cline: recommends, downloads and sets up; OpenCode finds a server ([source](https://docs.cline.bot/running-models-locally/overview.md)) | `aporia doctor` finds servers and lists models; the session has to be told | 2: [#187](https://github.com/bhogesararam23/aporia-engine/issues/187) |
+| Leaves the change in Git | Aider: a commit for each edit ([source](https://aider.chat/docs/git.html)) | a patch, after asking; `git apply` is up to the person | 3: [#189](https://github.com/bhogesararam23/aporia-engine/issues/189) |
+| A review apart from the author | Codex CLI, Claude Code; OpenHands has a critic (experimental) ([source](https://learn.chatgpt.com/docs/codex/cli)) | no | 4: [#193](https://github.com/bhogesararam23/aporia-engine/issues/193) |
+| Several attempts, compared | Qwen Code: Agent Arena (experimental); AIDE ([source](https://qwenlm.github.io/qwen-code-docs/en/users/features/arena/)) | no | 4: [#192](https://github.com/bhogesararam23/aporia-engine/issues/192) |
+| Carries something over between sessions | Claude Code: notes it writes itself; Cline: Memory Bank ([source](https://code.claude.com/docs/en/memory.md)) | records stay and can be read; a new session does not use them | 4: [#194](https://github.com/bhogesararam23/aporia-engine/issues/194) |
+| Events and results for programs | Codex, Claude Code, Qwen Code ([source](https://learn.chatgpt.com/docs/non-interactive-mode)) | exit statuses, and a JSON file at the end | 5: [#195](https://github.com/bhogesararam23/aporia-engine/issues/195) |
+| Works in editors | through the Agent Client Protocol: OpenCode, goose, Gemini CLI, Qwen Code, Cline, OpenHands; Codex and Claude by adapters ([source](https://agentclientprotocol.com/get-started/agents)) | no | 5: [#196](https://github.com/bhogesararam23/aporia-engine/issues/196) |
+| Uses tools over MCP | Codex, Claude Code, Gemini CLI, Qwen Code, OpenCode, goose, Cline, OpenHands ([source](https://modelcontextprotocol.io/docs/2026-07-28/getting-started/intro)) | no | 5: [#197](https://github.com/bhogesararam23/aporia-engine/issues/197), [#198](https://github.com/bhogesararam23/aporia-engine/issues/198) |
+| Procedures a person can add | `SKILL.md`: Claude Code, Codex, Gemini CLI, Qwen Code, OpenCode, goose, Cline, OpenHands ([source](https://agentskills.io/home)) | no | 5: [#199](https://github.com/bhogesararam23/aporia-engine/issues/199) |
+| Searches the web | Codex, Gemini CLI, OpenCode ([source](https://learn.chatgpt.com/docs/codex/cli)) | no; programs can be given named hosts | 5: [#198](https://github.com/bhogesararam23/aporia-engine/issues/198) |
+| Agents that hand work to agents | Codex, Claude Code, Qwen Code, Gemini CLI, Cline ([source](https://learn.chatgpt.com/docs/codex/cli)) | no | left out: one local model on one computer gains nothing from it |
+| Schedules, chat connectors, control of a browser | Claude Code, Qwen Code, Cline (schedules and connectors) ([source](https://code.claude.com/docs/llms.txt)) | no | left out: does not make an answer easier to check |
+| Keeps going until a condition holds | Claude Code: `/goal`, judged by a model ([source](https://code.claude.com/docs/en/goal.md)) | goes on by itself; an experiment can be finished only with recorded evidence | it is there |
+
+<!-- end of table -->
 
 ## Sandboxes, records and evaluation
 
@@ -178,21 +214,21 @@ as a program one can run, and we have not run it on our corpus.
 
 ## What to take from them
 
-In order of what it would do for a person who uses APORIA. Each is an issue with its reasons.
+The features above are about daily use. These seven are about whether an answer can be trusted, and each rests on
+something that was read or measured. They are in the order of the [roadmap](roadmap.md).
 
 | | what | from whom | why |
 |---|---|---|---|
 | 1 | [Show what else a change altered](https://github.com/bhogesararam23/aporia-engine/issues/171): run the old and the new function on many inputs and list where they differ | CrossHair, Hypothesis, PatchDiff | Both failures of the field trial altered results that had been right: in one nobody tried such an input, in the other one of 4,965 was seen and taken for correct. [Measured](../software/research/change-sweep/README.md) on 163 defects: of 57 wrong changes that one documented example does not show, a sweep shows 43 or 44 |
 | 2 | [Say what was read](https://github.com/bhogesararam23/aporia-engine/issues/172): the files and how much of each, counted by the host | [OverclaimBench](https://arxiv.org/abs/2609.20812) | Agents told to read everything did not in 67.9% of runs, and most of those reports misled. The host knows, and the report does not say |
-| 3 | [Sign the record, or let it be held to a head you already have](https://github.com/bhogesararam23/aporia-engine/issues/173) | nono, halo-record, Tracekit | Our journal finds an edit. It does not find a record that was rewritten whole |
-| 4 | [Say where a number came from](https://github.com/bhogesararam23/aporia-engine/issues/174), and not only that it occurs in the evidence | [Misattributed numbers](https://arxiv.org/abs/2610.38691) | A check that a value occurs anywhere accepts 87 to 95% of the misattributed ones. Ours looks only in the evidence cited, which is stricter and has not been measured |
+| 3 | [Say where a number came from](https://github.com/bhogesararam23/aporia-engine/issues/174), and not only that it occurs in the evidence | [Misattributed numbers](https://arxiv.org/abs/2610.38691) | A check that a value occurs anywhere accepts 87 to 95% of the misattributed ones. Ours looks only in the evidence cited, which is stricter and has not been measured |
+| 4 | [Sign the record, or let it be held to a head you already have](https://github.com/bhogesararam23/aporia-engine/issues/173) | nono, halo-record, Tracekit | Our journal finds an edit. It does not find a record that was rewritten whole |
 | 5 | [A success rate on public defects](https://github.com/bhogesararam23/aporia-engine/issues/175) | HumanEvalPack, SWE-bench Live | Forty runs are observations. mini-SWE-agent, a hundred lines, publishes over 74% on SWE-bench Verified. Such rates [are upper bounds](https://arxiv.org/abs/2604.01518), and still more than we have |
 | 6 | [Windows: a separate account and a firewall filter](https://github.com/bhogesararam23/aporia-engine/issues/176) instead of an AppContainer | sandbox-runtime | cargo does not start in our container. That design may keep the boundary and the toolchain |
 | 7 | [Run AK-MCS on our corpus](https://github.com/bhogesararam23/aporia-engine/issues/177) | OpenTURNS, ot-AK | The comparison that [prior work](prior-work.md) says is missing |
 
-Considered and not planned now: a virtual machine per program (roadmap, section 2); trying each part of a patch without
-it, which costs a test run per part; random rounding of external programs with Verrou, which needs Valgrind; finding a
-local model server without being told, which is pleasant and changes nothing about trust.
+Considered and not planned now: trying each part of a patch without it, which costs a test run per part; and random
+rounding of external programs with Verrou, which needs Valgrind.
 
 ## What we must not claim
 

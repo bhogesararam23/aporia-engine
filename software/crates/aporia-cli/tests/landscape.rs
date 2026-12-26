@@ -88,6 +88,47 @@ fn cells(tool: &Json, names: &[&str]) -> Vec<String> {
         .collect()
 }
 
+const ISSUES: &str = "https://github.com/bhogesararam23/aporia-engine/issues";
+
+/// The numbers of the issues a feature is planned in, or nothing when it is there or left out.
+fn planned(feature: &Json) -> Option<(u64, Vec<u64>)> {
+    let plan = feature.get("plan").expect("plan");
+    let milestone = plan.get("milestone").and_then(Json::as_u64)?;
+    let issues = list(plan, "issues").iter();
+    Some((
+        milestone,
+        issues.map(|i| i.as_u64().expect("a number")).collect(),
+    ))
+}
+
+fn features() -> String {
+    let data = data("features.json");
+    let columns = ["what", "who has it", "APORIA today", "next"];
+    let rows = list(&data, "features").iter().map(|feature| {
+        let next = if let Some((milestone, issues)) = planned(feature) {
+            let links: Vec<String> = issues
+                .iter()
+                .map(|issue| format!("[#{issue}]({ISSUES}/{issue})"))
+                .collect();
+            format!("{milestone}: {}", links.join(", "))
+        } else {
+            let plan = feature.get("plan").expect("plan");
+            match plan.get("here") {
+                Some(_) => "it is there".to_string(),
+                None => format!("left out: {}", text(plan, "not_planned")),
+            }
+        };
+        let source = text(&list(feature, "sources")[0], "url");
+        vec![
+            text(feature, "name").to_string(),
+            format!("{} ([source]({source}))", text(feature, "others")),
+            text(feature, "aporia").to_string(),
+            next,
+        ]
+    });
+    table(&columns, rows)
+}
+
 /// The table a marker asks for.
 fn made(name: &str) -> String {
     let tools = data("tools.json");
@@ -123,6 +164,9 @@ fn made(name: &str) -> String {
                 row
             }),
         );
+    }
+    if name == "features" {
+        return features();
     }
     if let Some(topic) = name.strip_prefix("papers: ") {
         return papers(topic);
@@ -257,6 +301,30 @@ fn the_tables_are_what_the_data_says() {
         );
     }
     assert!(names.contains("datasets"));
+    assert!(names.contains("features"));
+}
+
+/// The comparison says where on the roadmap a feature is. The roadmap has to have it there.
+#[test]
+fn a_planned_feature_is_in_its_milestone_on_the_roadmap() {
+    let roadmap = std::fs::read_to_string(documentation().join("roadmap.md")).expect("roadmap");
+    let data = data("features.json");
+    let mut seen = 0;
+    for (milestone, issues) in list(&data, "features").iter().filter_map(planned) {
+        let start = roadmap
+            .find(&format!("\n## {milestone}. "))
+            .unwrap_or_else(|| panic!("the roadmap has no milestone {milestone}"));
+        let rest = &roadmap[start + 1..];
+        let section = &rest[..rest.find("\n## ").unwrap_or(rest.len())];
+        for issue in issues {
+            assert!(
+                section.contains(&format!("(#{issue})")),
+                "#{issue} is not in milestone {milestone} of the roadmap"
+            );
+            seen += 1;
+        }
+    }
+    assert!(seen > 10, "{seen} features are planned");
 }
 
 fn is_a_day(value: &str) -> bool {
@@ -295,6 +363,19 @@ fn every_entry_names_its_source_and_the_day() {
             text(release, "package");
         }
     }
+    let features = data("features.json");
+    for feature in list(&features, "features") {
+        let id = text(feature, "id");
+        assert!(
+            ids.insert(format!("feature {id}")),
+            "feature {id} is there twice"
+        );
+        for source in list(feature, "sources") {
+            assert!(text(source, "url").starts_with("https://"), "{id}");
+            assert!(is_a_day(text(source, "read")), "{id}");
+            text(source, "says");
+        }
+    }
     let papers = data("papers.json");
     for paper in list(&papers, "papers") {
         let id = text(paper, "arxiv");
@@ -314,7 +395,7 @@ fn every_entry_names_its_source_and_the_day() {
             "{id}"
         );
     }
-    for file in [&tools, &papers, &datasets] {
+    for file in [&tools, &features, &papers, &datasets] {
         assert!(is_a_day(text(file, "checked")));
     }
 }
