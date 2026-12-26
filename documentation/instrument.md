@@ -252,9 +252,9 @@ aporia prove model.ap
 ```
 rule   final > 0
   in the real numbers     proven for 83.3055%, broken for 16.6945%, undecided for less than 0.0001%
-                          holds      dt in [0.001, 0.49999999342672524]
-                          undecided  dt in [0.49999999342672524, 0.500000006399201]
-                          broken     dt in [0.500000006399201, 0.6]
+                          holds      dt in [0.001, 0.49999967098236076]
+                          undecided  dt in [0.49999967098236076, 0.5000002422332763]
+                          broken     dt in [0.5000002422332763, 0.6]
   as binary64 calculates  proven for 8.6121%, broken for 0%, undecided for 91.3879%
                           holds      dt in [0.001, 0.052586242675781256]
                           undecided  dt in [0.052586242675781256, 0.6]
@@ -276,7 +276,9 @@ binary64. A number written in the model means the binary64 number nearest to it,
 | a tighter value | the mean value theorem, with derivatives by forward automatic differentiation |
 | going to the end of an input | the monotonicity test: where a derivative keeps its sign, the extremes are at the ends |
 | `e - k * e * dt` read as `e * (1 - k * dt)` | the distributive law, for the real numbers only |
-| which box next | branch and bound: the largest undecided box is halved |
+| `x * v - v * x` is zero | a polynomial normal form, for the real numbers only |
+| two values made in the same way are the same number | value numbering |
+| which box next | branch and bound: the largest undecided box is halved, until all is decided, the limit is reached, or the border of a broken rule is known to a millionth of the domain |
 
 **What it does not do.**
 

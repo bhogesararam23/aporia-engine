@@ -99,8 +99,8 @@ fn a_loop_whose_length_is_an_input_is_followed_once_it_is_known() {
 fn a_value_without_a_real_result_breaks_the_rule_and_is_not_undecided() {
     let text = "model m \"\" {\n input v in [-5, 20]\n let l = ln(v)\n require finite(l)\n}\n";
     let p = proof(text, Reading::Exact);
-    assert!((p.broken - 0.2).abs() < 1e-9, "{}", p.broken);
-    assert!((p.holds - 0.8).abs() < 1e-9, "{}", p.holds);
+    assert!((p.broken - 0.2).abs() < 1e-6, "{}", p.broken);
+    assert!((p.holds - 0.8).abs() < 1e-6, "{}", p.holds);
     assert!(p.largest_broken().unwrap().sides[0].range.hi <= 0.0);
 }
 
@@ -115,4 +115,47 @@ fn the_same_proof_comes_out_twice() {
 fn a_rule_that_does_not_exist_is_an_error() {
     let m = model(DECAY);
     assert!(prove(&m, 5, Reading::Exact, Limits::default()).is_err());
+}
+
+#[test]
+fn terms_that_cancel_do_cancel() {
+    // The energy of a damped oscillator: x and v meet with both signs.
+    let text = "model m \"\" {\n input x in [-1, 1]\n input v in [-1, 1]\n \
+                let power = v * (-x - 0.3 * v) + x * v\n require power <= 0\n}\n";
+    assert!(proof(text, Reading::Exact).everywhere());
+    // (x + 1) - x is 1 for every number, and for the machine only up to 2^53.
+    let text = "model m \"\" {\n input n : count in [50, 55]\n state x = 1.0\n loop n {\n \
+                advance x = x + x\n }\n let step = (x + 1) - x\n require step >= 1\n}\n";
+    assert!(proof(text, Reading::Exact).everywhere());
+    let computed = proof(text, Reading::Computed);
+    assert!((computed.holds - 0.5).abs() < 1e-12, "{}", computed.holds);
+    assert_eq!(computed.undecided, 0.0);
+}
+
+#[test]
+fn remainders_are_followed() {
+    // Fermat's little theorem for the primes up to 13.
+    let text = "model m \"\" {\n input p : count in {2, 3, 5, 7, 11, 13}\n input a : count in [0, 12]\n \
+                state r = 1.0\n loop p {\n advance r = r * a % p\n }\n let off = abs(r - a % p)\n \
+                require off <= 0\n}\n";
+    for reading in [Reading::Exact, Reading::Computed] {
+        assert!(proof(text, reading).everywhere());
+    }
+    let text = "model m \"\" {\n input x in [-3, 3]\n let r = x % 2\n require r < 1\n}\n";
+    let p = proof(text, Reading::Exact);
+    // [-2, -1), [0, 1) and [2, 3).
+    assert!((p.holds - 0.5).abs() < 1e-5 && p.undecided < 1e-5, "{p:?}");
+}
+
+#[test]
+fn infinity_over_infinity_is_certainly_no_number() {
+    let text = "model m \"\" {\n input x in [0, 1000]\n let e = exp(x)\n let s = e / (e + 1)\n \
+                require finite(s)\n}\n";
+    assert!(proof(text, Reading::Exact).everywhere());
+    let computed = proof(text, Reading::Computed);
+    assert!(
+        (computed.broken - 0.2902).abs() < 1e-3,
+        "{}",
+        computed.broken
+    );
 }

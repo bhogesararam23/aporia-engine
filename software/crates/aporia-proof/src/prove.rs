@@ -29,6 +29,9 @@ impl Default for Limits {
     }
 }
 
+/// The share of the domain that may stay undecided along the border of a rule that is broken elsewhere.
+const FINE_ENOUGH: f64 = 1e-6;
+
 /// The steps one evaluation may take, which is also the interpreter's limit.
 const STEPS_PER_BOX: u64 = 20_000_000;
 /// More combinations of choices than this are refused rather than listed.
@@ -294,6 +297,13 @@ impl Search<'_> {
             let Some(Waiting { sides, .. }) = self.waiting.pop() else {
                 return;
             };
+            // Once something is proven to be broken the rule does not hold everywhere, and what is left
+            // is only how precisely the border is known.
+            let known = self.proof.holds + self.proof.broken + self.proof.undecided;
+            if self.proof.broken > 0.0 && 1.0 - known < FINE_ENOUGH {
+                self.wait(sides);
+                return;
+            }
             self.judged += 1;
             let (verdict, slopes, reasons) = self.look(&sides);
             if verdict.is_some() {
@@ -356,13 +366,13 @@ impl Search<'_> {
     ) -> (Option<bool>, Option<Vec<Interval>>, BTreeSet<&'static str>) {
         let ranges = ranges(sides);
         let plain = self.evaluate(&ranges, false);
-        if plain.verdict.is_some()
-            || self.reading == Reading::Computed
-            || ranges.iter().all(Interval::is_point)
-        {
+        if plain.verdict.is_some() || self.reading == Reading::Computed {
             return (plain.verdict, None, plain.reasons);
         }
         let seen = self.evaluate(&ranges, true);
+        if ranges.iter().all(Interval::is_point) {
+            return (seen.verdict, None, seen.reasons);
+        }
         let Some((range, slopes)) = seen.difference else {
             return (None, None, plain.reasons);
         };

@@ -18,6 +18,7 @@ pub mod elementary;
 mod evaluate;
 mod gradient;
 mod interval;
+mod polynomial;
 mod prove;
 mod value;
 

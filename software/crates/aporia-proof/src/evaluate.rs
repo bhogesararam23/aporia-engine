@@ -5,8 +5,10 @@
 //! the box. Where the program does something an enclosure cannot follow, the answer is "not known",
 //! with the reason, and never a guess.
 
+use crate::elementary;
 use crate::gradient::{self, Gradient};
 use crate::interval::{Interval, Reading};
+use crate::polynomial::Polynomial;
 use crate::value::{Arithmetic, Defined, Value, is_finite};
 use aporia_ir::{
     Binop, BlockId, CmpOp, ConstraintKind, Id, Instr, InstrKind, Lit, Model, NumType, Operand, Unop,
@@ -41,6 +43,8 @@ struct Dual {
     identity: u64,
     /// "This is that value times the following", when it was made that way.
     product: Option<Rc<Product>>,
+    /// The value in terms of others, for the real numbers.
+    polynomial: Option<Rc<Polynomial>>,
 }
 
 /// `of * by`, kept so that `e - k * e * dt` can be read as `e * (1 - k * dt)`.
@@ -58,6 +62,7 @@ impl Dual {
             whole: false,
             identity: 0,
             product: None,
+            polynomial: None,
         }
     }
 }
@@ -90,12 +95,14 @@ pub fn judge(
         model,
         inputs,
         directions: if derivatives { inputs.len() } else { 0 },
+        algebra: derivatives && reading == Reading::Exact,
         environment: vec![None; model.instrs.len()],
         slots: Vec::new(),
         arithmetic: Arithmetic::new(reading),
         steps: 0,
         identities: 0,
         origins: HashMap::new(),
+        variables: HashMap::new(),
         most_steps,
         lost: false,
         reasons: BTreeSet::new(),
@@ -113,6 +120,8 @@ struct Machine<'a> {
     inputs: &'a [Interval],
     /// How many derivatives are carried: one per input, or none.
     directions: usize,
+    /// Whether values are also followed as polynomials.
+    algebra: bool,
     environment: Vec<Option<Dual>>,
     slots: Vec<Dual>,
     arithmetic: Arithmetic,
@@ -120,6 +129,8 @@ struct Machine<'a> {
     /// How many identities were given out.
     identities: u64,
     origins: HashMap<Origin, u64>,
+    /// The values that occur as variables of a polynomial.
+    variables: HashMap<u64, (Interval, Vec<Interval>)>,
     most_steps: u64,
     /// The program could not be followed to its end, so no value of it means anything.
     lost: bool,
@@ -292,6 +303,7 @@ impl Machine<'_> {
             whole,
             identity: self.identify(origin),
             product: None,
+            polynomial: None,
         }
     }
 
@@ -313,6 +325,7 @@ impl Machine<'_> {
     /// so a computed reading never comes here.
     fn combine_exactly(&mut self, op: Binop, a: &Dual, b: &Dual) -> Dual {
         let mut plain = self.combine(op, a, b);
+        self.expand(op, a, b, &mut plain);
         match op {
             Binop::Mul => {
                 let (inner, other) = if a.product.is_some() {
@@ -359,6 +372,122 @@ impl Machine<'_> {
         plain
     }
 
+    /// A value as a polynomial: a constant, the one it already has, or itself as a variable.
+    fn polynomial(&mut self, d: &Dual) -> Option<Rc<Polynomial>> {
+        if constant(d) && !self.variables.contains_key(&d.identity) {
+            return Some(Rc::new(Polynomial::constant(d.value.range)));
+        }
+        if d.polynomial.is_some() {
+            return d.polynomial.clone();
+        }
+        let slopes = d.gradient.as_ref()?;
+        if d.identity == 0 || !d.value.range.is_bounded() || self.variables.len() >= MOST_ORIGINS {
+            return None;
+        }
+        self.variables
+            .insert(d.identity, (d.value.range, slopes.clone()));
+        Some(Rc::new(Polynomial::variable(d.identity)))
+    }
+
+    /// Write the result of `op` as a polynomial. When terms have met in it, it may say more about the
+    /// result than the operation does.
+    fn expand(&mut self, op: Binop, a: &Dual, b: &Dual, out: &mut Dual) {
+        if !self.algebra || constant(out) {
+            return;
+        }
+        if constant(a) && constant(b) {
+            // Two numbers whose sum is none: the larger is kept as a name, so that subtracting it
+            // again gives the smaller one back.
+            let larger = a.value.range.magnitude() > b.value.range.magnitude();
+            let larger = if larger { a } else { b };
+            if let (Some(slopes), true) = (&larger.gradient, larger.identity != 0) {
+                let known = (larger.value.range, slopes.clone());
+                self.variables.insert(larger.identity, known);
+            }
+        }
+        let made = match op {
+            Binop::Add | Binop::Sub | Binop::Mul => (self.polynomial(a), self.polynomial(b)),
+            Binop::Div if constant(b) => {
+                let Some(inverse) = Interval::ONE.div(&b.value.range, Reading::Exact) else {
+                    return;
+                };
+                let inverse = Rc::new(Polynomial::constant(inverse));
+                (self.polynomial(a), Some(inverse))
+            }
+            Binop::Pow if constant(b) && [2.0, 3.0, 4.0].contains(&b.value.range.lo) => {
+                let base = self.polynomial(a);
+                let mut most = base.clone();
+                for _ in 2..b.value.range.lo as u32 {
+                    let next = most
+                        .as_ref()
+                        .zip(base.as_ref())
+                        .and_then(|(m, b)| m.times(b));
+                    most = next.map(Rc::new);
+                }
+                (most, base)
+            }
+            _ => return,
+        };
+        let (Some(x), Some(y)) = made else { return };
+        let minus = || Polynomial::constant(Interval::point(-1.0));
+        let (sum, met) = match op {
+            Binop::Add => match x.plus(&y) {
+                Some(sum) => sum,
+                None => return,
+            },
+            Binop::Sub => match y.times(&minus()).and_then(|y| x.plus(&y)) {
+                Some(sum) => sum,
+                None => return,
+            },
+            _ => match x.times(&y) {
+                Some(product) => (product, false),
+                None => return,
+            },
+        };
+        if met && out.value.range.is_bounded() {
+            let (range, slopes) = self.evaluated(&sum);
+            out.value.range = out.value.range.meet(&range);
+            if let Some(known) = &mut out.gradient {
+                for (known, slope) in known.iter_mut().zip(&slopes) {
+                    *known = known.meet(slope);
+                }
+            }
+        }
+        out.polynomial = Some(Rc::new(sum));
+    }
+
+    /// The range of a polynomial and its derivatives.
+    fn evaluated(&self, polynomial: &Polynomial) -> (Interval, Vec<Interval>) {
+        let exact = Reading::Exact;
+        let mut total = Interval::ZERO;
+        let mut slopes = vec![Interval::ZERO; self.directions];
+        for (monomial, factor) in polynomial.terms() {
+            let powers: Vec<(u64, u32, Interval)> = monomial
+                .iter()
+                .map(|(which, power)| {
+                    let range = self.variables[which].0;
+                    (*which, *power, elementary::powi(range, *power))
+                })
+                .collect();
+            let term = powers.iter().fold(*factor, |t, p| t.mul(&p.2, exact));
+            total = total.add(&term, exact);
+            for (at, (which, power, _)) in powers.iter().enumerate() {
+                let (range, own) = &self.variables[which];
+                let mut outer = factor.mul(&Interval::point(f64::from(*power)), exact);
+                outer = outer.mul(&elementary::powi(*range, power - 1), exact);
+                for (other, (.., raised)) in powers.iter().enumerate() {
+                    if other != at {
+                        outer = outer.mul(raised, exact);
+                    }
+                }
+                for (slope, own) in slopes.iter_mut().zip(own) {
+                    *slope = slope.add(&outer.mul(own, exact), exact);
+                }
+            }
+        }
+        (total, slopes)
+    }
+
     /// The factor two terms have in common, and what each multiplies it with.
     fn shared(&mut self, a: &Dual, b: &Dual) -> Option<(Dual, Dual, Dual)> {
         let one = Dual {
@@ -367,6 +496,7 @@ impl Machine<'_> {
             whole: false,
             identity: 0,
             product: None,
+            polynomial: None,
         };
         let parts = |d: &Dual| match &d.product {
             Some(p) => vec![(d.clone(), one.clone()), (p.of.clone(), p.by.clone())],
@@ -384,25 +514,36 @@ impl Machine<'_> {
 
     fn binary(&mut self, op: Binop, a: &Dual, b: &Dual, instruction: &Instr) -> Dual {
         let kind = instruction.ty.num;
+        if kind == NumType::I64 && a.whole && b.whole {
+            return self.whole(op, a, b);
+        }
         let out = if self.arithmetic.reading == Reading::Exact {
             self.combine_exactly(op, a, b)
         } else {
             self.combine(op, a, b)
         };
-        if kind == NumType::I64 && a.whole && b.whole {
-            let exact = matches!(
-                op,
-                Binop::Add | Binop::Sub | Binop::Mul | Binop::Min | Binop::Max
-            );
-            if !exact || out.value.range.magnitude() > LARGEST_WHOLE {
-                return self.give_up(WHOLE);
-            }
-            return Dual { whole: true, ..out };
-        }
         if matches!(kind, NumType::F64 | NumType::Unit) {
             return out;
         }
         self.stored(out.value, out.gradient, instruction, None)
+    }
+
+    /// Whole numbers are calculated without rounding in both readings, as long as each is one that
+    /// binary64 can hold.
+    fn whole(&mut self, op: Binop, a: &Dual, b: &Dual) -> Dual {
+        let reading = std::mem::replace(&mut self.arithmetic.reading, Reading::Exact);
+        let out = if reading == Reading::Exact {
+            self.combine_exactly(op, a, b)
+        } else {
+            self.combine(op, a, b)
+        };
+        self.arithmetic.reading = reading;
+        // The interpreter answers 0 to a division by zero or an overflow, and flags it.
+        let certain = out.value.defined == Defined::Everywhere && op != Binop::Div;
+        if !certain || out.value.range.magnitude() > LARGEST_WHOLE {
+            return self.give_up(WHOLE);
+        }
+        Dual { whole: true, ..out }
     }
 
     fn unary(&mut self, op: Unop, a: &Dual, instruction: &Instr) -> Dual {
@@ -412,7 +553,12 @@ impl Machine<'_> {
         let value = self.arithmetic.unary(op, a.value);
         let gradient = gradient::unary(op, (&a.value, &a.gradient), &value);
         let origin = (a.identity != 0).then_some((op.name(), a.identity, 0));
-        self.stored(value, gradient, instruction, origin)
+        let mut out = self.stored(value, gradient, instruction, origin);
+        if op == Unop::Neg && self.arithmetic.reading == Reading::Exact && !out.whole {
+            let minus = self.operand(&Operand::Lit(Lit::F64(-1.0)));
+            self.expand(Binop::Mul, a, &minus, &mut out);
+        }
+        out
     }
 
     /// Give a value the representation its instruction declares.
@@ -475,6 +621,7 @@ impl Machine<'_> {
                     // An input is the same number wherever it is read.
                     identity: u64::MAX - i as u64,
                     product: None,
+                    polynomial: None,
                 }
             }
             Operand::Slot(i) => self

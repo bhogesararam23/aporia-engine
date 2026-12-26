@@ -565,7 +565,12 @@ fn a_pure_number_to_any_power_has_no_unit_and_no_warning() {
 
 #[test]
 fn a_quantity_written_as_a_number_adds_to_a_calculated_one() {
-    for line in ["let y = a + x", "let y = a - x", "let y = x - a", "let y = 2.5 - x"] {
+    for line in [
+        "let y = a + x",
+        "let y = a - x",
+        "let y = x - a",
+        "let y = 2.5 - x",
+    ] {
         ok(&format!(
             "model t \"\" {{\n input x : m in [1, 2]\n let a : m = 2.5\n {line}\n require y >= -9\n}}\n"
         ));

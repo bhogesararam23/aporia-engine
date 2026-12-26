@@ -108,6 +108,19 @@ impl Arithmetic {
         let (x, y) = (a.range, b.range);
         // An infinity is a number to the machine, and some operations on it are not.
         let infinite = self.computed() && (a.has_infinity() || b.has_infinity());
+        if infinite && x.is_point() && y.is_point() && both == Defined::Everywhere {
+            // Infinity minus infinity, over infinity or times zero is certainly no number.
+            let result = match op {
+                Binop::Add => x.lo + y.lo,
+                Binop::Sub => x.lo - y.lo,
+                Binop::Mul => x.lo * y.lo,
+                Binop::Div => x.lo / y.lo,
+                _ => 0.0,
+            };
+            if result.is_nan() {
+                return Value::with(Interval::WHOLE, Defined::Nowhere);
+            }
+        }
         match op {
             Binop::Add | Binop::Sub => {
                 let y = if op == Binop::Sub { y.neg() } else { y };
@@ -120,7 +133,7 @@ impl Arithmetic {
                 Value::with(x.mul(&y, self.reading), both).unless(infinite && zero)
             }
             Binop::Div => self.divide(a, b),
-            Binop::Rem => Self::remainder(x, y, both),
+            Binop::Rem => self.remainder(x, y, both),
             Binop::Pow => self.power(a, b),
             Binop::Min | Binop::Max => self.extreme(op, a, b),
             _ => compare(op, a, b),
@@ -145,9 +158,23 @@ impl Arithmetic {
     }
 
     /// The remainder that is never negative, as the interpreter takes it.
-    fn remainder(x: Interval, y: Interval, both: Defined) -> Value {
+    fn remainder(&self, x: Interval, y: Interval, both: Defined) -> Value {
         let most = y.magnitude();
-        let out = Value::with(Interval::new(0.0, most), both);
+        let mut range = Interval::new(0.0, most);
+        if y.is_point() && most > 0.0 && x.is_bounded() {
+            // The remainder of a division is exact in binary64, and only what is added to a negative
+            // one can round. Between two multiples of the divisor it rises with the dividend.
+            let of = |v: f64| match v % most {
+                r if r < 0.0 => Interval::point(r).add(&Interval::point(most), self.reading),
+                r => Interval::point(r),
+            };
+            let (first, last) = (of(x.lo), of(x.hi));
+            let width = Interval::point(x.hi).sub(&Interval::point(x.lo), Reading::Exact);
+            if x.is_point() || (width.hi < most && first.hi <= last.lo) {
+                range = first.hull(&last);
+            }
+        }
+        let out = Value::with(range, both);
         out.unless(y.contains(0.0) || !x.is_bounded() || !y.is_bounded())
     }
 
