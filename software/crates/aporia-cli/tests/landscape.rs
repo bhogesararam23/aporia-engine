@@ -138,7 +138,8 @@ fn place(idea: &Json) -> Option<(u64, u64)> {
     Some((milestone, issue.expect("an issue")))
 }
 
-/// `new` ones were found in no product; `proven` ones were shown to work long ago and are hardly used.
+/// `new` ones were found in no product; `proven` ones were shown to work long ago and are hardly used; `combined`
+/// ones put two or three results together that were found apart.
 fn ideas(kind: &str) -> String {
     let data = data("ideas.json");
     let chosen: Vec<&Json> = list(&data, "ideas")
@@ -378,6 +379,7 @@ fn the_tables_are_what_the_data_says() {
     assert!(names.contains("features"));
     assert!(names.contains("ideas: new"));
     assert!(names.contains("ideas: proven"));
+    assert!(names.contains("ideas: combined"));
     assert!(names.contains("searches"));
 }
 
@@ -461,8 +463,8 @@ fn every_entry_names_its_source_and_the_day() {
         let id = text(idea, "id");
         assert!(ids.insert(format!("idea {id}")), "idea {id} is there twice");
         assert!(
-            ["new", "proven"].contains(&text(idea, "kind")),
-            "{id}: neither new nor proven"
+            ["new", "proven", "combined"].contains(&text(idea, "kind")),
+            "{id}: neither new nor proven nor combined"
         );
         // "Not found" is worth nothing without what was looked for.
         assert!(!list(idea, "searches").is_empty(), "{id}: no search");

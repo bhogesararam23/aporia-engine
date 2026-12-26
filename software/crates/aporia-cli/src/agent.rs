@@ -20,7 +20,7 @@ use aporia_agent::tools::export::{
     ChangesError, DestinationState, RecordedChanges, destination_state, write_export,
 };
 use aporia_agent::tools::{
-    Registry, command, control, edit, export, files, instrument, intel, results, source_git,
+    Registry, command, control, edit, export, files, inputs, instrument, intel, results, source_git,
 };
 use aporia_store::Json;
 use std::io::{IsTerminal, Write};
@@ -187,6 +187,7 @@ fn registry() -> Registry {
     files::register(&mut registry).expect("file tools");
     intel::register(&mut registry).expect("discovery tools");
     command::register(&mut registry).expect("command tool");
+    inputs::register(&mut registry).expect("the tool that tries inputs");
     instrument::register(&mut registry).expect("instrument tool");
     results::register(&mut registry).expect("result tools");
     source_git::register(&mut registry).expect("source git tool");
