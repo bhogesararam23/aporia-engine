@@ -17,6 +17,8 @@ those are read later, possibly by another build.
 - **macOS and Windows: a view with a read-only workspace.** The self-test of the view expected that every command can write
   where it runs, and refused those that must not. It now holds the system to what was asked, in both directions: where
   the workspace is to be read-only, being able to write there refuses the command.
+- **`source_git` works for a project that is reached through a link.** In the full sandbox every query was refused there, and
+  so it was for every project below `/var` or `/tmp` on macOS.
 - **A project's own list of what the model must not see** (#220): [`.aporiaignore`](documentation/agent-workbench.md#what-a-project-keeps-to-itself).
   What it names is not copied, inspected or shown. A line that finds nothing is mentioned, and one that is not
   understood stops the session. While it was built, `read_results` turned out to show a JSON file that holds credentials when

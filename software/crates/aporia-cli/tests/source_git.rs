@@ -34,12 +34,22 @@ fn the_history_of_the_project_is_readable_in_the_enforced_view() {
         return;
     }
 
+    reads_the_history(&project);
+    // The same project by another name, as every project below `/var` or `/tmp` on macOS is.
+    #[cfg(unix)]
+    {
+        let link = temp.path().join("link");
+        std::os::unix::fs::symlink(&project, &link).expect("link");
+        reads_the_history(&link);
+    }
+}
+
+fn reads_the_history(project: &std::path::Path) {
     let ended = investigate(
-        &project,
+        project,
         &[],
         &[("source_git", r#"{"query":"log"}"#.to_string())],
     );
-
     let said = ended.read("source_git")[0];
     assert!(said.contains("the first one"), "{said}");
 }
