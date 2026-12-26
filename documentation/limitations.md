@@ -322,6 +322,14 @@ them; its own limits are in the next section, and the first slice keeps working 
   [field trial](field-trial.md), four were fixed and two were broken while the model reported a success
   ([live-model.md](live-model.md)). The automated tests use a mock server and human-authored scripted
   transcripts, and a record labels a scripted provider as one. No claim is made about how often a model succeeds.
+- **A finding's number can be the number of something else.** The check asks whether a quantity occurs in the evidence
+  the finding cites, not whether it is said of the right thing. In a [published measurement](related-research.md) a check
+  that a value occurs anywhere let 87 to 95% of misattributed numbers through; ours looks in the cited evidence only,
+  and how much that helps has not been measured ([#174](https://github.com/bhogesararam23/aporia-engine/issues/174)).
+- **The report does not say what was read.** It has what ran and what changed. Which files the model opened, and how
+  much of them, is in the journal only ([#172](https://github.com/bhogesararam23/aporia-engine/issues/172)).
+- **There is no success rate, and no result on a public benchmark.** Forty runs on cases chosen here are observations
+  ([#175](https://github.com/bhogesararam23/aporia-engine/issues/175)).
 - **The documentation quoted for a change is found by name.** `aporia agent` looks for the names in the changed lines in
   the project's documentation files. A rule stated without the name, one that only a docstring or a website has, and
   a name that is an ordinary word are missed, and a passage can be beside the point. It is quoted, not enforced, and a model
@@ -344,7 +352,8 @@ them; its own limits are in the next section, and the first slice keeps working 
   see the end of the workbench section below).
 - **The journal is tamper-evident, not tamper-proof.** Editing a line breaks the next line's `prev`;
   editing the last line breaks the manifest's head. Anyone who rewrites the whole chain and the manifest
-  can produce a record that verifies. The claim is "these are the bytes that were written", not
+  can produce a record that verifies. Others sign the head or leave it with a witness ([the field](landscape.md)), and
+  APORIA does not ([#173](https://github.com/bhogesararam23/aporia-engine/issues/173)). The claim is "these are the bytes that were written", not
   authorship. `report.md` and `investigation.json` are derived from the journal; the manifest of a
   workbench record carries their digests and `agent report` checks `report.md` against it (a mismatch is
   an integrity failure, exit 5), and says so on a line of its own. A record written before the manifest

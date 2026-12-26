@@ -6,6 +6,10 @@ journal records reachable through Crossref, and arXiv — and it changes what th
 to say. The full working notes, including the searches that came back empty, are kept internally; what
 is published here is limited to what a reader can check from the citation.
 
+This page is about the **instrument** and has not changed since. The agent, the sandbox and the record are compared with
+other tools in [the field](landscape.md) and with recent papers in [related research](related-research.md), both of
+December 2026.
+
 ## What is verified, and what is not
 
 Every citation below was resolved to its Crossref or arXiv record and read back: title, authors, venue
