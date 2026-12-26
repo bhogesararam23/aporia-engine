@@ -20,6 +20,7 @@ method does not work, and three corrections of earlier claims in that same file.
 
 ```
 software/crates/          the Rust crates, one concern each (listed below)
+software/research/        a question asked before building something, with its data, script and results
 software/benchmarks/      the corpus, the committed measurements (indexed in results/README.md),
                           the archives a ladder run wrote (git-ignored, regenerable)
 software/examples/        external programs in other languages, with their models
