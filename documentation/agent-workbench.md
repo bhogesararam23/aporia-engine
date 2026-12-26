@@ -512,6 +512,24 @@ false one:
 `documentation/limitations.md` repeats this in its own words; `software/crates/aporia-sandbox/tests/isolation.rs`
 is the suite that attacks each row of the table and each item above from inside a running view.
 
+### Files that hold credentials
+
+What a tool reads is sent to the model. So a file that holds credentials does not come into the copy:
+
+- `.env`, `.env.local`, `prod.env` and the like, but not `.env.example`, `.sample`, `.template`
+- `id_rsa` and its siblings, key stores (`.p12`, `.pfx`, `.jks`), and a `.pem` or `.key` with a private key inside
+- `.netrc`, `.pgpass`, `.git-credentials`, `.pypirc`, an `.npmrc` with a token inside, a JSON file with a `private_key` or
+  a `client_secret`
+- `credentials` in `.aws`, `config.json` in `.docker`, `config` in `.kube`
+
+Each is named at the start and in the report, with the reason. A link to one is left out as well. The file tools refuse to
+read or to write such a file, and a search passes over it, also when a program of the session made it.
+
+A project that does not run without its `.env` gets it with `--include-file .env`. Its programs can then use it, and no tool
+shows it. A program that prints it does, because what a program prints is what the model reads.
+
+This is a list of names and not a search for secrets. [What it does not see](limitations.md) is on the list of limits.
+
 ### The environment
 
 Every command the agent starts also gets the same short environment list

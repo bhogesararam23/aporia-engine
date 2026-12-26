@@ -32,6 +32,9 @@ integrity check of the record (`software/crates/aporia-cli/tests/agent_*.rs`).
   installed for them (#140), links and oddly named directories are copied (#141, #142), a program may use every
   core and a long suite may finish (#143), and the end of long output reaches the model (#145)
 - notice a recorded result that was edited by hand (#139)
+- files that hold credentials (`.env`, private keys, logins of known tools) stay out of the copy, are named at the start and
+  in the report, and are shown by no tool (#179); a canary in them reaches neither the model nor the record
+  (`software/crates/aporia-cli/tests/credentials.rs`)
 - a reply that never ends is noticed and cut off (#151), and a patch no longer undoes a person's own edits (#152)
 - a live model fixing a project that was not written for this repository (#155): four of the six cases of
   the [field trial](field-trial.md), graded by a check the model never sees. It broke the other two and called both

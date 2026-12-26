@@ -275,7 +275,8 @@ reach the program from elsewhere. Features that other agents have were taken in 
 left out where they do not; [feature by feature](landscape.md#feature-by-feature) says which.
 
 **What the comparison turned up in our own program.** Asking who protects a `.env` led to trying it here: the file is
-copied, the model can read it, and its text goes to the model server (#179). It is the first item for that reason.
+copied, the model can read it, and its text goes to the model server (#179). It was the first item for that reason, and
+is done.
 
 ## Ideas nobody ships have to earn their place like any other
 

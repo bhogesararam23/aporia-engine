@@ -287,10 +287,12 @@ them; its own limits are in the next section, and the first slice keeps working 
   below: a seccomp denylist by default and an allowlist on request, and a Landlock ruleset, not a virtual machine (the kernel is shared); per-tree memory and task limits only where a cgroup v2 is delegated to the user; no
   protection from a toolchain directory that holds a secret; and a granted network is the host's.
 
-- **A file that holds a secret is a file like any other** (#179). A `.env` in the project is copied, the model can read it,
-  its text is then part of the next request to the model server, and it is in the record. With a server on your own machine
-  it stays there; with a hosted model it does not. Until this is changed, investigate a copy of the project without such
-  files.
+- **A secret in an ordinary file is not noticed.** Files that hold credentials are told by their name, and a few ambiguous
+  ones (`.pem`, `.key`, `.json`, `.npmrc`) by a mark inside ([which](agent-workbench.md#files-that-hold-credentials)). A
+  password in `config.py`, in a notebook's output or in test data is copied, the model can read it, and it is in the
+  record. With a model server on your own machine it stays there; with a hosted model it does not. A file that was put
+  in with `--include-file` is shown by no tool, but a program that prints it shows it to the model. What a package
+  under `node_modules` holds is not looked at.
 
 - **On macOS or Unix degraded, a timeout or cancellation ends the process group, not every descendant.**
   (Under an enforced Linux view the kernel ends the whole PID namespace with it, and on Windows a job

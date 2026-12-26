@@ -9,6 +9,11 @@ those are read later, possibly by another build.
 
 ### Changed behaviour you can see
 
+- **Files that hold credentials stay out of the copy** (#179): `.env` and its variants, private keys, key stores and the logins
+  of known tools ([the list](documentation/agent-workbench.md#files-that-hold-credentials)). Until now a `.env` was copied
+  like any other file, and its text went to the model server when the model read it. Such files are named at the start
+  and in the report, and no tool reads, searches or writes them. `--include-file NAME`, for `aporia agent` and `aporia
+  sandbox`, puts one back for programs that need it. `aporia sandbox` and `aporia investigate` say what was left out too.
 - **Old results that hardly anybody uses** are on [the frontier](documentation/frontier.md#proven-and-hardly-used) too:
   thirteen, each with the nearest thing that exists and the searches made. Seven are on the
   [roadmap](documentation/roadmap.md) (#212 to #218), six are left out with the reason. Twenty-one more papers are in [related

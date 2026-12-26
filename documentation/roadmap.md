@@ -40,8 +40,8 @@ has one maintainer.
 
 *Two of the six repairs in the field trial changed results that had been right, and the report called both a success.*
 
-- [ ] **Files that hold credentials stay out** (#179). A `.env` in the project is copied like any other file, so the model
-      can read it, and with a hosted model it leaves the machine. This comes before everything else.
+- [ ] **A project's own list of what the model must not see** (#220): `.aporiaignore`. Files that hold credentials by their
+      name stay out [already](status.md#the-agent).
 - [ ] **What else did the change alter?** (#171) Run the old and the new function on many inputs and list the results that
       differ. [Measured before building](../software/research/change-sweep/README.md): of 57 wrong changes that one
       documented example does not show, this shows 43 or 44.
