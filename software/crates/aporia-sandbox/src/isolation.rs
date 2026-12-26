@@ -195,6 +195,18 @@ impl IsolationPolicy {
         self
     }
 
+    /// Whether a command may write in `directory`. The self-tests of the macOS and the Windows view hold the
+    /// system to this answer, in both directions.
+    #[must_use]
+    pub fn can_write(&self, directory: &Path) -> bool {
+        // One directory may be written in several ways (`/tmp` and `/private/tmp`).
+        let real = |path: &Path| path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
+        let directory = real(directory);
+        self.read_write
+            .iter()
+            .any(|path| directory.starts_with(real(path)))
+    }
+
     #[must_use]
     pub fn expose_read_only(mut self, path: &Path) -> Self {
         self.read_only.push(path.to_path_buf());

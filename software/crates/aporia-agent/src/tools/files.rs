@@ -9,7 +9,7 @@ use super::result::{ErrorClass, ToolFailure, ToolOutput, ToolResult};
 use super::{Tool, ToolContext, ToolMeta};
 use crate::json;
 use crate::scope::Risk;
-use aporia_sandbox::PathError;
+use aporia_sandbox::{IGNORE_FILE, IgnoreList, PathError, holds_credentials};
 use aporia_store::Json;
 use aporia_store::digest::sha256_hex;
 use std::fmt::Write as _;
@@ -394,7 +394,7 @@ impl Tool for ReadFileRange {
         })?;
         let text = String::from_utf8_lossy(&bytes);
         let total = text.lines().count() as u64;
-        let mut shown = String::new();
+        let (mut shown, mut stopped) = (String::new(), false);
         if start > total.max(1) {
             // Not a failure. A model that pages through a file keeps asking for the next range until it
             // gets nothing back; a real one (#87) answered an error here by asking for the range after
@@ -402,7 +402,7 @@ impl Tool for ReadFileRange {
             // what paging expects, and it is the truth.
             shown = format!(
                 "(end of file: `{path}` has {total} lines, so there is nothing at or after line {start}; \
-                 you have already seen all of it)\n"
+                 the lines before it are all there is)\n"
             );
         }
         for (index, line) in text.lines().enumerate() {
@@ -412,9 +412,11 @@ impl Tool for ReadFileRange {
                 if number > start && shown.len() + line.len() > SHOWN_MAX {
                     let _ = writeln!(
                         shown,
-                        "[stopped before line {number}, because this is all that one read shows; go on with start_line {number}]"
+                        "[lines {start} to {} of {total}; this is all that one read shows; go on with start_line {number}]",
+                        number - 1
                     );
                     end = number - 1;
+                    stopped = true;
                     break;
                 }
                 let _ = writeln!(shown, "{number}: {line}");
@@ -423,12 +425,16 @@ impl Tool for ReadFileRange {
                 break;
             }
         }
+        end = end.min(total);
+        if !stopped && start <= end {
+            let _ = writeln!(shown, "[lines {start} to {end} of {total}]");
+        }
         Ok(ToolOutput {
             text: shown,
             data: Json::object(vec![
                 ("path", Json::text(path)),
                 ("start_line", Json::count(start)),
-                ("end_line", Json::count(end.min(total))),
+                ("end_line", Json::count(end)),
                 ("total_lines", Json::count(total)),
             ]),
             artifacts: Vec::new(),
@@ -458,14 +464,12 @@ fn files_to_search(context: &ToolContext, name: &str) -> Result<(Vec<String>, bo
     if let Ok(path) = context.sandbox().resolve(name)
         && path.is_file()
     {
+        refuse_credentials(context, name)?;
         let relative = path.strip_prefix(root).unwrap_or(&path);
         return Ok((vec![relative.to_string_lossy().replace('\\', "/")], false));
     }
-    Ok(walk_files(
-        root,
-        &resolve_directory(context, name)?,
-        SCAN_CAP,
-    ))
+    let (files, truncated) = walk_files(root, &resolve_directory(context, name)?, SCAN_CAP);
+    Ok((without_credentials(context, files), truncated))
 }
 
 fn resolve_directory(context: &ToolContext, name: &str) -> Result<PathBuf, ToolFailure> {
@@ -491,7 +495,68 @@ fn resolve_directory(context: &ToolContext, name: &str) -> Result<PathBuf, ToolF
     Ok(path)
 }
 
+/// No tool reads or writes a file that holds credentials, whether it was left out of the copy or put in for the
+/// programs that need it. What a tool returns is sent to the model.
+pub(super) fn refuse_credentials(context: &ToolContext, name: &str) -> Result<(), ToolFailure> {
+    let resolved = context.sandbox().resolve(name).ok();
+    let root = context.sandbox().root();
+    let asked = root.join(name);
+    let list = ignore_list(context)?;
+    let place = resolved
+        .as_deref()
+        .and_then(|path| path.strip_prefix(root).ok())
+        .map(|path| path.to_string_lossy().replace('\\', "/"));
+    if [Some(crate::check::workspace_path(name)), place]
+        .iter()
+        .flatten()
+        .any(|path| list.names(path, false).is_some())
+    {
+        return Err(ToolFailure::new(
+            ErrorClass::Denied,
+            format!(
+                "`{name}` is not shown and not changed: the project's {IGNORE_FILE} says that it stays out. \
+                 Work without what is in it"
+            ),
+        ));
+    }
+    let found = resolved
+        .as_deref()
+        .and_then(holds_credentials)
+        .or_else(|| holds_credentials(&asked));
+    match found {
+        None => Ok(()),
+        Some(what) => Err(ToolFailure::new(
+            ErrorClass::Denied,
+            format!(
+                "`{name}` holds {what}, so it is not shown and not changed. Work without what is in it; \
+                 the code that reads it says which names it expects"
+            ),
+        )),
+    }
+}
+
+/// What the project says must stay out. Such a file is in the workspace when the person put it there for the
+/// programs, or when one of them made it.
+fn ignore_list(context: &ToolContext) -> Result<IgnoreList, ToolFailure> {
+    IgnoreList::of(context.source()).map_err(|error| ToolFailure::new(ErrorClass::Denied, error))
+}
+
+/// The files of a walk whose content may be shown.
+pub(super) fn without_credentials(context: &ToolContext, files: Vec<String>) -> Vec<String> {
+    let root = context.sandbox().root();
+    // A list that cannot be read any more names everything.
+    let Ok(list) = ignore_list(context) else {
+        return Vec::new();
+    };
+    files
+        .into_iter()
+        .filter(|file| list.names(file, false).is_none())
+        .filter(|file| holds_credentials(&root.join(file)).is_none())
+        .collect()
+}
+
 fn resolve_file(context: &ToolContext, name: &str) -> Result<PathBuf, ToolFailure> {
+    refuse_credentials(context, name)?;
     let path = context
         .sandbox()
         .resolve(name)
@@ -874,7 +939,7 @@ mod tests {
             r#"{"path":"src/main.py","start_line":2,"end_line":2}"#,
         )
         .expect("ok");
-        assert_eq!(output.text.trim(), "2:     return 42");
+        assert_eq!(output.text, "2:     return 42\n[lines 2 to 2 of 2]\n");
         // Past the end is an empty page that says where the file ends, not a failure (#87).
         let past = run_tool(
             &sandbox,

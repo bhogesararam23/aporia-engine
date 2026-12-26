@@ -275,7 +275,8 @@ reach the program from elsewhere. Features that other agents have were taken in 
 left out where they do not; [feature by feature](landscape.md#feature-by-feature) says which.
 
 **What the comparison turned up in our own program.** Asking who protects a `.env` led to trying it here: the file is
-copied, the model can read it, and its text goes to the model server (#179). It is the first item for that reason.
+copied, the model can read it, and its text goes to the model server (#179). It was the first item for that reason, and
+is done.
 
 ## Ideas nobody ships have to earn their place like any other
 
@@ -313,3 +314,22 @@ the sweep, the worth of "no difference", a rule for looking at timings, sealed d
 - *What works in a paper's setting need not work here.* Running old and new at the same moment was no better than taking turns.
 - *Somebody had looked already.* Suspicious lines, found by which tests run them, were on our list until a study with a
   placebo turned up: few failures point anywhere, and rewriting just those lines does worse than a fresh attempt.
+
+## Which difference is shown first was settled by a repair that went wrong
+
+**The question.** `try_inputs` finds hundreds of differences after an ordinary repair, and a person looks at a few. Which?
+
+**What was measured.** Changes that repair one thing and break another ([combined](../software/research/combined/README.md)): one
+example of each kind of difference shows a broken result far more often than examples in any order. So it was built.
+
+**What a real repair showed.** Held against live run 32, the first version found 260 differences and showed none of the broken
+ones. It was filled with inputs that raise an error before and after. Three things changed. Where the old version raised
+an error there was nothing to break, so those come last. Numbers inside a text are changed as numbers. And an example
+that gives the *same* as before marks a place where nothing was meant to change, so what differs near it comes first. Now
+the broken result is on the first line.
+
+**What it does not prove.** That order was made on one repair. The measured set does not contain examples that stay the
+same, so it has to be measured on the rate of #175. The other failure of the field trial is JavaScript, and waits for #230.
+
+**What was refused.** Letting a model judge which differences were intended, as others do. The best published judge has an
+F1 of 0.6, and its error would be invisible here. The person sees the input and both results.

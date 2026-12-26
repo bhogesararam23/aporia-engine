@@ -82,6 +82,7 @@ fn write_atomically(path: &Path, bytes: &[u8]) -> Result<(), String> {
 /// real file: a change is recorded, reverted and exported under the path it was made to, so one file must
 /// not be changed under two names.
 fn editable(context: &ToolContext, path: &str) -> Result<std::path::PathBuf, ToolFailure> {
+    super::files::refuse_credentials(context, path)?;
     let sandbox = context.sandbox();
     let resolved = sandbox
         .resolve(path)
@@ -335,6 +336,7 @@ fn documented(
     };
     let path = crate::check::workspace_path(path);
     let mut found = crate::passages::about(context.sandbox().root(), &path, old, new);
+    found.retain(|passage| super::files::refuse_credentials(context, &passage.path).is_ok());
     let Some(session) = context.session_mut() else {
         return Ok(String::new());
     };

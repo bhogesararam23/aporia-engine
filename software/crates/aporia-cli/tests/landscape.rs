@@ -130,7 +130,7 @@ fn link(issue: u64) -> String {
     format!("[#{issue}]({ISSUES}/{issue})")
 }
 
-/// The milestone and the issue of an idea, or nothing when it is left out.
+/// The milestone and the issue of an idea, or nothing when it is left out or done.
 fn place(idea: &Json) -> Option<(u64, u64)> {
     let plan = idea.get("plan").expect("plan");
     let milestone = plan.get("milestone").and_then(Json::as_u64)?;
@@ -138,7 +138,8 @@ fn place(idea: &Json) -> Option<(u64, u64)> {
     Some((milestone, issue.expect("an issue")))
 }
 
-/// `new` ones were found in no product; `proven` ones were shown to work long ago and are hardly used.
+/// `new` ones were found in no product; `proven` ones were shown to work long ago and are hardly used; `combined`
+/// ones put two or three results together that were found apart.
 fn ideas(kind: &str) -> String {
     let data = data("ideas.json");
     let chosen: Vec<&Json> = list(&data, "ideas")
@@ -159,7 +160,10 @@ fn ideas(kind: &str) -> String {
                 format!("{milestone}: {}", link(issue))
             } else {
                 let plan = idea.get("plan").expect("plan");
-                format!("left out: {}", text(plan, "left_out"))
+                match plan.get("done").and_then(Json::as_u64) {
+                    Some(issue) => format!("done: {}", link(issue)),
+                    None => format!("left out: {}", text(plan, "left_out")),
+                }
             };
             let sources: Vec<String> = list(idea, "sources")
                 .iter()
@@ -378,6 +382,7 @@ fn the_tables_are_what_the_data_says() {
     assert!(names.contains("features"));
     assert!(names.contains("ideas: new"));
     assert!(names.contains("ideas: proven"));
+    assert!(names.contains("ideas: combined"));
     assert!(names.contains("searches"));
 }
 
@@ -461,8 +466,8 @@ fn every_entry_names_its_source_and_the_day() {
         let id = text(idea, "id");
         assert!(ids.insert(format!("idea {id}")), "idea {id} is there twice");
         assert!(
-            ["new", "proven"].contains(&text(idea, "kind")),
-            "{id}: neither new nor proven"
+            ["new", "proven", "combined"].contains(&text(idea, "kind")),
+            "{id}: neither new nor proven nor combined"
         );
         // "Not found" is worth nothing without what was looked for.
         assert!(!list(idea, "searches").is_empty(), "{id}: no search");

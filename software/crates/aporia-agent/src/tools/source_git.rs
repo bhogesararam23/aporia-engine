@@ -17,6 +17,15 @@ use std::path::{Component, Path};
 const OUTPUT_LIMIT: usize = 16 * 1024;
 const GIT_TIMEOUT_MS: u64 = 10_000;
 
+/// The view of this query holds the system and the project, and not what else is on `PATH`. A Git from Homebrew
+/// does not start there, because its libraries are elsewhere. Showing them would show more to whatever the
+/// project's Git configuration starts, so on macOS the system's own Git answers.
+const GIT: &str = if cfg!(target_os = "macos") {
+    "/usr/bin/git"
+} else {
+    "git"
+};
+
 /// Register the source Git tool.
 pub fn register(registry: &mut super::Registry) -> Result<(), String> {
     registry.register(Box::new(SourceGit::new()))
@@ -53,9 +62,10 @@ impl Tool for SourceGit {
             validate_relative(path)?;
         }
         let max_commits = json::optional_u64(fields, "max_commits")?.unwrap_or(20);
-        let source = context.source().to_string_lossy().to_string();
+        let project = real(context.source());
+        let source = project.to_string_lossy().to_string();
         let mut argv: Vec<String> = vec![
-            "git".to_string(),
+            GIT.to_string(),
             "--no-optional-locks".to_string(),
             "-C".to_string(),
             source,
@@ -97,7 +107,7 @@ impl Tool for SourceGit {
         // is the one host-run command that executes something the project chose. It runs in the same
         // kind of view as everything else: the source read-only, nothing writable, no network.
         let spec = context.isolate(crate::isolation::Role::SourceRead, spec)?;
-        let outcome = exec_in(context.source(), &spec);
+        let outcome = exec_in(&project, &spec);
         match outcome.status {
             ExecStatus::LaunchFailed(reason) => Err(ToolFailure::new(
                 ErrorClass::Unsupported,
@@ -132,6 +142,18 @@ impl Tool for SourceGit {
             }
         }
     }
+}
+
+/// The project by the one name it has in the view, which knows nothing of the links that lead to it: below `/var`
+/// on macOS, or wherever a person opens a project through a link, every query was refused.
+fn real(source: &Path) -> std::path::PathBuf {
+    // On Windows that name begins with `\\?\`, which Git may not take (#231).
+    if cfg!(windows) {
+        return source.to_path_buf();
+    }
+    source
+        .canonicalize()
+        .unwrap_or_else(|_| source.to_path_buf())
 }
 
 /// A path for `--`: relative, no parent components, no root. It goes after `--` anyway, but a

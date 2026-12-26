@@ -1,0 +1,25 @@
+{
+ "defects": 57,
+ "sweep": 44,
+ "solver": 47,
+ "both": 37,
+ "either": 54,
+ "estimate from the overlap": 55.8,
+ "small groups": {
+  "5": {
+   "says too few are missing": 0.2321,
+   "right": 0.6577,
+   "says too many": 0.1102
+  },
+  "10": {
+   "says too few are missing": 0.3457,
+   "right": 0.5098,
+   "says too many": 0.1445
+  },
+  "20": {
+   "says too few are missing": 0.4773,
+   "right": 0.3284,
+   "says too many": 0.1943
+  }
+ }
+}

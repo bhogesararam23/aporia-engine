@@ -5,7 +5,7 @@
 //! heuristic where it is one: a file named `sweep.py` is a candidate experiment, not a confirmed
 //! one, and the output says so.
 
-use super::files::{SCAN_CAP, walk_files};
+use super::files::{SCAN_CAP, walk_files, without_credentials};
 use super::result::{ErrorClass, ToolFailure, ToolOutput, ToolResult};
 use super::{Tool, ToolContext, ToolMeta};
 use crate::inspect;
@@ -33,7 +33,8 @@ pub fn register(registry: &mut super::Registry) -> Result<(), String> {
 
 fn workspace_files(context: &ToolContext) -> (Vec<String>, bool) {
     let root = context.sandbox().root();
-    walk_files(root, root, SCAN_CAP)
+    let (files, truncated) = walk_files(root, root, SCAN_CAP);
+    (without_credentials(context, files), truncated)
 }
 
 fn read_prefix(path: &Path, limit: u64) -> Option<String> {

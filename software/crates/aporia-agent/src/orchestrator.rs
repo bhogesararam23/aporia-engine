@@ -955,7 +955,7 @@ fn create_sandbox(
             return Err(AgentError::Sandbox(reason));
         }
     };
-    let copy_json = copy_to_json(&copy);
+    let copy_json = crate::engine::copy_json(&copy);
     let copy_text = copy_json.to_pretty();
     record.write_text("sandbox.json", &copy_text)?;
     let sandbox_sha256 = sha256_hex(copy_text.as_bytes());
@@ -1037,26 +1037,6 @@ fn cap(text: &str, limit: usize) -> String {
         end -= 1;
     }
     format!("{}\n[truncated]", &text[..end])
-}
-
-fn copy_to_json(copy: &CopyReport) -> Json {
-    let files = copy
-        .files
-        .iter()
-        .map(|file| {
-            Json::object(vec![
-                ("path", Json::text(&file.path)),
-                ("bytes", Json::count(file.bytes)),
-                ("sha256", Json::text(&file.sha256)),
-            ])
-        })
-        .collect();
-    let ignored = copy.ignored.iter().map(Json::text).collect();
-    Json::object(vec![
-        ("files", Json::Arr(files)),
-        ("ignored", Json::Arr(ignored)),
-        ("total_bytes", Json::count(copy.total_bytes)),
-    ])
 }
 
 fn manifest_json(report: &RunReport, config: &RunConfig, finished: &str) -> Json {

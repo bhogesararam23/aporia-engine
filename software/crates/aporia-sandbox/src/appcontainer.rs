@@ -101,7 +101,11 @@ pub fn run_probe(targets: &ProbeTargets) -> String {
     let _ = writeln!(
         out,
         "appcontainer_probe_workspace_write={}",
-        if write.is_ok() { "allowed" } else { "DENIED" }
+        match write {
+            Ok(()) => "allowed",
+            Err(error) if error.kind() == ErrorKind::PermissionDenied => "DENIED",
+            Err(_) => "failed",
+        }
     );
     if targets.network {
         out.push_str("appcontainer_probe_network=not_applicable\n");
@@ -162,8 +166,9 @@ fn leaked_handles(_value: usize, _marker: &str) -> &'static str {
     "not_tested"
 }
 
-/// What the host must find true of a probe's answers, or the command does not run.
-pub fn verify(answers: &[(String, String)], network: bool) -> Result<(), String> {
+/// What the host must find true of a probe's answers, or the command does not run. `writable` says whether the
+/// command is to write in the workspace; when it is not, a workspace that can be written refuses it as well.
+pub fn verify(answers: &[(String, String)], network: bool, writable: bool) -> Result<(), String> {
     let get = |name: &str| {
         answers
             .iter()
@@ -200,7 +205,7 @@ pub fn verify(answers: &[(String, String)], network: bool) -> Result<(), String>
         ),
         (
             "appcontainer_probe_workspace_write",
-            "allowed",
+            if writable { "allowed" } else { "DENIED" },
             "writing in the workspace",
         ),
         (
@@ -426,7 +431,7 @@ mod tests {
 
     #[test]
     fn a_probe_that_found_everything_closed_passes() {
-        assert!(verify(&good(), false).is_ok());
+        assert!(verify(&good(), false, true).is_ok());
     }
 
     #[test]
@@ -443,7 +448,7 @@ mod tests {
             ("appcontainer_probe_handles", "LEAKED"),
             ("appcontainer_probe_handles", "not_tested"),
         ] {
-            let error = verify(&with(key, bad), false).expect_err(key);
+            let error = verify(&with(key, bad), false, true).expect_err(key);
             assert!(error.contains("failed its own probe"), "{key}: {error}");
         }
     }
@@ -452,7 +457,7 @@ mod tests {
     fn a_missing_answer_is_a_failure_not_a_pass() {
         let mut partial = good();
         partial.retain(|(key, _)| key != "appcontainer_probe_read_outside");
-        assert!(verify(&partial, false).is_err());
+        assert!(verify(&partial, false, true).is_err());
     }
 
     #[test]
@@ -468,8 +473,8 @@ mod tests {
                 }
             })
             .collect();
-        assert!(verify(&granted, true).is_ok());
-        assert!(verify(&granted, false).is_err());
+        assert!(verify(&granted, true, true).is_ok());
+        assert!(verify(&granted, false, true).is_err());
     }
 
     #[test]

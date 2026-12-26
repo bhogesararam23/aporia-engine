@@ -12,6 +12,8 @@ pub struct Ended {
     pub results: Vec<(String, String)>,
     pub report: String,
     pub journal: String,
+    /// Every file of the record, one after the other, without the directories in it (the copy of the project).
+    pub record: String,
     pub kept_modules: bool,
     pub kept_original_copy: bool,
 }
@@ -113,7 +115,14 @@ pub fn investigate_with(
         results.push((text("name"), text("text")));
     }
     let report = std::fs::read_to_string(record.join("report.md")).unwrap_or_default();
+    let files: Vec<String> = std::fs::read_dir(&record)
+        .expect("the record")
+        .filter_map(Result::ok)
+        .filter_map(|entry| std::fs::read(entry.path()).ok())
+        .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
+        .collect();
     Ended {
+        record: files.concat(),
         ran,
         results,
         report,

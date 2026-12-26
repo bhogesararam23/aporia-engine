@@ -114,6 +114,9 @@ fn header(out: &mut String, report: &RunReport) {
         report.turns,
         report.calls
     );
+    for entry in &report.copy.left_out {
+        let _ = writeln!(out, "- Not in the copy: {}: {}.", entry.path, entry.reason);
+    }
 }
 
 fn gaps_section(out: &mut String, plan: Option<&Plan>) {
@@ -533,6 +536,10 @@ pub struct V2Summary<'a> {
     pub verdict: String,
     /// See [`crate::check::ChangeCheck::altered`].
     pub altered: String,
+    /// See [`crate::check::Ledger::tried`].
+    pub tried: String,
+    /// See [`crate::reading::Reading::describe`].
+    pub read: String,
     /// What the project's documentation says about the names in the changes.
     pub passages: &'a [crate::passages::Passage],
     pub failure: Option<&'a str>,
@@ -596,6 +603,9 @@ pub fn render_v2_report(summary: &V2Summary<'_>) -> String {
         if let Some((heading, lines)) = summary.altered.split_once('\n') {
             let _ = write!(out, "\nLook at {heading}\n\n{lines}");
         }
+        if !summary.tried.is_empty() {
+            let _ = write!(out, "\nWhat else the change alters:\n\n{}", summary.tried);
+        }
         if !summary.passages.is_empty() {
             out.push_str("\nWhat the project's documentation says about what was changed:\n");
             for passage in summary.passages {
@@ -607,6 +617,13 @@ pub fn render_v2_report(summary: &V2Summary<'_>) -> String {
              authorise an export: `aporia agent export <this-directory> --out <patch-file>`.\n",
         );
     }
+
+    let _ = write!(
+        out,
+        "\n## What the model read\n\n{}\nCounted from its calls of `read_file` and `read_file_range`. What a search, a command or an edit \
+         showed of a file is not in it.\n",
+        summary.read
+    );
 
     out.push_str("\n## Approvals\n\n");
     if summary.approvals.is_empty() {

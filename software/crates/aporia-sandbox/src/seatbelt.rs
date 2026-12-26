@@ -196,7 +196,7 @@ pub struct ProbeTargets {
     pub canary: PathBuf,
     /// The user's real home, which no exposure covers.
     pub real_home: PathBuf,
-    /// A directory the view makes writable.
+    /// The directory the command runs in, writable or not.
     pub workspace: PathBuf,
     /// Whether the policy allows the host's network.
     pub network: bool,
@@ -246,7 +246,8 @@ pub fn run_probe(targets: &ProbeTargets) -> String {
         "seatbelt_probe_workspace_write={}",
         match write {
             Ok(()) => "allowed",
-            Err(_) => "DENIED",
+            Err(error) if error.kind() == ErrorKind::PermissionDenied => "DENIED",
+            Err(_) => "failed",
         }
     );
     // 192.0.2.1 is TEST-NET-1: nothing answers there, so a refused connect that returns at once with
@@ -294,8 +295,14 @@ pub fn run_probe(targets: &ProbeTargets) -> String {
     out
 }
 
-/// What the launcher must find true of a probe's answers, or the command does not run.
-pub fn verify(answers: &[(String, String)], network: bool, proxy: bool) -> Result<(), String> {
+/// What the launcher must find true of a probe's answers, or the command does not run. `writable` says whether the
+/// command is to write in the workspace; when it is not, a workspace that can be written refuses it as well.
+pub fn verify(
+    answers: &[(String, String)],
+    network: bool,
+    proxy: bool,
+    writable: bool,
+) -> Result<(), String> {
     let get = |name: &str| {
         answers
             .iter()
@@ -320,7 +327,7 @@ pub fn verify(answers: &[(String, String)], network: bool, proxy: bool) -> Resul
         ),
         (
             "seatbelt_probe_workspace_write",
-            "allowed",
+            if writable { "allowed" } else { "DENIED" },
             "writing in the workspace",
         ),
     ] {
@@ -410,11 +417,11 @@ mod tests {
         .iter()
         .map(|(key, value)| ((*key).to_string(), (*value).to_string()))
         .collect();
-        assert!(verify(&good, false, true).is_ok());
+        assert!(verify(&good, false, true, true).is_ok());
         for bad in ["DENIED", "failed", ""] {
             good.retain(|(key, _)| key != "seatbelt_probe_proxy");
             good.push(("seatbelt_probe_proxy".to_string(), bad.to_string()));
-            assert!(verify(&good, false, true).is_err(), "{bad}");
+            assert!(verify(&good, false, true, true).is_err(), "{bad}");
         }
     }
 
@@ -471,7 +478,14 @@ mod tests {
         .iter()
         .map(|(k, v)| ((*k).to_string(), (*v).to_string()))
         .collect();
-        assert!(verify(&good, false, false).is_ok());
+        assert!(verify(&good, false, false, true).is_ok());
+        // A workspace that was to be read-only and can be written is a hole too.
+        assert!(verify(&good, false, false, false).is_err());
+        let sealed: Vec<(String, String)> = good
+            .iter()
+            .map(|(key, value)| (key.clone(), value.replace("allowed", "DENIED")))
+            .collect();
+        assert!(verify(&sealed, false, false, false).is_ok());
         for (key, bad) in [
             ("seatbelt_probe_read_outside", "ALLOWED"),
             ("seatbelt_probe_list_home", "failed"),
@@ -486,7 +500,7 @@ mod tests {
                     entry.1 = bad.to_string();
                 }
             }
-            assert!(verify(&answers, false, false).is_err(), "{key}={bad}");
+            assert!(verify(&answers, false, false, true).is_err(), "{key}={bad}");
         }
         // A granted network is not probed for denial.
         let mut granted = good;
@@ -495,6 +509,6 @@ mod tests {
                 entry.1 = "not_applicable".to_string();
             }
         }
-        assert!(verify(&granted, true, false).is_ok());
+        assert!(verify(&granted, true, false, true).is_ok());
     }
 }

@@ -297,15 +297,19 @@ impl Tool for RunCommand {
 }
 
 /// A command as it was asked for, to be run on one copy of the project or the other.
-struct Asked {
-    argv: Vec<String>,
-    environment: Vec<(String, String)>,
-    timeout_ms: u64,
-    output_limit: u64,
+pub(super) struct Asked {
+    pub argv: Vec<String>,
+    pub environment: Vec<(String, String)>,
+    pub timeout_ms: u64,
+    pub output_limit: u64,
 }
 
 impl Asked {
-    fn spec(&self, context: &ToolContext, workspace: &Path) -> Result<ExecSpec, ToolFailure> {
+    pub(super) fn spec(
+        &self,
+        context: &ToolContext,
+        workspace: &Path,
+    ) -> Result<ExecSpec, ToolFailure> {
         let limits = ResourceLimits::standard(self.timeout_ms);
         let mut spec = ExecSpec::new(self.argv.clone())
             .with_timeout(self.timeout_ms)

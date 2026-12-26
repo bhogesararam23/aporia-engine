@@ -79,6 +79,7 @@ fn engine_with_turns(
         private_home: false,
         isolation: aporia_agent::isolation::IsolationConfig::degraded(),
         context_limit: aporia_agent::context::CONTEXT_LIMIT,
+        include_files: Vec::new(),
     };
     Engine::start(
         config,
@@ -213,6 +214,7 @@ fn a_refusal_ends_the_investigation_without_running_anything() {
         private_home: false,
         isolation: aporia_agent::isolation::IsolationConfig::degraded(),
         context_limit: aporia_agent::context::CONTEXT_LIMIT,
+        include_files: Vec::new(),
     };
     let mut engine =
         Engine::start(config, Box::new(aporia_agent::engine::DenyAll), registry()).expect("engine");
@@ -296,6 +298,7 @@ fn pausing_engine_with(
         private_home,
         isolation: aporia_agent::isolation::IsolationConfig::degraded(),
         context_limit: aporia_agent::context::CONTEXT_LIMIT,
+        include_files: Vec::new(),
     };
     Engine::start(config, Box::new(Pause), registry()).expect("engine")
 }
@@ -1208,6 +1211,7 @@ fn a_nearly_spent_budget_tells_the_model_to_converge_once() {
         private_home: false,
         isolation: aporia_agent::isolation::IsolationConfig::degraded(),
         context_limit: aporia_agent::context::CONTEXT_LIMIT,
+        include_files: Vec::new(),
     };
     let mut engine = Engine::start(
         config,
@@ -1503,6 +1507,7 @@ fn a_plan_that_names_no_program_can_still_ask_for_one_and_an_unrun_script_shows_
         private_home: false,
         isolation: aporia_agent::isolation::IsolationConfig::degraded(),
         context_limit: aporia_agent::context::CONTEXT_LIMIT,
+        include_files: Vec::new(),
     };
     let mut registry = registry();
     aporia_agent::tools::edit::register(&mut registry).expect("edit tools");
@@ -1615,6 +1620,7 @@ fn a_request_that_does_not_fit_the_window_is_shortened_and_sent_again() {
         private_home: false,
         isolation: aporia_agent::isolation::IsolationConfig::degraded(),
         context_limit: aporia_agent::context::CONTEXT_LIMIT,
+        include_files: Vec::new(),
     };
     let approve = || Box::new(aporia_agent::engine::AutoApprove);
     let mut engine = Engine::start(
@@ -1754,6 +1760,7 @@ fn what_a_model_was_writing_when_its_time_was_over_is_in_the_record() {
         private_home: false,
         isolation: aporia_agent::isolation::IsolationConfig::degraded(),
         context_limit: aporia_agent::context::CONTEXT_LIMIT,
+        include_files: Vec::new(),
     };
     let mut engine = Engine::start(
         config,

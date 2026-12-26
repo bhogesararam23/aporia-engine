@@ -1151,7 +1151,12 @@ fn plan_seatbelt(
         .map(|(key, value)| (key.to_string(), value.to_string()))
         .collect();
     drop(listener);
-    crate::seatbelt::verify(&measured, network, proxy_port.is_some())?;
+    crate::seatbelt::verify(
+        &measured,
+        network,
+        proxy_port.is_some(),
+        policy.can_write(directory),
+    )?;
     measured.push(("platform".to_string(), "macos".to_string()));
     measured.push(("seatbelt_status".to_string(), "enforced".to_string()));
     measured.push((
@@ -1431,7 +1436,7 @@ fn plan_appcontainer(
         "appcontainer_probe_handles".to_string(),
         handle_answer.to_string(),
     ));
-    crate::appcontainer::verify(&measured, network)?;
+    crate::appcontainer::verify(&measured, network, policy.can_write(directory))?;
     for (key, value) in [
         ("platform", "windows".to_string()),
         ("appcontainer_status", "enforced".to_string()),

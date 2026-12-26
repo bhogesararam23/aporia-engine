@@ -9,6 +9,33 @@ those are read later, possibly by another build.
 
 ### Changed behaviour you can see
 
+- **What else does the change alter?** (#171, #222) The new tool `try_inputs` calls the original and the changed version of a
+  Python function with a thousand inputs made from an example, and shows one input of [each kind of
+  difference](documentation/agent-workbench.md#what-else-a-change-alters) to the model, on the screen and in the report. Both versions run
+  in the full sandbox with the project's files read-only. When nothing differs, the report says what that is worth, and when
+  nobody tried, it says that.
+- **macOS and Windows: a view with a read-only workspace.** The self-test of the view expected that every command can write
+  where it runs, and refused those that must not. It now holds the system to what was asked, in both directions: where
+  the workspace is to be read-only, being able to write there refuses the command.
+- **`source_git` works for a project that is reached through a link.** In the full sandbox every query was refused there, and
+  so it was for every project below `/var` or `/tmp` on macOS. There the system's own Git answers now, because one from
+  Homebrew does not start in that view.
+- **A project's own list of what the model must not see** (#220): [`.aporiaignore`](documentation/agent-workbench.md#what-a-project-keeps-to-itself).
+  What it names is not copied, inspected or shown. A line that finds nothing is mentioned, and one that is not
+  understood stops the session. While it was built, `read_results` turned out to show a JSON file that holds credentials when
+  the person had put it into the copy; it refuses now.
+- **What the model read** (#172). The report lists [each file the model opened and how much of
+  it](documentation/agent-workbench.md#what-the-model-read), counted by the host, and names the changed files that it did not read to the
+  end, on the screen as well. `read_file_range` ends with the lines it showed and how many the file has, and no longer tells
+  a model that asks for lines past the end that it has seen the whole file.
+- **Ideas made of two or three results put together** ([frontier](documentation/frontier.md#put-together)): twelve, each with its
+  parts, the nearest thing that exists and the searches made. Six were tried
+  ([trials](software/research/combined/README.md)), eight are on the roadmap or done, and four are left out with the reason.
+- **Files that hold credentials stay out of the copy** (#179): `.env` and its variants, private keys, key stores and the logins
+  of known tools ([the list](documentation/agent-workbench.md#files-that-hold-credentials)). Until now a `.env` was copied
+  like any other file, and its text went to the model server when the model read it. Such files are named at the start
+  and in the report, and no tool reads, searches or writes them. `--include-file NAME`, for `aporia agent` and `aporia
+  sandbox`, puts one back for programs that need it. `aporia sandbox` and `aporia investigate` say what was left out too.
 - **Old results that hardly anybody uses** are on [the frontier](documentation/frontier.md#proven-and-hardly-used) too:
   thirteen, each with the nearest thing that exists and the searches made. Seven are on the
   [roadmap](documentation/roadmap.md) (#212 to #218), six are left out with the reason. Twenty-one more papers are in [related

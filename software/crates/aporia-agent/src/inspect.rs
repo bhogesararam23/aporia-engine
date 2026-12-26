@@ -142,6 +142,8 @@ impl Inspection {
 #[derive(Debug)]
 pub enum InspectError {
     NotADirectory(PathBuf),
+    /// The project's own list of what stays out cannot be read or understood.
+    IgnoreList(String),
     Io {
         path: PathBuf,
         source: std::io::Error,
@@ -154,6 +156,7 @@ impl std::fmt::Display for InspectError {
             Self::NotADirectory(path) => {
                 write!(f, "{} is not a directory", path.display())
             }
+            Self::IgnoreList(reason) => write!(f, "{reason}"),
             Self::Io { path, source } => write!(f, "cannot read {}: {source}", path.display()),
         }
     }
@@ -191,6 +194,7 @@ pub fn inspect_with_limits(root: &Path, limits: InspectLimits) -> Result<Inspect
     }
     let git_head = read_git_head(root);
     let mut walker = Walker {
+        ignore: aporia_sandbox::IgnoreList::of(root).map_err(InspectError::IgnoreList)?,
         limits,
         raw: Vec::new(),
         extensions: BTreeMap::new(),
@@ -267,6 +271,8 @@ struct RawFact {
 }
 
 struct Walker {
+    /// What the project says must stay out. The project is read here and not the copy, so it is asked again.
+    ignore: aporia_sandbox::IgnoreList,
     limits: InspectLimits,
     raw: Vec<RawFact>,
     extensions: BTreeMap<String, usize>,
@@ -307,6 +313,10 @@ impl Walker {
                 path: child.clone(),
                 source,
             })?;
+            if self.ignore.names(&display, metadata.is_dir()).is_some() {
+                self.skipped.push(display);
+                continue;
+            }
             if metadata.file_type().is_symlink() || is_reparse_point(&metadata) {
                 self.skipped.push(display);
                 continue;

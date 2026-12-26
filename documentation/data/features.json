@@ -102,12 +102,9 @@
       "id": "ignore",
       "name": "Files the agent must not see",
       "others": "Gemini CLI: `.geminiignore`; OpenCode asks before a `.env`; Claude Code: a hook can refuse edits of named files",
-      "aporia": "leaves out caches and environments; copies a `.env` like any other file",
+      "aporia": "leaves out caches, environments and, by their name, files that hold credentials, and what the project names in `.aporiaignore`, and says so",
       "plan": {
-        "milestone": 1,
-        "issues": [
-          179
-        ]
+        "here": true
       },
       "sources": [
         {

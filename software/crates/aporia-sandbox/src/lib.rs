@@ -25,10 +25,12 @@
 pub mod appcontainer;
 pub mod cgroup;
 pub mod copy;
+pub mod credentials;
 pub mod exec;
 pub mod exposure;
 #[cfg(target_os = "linux")]
 mod harden;
+pub mod ignore;
 pub mod isolation;
 #[cfg(target_os = "linux")]
 mod jail;
@@ -43,11 +45,13 @@ pub mod seatbelt;
 pub use copy::{
     CopyLimits, CopyReport, FileRecord, LeftOut, Sandbox, SandboxError, Tree, is_left_out,
 };
+pub use credentials::holds_credentials;
 pub use exec::{
     Captured, ExecOutcome, ExecSpec, ExecStatus, exec_in, exec_in_with_cancel, is_sensitive_env,
     minimal_environment, platform_environment, signal_name,
 };
 pub use exposure::readable_system_directories;
+pub use ignore::{IGNORE_FILE, IgnoreList};
 pub use isolation::{
     DEFAULT_TMP_BYTES, IsolationLevel, IsolationMode, IsolationPolicy, IsolationReport,
     NetworkAccess, SANDBOX_HOME, SANDBOX_TMP, SeccompProfile, check_exposure,

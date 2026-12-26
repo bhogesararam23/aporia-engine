@@ -20,7 +20,7 @@ use aporia_agent::tools::export::{
     ChangesError, DestinationState, RecordedChanges, destination_state, write_export,
 };
 use aporia_agent::tools::{
-    Registry, command, control, edit, export, files, instrument, intel, results, source_git,
+    Registry, command, control, edit, export, files, inputs, instrument, intel, results, source_git,
 };
 use aporia_store::Json;
 use std::io::{IsTerminal, Write};
@@ -64,6 +64,7 @@ struct Args {
     pace: Pace,
     /// The conversation's size limit in bytes, when the person set one.
     context_limit: Option<usize>,
+    include_files: Vec<String>,
 }
 
 /// The command. `out` is for the conversation, `err` for refusals.
@@ -134,6 +135,7 @@ pub fn command(flags: &[String], out: &mut dyn Write, err: &mut dyn Write) -> Ex
         context_limit: args
             .context_limit
             .unwrap_or(aporia_agent::context::CONTEXT_LIMIT),
+        include_files: args.include_files,
         max_turns: start.max_turns,
         max_tool_calls: start.max_tool_calls,
         total_timeout_ms: start.timeout_ms,
@@ -185,6 +187,7 @@ fn registry() -> Registry {
     files::register(&mut registry).expect("file tools");
     intel::register(&mut registry).expect("discovery tools");
     command::register(&mut registry).expect("command tool");
+    inputs::register(&mut registry).expect("the tool that tries inputs");
     instrument::register(&mut registry).expect("instrument tool");
     results::register(&mut registry).expect("result tools");
     source_git::register(&mut registry).expect("source git tool");
@@ -822,6 +825,7 @@ fn parse(flags: &[String]) -> Result<Args, String> {
     let mut comparison = Comparison::WithOriginal;
     let mut pace = Pace::default();
     let mut context_limit: Option<usize> = None;
+    let mut include_files = Vec::new();
     let mut cursor = Cursor::new(flags);
     while let Some(word) = cursor.next_word() {
         match word {
@@ -832,6 +836,7 @@ fn parse(flags: &[String]) -> Result<Args, String> {
                 }
                 context_limit = Some(kilobytes * 1024);
             }
+            "--include-file" => include_files.push(cursor.value("--include-file")?),
             "--allow-write" => allow_write = true,
             "--no-dependencies" => dependencies = false,
             "--no-comparison" => comparison = Comparison::Off,
@@ -852,6 +857,7 @@ fn parse(flags: &[String]) -> Result<Args, String> {
         private_home,
         pace,
         context_limit,
+        include_files,
     })
 }
 

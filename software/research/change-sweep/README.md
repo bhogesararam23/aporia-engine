@@ -60,6 +60,21 @@ The right version never differed from itself.
   example and a few more. The generator was not changed after that was seen.
 - **Ten inputs are not enough and a thousand cost nothing** for functions as small as these.
 
+## The driver that was built
+
+The agent has this since then, as the tool `try_inputs`, with a generator of its own. `driver.py` starts that very program on
+the same defects, with the first documented example: 98 are shown by the example, and of the other 59 the inputs show **44**.
+Of the 15 that stay hidden, eight had fewer than 30 inputs, because there was nothing in the example to vary; the tool then asks
+for a better one where it has fewer than 20.
+
+Two things were changed after it had been held against the repair of live run 32, and not on these defects: numbers inside
+a text are changed as numbers, and differences near an example that gives the same as before come first. One repair is no
+measurement, and the second of the two has not been measured on others.
+
+```bash
+python3 driver.py humanevalpack-python.json > results/driver.json
+```
+
 ## What it does not show
 
 - **A difference is not a mistake.** A right repair changes results as well; that is what it is for. A sweep can only

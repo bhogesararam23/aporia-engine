@@ -65,6 +65,8 @@ What we would build from this, and what comes nearest to it today, is on a page 
 | [TRIM: Reducing AI-Generated CodeSlop via Agent Trajectory Minimization](https://arxiv.org/abs/2607.18161), Alex Mathai and others, 2026-07 | A patch keeps what the agent tried on the way. Cutting whole attempts out of the session removes 18 to 33% of the surplus at half the cost of delta debugging. | What may go, and what no check would miss (#213). | abstract |
 | [LASSI-Verify: Adaptive Empirical Verification of LLM-Generated Parallel Scientific Code Transformations](https://arxiv.org/abs/2612.00686), Matthew T. Dearing and others, 2026-12 | Accepts a translated kernel only after invariants, equal output and relations between runs hold: 13 of 13 known defects rejected, where a model as judge let three pass. | The relations come from a catalogue for the field. Our general catalogue did badly, see the frontier. | abstract |
 | [Does Fault Localization Beat a Fresh Attempt? A Placebo-Controlled Study of Test-Guided Code Repair](https://arxiv.org/abs/2609.00854), Anik Jha, 2026-09 | With a placebo as control: repairing the place that fault localization points at loses to a fresh attempt, 3 to 40, with models of 24 to 32B. | It was on our list, because it is old, proven and free. Left out. | abstract |
+| [DiffTestGen: Change-Directed LLM-Based Testing for Exposing Behavioral Differences](https://arxiv.org/abs/2607.16024), Huimin Hu and others, 2026-07 | A model writes tests aimed at the changed lines and shows a difference between old and new in 78.2% of 463 pull requests. | A source of inputs for the sweep (#171), where the kinds of the arguments are not enough. | abstract |
+| [SemaDiff: Identifying Semantic-Changing Commits with Generated Code and Tests](https://arxiv.org/abs/2607.13111), Maha Ayub and others, 2026-07 | Decides whether a commit changes behaviour by running generated tests on both versions. | The question of the sweep, asked of old commits. | abstract |
 
 <!-- end of table -->
 
@@ -78,6 +80,13 @@ What we would build from this, and what comes nearest to it today, is on a page 
 | [Pinning Decisions Before Failure: Executable Records of Underspecified Choices in AI-Assisted Code Generation](https://arxiv.org/abs/2610.03237), Takeharu Mitsui, 2026-10 | Finds an input on which two readings differ for 92.5% of the open points in 40 tasks, and keeps the person's choice as a record that runs. | The design of #203: input, choice, and the check of every later change against it. | abstract |
 | [Does One Question Suffice? Single-Turn Clarification for Underspecified Code Generation](https://arxiv.org/abs/2612.17115), Md Zahidul Haque and others, 2026-12 | Asking the person to choose between behaviours could leave a wrong assumption in the code; describing what the draft does and asking for a correction did better, with a simulated person. | So #203 shows what the change does and takes a correction, and does not offer two answers only. | abstract |
 | [Decision-Oriented Programming with Aporia](https://arxiv.org/abs/2604.05203), Saketh Ram Kasibatla and others, 2026-04 | A design study with 14 programmers: decisions are kept in a bank and each becomes a set of tests. | The same thought about decisions, and the same name as ours. | abstract |
+| [Interactive Code Generation via Test-Driven User-Intent Formalization](https://arxiv.org/abs/2208.05950), Shuvendu K. Lahiri and others, 2022-08 | TiCoder: a test with a concrete input is shown, the person says yes or no, and the candidates that disagree go. | The question of #203 and #224, for new functions. | abstract |
+| [LLM-Based Test-Driven Interactive Code Generation: User Study and Empirical Evaluation](https://arxiv.org/abs/2404.10100), Sarah Fakhoury and others, 2024-04 | 15 programmers judged code by a model more often correctly that way, and with less effort. | The person answers better when asked about one input. | abstract |
+| [Intent Formalization: A Grand Challenge for Reliable Coding in the Age of AI Agents](https://arxiv.org/abs/2603.17150), Shuvendu K. Lahiri, 2026-03 | An essay: what a person means has to become something that can be checked, and only the person can say whether it is right. | Why the answer is kept as a test. | abstract |
+| [An Experimental Comparison of Cognitive Forcing Functions for Execution Plans in AI-Assisted Writing: Effects On Trust, Overreliance, and Perceived Critical Thinking](https://arxiv.org/abs/2601.18033), Ahana Ghosh and others, 2026-01 | Three ways to make people think about an AI's plan. Asking for its assumptions reduced overreliance most, and cost no more mental load. | The line "this is in vain if" in a plan (#229). | abstract |
+| ["I'm Not Reading All of That": Understanding Software Engineers' Level of Cognitive Engagement with Agentic Coding Assistants](https://arxiv.org/abs/2603.14225), Carlos Rafael Catalan and others, 2026-03 | A small study: engineers engage less and less with a coding agent as a task goes on. | What needs thought belongs at the start, in the plan. | abstract |
+| [Assessing the Impact of File Ordering Strategies on Code Review Process](https://arxiv.org/abs/2306.06956), Farid Bagirov and others, 2023-06 | Files shown first in a review get more comments. Ordering them by the diff beats the alphabet. | What the report shows first is what is read (#222). | abstract |
+| [CoDefeater: Using LLMs To Find Defeaters in Assurance Cases](https://arxiv.org/abs/2407.13717), Usman Gohar and others, 2024-07 | On two systems, models find known and new objections to a safety case. | A sign that a model can be asked what would sink a plan. To be measured with a local one (#229). | abstract |
 
 <!-- end of table -->
 
@@ -115,6 +124,7 @@ What we would build from this, and what comes nearest to it today, is on a page 
 |---|---|---|---|
 | [Tracekit: Tamper-Evident Intent-Reasoning-Action Auditing for AI Agents](https://arxiv.org/abs/2609.35659), Bravish Ghosh, 2026-09 | Tracekit: signed records in a Merkle tree by a signer outside the agent's reach. The signed log alone detects 6 of 8 kinds of tampering, a witness the other two; 0.45 ms at the median. | Our journal is a chain without a signature. It is behind this. | part of the text |
 | [Agent Flight Recorder: Tamper-Evident Audit Trails with On-Chain Anchoring for Long-Horizon Tool-Using Agents](https://arxiv.org/abs/2609.01931), Laurent Bindschaedler and others, 2026-09 | Anchors an agent's log on a public ledger. | An outside anchor need not be a blockchain; a head sent by mail will do for one person. | abstract |
+| [SciCheck: A Framework for Verifying the Integrity of Deep Learning Training](https://arxiv.org/abs/2611.09889), Alexander Nguyen and others, 2026-11 | Which parts of a training run are checked is chosen after the run was committed to. | The order of things in #228: first fixed, then drawn. | abstract |
 
 <!-- end of table -->
 
@@ -155,6 +165,8 @@ What we would build from this, and what comes nearest to it today, is on a page 
 | [Verification of BOUT++ by the Method of Manufactured Solutions](https://arxiv.org/abs/1602.06747), Ben Dudson and others, 2016-02 | A plasma code is checked by making up a solution and testing whether the error falls as fast as it must. | The method of #216, in use where people have the time. | abstract |
 | [Incremental units-of-measure verification](https://arxiv.org/abs/2406.02174), Matthew Danish and others, 2024-06 | Checks units in Fortran programs that are only partly annotated, and says that such checks remain rare in science. | Units need somebody who writes them down. Left out for now. | abstract |
 | [Large language models for partial differential equation workflows](https://arxiv.org/abs/2608.03600), Han Wan and others, 2026-08 | Reviews what language models do for differential equations, from finding them to solving and optimising, and how that is judged. | Where to look for agents near to #216. | abstract |
+| [Verificarlo: checking floating point accuracy through Monte Carlo Arithmetic](https://arxiv.org/abs/1509.01347), Christophe Denis and others, 2015-09 | A compiler that rounds each operation a little differently, and so measures how many digits of a result can be trusted. | The noise floor of #223, for compiled code. | abstract |
+| [PyTracer: Automatically profiling numerical instabilities in Python](https://arxiv.org/abs/2112.11508), Yohan Chatelain and others, 2021-12 | The same idea for Python, shown on SciPy and scikit-learn. | The nearest to #223 for Python. | abstract |
 
 <!-- end of table -->
 
@@ -215,6 +227,8 @@ What we would build from this, and what comes nearest to it today, is on a page 
 | [BED-LLM: Intelligent Information Gathering with LLMs and Bayesian Experimental Design](https://arxiv.org/abs/2508.21184), Deepro Choudhury and others, 2025-08 | Chooses the next question by how much its answer is expected to tell; better than prompting at 20 questions. | An experiment for which all explanations expect the same tells nothing (#206). That much needs no model of probabilities. | abstract |
 | [Science Superpowers, tested with itself: a pre-registered ablation of a pre-registration workflow for AI research agents](https://arxiv.org/abs/2612.15554), Timothy Kassis, 2026-09 | Pre-registration as instructions for an agent: no measurable change in how often it fell for a trap, which it rarely did (5 of 64 and 4 of 64). The share of numbers that can be traced rose from 22% to 86% and more. | It makes a report checkable, and was not seen to make it right. #206 has to be judged by the same two questions. | abstract |
 | [Scaffold, Not Vocabulary? A Controlled, Two-Tier, Pre-Registered Study of a Popperian Code-Generation Skill](https://arxiv.org/abs/2606.06454), Mehmet Iscan, 2026-06 | A prompt that tells a model to refute itself gives a large model nothing, and a very small one as much as headings alone. | Instructions are not the lever. What the host does might be. | abstract |
+| [HESP: Separating What to Probe from When to Stop in Local LLM Alert-Triage Agents](https://arxiv.org/abs/2609.33446), Zhuowen Liu and others, 2026-09 | A controller outside the model keeps the explanations, picks the next look by what it tells, and writes predictions down first. A 7B model goes from 0.125 to 1.000 completed cases. | The strongest support so far for #206. The field is security alerts, where the possible looks are known beforehand. | abstract |
+| [Automated Adversarial Collaboration for Advancing Theory Building in the Cognitive Sciences](https://arxiv.org/abs/2604.25521), Suyog Chandramouli and others, 2026-04 | Agents for rival theories agree on experiments that can tell them apart, and recover the true theory in a simulation. | Two explanations and the experiment on which they differ, as in #206. | abstract |
 
 <!-- end of table -->
 
@@ -240,6 +254,55 @@ What we would build from this, and what comes nearest to it today, is on a page 
 |---|---|---|---|
 | [Identification of Failure Regions for Programs with Numeric Inputs](https://arxiv.org/abs/2007.15231), Rubing Huang and others, 2020-07 | Finds the region around one failing input of a program with numeric inputs, by looking for its border. | What the instrument does, by another search. Nobody we found applies it to a code change (#201). | abstract |
 | [A Concept for Semi-Automatic Configuration of Sufficiently Valid Simulation Setups for Automated Driving Systems](https://arxiv.org/abs/2404.19356), Niklas Braun and others, 2024-04 | States the range in which a simulation model is valid as a contract that other parts can be checked against. | The form in which #209 should write a range down. There an expert gives it; here it would be measured. | abstract |
+
+<!-- end of table -->
+
+### When the judge knows whose work it is
+
+<!-- table: papers: knowing too much -->
+
+| paper | what it found | what it means here | read |
+|---|---|---|---|
+| [Self-Blinding and Counterfactual Self-Simulation Mitigate Biases and Sycophancy in Large Language Models](https://arxiv.org/abs/2601.14553), Brian Christian and others, 2026-01 | Telling a model to ignore what it knows does not work. Asking a copy that was never told does. | A second reader gets the code first and the claim later. A line in the prompt is not enough. | abstract |
+| [When AI Agrees Too Much: Manipulating Automated Code Review via Bias Injection](https://arxiv.org/abs/2603.18740), Georgios Alexopoulos and others, 2026-03 | The description of a change sways six models that look for weaknesses in it. Tried on 33 known weaknesses and two review tools in use. | The same, for code. | abstract |
+| [Failing to Falsify: Evaluating and Mitigating Confirmation Bias in Language Models](https://arxiv.org/abs/2604.02485), Ayush Rajesh Jhaveri and others, 2026-04 | Eleven models look for what confirms their guess. Asked to think of counterexamples, they find the rule in 56% instead of 42%. | A reason to have each explanation name what would refute it (#206). | abstract |
+| [AI scientists produce results without reasoning scientifically](https://arxiv.org/abs/2604.18805), Martiño Ríos-García and others, 2026-04 | 25,000 runs of AI scientists: evidence is ignored in 68% of the traces, and a refutation changes the belief in 26%. Of what explains the differences, the model is 41.4% and the scaffold 1.5%. | The host has to hold the contradictions (#227). The authors say that a scaffold alone cannot repair this, which is a warning to us. | abstract |
+
+<!-- end of table -->
+
+### Many ways to analyse the same data
+
+<!-- table: papers: many ways -->
+
+| paper | what it found | what it means here | read |
+|---|---|---|---|
+| [The Agentic Garden of Forking Paths](https://arxiv.org/abs/2607.01507), Jiacheng Miao and others, 2026-07 | Agents with different personas reach opposite conclusions from the same data. 86% of the analyses passed a review by a model, 78% one by people. | The flaw is in choosing the way and not in the way, so a reviewer cannot see it. The host has to run all of them (#225). | abstract |
+| [Many AI Analysts, One Dataset: Navigating the Agentic Data Science Multiverse](https://arxiv.org/abs/2602.18710), Martin Bertran and others, 2026-02 | Independent AI analysts of one data set differ in effect sizes and conclusions, and the prompt steers which come out. | Which choice turns the conclusion over belongs in the report (#225). | abstract |
+
+<!-- end of table -->
+
+### Several attempts, and what they share
+
+<!-- table: papers: several attempts -->
+
+| paper | what it found | what it means here | read |
+|---|---|---|---|
+| [N-Version Programming with Coding Agents](https://arxiv.org/abs/2606.20158), Javier Ron and others, 2026-06 | 48 programs by agents fail together on the same hard places. Votes of three still cut the mean number of failures from 387 to 131. | Agreement of attempts is a hint and no proof (#224). | abstract |
+| [A Systematic Methodology for Evaluating Failure Independence in LLM-Generated Code](https://arxiv.org/abs/2607.02808), Rodrigo Pato Nogueira and others, 2026-07 | Programs of one model are much alike, and those of different models still fail on the same tests more often than chance. | If attempts are to differ, a second model is worth more than a second try. | abstract |
+
+<!-- end of table -->
+
+### What one session leaves for the next
+
+<!-- table: papers: carrying over -->
+
+| paper | what it found | what it means here | read |
+|---|---|---|---|
+| [PROJECTMEM: A Local-First, Event-Sourced Memory and Judgment Layer for AI Coding Agents](https://arxiv.org/abs/2606.12329), Ripon Chandra Malo and others, 2026-06 | An open-source log of issues, attempts and repairs warns before a file is edited. The authors do not claim that the warnings prevented anything. | The nearest to #226. It keeps words, and not a check that runs. | abstract |
+| [Impact Is Not Invalidation: Ask About the Claim, Not the Diff](https://arxiv.org/abs/2609.25130), Atul Anand, 2026-09 | Is a stored claim still true after a change? Asked about the diff, models are right in about 30% of the alarms; asked about the claim, in 71 to 97%. Tracking which code a test runs: 42%. | Repeating the check is better than guessing, and we can (#208). | abstract |
+| [One Run Is Not Enough: Reminding a small Gemma 4 coding agent of its last finding made no measurable difference in a paired test](https://arxiv.org/abs/2611.19359), Patrick Passos, 2026-11 | Putting an agent's last finding back before it made no measurable difference in 98 paired tasks. | Words from the last session are little help. A check may be more (#226). | abstract |
+| [What Does a Repair Agent Gain from Remembering Its Failure? An Exploratory Study on Real Python Bugs](https://arxiv.org/abs/2610.41433), Wenbo Ye and others, 2026-10 | Retries of failed repairs with a record of the failure: a few points better, mostly not significant, and a lesson in words no better than the transcript. | As above. | abstract |
+| [Invalidation Contracts for Cross-Episode Agent Memory](https://arxiv.org/abs/2609.00243), Michael Wu and others, 2026-08 | Cached fixes carry a version, so that a client knows when they are out of date. | The mark "may be out of date" in #226, for APIs. | abstract |
 
 <!-- end of table -->
 

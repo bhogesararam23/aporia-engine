@@ -56,7 +56,7 @@ program printed is shown when it ends, and the last line on standard error says 
 | `--no-dependencies` | do not show it what is installed for the project | it is shown |
 
 It also takes `--allow-network`, `--allow-host`, `--allow-private-addresses`, `--expose-ro`, `--require-hardening`,
-`--seccomp-profile` and `--allow-degraded-sandbox`, which mean [what they mean for `agent`](#what-a-program-may-see-and-reach).
+`--seccomp-profile`, `--include-file` and `--allow-degraded-sandbox`, which mean [what they mean for `agent`](#what-a-program-may-see-and-reach).
 
 The status is the program's own. `124` means that it ran out of time, `125` that `aporia` could not run it (the
 reason is printed), and `128` plus a signal's number that the signal ended it.
@@ -77,6 +77,7 @@ It reads the project, proposes a plan and waits for your approval, then works in
 | `--objective TEXT` | what to investigate; required | |
 | `--allow-exec PROGRAM` | a program a plan may run, by bare name; repeat for more | none |
 | `--allow-write` | a plan may edit the investigation's copy | it may not |
+| `--include-file NAME` | copy this file although it [holds credentials](agent-workbench.md#files-that-hold-credentials), for programs that need it; repeat for more | such files stay out |
 | `--batch` | do not ask: grant every approval inside these limits | ask |
 | `--step` | stop after every turn and wait for a line | on when input is a pipe |
 | `--workdir DIR` | where records are kept | `.aporia/investigations` |

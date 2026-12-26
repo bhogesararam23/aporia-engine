@@ -139,13 +139,60 @@ and every call passes host validation before anything runs.
 | source | `source_git` — head, status, diff and log from the original project, with fixed read-only commands |
 | change | `write_file`, `edit_file`, `delete_file`, `revert_file` — in the workspace copy only, and only when the approved scope allows writing |
 | execution | `run_command` — an approved program, by bare name, in the workspace, with a timeout, a minimal environment, bounded output and declared artefacts |
+| other inputs | `try_inputs` — the original and the changed version of a Python function on a thousand inputs made from an example, [below](#what-else-a-change-alters) |
 | instrument | `instrument_run` — the Trust Atlas, still a separate process with its archive contract |
 | results | `read_results`, `compare_results` — a result file, and the differences between two of them |
 | control | `propose_plan`, `revise_plan`, `record_finding`, `propose_experiment`, `update_experiment`, `update_task`, `finish` |
 | export | `export_changeset` — prepares the workspace's net changes as a unified diff inside the record and asks permission to write it to a destination outside the sandbox; the write happens only after the recorded approval |
 
-Read-only tools never ask for approval. `run_command` needs its program named in the approved
+Read-only tools never ask for approval. `run_command` and `try_inputs` need their program named in the approved
 scope; the plan asks for that, and the person approves the plan.
+
+## What else a change alters
+
+A model tries what it thinks of. In the [field trial](field-trial.md) two of six repairs changed results that had been
+right, and the report called both a success. `try_inputs` makes the inputs that nobody thought of. The model names a Python
+function and a few calls of it; the host makes a thousand inputs like these, calls the original and the changed function
+with each, and says what differs. The answer goes to the model, to the screen and into the report.
+
+This is what it says about the repair of live run 32, which the model had called a success. `.851` seconds were read as
+851 microseconds, and that was to be put right:
+
+```text
+`isoparse` in `boltons/timeutils.py`: 240 of 1000 inputs made from one example give another result than with the original files, in 13 ways
+- 29 times another value near an example that gives the same as before, for example isoparse('2020-01-02T03:04:05.000052'):
+  `datetime.datetime(2020, 1, 2, 3, 4, 5, 52)` before, `datetime.datetime(2020, 1, 2, 3, 4, 5, 520000)` now
+```
+
+- **It does not judge.** A right repair changes results as well. The differences are grouped by what happened (longer, an
+  error, another order, ...) and by the lines that ran, and one input of each of the first five kinds is shown.
+- **What comes first.** A result can only have been broken where there was one, so errors that became other errors come
+  last. And near an example that still gives the same, nothing was meant to change, so what changed there comes first.
+  That is why a good example is one that was *right* before.
+- **When nothing differs** it says what that is worth: fewer than 0.3% of inputs like these do, and inputs of a kind no example
+  has were not tried. When Python files were changed and nobody tried, the report says so.
+- **In the box, and read-only.** The function may do anything with a name that was made up, so both versions run in the
+  full sandbox, without a network, and cannot write to the project's files. Where the sandbox cannot be built, nothing is tried.
+- **What counts as the same:** the result, the kind of error, the arguments afterwards and what was printed. An input for
+  which a version does not agree with itself, or takes longer than a quarter of a second, is left out and counted.
+
+It finds [44 of 59 defects](../software/research/change-sweep/README.md#the-driver-that-was-built) that one documented example
+does not show. It does not find what needs an input unlike all examples, cannot make objects, files or arrays, and does not
+know other languages yet (#230).
+
+## What the model read
+
+Agents that are told to read everything often do not, and their reports do not say so. Here the host counts. The report has
+a section with each file the model opened and how many of its lines it was shown, and a file that was changed without being
+read to the end comes first, also on the screen:
+
+```text
+changed without reading all of it:
+- `long.py`: changed, and the model read 10 of 200 lines
+```
+
+That is no reproach. Ten lines of a long file can be enough, and only a person can say whether they were. What a search, a
+command or an edit showed of a file is not counted, and line numbers are those at the time of the read.
 
 ## Permissions
 
@@ -511,6 +558,46 @@ false one:
 
 `documentation/limitations.md` repeats this in its own words; `software/crates/aporia-sandbox/tests/isolation.rs`
 is the suite that attacks each row of the table and each item above from inside a running view.
+
+### Files that hold credentials
+
+What a tool reads is sent to the model. So a file that holds credentials does not come into the copy:
+
+- `.env`, `.env.local`, `prod.env` and the like, but not `.env.example`, `.sample`, `.template`
+- `id_rsa` and its siblings, key stores (`.p12`, `.pfx`, `.jks`), and a `.pem` or `.key` with a private key inside
+- `.netrc`, `.pgpass`, `.git-credentials`, `.pypirc`, an `.npmrc` with a token inside, a JSON file with a `private_key` or
+  a `client_secret`
+- `credentials` in `.aws`, `config.json` in `.docker`, `config` in `.kube`
+
+Each is named at the start and in the report, with the reason. A link to one is left out as well. The file tools refuse to
+read or to write such a file, and a search passes over it, also when a program of the session made it.
+
+A project that does not run without its `.env` gets it with `--include-file .env`. Its programs can then use it, and no tool
+shows it. A program that prints it does, because what a program prints is what the model reads.
+
+This is a list of names and not a search for secrets. [What it does not see](limitations.md) is on the list of limits.
+
+### What a project keeps to itself
+
+A project knows better than any list of names what a model must not see. It says so in a file `.aporiaignore` in its root:
+
+```text
+# who is ill
+patients.csv
+*.sql.gz
+raw/
+config/customer-*.toml
+```
+
+A line without another `/` is a name at any depth; any other line is a path from the root. `*` stands for any part of a
+name, a `/` at the end means a directory with all that is in it, and capitals do not matter. What a line names is not copied,
+not inspected, and not read, searched or written by any tool. It is named at the start and in the report.
+
+- **A line that finds nothing is mentioned**, because a mistyped name there is a leak.
+- **A line that is not understood stops the session** before anything is read. `!`, `**` and `\` mean something in `.gitignore`
+  and nothing here. `.gitignore` itself is not read: what Git ignores is often what a program needs.
+- **`--include-file patients.csv`** puts one file into the copy for the programs. No tool shows it, and a program that prints it does.
+- The names of these files are not secret. The model can see them in the output of Git.
 
 ### The environment
 
