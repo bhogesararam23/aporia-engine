@@ -25,6 +25,7 @@ pub fn register(registry: &mut super::Registry) -> Result<(), String> {
 }
 
 fn read_result(context: &ToolContext, name: &str) -> Result<Json, ToolFailure> {
+    super::files::refuse_credentials(context, name)?;
     let path = context
         .sandbox()
         .resolve(name)

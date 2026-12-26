@@ -34,7 +34,7 @@ pub fn register(registry: &mut super::Registry) -> Result<(), String> {
 fn workspace_files(context: &ToolContext) -> (Vec<String>, bool) {
     let root = context.sandbox().root();
     let (files, truncated) = walk_files(root, root, SCAN_CAP);
-    (without_credentials(root, files), truncated)
+    (without_credentials(context, files), truncated)
 }
 
 fn read_prefix(path: &Path, limit: u64) -> Option<String> {

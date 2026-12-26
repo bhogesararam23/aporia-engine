@@ -9,7 +9,7 @@ use super::result::{ErrorClass, ToolFailure, ToolOutput, ToolResult};
 use super::{Tool, ToolContext, ToolMeta};
 use crate::json;
 use crate::scope::Risk;
-use aporia_sandbox::{PathError, holds_credentials};
+use aporia_sandbox::{IGNORE_FILE, IgnoreList, PathError, holds_credentials};
 use aporia_store::Json;
 use aporia_store::digest::sha256_hex;
 use std::fmt::Write as _;
@@ -469,7 +469,7 @@ fn files_to_search(context: &ToolContext, name: &str) -> Result<(Vec<String>, bo
         return Ok((vec![relative.to_string_lossy().replace('\\', "/")], false));
     }
     let (files, truncated) = walk_files(root, &resolve_directory(context, name)?, SCAN_CAP);
-    Ok((without_credentials(root, files), truncated))
+    Ok((without_credentials(context, files), truncated))
 }
 
 fn resolve_directory(context: &ToolContext, name: &str) -> Result<PathBuf, ToolFailure> {
@@ -499,7 +499,26 @@ fn resolve_directory(context: &ToolContext, name: &str) -> Result<PathBuf, ToolF
 /// programs that need it. What a tool returns is sent to the model.
 pub(super) fn refuse_credentials(context: &ToolContext, name: &str) -> Result<(), ToolFailure> {
     let resolved = context.sandbox().resolve(name).ok();
-    let asked = context.sandbox().root().join(name);
+    let root = context.sandbox().root();
+    let asked = root.join(name);
+    let list = ignore_list(context)?;
+    let place = resolved
+        .as_deref()
+        .and_then(|path| path.strip_prefix(root).ok())
+        .map(|path| path.to_string_lossy().replace('\\', "/"));
+    if [Some(crate::check::workspace_path(name)), place]
+        .iter()
+        .flatten()
+        .any(|path| list.names(path, false).is_some())
+    {
+        return Err(ToolFailure::new(
+            ErrorClass::Denied,
+            format!(
+                "`{name}` is not shown and not changed: the project's {IGNORE_FILE} says that it stays out. \
+                 Work without what is in it"
+            ),
+        ));
+    }
     let found = resolved
         .as_deref()
         .and_then(holds_credentials)
@@ -516,10 +535,22 @@ pub(super) fn refuse_credentials(context: &ToolContext, name: &str) -> Result<()
     }
 }
 
+/// What the project says must stay out. Such a file is in the workspace when the person put it there for the
+/// programs, or when one of them made it.
+fn ignore_list(context: &ToolContext) -> Result<IgnoreList, ToolFailure> {
+    IgnoreList::of(context.source()).map_err(|error| ToolFailure::new(ErrorClass::Denied, error))
+}
+
 /// The files of a walk whose content may be shown.
-pub(super) fn without_credentials(root: &Path, files: Vec<String>) -> Vec<String> {
+pub(super) fn without_credentials(context: &ToolContext, files: Vec<String>) -> Vec<String> {
+    let root = context.sandbox().root();
+    // A list that cannot be read any more names everything.
+    let Ok(list) = ignore_list(context) else {
+        return Vec::new();
+    };
     files
         .into_iter()
+        .filter(|file| list.names(file, false).is_none())
         .filter(|file| holds_credentials(&root.join(file)).is_none())
         .collect()
 }

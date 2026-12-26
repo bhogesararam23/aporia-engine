@@ -336,6 +336,7 @@ fn documented(
     };
     let path = crate::check::workspace_path(path);
     let mut found = crate::passages::about(context.sandbox().root(), &path, old, new);
+    found.retain(|passage| super::files::refuse_credentials(context, &passage.path).is_ok());
     let Some(session) = context.session_mut() else {
         return Ok(String::new());
     };
