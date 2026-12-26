@@ -296,7 +296,8 @@ them; its own limits are in the next section, and the first slice keeps working 
   password in `config.py`, in a notebook's output or in test data is copied, the model can read it, and it is in the
   record. With a model server on your own machine it stays there; with a hosted model it does not. A file that was put
   in with `--include-file` is shown by no tool, but a program that prints it shows it to the model. What a package
-  under `node_modules` holds is not looked at.
+  under `node_modules` holds is not looked at. A project can name such files itself in
+  [`.aporiaignore`](agent-workbench.md#what-a-project-keeps-to-itself).
 
 - **On macOS or Unix degraded, a timeout or cancellation ends the process group, not every descendant.**
   (Under an enforced Linux view the kernel ends the whole PID namespace with it, and on Windows a job

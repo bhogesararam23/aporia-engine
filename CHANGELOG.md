@@ -14,6 +14,10 @@ those are read later, possibly by another build.
   difference](documentation/agent-workbench.md#what-else-a-change-alters) to the model, on the screen and in the report. Both versions run
   in the full sandbox with the project's files read-only. When nothing differs, the report says what that is worth, and when
   nobody tried, it says that.
+- **A project's own list of what the model must not see** (#220): [`.aporiaignore`](documentation/agent-workbench.md#what-a-project-keeps-to-itself).
+  What it names is not copied, inspected or shown. A line that finds nothing is mentioned, and one that is not
+  understood stops the session. While it was built, `read_results` turned out to show a JSON file that holds credentials when
+  the person had put it into the copy; it refuses now.
 - **What the model read** (#172). The report lists [each file the model opened and how much of
   it](documentation/agent-workbench.md#what-the-model-read), counted by the host, and names the changed files that it did not read to the
   end, on the screen as well. `read_file_range` ends with the lines it showed and how many the file has, and no longer tells

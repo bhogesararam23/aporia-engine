@@ -40,8 +40,6 @@ has one maintainer.
 
 *Two of the six repairs in the field trial changed results that had been right, and the report called both a success.*
 
-- [ ] **A project's own list of what the model must not see** (#220): `.aporiaignore`. Files that hold credentials by their
-      name stay out [already](status.md#the-agent).
 - [ ] **What else did the change alter, in Node.js?** (#230) For Python functions [this is done](agent-workbench.md#what-else-a-change-alters):
       a thousand inputs, the old and the new function, and one example of each kind of difference.
 - [ ] **Said in words** (#200): "every list with a repeated value", with how often the sentence is right on inputs it was

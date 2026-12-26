@@ -577,6 +577,28 @@ shows it. A program that prints it does, because what a program prints is what t
 
 This is a list of names and not a search for secrets. [What it does not see](limitations.md) is on the list of limits.
 
+### What a project keeps to itself
+
+A project knows better than any list of names what a model must not see. It says so in a file `.aporiaignore` in its root:
+
+```text
+# who is ill
+patients.csv
+*.sql.gz
+raw/
+config/customer-*.toml
+```
+
+A line without another `/` is a name at any depth; any other line is a path from the root. `*` stands for any part of a
+name, a `/` at the end means a directory with all that is in it, and capitals do not matter. What a line names is not copied,
+not inspected, and not read, searched or written by any tool. It is named at the start and in the report.
+
+- **A line that finds nothing is mentioned**, because a mistyped name there is a leak.
+- **A line that is not understood stops the session** before anything is read. `!`, `**` and `\` mean something in `.gitignore`
+  and nothing here. `.gitignore` itself is not read: what Git ignores is often what a program needs.
+- **`--include-file patients.csv`** puts one file into the copy for the programs. No tool shows it, and a program that prints it does.
+- The names of these files are not secret. The model can see them in the output of Git.
+
 ### The environment
 
 Every command the agent starts also gets the same short environment list
