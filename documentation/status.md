@@ -35,6 +35,8 @@ integrity check of the record (`software/crates/aporia-cli/tests/agent_*.rs`).
 - what else a change alters: the original and the changed version of a Python function on a thousand inputs, and one example
   of each kind of difference (#171, #222). On the repair of run 32, which broke results and was called a success, a broken
   one is on the first line (`software/crates/aporia-cli/tests/try_inputs.rs`)
+- what the model read: each file it opened and how many of its lines, counted by the host, and the changed files it did not
+  read to the end (#172, `software/crates/aporia-cli/tests/what_was_read.rs`)
 - files that hold credentials (`.env`, private keys, logins of known tools) stay out of the copy, are named at the start and
   in the report, and are shown by no tool (#179); a canary in them reaches neither the model nor the record
   (`software/crates/aporia-cli/tests/credentials.rs`)

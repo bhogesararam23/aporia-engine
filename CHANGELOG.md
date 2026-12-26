@@ -14,6 +14,10 @@ those are read later, possibly by another build.
   difference](documentation/agent-workbench.md#what-else-a-change-alters) to the model, on the screen and in the report. Both versions run
   in the full sandbox with the project's files read-only. When nothing differs, the report says what that is worth, and when
   nobody tried, it says that.
+- **What the model read** (#172). The report lists [each file the model opened and how much of
+  it](documentation/agent-workbench.md#what-the-model-read), counted by the host, and names the changed files that it did not read to the
+  end, on the screen as well. `read_file_range` ends with the lines it showed and how many the file has, and no longer tells
+  a model that asks for lines past the end that it has seen the whole file.
 - **Ideas made of two or three results put together** ([frontier](documentation/frontier.md#put-together)): twelve, each with its
   parts, the nearest thing that exists and the searches made. Six were tried
   ([trials](software/research/combined/README.md)), eight are on the roadmap or done, and four are left out with the reason.

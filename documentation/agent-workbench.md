@@ -180,6 +180,20 @@ It finds [44 of 59 defects](../software/research/change-sweep/README.md#the-driv
 does not show. It does not find what needs an input unlike all examples, cannot make objects, files or arrays, and does not
 know other languages yet (#230).
 
+## What the model read
+
+Agents that are told to read everything often do not, and their reports do not say so. Here the host counts. The report has
+a section with each file the model opened and how many of its lines it was shown, and a file that was changed without being
+read to the end comes first, also on the screen:
+
+```text
+changed without reading all of it:
+- `long.py`: changed, and the model read 10 of 200 lines
+```
+
+That is no reproach. Ten lines of a long file can be enough, and only a person can say whether they were. What a search, a
+command or an edit showed of a file is not counted, and line numbers are those at the time of the read.
+
 ## Permissions
 
 The plan carries the scope it needs: the programs it may run, whether it may edit the workspace,

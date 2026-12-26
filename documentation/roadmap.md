@@ -58,7 +58,6 @@ has one maintainer.
       the report names it.
 - [ ] **No repair without a problem that was seen** (#202). The host has seen the problem on the original files and has
       seen it gone, or the report says in its first line that it has not. "There is nothing to repair" is a result.
-- [ ] **What was read** (#172): the report lists the files the model opened and how much of each.
 - [ ] **The project's own checks after each edit** (#180): does it still compile, what do its type checker and linter say
       that they did not say before.
 - [ ] **Where a number came from** (#174): the run and the line, beside the number.
