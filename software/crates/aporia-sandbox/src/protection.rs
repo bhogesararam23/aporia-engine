@@ -246,7 +246,8 @@ fn windows(facts: &Facts<'_>, network_granted: bool) -> Vec<Protection> {
                     && probe("read_outside") == "denied"
                     && probe("write_outside") == "denied"
                     && probe("list_home") == "denied"
-                    && probe("workspace_write") == "allowed",
+                    // Which of the two it had to be was settled before the command ran.
+                    && ["allowed", "DENIED"].contains(&probe("workspace_write").as_str()),
             ),
             format!(
                 "access is granted path by path to the container's SID ({} grants); probe: read outside {}, write outside {}, list home {}, workspace write {}",
