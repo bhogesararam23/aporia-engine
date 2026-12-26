@@ -1,0 +1,15 @@
+[
+ {"mistake": "none", "settles": true, "one grid": true, "error with 80 intervals": 8.26e-05, "observed order": 2.0, "order": true},
+ {"mistake": "one factor of two is missing", "settles": true, "one grid": false, "error with 80 intervals": 0.0968, "observed order": -0.01, "order": false},
+ {"mistake": "h where h squared belongs", "settles": true, "one grid": false, "error with 80 intervals": 2.48, "observed order": -0.04, "order": false},
+ {"mistake": "x is off by half a cell", "settles": true, "one grid": true, "error with 80 intervals": 0.0135, "observed order": 1.0, "order": false},
+ {"mistake": "the source is taken at the old time", "settles": true, "one grid": true, "error with 80 intervals": 0.00273, "observed order": 1.02, "order": false},
+ {"mistake": "the source has the wrong sign", "settles": true, "one grid": false, "error with 80 intervals": 0.577, "observed order": 0.0, "order": false},
+ {"mistake": "the source is averaged with a weight of 0.6", "settles": false, "one grid": true, "error with 80 intervals": 0.000444, "observed order": 0.87, "order": false},
+ {"mistake": "the boundary is a step behind", "settles": true, "one grid": true, "error with 80 intervals": 0.00625, "observed order": 1.0, "order": false},
+ {"mistake": "a neighbour is taken twice", "settles": false, "one grid": false, "error with 80 intervals": 2.67e+49, "observed order": -251.29, "order": false},
+ {"mistake": "the wrong end at the left", "settles": true, "one grid": true, "error with 80 intervals": 0.012, "observed order": 0.99, "order": false},
+ {"mistake": "the last equation is forgotten", "settles": true, "one grid": false, "error with 80 intervals": 1.48, "observed order": -0.01, "order": false},
+ {"mistake": "diagonal with one neighbour", "settles": false, "one grid": false, "error with 80 intervals": 9.7e+178, "observed order": -381.0, "order": false},
+ {"mistake": "the time is off by one step at the end", "settles": true, "one grid": true, "error with 80 intervals": 0.00625, "observed order": 1.0, "order": false}
+]
