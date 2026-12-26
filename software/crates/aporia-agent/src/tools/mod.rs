@@ -13,6 +13,7 @@ pub mod control;
 pub mod edit;
 pub mod export;
 pub mod files;
+pub mod inputs;
 pub mod instrument;
 pub mod intel;
 pub mod invocations;

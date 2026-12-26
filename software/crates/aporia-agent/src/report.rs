@@ -536,6 +536,8 @@ pub struct V2Summary<'a> {
     pub verdict: String,
     /// See [`crate::check::ChangeCheck::altered`].
     pub altered: String,
+    /// See [`crate::check::Ledger::tried`].
+    pub tried: String,
     /// What the project's documentation says about the names in the changes.
     pub passages: &'a [crate::passages::Passage],
     pub failure: Option<&'a str>,
@@ -598,6 +600,9 @@ pub fn render_v2_report(summary: &V2Summary<'_>) -> String {
         let _ = writeln!(out, "\nChecked by the host: {}.", summary.verdict);
         if let Some((heading, lines)) = summary.altered.split_once('\n') {
             let _ = write!(out, "\nLook at {heading}\n\n{lines}");
+        }
+        if !summary.tried.is_empty() {
+            let _ = write!(out, "\nWhat else the change alters:\n\n{}", summary.tried);
         }
         if !summary.passages.is_empty() {
             out.push_str("\nWhat the project's documentation says about what was changed:\n");

@@ -1091,6 +1091,7 @@ impl Engine {
             changes: &self.investigation.changes,
             verdict: self.verdict(),
             altered: self.investigation.change_check().altered(),
+            tried: self.investigation.ledger.tried(&self.investigation.changes),
             passages: &self.investigation.passages,
             failure: self.failure.as_deref(),
             notes: &self.notes,
@@ -1543,7 +1544,7 @@ impl Engine {
         call: &ToolCall,
         failure: &crate::tools::ToolFailure,
     ) -> Option<ApprovalRequest> {
-        if call.name != "run_command" && call.name != "instrument_run" {
+        if !is_program(&call.name) {
             return None;
         }
         if !failure.message.contains("approved scope") {
@@ -1871,7 +1872,10 @@ impl Engine {
 
 /// Whether a tool runs a program, whose outcome depends on the workspace and not only on its arguments.
 pub(crate) fn is_program(name: &str) -> bool {
-    matches!(name, "run_command" | "instrument_run")
+    matches!(
+        name,
+        "run_command" | "instrument_run" | crate::tools::inputs::NAME
+    )
 }
 
 /// An exact call that failed twice is not made a third time, because it would fail again. After a file has
@@ -1987,6 +1991,11 @@ fn requested_program(call: &ToolCall) -> String {
             .ok()
             .and_then(|argv| argv.first().cloned())
             .unwrap_or_default(),
+        crate::tools::inputs::NAME => crate::json::optional_string(fields, "python")
+            .ok()
+            .flatten()
+            .unwrap_or("python3")
+            .to_string(),
         _ => String::new(),
     }
 }

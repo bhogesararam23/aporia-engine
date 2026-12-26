@@ -70,6 +70,8 @@ pub struct Ledger {
     scripts: std::collections::BTreeSet<String>,
     /// Whether `finish` was already refused since the last change or run.
     close_refused: bool,
+    /// What functions did with many inputs since the last change: the function, the call, and what it said.
+    tried: Vec<(String, String, String)>,
 }
 
 /// The verdict on the workspace's changes.
@@ -141,6 +143,13 @@ impl Ledger {
             self.close_refused |= class == Some("unsupported");
             return;
         }
+        if call.name == crate::tools::inputs::NAME && class.is_none() {
+            let key = text.split(": ").next().unwrap_or_default().to_string();
+            self.tried.retain(|(function, ..)| *function != key);
+            self.tried
+                .push((key, invocation.to_string(), text.trim_end().to_string()));
+            return;
+        }
         // A program that ran and did not write what it was to write is `not_found`, like a missing directory
         // it never ran in; only the first is an observation (seen in run 17).
         let ran = matches!(class, None | Some("execution" | "timeout"))
@@ -190,6 +199,42 @@ impl Ledger {
                 .iter()
                 .any(|words| text.contains(words)),
         });
+    }
+
+    /// What the changed functions do with many inputs, for a person: each result as the host wrote it, or, when
+    /// Python files were changed and nobody looked, that nobody did. Empty when there is nothing to say.
+    #[must_use]
+    pub fn tried(&self, changes: &[FileChange]) -> String {
+        let changed_python = net_changed(changes).iter().any(|change| {
+            change.before.is_some()
+                && !is_test_file(&change.path)
+                && std::path::Path::new(&change.path)
+                    .extension()
+                    .is_some_and(|ending| ending == "py")
+        });
+        if self.tried.is_empty() {
+            return if changed_python {
+                "Nobody tried. Only the commands above were run; what the change does to other inputs is not known.\n"
+                    .to_string()
+            } else {
+                String::new()
+            };
+        }
+        let lines: Vec<String> = self
+            .tried
+            .iter()
+            .flat_map(|(_, invocation, text)| {
+                text.lines().enumerate().map(move |(at, line)| {
+                    let start = if at == 0 {
+                        format!("[{invocation}]")
+                    } else {
+                        " ".to_string()
+                    };
+                    format!("{start} {}\n", one_line(line))
+                })
+            })
+            .collect();
+        lines.concat()
     }
 
     /// The verdict, given every change recorded so far.
