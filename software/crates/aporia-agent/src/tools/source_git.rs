@@ -17,6 +17,15 @@ use std::path::{Component, Path};
 const OUTPUT_LIMIT: usize = 16 * 1024;
 const GIT_TIMEOUT_MS: u64 = 10_000;
 
+/// The view of this query holds the system and the project, and not what else is on `PATH`. A Git from Homebrew
+/// does not start there, because its libraries are elsewhere. Showing them would show more to whatever the
+/// project's Git configuration starts, so on macOS the system's own Git answers.
+const GIT: &str = if cfg!(target_os = "macos") {
+    "/usr/bin/git"
+} else {
+    "git"
+};
+
 /// Register the source Git tool.
 pub fn register(registry: &mut super::Registry) -> Result<(), String> {
     registry.register(Box::new(SourceGit::new()))
@@ -56,7 +65,7 @@ impl Tool for SourceGit {
         let project = real(context.source());
         let source = project.to_string_lossy().to_string();
         let mut argv: Vec<String> = vec![
-            "git".to_string(),
+            GIT.to_string(),
             "--no-optional-locks".to_string(),
             "-C".to_string(),
             source,
