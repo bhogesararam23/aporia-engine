@@ -8,7 +8,7 @@
 //! Most of the differences are then the wanted ones, and a broken one hides among them. So they are grouped by
 //! what happened to the result and by the lines that ran, and the shortest input of each group is shown (#222).
 //! In `software/research/combined` this shows a broken result within five examples in 77 to 80% of the hard cases.
-//! Which group comes first was settled by a repair that a model got wrong (run 32): see [`Rank`].
+//! Which group comes first was settled by a repair that a model got wrong (run 32): see `Rank`.
 //!
 //! Both runs happen in the full box or not at all, without a network and with the files read-only: a function
 //! that deletes what it is given must not be called with made-up names anywhere else.
