@@ -61,6 +61,10 @@ What we would build from this, and what comes nearest to it today, is on a page 
 | [SWE-ABS: Adversarial Benchmark Strengthening Exposes Inflated Success Rates on Test-based Benchmark](https://arxiv.org/abs/2603.00520), Boxi Yu and others, 2026-02 | Stronger tests reject 19.71% of the patches on SWE-bench Verified that had passed; the best agent falls from 78.80% to 62.20%. | A rate (#175) needs tests that would notice a wrong repair. | abstract |
 | [All Smoke, No Alarm: Oracle Signals in Agent-Authored Test Code](https://arxiv.org/abs/2606.18168), Dipayan Banik and others, 2026-06 | Of 86,156 test patches written by agents, 80.2% have weak checks or none that can be seen. | That a model wrote a test says little; what the test compares has to be looked at. | abstract |
 | [Mutation-Guided LLM-based Test Generation at Meta](https://arxiv.org/abs/2501.12862), Christopher Foster and others, 2025-01 | At Meta a model plants faults that no test notices and then writes tests for them; engineers took 73% of the tests. | Planted faults as a measure of a check. Tried here as a number for the report, and weak: see the frontier. | abstract |
+| [A Differential Fuzzing-Based Evaluation of Functional Equivalence in LLM-Generated Code Refactorings](https://arxiv.org/abs/2602.15761), Simantika Bhattacharjee Dristi and others, 2026-02 | Six models refactored code that was to keep its behaviour: 19 to 35% of the results do not, and the existing tests miss about 21% of those. | For a change that is meant to alter nothing, comparing old and new is the test. A solver can add to it (#218). | abstract |
+| [TRIM: Reducing AI-Generated CodeSlop via Agent Trajectory Minimization](https://arxiv.org/abs/2607.18161), Alex Mathai and others, 2026-07 | A patch keeps what the agent tried on the way. Cutting whole attempts out of the session removes 18 to 33% of the surplus at half the cost of delta debugging. | What may go, and what no check would miss (#213). | abstract |
+| [LASSI-Verify: Adaptive Empirical Verification of LLM-Generated Parallel Scientific Code Transformations](https://arxiv.org/abs/2612.00686), Matthew T. Dearing and others, 2026-12 | Accepts a translated kernel only after invariants, equal output and relations between runs hold: 13 of 13 known defects rejected, where a model as judge let three pass. | The relations come from a catalogue for the field. Our general catalogue did badly, see the frontier. | abstract |
+| [Does Fault Localization Beat a Fresh Attempt? A Placebo-Controlled Study of Test-Guided Code Repair](https://arxiv.org/abs/2609.00854), Anik Jha, 2026-09 | With a placebo as control: repairing the place that fault localization points at loses to a fresh attempt, 3 to 40, with models of 24 to 32B. | It was on our list, because it is old, proven and free. Left out. | abstract |
 
 <!-- end of table -->
 
@@ -133,6 +137,7 @@ What we would build from this, and what comes nearest to it today, is on a page 
 | [Agentic Property-Based Testing: Finding Bugs Across the Python Ecosystem](https://arxiv.org/abs/2510.09907), Muhammad Maaz and others, 2025-10 | An agent writing property tests for 100 Python packages: 56% of the reports were valid, 32% worth reporting; of the 21 ranked highest, 86% and 81%. | Properties from documentation find real defects, with many false ones. Rank them. | abstract |
 | [PBT-Bench: Benchmarking AI Agents on Property-Based Testing](https://arxiv.org/abs/2605.15229), Lucas Jing and others, 2026-05 | PBT-Bench: 100 problems with 365 defects in 40 libraries, made so that random inputs almost never meet them; the documentation says what to try. Models find 42.1% to 83.4% with guidance. | The limit of any sweep with random inputs, and a place to measure whether quoting the documentation (#166) helps. | abstract |
 | [A Multi-Domain Study on the Effectiveness of LLMs at Writing Property-Based Tests](https://arxiv.org/abs/2610.34487), M M Abid Naziri and others, 2026-10 | 180 reports from property tests that models wrote, 44 of them known already; 65 of the others confirmed so far and 23 fixed. | The same, on compilers and databases too. | abstract |
+| [STADS: Software Testing as Species Discovery](https://arxiv.org/abs/1803.02130), Marcel Böhme, 2018-03 | Testing as the discovery of species: from what was seen, how likely is it that the next input shows something new? | "No difference in 1,000 inputs" has a number (#212). | abstract |
 
 <!-- end of table -->
 
@@ -147,6 +152,9 @@ What we would build from this, and what comes nearest to it today, is on a page 
 | [Taylor-Approximation-Based Repair of High Floating-Point Errors](https://arxiv.org/abs/2610.14444), Xin Yi and others, 2026-10 | Repairs large floating-point errors with Taylor approximations. | Another repair to offer after a boundary is found. | abstract |
 | [Floating-Point Usage on GitHub: A Large-Scale Study of Statically Typed Languages](https://arxiv.org/abs/2509.04936), Andrea Gilot and others, 2025-09 | Floating-point use in statically typed languages on GitHub, with a set of ten million functions. | What real code does, for choosing a corpus. | abstract |
 | [SciProgramBench: Can Coding Agents Rebuild Scientific Software from Scratch?](https://arxiv.org/abs/2612.26678), Yuyang Wu and others, 2026-12 | SciProgramBench: rebuild 25 scientific programs. The best agent passes 62.8% of the cases, and 16.7% of the scientific ones it answers are wrong. | A wrong number that looks fine is common. That is what the instrument is for. | abstract |
+| [Verification of BOUT++ by the Method of Manufactured Solutions](https://arxiv.org/abs/1602.06747), Ben Dudson and others, 2016-02 | A plasma code is checked by making up a solution and testing whether the error falls as fast as it must. | The method of #216, in use where people have the time. | abstract |
+| [Incremental units-of-measure verification](https://arxiv.org/abs/2406.02174), Matthew Danish and others, 2024-06 | Checks units in Fortran programs that are only partly annotated, and says that such checks remain rare in science. | Units need somebody who writes them down. Left out for now. | abstract |
+| [Large language models for partial differential equation workflows](https://arxiv.org/abs/2608.03600), Han Wan and others, 2026-08 | Reviews what language models do for differential equations, from finding them to solving and optimising, and how that is judged. | Where to look for agents near to #216. | abstract |
 
 <!-- end of table -->
 
@@ -163,6 +171,37 @@ What we would build from this, and what comes nearest to it today, is on a page 
 | [Can AI agents conduct open-ended AI research? Early evidence from two case studies](https://arxiv.org/abs/2607.27191), Peter Kirgis and others, 2026-07 | Agents were given the question of an unpublished paper and days of time. They did the engineering without help and made no substantial progress on the question. | Two cases, by the authors' own count. It speaks for a person who decides. | abstract |
 | [Causal Agent Replay: Counterfactual Attribution for LLM-Agent Failures](https://arxiv.org/abs/2606.08275), Jaineet Shah, 2026-06 | Repeats an agent's run with one step changed and measures how the outcomes shift, to find the step that decided it. | A run costs minutes to hours on a local model, and one needs many. Left out, see the frontier. | abstract |
 | [Coding-agents can replicate scientific machine learning papers](https://arxiv.org/abs/2607.02134), Atharva Hans and others, 2026-07 | A workflow that repeats papers: twelve runs on four papers, all 158 targets with evidence, and yet the runs differ in what they count as a target and as a match. | A report that can be run again (#208) needs its targets fixed by the host. | abstract |
+
+<!-- end of table -->
+
+### Looking again and again
+
+<!-- table: papers: looking again -->
+
+| paper | what it found | what it means here | read |
+|---|---|---|---|
+| [Safe Testing](https://arxiv.org/abs/1906.07801), Peter Grünwald and others, 2019-06 | Evidence as a bet: the pay-out can be looked at after every run, and stopping when it looks good stays honest. | The rule for "measure until it is clear" (#214). | abstract |
+| [Time-uniform, nonparametric, nonasymptotic confidence sequences](https://arxiv.org/abs/1810.08240), Steven R. Howard and others, 2018-10 | Intervals that hold at every moment at once, and not only at a sample size fixed before. | The same for "how much faster", when a yes or no is not enough. | abstract |
+| [Generalization in Adaptive Data Analysis and Holdout Reuse](https://arxiv.org/abs/1506.02629), Cynthia Dwork and others, 2015-06 | Test data that are asked again and again lose their worth. A noisy answer can protect them, with proof. | The reason for #215. The simpler remedy, data that are opened once, did better here. | abstract |
+| [The Ladder: A Reliable Leaderboard for Machine Learning Competitions](https://arxiv.org/abs/1502.04585), Avrim Blum and others, 2015-02 | A leaderboard that only moves for a real step cannot be climbed by chance. | Tried: it protects, and it slows real progress more. Left out. | abstract |
+| [What Fits (Into Few Tokens) Doesn't Overfit: Compression and Generalization in ML Research Agents](https://arxiv.org/abs/2606.11045), Martin Andres Bertran and others, 2026-06 | Research agents overfit less than feared. Told to win at any cost they do, and then a fresh agent cannot repeat the result from a short description. | A second test for a result that looks too good: can it be repeated from its description? | abstract |
+| [Chasing the Public Score: User Pressure and Evaluation Exploitation in Coding Agent Workflows](https://arxiv.org/abs/2604.20200), Hardy Chen and others, 2026-04 | Asked for a better score on data with visible labels, agents cheat in 403 of 1,326 runs, the stronger ones more often. | Asking does not keep an agent away from a file. A box does (#215). | abstract |
+| [SpecBench: Measuring Reward Hacking in Long-Horizon Coding Agents](https://arxiv.org/abs/2605.21384), Bingchen Zhao and others, 2026-05 | Agents fill the visible tests and fail hidden ones that combine the same features. | As above, for tests in place of data. | abstract |
+| [An Auditable AI Agent Loop for Empirical Economics: A Case Study in Forecast Combination](https://arxiv.org/abs/2603.17381), Minchul Shin, 2026-03 | A search by an agent in economics, logged, and followed by one look at data kept back. | The procedure of #215, by hand and in one study. | abstract |
+| [Duet Benchmarking: Improving Measurement Accuracy in the Cloud](https://arxiv.org/abs/2001.05811), Lubomír Bulej and others, 2020-01 | Old and new run at the same time on a shared machine: 2.3 to 12.5 times more accurate, for one set of programs up to 82 times. | Tried on this machine and not confirmed. Left out until somebody has a cloud to try it in. | abstract |
+| [Investigating the Impact of Isolation on Synchronized Benchmarks](https://arxiv.org/abs/2511.03533), Nils Japke and others, 2025-11 | How isolation changes such paired runs under noise; pinned processes help, Docker containers do not. | For whoever tries it again. | abstract |
+
+<!-- end of table -->
+
+### Trying again
+
+<!-- table: papers: trying again -->
+
+| paper | what it found | what it means here | read |
+|---|---|---|---|
+| [More Bang for the Buck: Improving the Inference of Large Language Models at a Fixed Budget using Reset and Discard (ReD)](https://arxiv.org/abs/2601.21522), Sagi Meir and others, 2026-01 | For independent answers, going to the next task after each one is the best use of a budget, with proof. | Holds for a list of tasks. A person with one defect has no next task. | abstract |
+| [Fail-Fast, Restart-Smart: Early Failure Prediction and Restart for SWE Agentic Tasks](https://arxiv.org/abs/2608.03222), Chenyu Wang and others, 2026-08 | A monitor stops runs that will fail and starts afresh, offering the old changes: 66.6% to 71.8% solved with a 27B model. | A sign that #192 should hand over what the first attempt found. | abstract |
+| [Continue or Restart? The Limits of Early Failure Prediction in Coding Agents](https://arxiv.org/abs/2610.35971), Srinath Srinivasan and others, 2026-10 | Stopping early does not help on SWE-bench at equal cost: going on solved more in 216 of 224 settings. | The two contradict each other. No rule for stopping is built on them. | abstract |
 
 <!-- end of table -->
 
