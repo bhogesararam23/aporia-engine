@@ -5,9 +5,11 @@
 //! version-control data and build output are omitted. A link that stays inside the project is a link in
 //! the copy. What cannot be copied faithfully -- a link that leaves the project, a socket, a file past the
 //! limit -- is left out and named in the report, so that nobody takes the copy for the whole project. So is
-//! a file that holds credentials, unless the person asked for it by name ([`crate::credentials`]).
+//! a file that holds credentials, unless the person asked for it by name ([`crate::credentials`]), and what the
+//! project itself says must stay out ([`crate::ignore`]).
 
 use crate::credentials::holds_credentials;
+use crate::ignore::{IGNORE_FILE, IgnoreList};
 use crate::path::{PathError, canonical_ish, resolve};
 use aporia_store::digest::sha256_hex;
 use std::fs;
@@ -103,6 +105,8 @@ pub struct LeftOut {
 /// Why the source could not become a workspace.
 #[derive(Debug)]
 pub enum SandboxError {
+    /// The project's own list of what stays out cannot be read or understood.
+    IgnoreList(String),
     SourceMissing(PathBuf),
     NotADirectory(PathBuf),
     WorkspaceExists(PathBuf),
@@ -149,6 +153,7 @@ impl std::fmt::Display for SandboxError {
                 f,
                 "`{name}` is to be included, and the project has no such file; the name is relative to the project"
             ),
+            Self::IgnoreList(reason) => write!(f, "{reason}"),
             Self::TooManyFiles { found, limit } => write!(
                 f,
                 "the source has at least {found} files; the copy limit is {limit}"
@@ -266,6 +271,7 @@ impl Sandbox {
         if workspace.exists() {
             return Err(SandboxError::WorkspaceExists(workspace.to_path_buf()));
         }
+        let ignore = IgnoreList::of(&source_canonical).map_err(SandboxError::IgnoreList)?;
 
         fs::create_dir_all(workspace).map_err(|error| SandboxError::Io {
             path: workspace.to_path_buf(),
@@ -282,6 +288,8 @@ impl Sandbox {
             root: source_canonical.clone(),
             limits,
             include: include.iter().map(|name| plain(name)).collect(),
+            ignore,
+            seen: Vec::new(),
             report: CopyReport {
                 files: Vec::new(),
                 ignored: Vec::new(),
@@ -297,6 +305,7 @@ impl Sandbox {
             let _ = fs::remove_dir_all(&canonical);
             return Err(error);
         }
+        copier.mention_the_list();
         Ok((Self { root: canonical }, copier.report))
     }
 
@@ -475,6 +484,9 @@ struct Copier {
     limits: CopyLimits,
     /// Files to copy although they hold credentials, with `/` separators.
     include: Vec<String>,
+    ignore: IgnoreList,
+    /// What was come across and whether it is a directory, to tell which lines of the list name nothing.
+    seen: Vec<(String, bool)>,
     report: CopyReport,
 }
 
@@ -518,6 +530,17 @@ impl Copier {
                 self.report.ignored.push(display);
                 continue;
             }
+            let ignored = self.is_ignored(&display, file_type.is_dir());
+            if display == IGNORE_FILE {
+                continue;
+            }
+            if ignored {
+                self.report.left_out.push(LeftOut {
+                    path: display,
+                    reason: format!("the project's {IGNORE_FILE} names it"),
+                });
+                continue;
+            }
             if !file_type.is_dir()
                 && !self.include.contains(&display)
                 && let Some(what) = holds_credentials(&child_source)
@@ -559,6 +582,42 @@ impl Copier {
         Ok(())
     }
 
+    /// Whether the project's list names it and the person did not ask for it, or for something in it.
+    fn is_ignored(&mut self, path: &str, is_directory: bool) -> bool {
+        if self.ignore.exists() {
+            self.seen.push((path.to_string(), is_directory));
+        }
+        // The list itself is spoken of at the end.
+        if path == IGNORE_FILE || self.ignore.names(path, is_directory).is_none() {
+            return false;
+        }
+        let inside = format!("{path}/");
+        !self
+            .include
+            .iter()
+            .any(|name| name == path || (is_directory && name.starts_with(&inside)))
+    }
+
+    /// Say that there is a list, and which lines of it name nothing: a mistyped name there is a leak.
+    fn mention_the_list(&mut self) {
+        if !self.ignore.exists() {
+            return;
+        }
+        let idle = self.ignore.idle(self.seen.iter());
+        let mut reason = "it says what else stays out".to_string();
+        if !idle.is_empty() {
+            reason.push_str("; nothing was found for ");
+            reason.push_str(&idle.join(", "));
+        }
+        self.report.left_out.insert(
+            0,
+            LeftOut {
+                path: IGNORE_FILE.to_string(),
+                reason,
+            },
+        );
+    }
+
     fn every_wanted_file_is_there(&self) -> Result<(), SandboxError> {
         let copied = |name: &String| self.report.files.iter().any(|file| file.path == *name);
         match self.include.iter().find(|name| !copied(name)) {
@@ -584,9 +643,13 @@ impl Copier {
                 return Err("it is a link into a directory that is not copied".to_string());
             }
         }
+        let place = display_path(inside);
+        if self.ignore.names(&place, target.is_dir()).is_some() && !self.include.contains(&place) {
+            return Err(format!("it is a link to what {IGNORE_FILE} names"));
+        }
         if target.is_file()
             && let Some(what) = holds_credentials(&target)
-            && !self.include.contains(&display_path(inside))
+            && !self.include.contains(&place)
         {
             return Err(format!("it is a link to a file that holds {what}"));
         }

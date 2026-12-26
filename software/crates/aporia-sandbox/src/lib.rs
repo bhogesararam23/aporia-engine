@@ -30,6 +30,7 @@ pub mod exec;
 pub mod exposure;
 #[cfg(target_os = "linux")]
 mod harden;
+pub mod ignore;
 pub mod isolation;
 #[cfg(target_os = "linux")]
 mod jail;
@@ -50,6 +51,7 @@ pub use exec::{
     minimal_environment, platform_environment, signal_name,
 };
 pub use exposure::readable_system_directories;
+pub use ignore::{IGNORE_FILE, IgnoreList};
 pub use isolation::{
     DEFAULT_TMP_BYTES, IsolationLevel, IsolationMode, IsolationPolicy, IsolationReport,
     NetworkAccess, SANDBOX_HOME, SANDBOX_TMP, SeccompProfile, check_exposure,
