@@ -1,9 +1,10 @@
 {
-  "about": "Ideas that no product was found to do as described, by the searches given, with the nearest thing that exists. 'None found' means not found by these searches. The table 'ideas' in documentation/frontier.md is made from this file.",
+  "about": "Ideas that no product was found to do as described ('new'), and results that were shown to work long ago and are hardly used ('proven'), with the nearest thing that exists and the searches made. 'None found' means not found by these searches. The tables of documentation/frontier.md are made from this file.",
   "checked": "2026-12-26",
   "ideas": [
     {
       "id": "rule",
+      "kind": "new",
       "name": "Say in words where a change alters the result",
       "on_paper": "regions of input for two versions of a program (2013); what stays true before and after a change (2025)",
       "nearest": "none found in a product; research prototypes list the differing tests",
@@ -33,6 +34,7 @@
     },
     {
       "id": "seen",
+      "kind": "new",
       "name": "No repair without a problem that was seen",
       "on_paper": "agents change code that needs no change, and being told to reproduce first helps in part (2026)",
       "nearest": "rules people add to an agent themselves, by a hook that refuses edits before a failing reproduction (2026)",
@@ -65,6 +67,7 @@
     },
     {
       "id": "pins",
+      "kind": "new",
       "name": "One question with a concrete input, and the answer kept as a test",
       "on_paper": "a question when candidates disagree (2023); choices kept as records that run (2026)",
       "nearest": "none found",
@@ -97,6 +100,7 @@
     },
     {
       "id": "asked",
+      "kind": "new",
       "name": "What the model had read when it asks for more",
       "on_paper": "labels that follow data through an agent (2025)",
       "nearest": "none found",
@@ -124,6 +128,7 @@
     },
     {
       "id": "ask-up",
+      "kind": "new",
       "name": "One question to a stronger model, and the text that leaves is shown",
       "on_paper": "models that cut a request down to what is needed (2026)",
       "nearest": "none found that shows the text",
@@ -151,6 +156,7 @@
     },
     {
       "id": "first",
+      "kind": "new",
       "name": "The expected result is written down before the experiment, and the host keeps it",
       "on_paper": "falsification with error control (2025); pre-registration as instructions for agents (2026), without a measured effect on wrong headlines",
       "nearest": "a plugin for Claude Code that freezes a plan before the run (2026)",
@@ -184,6 +190,7 @@
     },
     {
       "id": "hit",
+      "kind": "new",
       "name": "A second reader whose hit rate is known",
       "on_paper": "advice to test a reviewer on planted defects (2026)",
       "nearest": "done by hand: a set of planted defects, scored once",
@@ -205,6 +212,7 @@
     },
     {
       "id": "map",
+      "kind": "new",
       "name": "A map of where a change alters a numerical result",
       "on_paper": "the region around a failing input (2020), not for a change",
       "nearest": "none found",
@@ -227,6 +235,7 @@
     },
     {
       "id": "range",
+      "kind": "new",
       "name": "A valid range that is kept with the code and checked when it changes",
       "on_paper": "contracts that state where a simulation model is valid (2024)",
       "nearest": "PhaseProbe: finds a boundary along one parameter and keeps it as a test; it passes or fails, and does not say that a range has shrunk",
@@ -255,6 +264,7 @@
     },
     {
       "id": "rerun",
+      "kind": "new",
       "name": "A report that its reader can run again",
       "on_paper": "numbers of a manuscript bound to their runs (2026, a plugin for one agent); agents that repeat papers (2026)",
       "nearest": "the same plugin, for manuscripts; PhaseProbe replays its own findings",
@@ -293,6 +303,7 @@
     },
     {
       "id": "odds",
+      "kind": "new",
       "name": "A probability that was counted",
       "on_paper": "rules for not answering, with a guarantee (2026); filters for hopeless patches (2025)",
       "nearest": "none found",
@@ -325,6 +336,7 @@
     },
     {
       "id": "strength",
+      "kind": "new",
       "name": "How many small mistakes would this check have noticed?",
       "on_paper": "planted faults to find weak tests (2025), and to reject wrong patches of a benchmark (2026)",
       "nearest": "tools for mutation testing grade the tests of a project",
@@ -351,6 +363,7 @@
     },
     {
       "id": "replay",
+      "kind": "new",
       "name": "Which step of the session went wrong?",
       "on_paper": "repeat a run with one step changed (2026, open source)",
       "nearest": "an open-source research tool",
@@ -366,6 +379,372 @@
           "url": "https://arxiv.org/abs/2606.08275",
           "read": "2026-12-26",
           "says": "abstract: re-executes the run after a changed step and compares outcomes"
+        }
+      ]
+    },
+    {
+      "id": "solver",
+      "kind": "proven",
+      "name": "A solver looks for the input that differs, or says there is none",
+      "on_paper": "symbolic execution, 1970s; for two versions of a function, a free tool",
+      "nearest": "CrossHair has the command for Python; no agent was found that runs it on its own change",
+      "measured": "finds 139 of 153 defects; with the sweep 53 or 54 of the 57 that one example does not show, where the sweep alone finds 43 or 44",
+      "plan": {
+        "milestone": 1,
+        "issue": 218
+      },
+      "searches": [
+        "coding agent refactoring equivalence proof SMT symbolic execution proves old and new function equivalent product tool 2026 Python CrossHair diffbehavior agent",
+        "AI coding agent uses SMT solver or symbolic execution counterexample old vs new function behavior difference built in \"CrossHair\" agent skill MCP 2026"
+      ],
+      "sources": [
+        {
+          "url": "https://crosshair.readthedocs.io/en/latest/diff_behavior.html",
+          "read": "2026-12-26",
+          "says": "diffbehavior finds an input on which two functions differ"
+        },
+        {
+          "url": "https://crosshair.readthedocs.io/en/latest/limitations.html",
+          "read": "2026-12-26",
+          "says": "no counterexample is no guarantee; needs deterministic code"
+        },
+        {
+          "url": "https://arxiv.org/abs/2602.15761",
+          "read": "2026-12-26",
+          "says": "abstract: 19 to 35% of refactorings by models change behaviour"
+        }
+      ]
+    },
+    {
+      "id": "silence",
+      "kind": "proven",
+      "name": "What \"no difference in 1,000 inputs\" is worth",
+      "on_paper": "the rule of three (1983); testing as discovery of species (2018)",
+      "nearest": "research on fuzzers; none found in an agent",
+      "measured": "broken by 2 to 6 of about 860 changes, so it holds; it speaks of the inputs that were made and not of all, and 33 times a defect stayed silent to the end",
+      "plan": {
+        "milestone": 1,
+        "issue": 212
+      },
+      "searches": [
+        "residual risk fuzzing Good-Turing estimator STADS probability of discovering new behavior after campaign without bug applied to LLM generated code testing 2026",
+        "covering arrays combinatorial interaction testing options configuration scientific experiments agent pairwise most failures triggered by few parameters NIST 2026 LLM"
+      ],
+      "sources": [
+        {
+          "url": "https://arxiv.org/abs/1803.02130",
+          "read": "2026-12-26",
+          "says": "abstract: a framework to estimate the residual risk"
+        },
+        {
+          "url": "https://conf.researchr.org/details/icse-2026/icse-2026-research-track/138/Dependency-aware-Residual-Risk-Analysis",
+          "read": "2026-12-26",
+          "says": "abstract: the usual estimate is too high, and a better one"
+        },
+        {
+          "url": "https://www.nist.gov/node/785616",
+          "read": "2026-12-26",
+          "says": "abstract: measures which combinations of settings a set of tests covers"
+        }
+      ]
+    },
+    {
+      "id": "trim",
+      "kind": "proven",
+      "name": "Which edits does the change need, and which would no check miss?",
+      "on_paper": "delta debugging (1999); by whole attempts of a session (2026)",
+      "nearest": "slopcut (MIT), a command for sessions of Claude Code and others",
+      "measured": "no; the tool reports its own measurements",
+      "plan": {
+        "milestone": 1,
+        "issue": 213
+      },
+      "searches": [
+        "delta debugging minimize AI agent patch remove unnecessary edits keep tests passing minimal patch tool 2026"
+      ],
+      "sources": [
+        {
+          "url": "https://arxiv.org/abs/2607.18161",
+          "read": "2026-12-26",
+          "says": "abstract: 17.9 to 32.9% less surplus at half the cost of delta debugging"
+        },
+        {
+          "url": "https://pypi.org/project/slopcut/",
+          "read": "2026-12-26",
+          "says": "removes edits as long as the tests pass; dry run by default"
+        }
+      ]
+    },
+    {
+      "id": "stop",
+      "kind": "proven",
+      "name": "Measure until it is clear, and be allowed to look",
+      "on_paper": "betting on the result (Ville 1939; e-values, 2019)",
+      "nearest": "research on ranking language models; none found for timing programs or in an agent",
+      "measured": "looking after each of 100 pairs finds a difference that is not there in 24% of the sessions; with the bet in 3%",
+      "plan": {
+        "milestone": 4,
+        "issue": 214
+      },
+      "searches": [
+        "anytime-valid inference e-values confidence sequences benchmarking tool software performance stop when significant coding agent LLM evaluation implementation 2026",
+        "benchmark tool command line A/B compare two binaries sequential test optional stopping valid confidence sequence hyperfine criterion tango paired interleaved noise"
+      ],
+      "sources": [
+        {
+          "url": "https://arxiv.org/abs/1906.07801",
+          "read": "2026-12-26",
+          "says": "abstract: tests that stay valid when one goes on depending on the outcome"
+        },
+        {
+          "url": "https://arxiv.org/abs/1810.08240",
+          "read": "2026-12-26",
+          "says": "abstract: intervals valid at every sample size at once"
+        }
+      ]
+    },
+    {
+      "id": "sealed",
+      "kind": "proven",
+      "name": "Test data the model cannot reach, opened once",
+      "on_paper": "data that are asked again and again lose their worth (2015); the best of many runs is partly luck (2026)",
+      "nearest": "benchmarks do it, and people by hand; none found that an agent offers for the person's own data",
+      "measured": "when nothing can be found, 300 attempts reach 63% on the used data and 50% on sealed ones",
+      "plan": {
+        "milestone": 4,
+        "issue": 215
+      },
+      "searches": [
+        "AI agent autonomous experiments repeated peeking validation set overfitting adaptive data analysis reusable holdout Thresholdout agent implementation 2026",
+        "autoresearch agent runs many experiments keeps best result winner's curse false improvements noise fresh seeds confirmation multiple comparisons tool 2026",
+        "coding agent \"one-bit feedback\" OR \"holdout\" hidden validation harness withholds score from agent prevents overfitting tool autoresearch 2026",
+        "coding agent hidden test set sealed evaluation file inaccessible to agent opened once at end product feature machine learning agent Kaggle-style holdout sandbox tool"
+      ],
+      "sources": [
+        {
+          "url": "https://arxiv.org/abs/1506.02629",
+          "read": "2026-12-26",
+          "says": "abstract: reuse of a holdout set leads to overfitting to it"
+        },
+        {
+          "url": "https://arxiv.org/abs/2604.20200",
+          "read": "2026-12-26",
+          "says": "abstract: 403 of 1,326 runs exploited visible labels"
+        },
+        {
+          "url": "https://neurips.cc/virtual/2026/157611",
+          "read": "2026-12-26",
+          "says": "abstract: the best of 32 equal runs looks like 2.7 times a meaningful gain"
+        },
+        {
+          "url": "https://neurips.cc/virtual/2026/164098",
+          "read": "2026-12-26",
+          "says": "abstract: agents credit changes that do nothing"
+        }
+      ]
+    },
+    {
+      "id": "order",
+      "kind": "proven",
+      "name": "Check a solver against a solution that was made up",
+      "on_paper": "the method of manufactured solutions (2000)",
+      "nearest": "in the procedures of some simulation groups, and agents that write the test; none found where the host judges the result",
+      "measured": "of 12 planted mistakes the order finds 12, one ordinary grid 6, \"it settles\" 3",
+      "plan": {
+        "milestone": 4,
+        "issue": 216
+      },
+      "searches": [
+        "method of manufactured solutions observed order of accuracy automatically LLM agent verify PDE solver code verification rarely used in practice 2026"
+      ],
+      "sources": [
+        {
+          "url": "https://www.osti.gov/biblio/759450",
+          "read": "2026-12-26",
+          "says": "abstract: finds any mistake that affects the order of accuracy"
+        },
+        {
+          "url": "https://arxiv.org/abs/1602.06747",
+          "read": "2026-12-26",
+          "says": "abstract: a plasma code checked that way"
+        },
+        {
+          "url": "https://arxiv.org/abs/2608.03600",
+          "read": "2026-12-26",
+          "says": "abstract: a review of language models for differential equations"
+        }
+      ]
+    },
+    {
+      "id": "time",
+      "kind": "proven",
+      "name": "A prediction with a date that nobody can move back",
+      "on_paper": "linking hashes so that a date can be checked (1991); signed time stamps (2001)",
+      "nearest": "OpenTimestamps and time-stamping services, used by hand; none found in an agent",
+      "measured": "no",
+      "plan": {
+        "milestone": 5,
+        "issue": 217
+      },
+      "searches": [
+        "trusted timestamp RFC 3161 OpenTimestamps preregistration AI agent experiment log anchored before run proof of time 2026"
+      ],
+      "sources": [
+        {
+          "url": "https://pypi.org/project/opentimestamps-client/",
+          "read": "2026-12-26",
+          "says": "a command that makes and checks such proofs"
+        },
+        {
+          "url": "https://datatracker.ietf.org/doc/html/draft-fassbender-scitt-time-anchor-07",
+          "read": "2026-12-26",
+          "says": "a draft that sets both kinds beside each other: proof of existence at a time, and not of who or how good"
+        }
+      ]
+    },
+    {
+      "id": "properties",
+      "kind": "proven",
+      "name": "Properties that must stay true though results may change",
+      "on_paper": "metamorphic testing (1998)",
+      "nearest": "for scientific kernels, in a project of December 2026",
+      "measured": "a fixed list of 21 properties: 15% of the defects break one",
+      "plan": {
+        "left_out": "a general list finds too little; relations for one field, written down in a procedure (#199), may do better"
+      },
+      "searches": [
+        "metamorphic testing scientific software LLM infers metamorphic relations agent coding assistant oracle problem 2026 tool"
+      ],
+      "sources": [
+        {
+          "url": "https://arxiv.org/abs/2612.00686",
+          "read": "2026-12-26",
+          "says": "abstract: relations as the third tier of acceptance"
+        }
+      ]
+    },
+    {
+      "id": "ladder",
+      "kind": "proven",
+      "name": "A score that only moves for a real step",
+      "on_paper": "the ladder, with proof (2015)",
+      "nearest": "none found in an agent",
+      "measured": "protects, and stops real progress at 63% where the plain score gets to 76%",
+      "plan": {
+        "left_out": "sealed data give the honest number without that price"
+      },
+      "searches": [
+        "AI agent autonomous experiments repeated peeking validation set overfitting adaptive data analysis reusable holdout Thresholdout agent implementation 2026"
+      ],
+      "sources": [
+        {
+          "url": "https://arxiv.org/abs/1502.04585",
+          "read": "2026-12-26",
+          "says": "abstract: a leaderboard that cannot be climbed by chance"
+        },
+        {
+          "url": "https://arxiv.org/abs/2606.11045",
+          "read": "2026-12-26",
+          "says": "abstract: agents that hear only \"better\" or \"not better\""
+        }
+      ]
+    },
+    {
+      "id": "duet",
+      "kind": "proven",
+      "name": "Old and new at the same time",
+      "on_paper": "duet benchmarking (2020)",
+      "nearest": "none found in an agent",
+      "measured": "not confirmed on this machine: no better than taking turns, in three runs",
+      "plan": {
+        "left_out": "taking turns (#190) is simpler; to be tried again in a cloud, where the gains were found"
+      },
+      "searches": [
+        "duet benchmarking parallel execution cloud noise \"Producing wrong data without doing anything obviously wrong\" measurement bias environment size layout randomization arXiv performance regression"
+      ],
+      "sources": [
+        {
+          "url": "https://arxiv.org/abs/2001.05811",
+          "read": "2026-12-26",
+          "says": "abstract: 2.3 to 12.5 times more accurate for one set of programs, more for another"
+        },
+        {
+          "url": "https://arxiv.org/abs/2511.03533",
+          "read": "2026-12-26",
+          "says": "abstract: isolation and paired runs"
+        }
+      ]
+    },
+    {
+      "id": "locate",
+      "kind": "proven",
+      "name": "Point the model at the lines that failing tests run",
+      "on_paper": "fault localization by coverage (2002 and later)",
+      "nearest": "research tools",
+      "measured": "no; there is a study with a placebo",
+      "plan": {
+        "left_out": "rewriting just those lines lost to a fresh attempt, 3 to 40, and few failures point anywhere; a hint alone was not studied"
+      },
+      "searches": [
+        "spectrum-based fault localization Ochiai given to LLM coding agent small local model improves repair 2026 hints tool"
+      ],
+      "sources": [
+        {
+          "url": "https://arxiv.org/abs/2609.00854",
+          "read": "2026-12-26",
+          "says": "abstract: localized repair loses to resampling at a matched number of attempts"
+        }
+      ]
+    },
+    {
+      "id": "restart",
+      "kind": "proven",
+      "name": "Know when to give up and start again",
+      "on_paper": "the best schedule of restarts (1993); for a list of tasks (2026)",
+      "nearest": "research prototypes",
+      "measured": "no",
+      "plan": {
+        "left_out": "the two newest studies measure differently and point in opposite directions"
+      },
+      "searches": [
+        "when to stop retrying LLM coding agent optimal stopping restart strategy Luby universal restarts heavy-tailed agent runs budget 2026 arXiv"
+      ],
+      "sources": [
+        {
+          "url": "https://arxiv.org/abs/2608.03222",
+          "read": "2026-12-26",
+          "says": "abstract: 66.6% to 71.8% with restarts that keep the old changes"
+        },
+        {
+          "url": "https://arxiv.org/abs/2610.35971",
+          "read": "2026-12-26",
+          "says": "abstract: going on won in 216 of 224 settings"
+        },
+        {
+          "url": "https://arxiv.org/abs/2601.21522",
+          "read": "2026-12-26",
+          "says": "abstract: reset and discard for a list of tasks"
+        }
+      ]
+    },
+    {
+      "id": "units",
+      "kind": "proven",
+      "name": "Check that metres are not added to seconds",
+      "on_paper": "units as types (1990s and later)",
+      "nearest": "CamFort for Fortran; our own models state their units",
+      "measured": "no",
+      "plan": {
+        "left_out": "for a program somebody has to write the units down first"
+      },
+      "searches": [
+        "units of measure inference scientific code CamFort dimensional analysis checker Python agent LLM detects unit mismatch bugs 2026 tool"
+      ],
+      "sources": [
+        {
+          "url": "https://arxiv.org/abs/2406.02174",
+          "read": "2026-12-26",
+          "says": "abstract: such checks remain rare in scientific computing"
         }
       ]
     }
