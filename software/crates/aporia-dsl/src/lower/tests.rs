@@ -562,3 +562,17 @@ fn a_pure_number_to_any_power_has_no_unit_and_no_warning() {
     let compiled = compile("p.ap", text);
     assert!(compiled.diagnostics.is_empty(), "{}", compiled.diagnostics);
 }
+
+#[test]
+fn a_quantity_written_as_a_number_adds_to_a_calculated_one() {
+    for line in ["let y = a + x", "let y = a - x", "let y = x - a", "let y = 2.5 - x"] {
+        ok(&format!(
+            "model t \"\" {{\n input x : m in [1, 2]\n let a : m = 2.5\n {line}\n require y >= -9\n}}\n"
+        ));
+    }
+    ok("model t \"\" {\n input v : m/s in [1, 2]\n let y = speed_of_light - v\n}\n");
+    let msgs = expect_errors(
+        "model t \"\" {\n input x : m in [1, 2]\n let a : s = 2.5\n let y = a + x\n}\n",
+    );
+    assert!(!msgs.is_empty());
+}

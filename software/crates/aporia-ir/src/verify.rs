@@ -398,7 +398,9 @@ impl Ctx<'_> {
             Operand::Param(p) => self.model.params.get(*p as usize).map(|p| p.ty.dim),
             Operand::Slot(s) => self.model.slots.get(*s as usize).map(|s| s.ty.dim),
             Operand::Node(n) => self.model.instrs.get(*n as usize).map(|i| i.ty.dim),
-            Operand::Lit(_) => Some(crate::Dimension::dimensionless()),
+            // This form does not record what a written number measures. The language knows, and has
+            // compared it; guessing "nothing" here would refuse metres that were added to metres.
+            Operand::Lit(_) => None,
         }
     }
 

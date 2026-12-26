@@ -9,6 +9,8 @@ those are read later, possibly by another build.
 
 ### Changed behaviour you can see
 
+- **A quantity written as a number adds to a calculated one** (#235). `let a : m = 2.5` and then `a + x` was refused with
+  a message about mixed dimensions on line 1. Metres and seconds are still not added.
 - **Powers and remainders of whole numbers** (#234). `2 ^ n` with a whole-number `n` crashed the instrument; it is a real
   number now, because it is a half for n = -1, while `n ^ 2` stays whole. `%` is never negative for whole numbers either,
   as it already was for the others. A pure number raised to any power has no unit, and there is no warning about it.
