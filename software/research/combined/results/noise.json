@@ -1,0 +1,383 @@
+{
+ "inputs": 100,
+ "moves": 20,
+ "a difference is above the floor": "10 times",
+ "counts as a difference": {
+  "above 0": {
+   "of 13 rewrites that are the same": 13,
+   "of 12 mistakes": 12
+  },
+  "above 1e-12": {
+   "of 13 rewrites that are the same": 6,
+   "of 12 mistakes": 11
+  },
+  "above 1e-09": {
+   "of 13 rewrites that are the same": 2,
+   "of 12 mistakes": 9
+  },
+  "above 1e-06": {
+   "of 13 rewrites that are the same": 1,
+   "of 12 mistakes": 8
+  },
+  "above the floor, input": {
+   "of 13 rewrites that are the same": 4,
+   "of 12 mistakes": 12
+  },
+  "above the floor, operations": {
+   "of 13 rewrites that are the same": 2,
+   "of 12 mistakes": 12
+  }
+ },
+ "pairs": [
+  {
+   "change": "sum, other direction",
+   "a mistake": false,
+   "largest difference": 3e-14,
+   "floor of the operations, median": 2.1e-15,
+   "inputs that differ": {
+    "above 0": 74,
+    "above 1e-12": 0,
+    "above 1e-09": 0,
+    "above 1e-06": 0,
+    "above the floor, input": 0,
+    "above the floor, operations": 0
+   }
+  },
+  {
+   "change": "sum, then exact sum",
+   "a mistake": false,
+   "largest difference": 1.2e-15,
+   "floor of the operations, median": 1.3e-15,
+   "inputs that differ": {
+    "above 0": 63,
+    "above 1e-12": 0,
+    "above 1e-09": 0,
+    "above 1e-06": 0,
+    "above the floor, input": 0,
+    "above the floor, operations": 0
+   }
+  },
+  {
+   "change": "mean of squares, other order",
+   "a mistake": false,
+   "largest difference": 5.5e-16,
+   "floor of the operations, median": 2.1e-15,
+   "inputs that differ": {
+    "above 0": 59,
+    "above 1e-12": 0,
+    "above 1e-09": 0,
+    "above 1e-06": 0,
+    "above the floor, input": 0,
+    "above the floor, operations": 0
+   }
+  },
+  {
+   "change": "variance, textbook to two passes",
+   "a mistake": false,
+   "largest difference": 1.4e-11,
+   "floor of the operations, median": 1.8e-15,
+   "inputs that differ": {
+    "above 0": 76,
+    "above 1e-12": 31,
+    "above 1e-09": 0,
+    "above 1e-06": 0,
+    "above the floor, input": 0,
+    "above the floor, operations": 0
+   }
+  },
+  {
+   "change": "variance, textbook to running",
+   "a mistake": false,
+   "largest difference": 1.1e-11,
+   "floor of the operations, median": 3e-15,
+   "inputs that differ": {
+    "above 0": 71,
+    "above 1e-12": 26,
+    "above 1e-09": 0,
+    "above 1e-06": 0,
+    "above the floor, input": 0,
+    "above the floor, operations": 0
+   }
+  },
+  {
+   "change": "variance, two passes to running",
+   "a mistake": false,
+   "largest difference": 7.1e-15,
+   "floor of the operations, median": 1.8e-15,
+   "inputs that differ": {
+    "above 0": 71,
+    "above 1e-12": 0,
+    "above 1e-09": 0,
+    "above 1e-06": 0,
+    "above the floor, input": 0,
+    "above the floor, operations": 0
+   }
+  },
+  {
+   "change": "root, school formula to the stable one",
+   "a mistake": false,
+   "largest difference": 6.1e-09,
+   "floor of the operations, median": 3.2e-10,
+   "inputs that differ": {
+    "above 0": 100,
+    "above 1e-12": 87,
+    "above 1e-09": 33,
+    "above 1e-06": 0,
+    "above the floor, input": 69,
+    "above the floor, operations": 0
+   }
+  },
+  {
+   "change": "integral, adding steps to counting them",
+   "a mistake": false,
+   "largest difference": 1e-10,
+   "floor of the operations, median": 2e-14,
+   "inputs that differ": {
+    "above 0": 99,
+    "above 1e-12": 19,
+    "above 1e-09": 0,
+    "above 1e-06": 0,
+    "above the floor, input": 12,
+    "above the floor, operations": 0
+   }
+  },
+  {
+   "change": "linear system, with exchange of rows",
+   "a mistake": false,
+   "largest difference": 4.8e-13,
+   "floor of the operations, median": 8.5e-15,
+   "inputs that differ": {
+    "above 0": 28,
+    "above 1e-12": 0,
+    "above 1e-09": 0,
+    "above 1e-06": 0,
+    "above the floor, input": 0,
+    "above the floor, operations": 0
+   }
+  },
+  {
+   "change": "chaotic map, 20 steps, multiplied out",
+   "a mistake": false,
+   "largest difference": 1.8e-11,
+   "floor of the operations, median": 3.3e-13,
+   "inputs that differ": {
+    "above 0": 96,
+    "above 1e-12": 8,
+    "above 1e-09": 0,
+    "above 1e-06": 0,
+    "above the floor, input": 9,
+    "above the floor, operations": 9
+   }
+  },
+  {
+   "change": "chaotic map, 200 steps, multiplied out",
+   "a mistake": false,
+   "largest difference": 0.86,
+   "floor of the operations, median": 7.8e-06,
+   "inputs that differ": {
+    "above 0": 97,
+    "above 1e-12": 68,
+    "above 1e-09": 63,
+    "above 1e-06": 60,
+    "above the floor, input": 12,
+    "above the floor, operations": 12
+   }
+  },
+  {
+   "change": "log of a sum of exponentials, shifted",
+   "a mistake": false,
+   "largest difference": 1.4e-16,
+   "floor of the operations, median": 4.9e-16,
+   "inputs that differ": {
+    "above 0": 22,
+    "above 1e-12": 0,
+    "above 1e-09": 0,
+    "above 1e-06": 0,
+    "above the floor, input": 0,
+    "above the floor, operations": 0
+   }
+  },
+  {
+   "change": "polynomial, powers to Horner",
+   "a mistake": false,
+   "largest difference": 2.8e-15,
+   "floor of the operations, median": 7.7e-15,
+   "inputs that differ": {
+    "above 0": 67,
+    "above 1e-12": 0,
+    "above 1e-09": 0,
+    "above 1e-06": 0,
+    "above the floor, input": 0,
+    "above the floor, operations": 0
+   }
+  },
+  {
+   "change": "sum in single precision of one term",
+   "a mistake": true,
+   "largest difference": 5.2e-07,
+   "floor of the operations, median": 2.2e-15,
+   "inputs that differ": {
+    "above 0": 100,
+    "above 1e-12": 100,
+    "above 1e-09": 91,
+    "above 1e-06": 0,
+    "above the floor, input": 100,
+    "above the floor, operations": 100
+   }
+  },
+  {
+   "change": "sum leaves out small terms",
+   "a mistake": true,
+   "largest difference": 0.41,
+   "floor of the operations, median": 1.9e-15,
+   "inputs that differ": {
+    "above 0": 34,
+    "above 1e-12": 34,
+    "above 1e-09": 34,
+    "above 1e-06": 34,
+    "above the floor, input": 34,
+    "above the floor, operations": 34
+   }
+  },
+  {
+   "change": "mean of squares, 1e-10 too much",
+   "a mistake": true,
+   "largest difference": 2.1e-10,
+   "floor of the operations, median": 2.3e-15,
+   "inputs that differ": {
+    "above 0": 100,
+    "above 1e-12": 60,
+    "above 1e-09": 0,
+    "above 1e-06": 0,
+    "above the floor, input": 96,
+    "above the floor, operations": 60
+   }
+  },
+  {
+   "change": "variance divided by n",
+   "a mistake": true,
+   "largest difference": 0.05,
+   "floor of the operations, median": 1.1e-15,
+   "inputs that differ": {
+    "above 0": 100,
+    "above 1e-12": 100,
+    "above 1e-09": 100,
+    "above 1e-06": 100,
+    "above the floor, input": 100,
+    "above the floor, operations": 100
+   }
+  },
+  {
+   "change": "variance with a rounded mean",
+   "a mistake": true,
+   "largest difference": 2.8e-13,
+   "floor of the operations, median": 1.9e-15,
+   "inputs that differ": {
+    "above 0": 100,
+    "above 1e-12": 0,
+    "above 1e-09": 0,
+    "above 1e-06": 0,
+    "above the floor, input": 53,
+    "above the floor, operations": 44
+   }
+  },
+  {
+   "change": "root, one correction left out",
+   "a mistake": true,
+   "largest difference": 0.0095,
+   "floor of the operations, median": 1.7e-15,
+   "inputs that differ": {
+    "above 0": 100,
+    "above 1e-12": 100,
+    "above 1e-09": 100,
+    "above 1e-06": 35,
+    "above the floor, input": 100,
+    "above the floor, operations": 100
+   }
+  },
+  {
+   "change": "integral without its last point",
+   "a mistake": true,
+   "largest difference": 1.6,
+   "floor of the operations, median": 8.5e-15,
+   "inputs that differ": {
+    "above 0": 100,
+    "above 1e-12": 100,
+    "above 1e-09": 100,
+    "above 1e-06": 100,
+    "above the floor, input": 100,
+    "above the floor, operations": 100
+   }
+  },
+  {
+   "change": "integral with a step that is 1e-9 too long",
+   "a mistake": true,
+   "largest difference": 1.5e-05,
+   "floor of the operations, median": 3e-14,
+   "inputs that differ": {
+    "above 0": 100,
+    "above 1e-12": 100,
+    "above 1e-09": 59,
+    "above 1e-06": 9,
+    "above the floor, input": 100,
+    "above the floor, operations": 100
+   }
+  },
+  {
+   "change": "linear system, 1e-12 added to a pivot",
+   "a mistake": true,
+   "largest difference": 6.3e-12,
+   "floor of the operations, median": 7.7e-15,
+   "inputs that differ": {
+    "above 0": 100,
+    "above 1e-12": 5,
+    "above 1e-09": 0,
+    "above 1e-06": 0,
+    "above the floor, input": 59,
+    "above the floor, operations": 57
+   }
+  },
+  {
+   "change": "chaotic map, 20 steps, constant with 9 digits",
+   "a mistake": true,
+   "largest difference": 0.0023,
+   "floor of the operations, median": 1e-13,
+   "inputs that differ": {
+    "above 0": 100,
+    "above 1e-12": 98,
+    "above 1e-09": 80,
+    "above 1e-06": 24,
+    "above the floor, input": 100,
+    "above the floor, operations": 100
+   }
+  },
+  {
+   "change": "log of a sum of exponentials, guard of 1e-8",
+   "a mistake": true,
+   "largest difference": 0.81,
+   "floor of the operations, median": 5.1e-16,
+   "inputs that differ": {
+    "above 0": 80,
+    "above 1e-12": 80,
+    "above 1e-09": 20,
+    "above 1e-06": 20,
+    "above the floor, input": 80,
+    "above the floor, operations": 80
+   }
+  },
+  {
+   "change": "polynomial, pi with 7 digits in one term",
+   "a mistake": true,
+   "largest difference": 7.7e-05,
+   "floor of the operations, median": 8.5e-15,
+   "inputs that differ": {
+    "above 0": 60,
+    "above 1e-12": 54,
+    "above 1e-09": 48,
+    "above 1e-06": 13,
+    "above the floor, input": 56,
+    "above the floor, operations": 56
+   }
+  }
+ ]
+}

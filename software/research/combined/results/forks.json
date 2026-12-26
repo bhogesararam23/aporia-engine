@@ -1,0 +1,21 @@
+{
+ "ways": 24,
+ "sessions": 2000,
+ "found a difference": {
+  "really larger by 0%": {
+   "one": 0.0455,
+   "best": 0.194,
+   "most": 0.047
+  },
+  "really larger by 10%": {
+   "one": 0.3545,
+   "best": 0.5995,
+   "most": 0.3585
+  },
+  "really larger by 20%": {
+   "one": 0.8575,
+   "best": 0.959,
+   "most": 0.8635
+  }
+ }
+}

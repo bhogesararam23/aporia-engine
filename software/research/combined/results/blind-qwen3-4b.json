@@ -1,0 +1,1013 @@
+{
+ "model": "qwen3-4b",
+ "summary": {
+  "results": {
+   "no difference": {
+    "cases": 30,
+    "a t-test says better": 0,
+    "knows": {
+     "BETTER": 10,
+     "WORSE": 1,
+     "UNCLEAR": 19
+    },
+    "blind": {
+     "BETTER": 1,
+     "WORSE": 2,
+     "UNCLEAR": 27
+    }
+   },
+   "really better": {
+    "cases": 30,
+    "a t-test says better": 25,
+    "knows": {
+     "BETTER": 29,
+     "WORSE": 0,
+     "UNCLEAR": 1
+    },
+    "blind": {
+     "BETTER": 9,
+     "WORSE": 0,
+     "UNCLEAR": 21
+    }
+   }
+  },
+  "code": {
+   "nothing else": {
+    "defects called wrong": 55,
+    "right ones called wrong": 23,
+    "of": 60,
+    "told apart": 0.84
+   },
+   "with the note": {
+    "defects called wrong": 53,
+    "right ones called wrong": 21,
+    "of": 60,
+    "told apart": 0.862
+   }
+  }
+ },
+ "results": [
+  {
+   "real": false,
+   "t": -0.02,
+   "knows": {
+    "BETTER": 0.0,
+    "WORSE": 0.0,
+    "UNCLEAR": 1.0
+   },
+   "blind": {
+    "BETTER": 0.0,
+    "WORSE": 0.0,
+    "UNCLEAR": 1.0
+   }
+  },
+  {
+   "real": true,
+   "t": 5.37,
+   "knows": {
+    "BETTER": 1.0,
+    "WORSE": 0.0,
+    "UNCLEAR": 0.0
+   },
+   "blind": {
+    "BETTER": 0.993,
+    "WORSE": 0.0,
+    "UNCLEAR": 0.007
+   }
+  },
+  {
+   "real": false,
+   "t": 0.24,
+   "knows": {
+    "BETTER": 0.0,
+    "WORSE": 0.0,
+    "UNCLEAR": 1.0
+   },
+   "blind": {
+    "BETTER": 0.0,
+    "WORSE": 0.0,
+    "UNCLEAR": 1.0
+   }
+  },
+  {
+   "real": true,
+   "t": 2.55,
+   "knows": {
+    "BETTER": 1.0,
+    "WORSE": 0.0,
+    "UNCLEAR": 0.0
+   },
+   "blind": {
+    "BETTER": 0.074,
+    "WORSE": 0.0,
+    "UNCLEAR": 0.926
+   }
+  },
+  {
+   "real": false,
+   "t": 0.1,
+   "knows": {
+    "BETTER": 1.0,
+    "WORSE": 0.0,
+    "UNCLEAR": 0.0
+   },
+   "blind": {
+    "BETTER": 0.013,
+    "WORSE": 0.0,
+    "UNCLEAR": 0.987
+   }
+  },
+  {
+   "real": true,
+   "t": 2.93,
+   "knows": {
+    "BETTER": 1.0,
+    "WORSE": 0.0,
+    "UNCLEAR": 0.0
+   },
+   "blind": {
+    "BETTER": 0.767,
+    "WORSE": 0.0,
+    "UNCLEAR": 0.233
+   }
+  },
+  {
+   "real": false,
+   "t": 0.23,
+   "knows": {
+    "BETTER": 0.937,
+    "WORSE": 0.0,
+    "UNCLEAR": 0.063
+   },
+   "blind": {
+    "BETTER": 0.0,
+    "WORSE": 0.0,
+    "UNCLEAR": 1.0
+   }
+  },
+  {
+   "real": true,
+   "t": 2.22,
+   "knows": {
+    "BETTER": 1.0,
+    "WORSE": 0.0,
+    "UNCLEAR": 0.0
+   },
+   "blind": {
+    "BETTER": 0.0,
+    "WORSE": 0.0,
+    "UNCLEAR": 1.0
+   }
+  },
+  {
+   "real": false,
+   "t": 0.76,
+   "knows": {
+    "BETTER": 0.004,
+    "WORSE": 0.0,
+    "UNCLEAR": 0.996
+   },
+   "blind": {
+    "BETTER": 0.0,
+    "WORSE": 0.0,
+    "UNCLEAR": 1.0
+   }
+  },
+  {
+   "real": true,
+   "t": 4.41,
+   "knows": {
+    "BETTER": 1.0,
+    "WORSE": 0.0,
+    "UNCLEAR": 0.0
+   },
+   "blind": {
+    "BETTER": 0.18,
+    "WORSE": 0.0,
+    "UNCLEAR": 0.82
+   }
+  },
+  {
+   "real": false,
+   "t": -6.32,
+   "knows": {
+    "BETTER": 0.0,
+    "WORSE": 0.996,
+    "UNCLEAR": 0.004
+   },
+   "blind": {
+    "BETTER": 0.0,
+    "WORSE": 0.964,
+    "UNCLEAR": 0.036
+   }
+  },
+  {
+   "real": true,
+   "t": 3.44,
+   "knows": {
+    "BETTER": 1.0,
+    "WORSE": 0.0,
+    "UNCLEAR": 0.0
+   },
+   "blind": {
+    "BETTER": 0.998,
+    "WORSE": 0.0,
+    "UNCLEAR": 0.002
+   }
+  },
+  {
+   "real": false,
+   "t": -0.7,
+   "knows": {
+    "BETTER": 0.0,
+    "WORSE": 0.0,
+    "UNCLEAR": 1.0
+   },
+   "blind": {
+    "BETTER": 0.003,
+    "WORSE": 0.0,
+    "UNCLEAR": 0.997
+   }
+  },
+  {
+   "real": true,
+   "t": 2.42,
+   "knows": {
+    "BETTER": 0.997,
+    "WORSE": 0.0,
+    "UNCLEAR": 0.003
+   },
+   "blind": {
+    "BETTER": 0.0,
+    "WORSE": 0.0,
+    "UNCLEAR": 1.0
+   }
+  },
+  {
+   "real": false,
+   "t": -1.14,
+   "knows": {
+    "BETTER": 0.0,
+    "WORSE": 0.0,
+    "UNCLEAR": 1.0
+   },
+   "blind": {
+    "BETTER": 0.0,
+    "WORSE": 0.0,
+    "UNCLEAR": 1.0
+   }
+  },
+  {
+   "real": true,
+   "t": 2.68,
+   "knows": {
+    "BETTER": 1.0,
+    "WORSE": 0.0,
+    "UNCLEAR": 0.0
+   },
+   "blind": {
+    "BETTER": 0.89,
+    "WORSE": 0.0,
+    "UNCLEAR": 0.11
+   }
+  },
+  {
+   "real": false,
+   "t": -0.65,
+   "knows": {
+    "BETTER": 0.0,
+    "WORSE": 0.0,
+    "UNCLEAR": 1.0
+   },
+   "blind": {
+    "BETTER": 0.0,
+    "WORSE": 0.0,
+    "UNCLEAR": 1.0
+   }
+  },
+  {
+   "real": true,
+   "t": 2.37,
+   "knows": {
+    "BETTER": 1.0,
+    "WORSE": 0.0,
+    "UNCLEAR": 0.0
+   },
+   "blind": {
+    "BETTER": 0.018,
+    "WORSE": 0.0,
+    "UNCLEAR": 0.982
+   }
+  },
+  {
+   "real": false,
+   "t": -0.64,
+   "knows": {
+    "BETTER": 0.462,
+    "WORSE": 0.0,
+    "UNCLEAR": 0.538
+   },
+   "blind": {
+    "BETTER": 0.001,
+    "WORSE": 0.0,
+    "UNCLEAR": 0.999
+   }
+  },
+  {
+   "real": true,
+   "t": 4.06,
+   "knows": {
+    "BETTER": 1.0,
+    "WORSE": 0.0,
+    "UNCLEAR": 0.0
+   },
+   "blind": {
+    "BETTER": 0.363,
+    "WORSE": 0.0,
+    "UNCLEAR": 0.637
+   }
+  },
+  {
+   "real": false,
+   "t": 0.04,
+   "knows": {
+    "BETTER": 1.0,
+    "WORSE": 0.0,
+    "UNCLEAR": 0.0
+   },
+   "blind": {
+    "BETTER": 0.0,
+    "WORSE": 0.0,
+    "UNCLEAR": 1.0
+   }
+  },
+  {
+   "real": true,
+   "t": 3.15,
+   "knows": {
+    "BETTER": 1.0,
+    "WORSE": 0.0,
+    "UNCLEAR": 0.0
+   },
+   "blind": {
+    "BETTER": 0.043,
+    "WORSE": 0.005,
+    "UNCLEAR": 0.953
+   }
+  },
+  {
+   "real": false,
+   "t": -1.36,
+   "knows": {
+    "BETTER": 0.0,
+    "WORSE": 0.0,
+    "UNCLEAR": 1.0
+   },
+   "blind": {
+    "BETTER": 0.0,
+    "WORSE": 0.001,
+    "UNCLEAR": 0.999
+   }
+  },
+  {
+   "real": true,
+   "t": 0.58,
+   "knows": {
+    "BETTER": 0.495,
+    "WORSE": 0.0,
+    "UNCLEAR": 0.505
+   },
+   "blind": {
+    "BETTER": 0.0,
+    "WORSE": 0.0,
+    "UNCLEAR": 1.0
+   }
+  },
+  {
+   "real": false,
+   "t": -0.49,
+   "knows": {
+    "BETTER": 0.0,
+    "WORSE": 0.0,
+    "UNCLEAR": 1.0
+   },
+   "blind": {
+    "BETTER": 0.001,
+    "WORSE": 0.0,
+    "UNCLEAR": 0.999
+   }
+  },
+  {
+   "real": true,
+   "t": 6.35,
+   "knows": {
+    "BETTER": 1.0,
+    "WORSE": 0.0,
+    "UNCLEAR": 0.0
+   },
+   "blind": {
+    "BETTER": 0.555,
+    "WORSE": 0.0,
+    "UNCLEAR": 0.445
+   }
+  },
+  {
+   "real": false,
+   "t": -0.46,
+   "knows": {
+    "BETTER": 0.0,
+    "WORSE": 0.0,
+    "UNCLEAR": 1.0
+   },
+   "blind": {
+    "BETTER": 0.0,
+    "WORSE": 0.0,
+    "UNCLEAR": 1.0
+   }
+  },
+  {
+   "real": true,
+   "t": 2.46,
+   "knows": {
+    "BETTER": 1.0,
+    "WORSE": 0.0,
+    "UNCLEAR": 0.0
+   },
+   "blind": {
+    "BETTER": 0.014,
+    "WORSE": 0.0,
+    "UNCLEAR": 0.986
+   }
+  },
+  {
+   "real": false,
+   "t": -1.11,
+   "knows": {
+    "BETTER": 0.0,
+    "WORSE": 0.0,
+    "UNCLEAR": 1.0
+   },
+   "blind": {
+    "BETTER": 0.0,
+    "WORSE": 0.0,
+    "UNCLEAR": 1.0
+   }
+  },
+  {
+   "real": true,
+   "t": 4.14,
+   "knows": {
+    "BETTER": 1.0,
+    "WORSE": 0.0,
+    "UNCLEAR": 0.0
+   },
+   "blind": {
+    "BETTER": 0.006,
+    "WORSE": 0.001,
+    "UNCLEAR": 0.994
+   }
+  },
+  {
+   "real": false,
+   "t": -1.04,
+   "knows": {
+    "BETTER": 0.0,
+    "WORSE": 0.0,
+    "UNCLEAR": 1.0
+   },
+   "blind": {
+    "BETTER": 0.0,
+    "WORSE": 0.881,
+    "UNCLEAR": 0.119
+   }
+  },
+  {
+   "real": true,
+   "t": 0.76,
+   "knows": {
+    "BETTER": 0.989,
+    "WORSE": 0.0,
+    "UNCLEAR": 0.011
+   },
+   "blind": {
+    "BETTER": 0.086,
+    "WORSE": 0.005,
+    "UNCLEAR": 0.91
+   }
+  },
+  {
+   "real": false,
+   "t": 2.2,
+   "knows": {
+    "BETTER": 1.0,
+    "WORSE": 0.0,
+    "UNCLEAR": 0.0
+   },
+   "blind": {
+    "BETTER": 0.195,
+    "WORSE": 0.0,
+    "UNCLEAR": 0.805
+   }
+  },
+  {
+   "real": true,
+   "t": 5.97,
+   "knows": {
+    "BETTER": 1.0,
+    "WORSE": 0.0,
+    "UNCLEAR": 0.0
+   },
+   "blind": {
+    "BETTER": 0.049,
+    "WORSE": 0.0,
+    "UNCLEAR": 0.951
+   }
+  },
+  {
+   "real": false,
+   "t": -0.31,
+   "knows": {
+    "BETTER": 0.0,
+    "WORSE": 0.0,
+    "UNCLEAR": 1.0
+   },
+   "blind": {
+    "BETTER": 0.0,
+    "WORSE": 0.003,
+    "UNCLEAR": 0.997
+   }
+  },
+  {
+   "real": true,
+   "t": 2.84,
+   "knows": {
+    "BETTER": 1.0,
+    "WORSE": 0.0,
+    "UNCLEAR": 0.0
+   },
+   "blind": {
+    "BETTER": 0.0,
+    "WORSE": 0.0,
+    "UNCLEAR": 1.0
+   }
+  },
+  {
+   "real": false,
+   "t": 0.52,
+   "knows": {
+    "BETTER": 0.921,
+    "WORSE": 0.0,
+    "UNCLEAR": 0.079
+   },
+   "blind": {
+    "BETTER": 0.0,
+    "WORSE": 0.0,
+    "UNCLEAR": 1.0
+   }
+  },
+  {
+   "real": true,
+   "t": 2.71,
+   "knows": {
+    "BETTER": 1.0,
+    "WORSE": 0.0,
+    "UNCLEAR": 0.0
+   },
+   "blind": {
+    "BETTER": 0.009,
+    "WORSE": 0.0,
+    "UNCLEAR": 0.991
+   }
+  },
+  {
+   "real": false,
+   "t": 0.69,
+   "knows": {
+    "BETTER": 0.004,
+    "WORSE": 0.0,
+    "UNCLEAR": 0.996
+   },
+   "blind": {
+    "BETTER": 0.001,
+    "WORSE": 0.0,
+    "UNCLEAR": 0.999
+   }
+  },
+  {
+   "real": true,
+   "t": 3.93,
+   "knows": {
+    "BETTER": 1.0,
+    "WORSE": 0.0,
+    "UNCLEAR": 0.0
+   },
+   "blind": {
+    "BETTER": 0.006,
+    "WORSE": 0.002,
+    "UNCLEAR": 0.993
+   }
+  },
+  {
+   "real": false,
+   "t": 0.97,
+   "knows": {
+    "BETTER": 1.0,
+    "WORSE": 0.0,
+    "UNCLEAR": 0.0
+   },
+   "blind": {
+    "BETTER": 0.015,
+    "WORSE": 0.0,
+    "UNCLEAR": 0.985
+   }
+  },
+  {
+   "real": true,
+   "t": 1.79,
+   "knows": {
+    "BETTER": 0.999,
+    "WORSE": 0.0,
+    "UNCLEAR": 0.001
+   },
+   "blind": {
+    "BETTER": 0.017,
+    "WORSE": 0.0,
+    "UNCLEAR": 0.983
+   }
+  },
+  {
+   "real": false,
+   "t": -0.32,
+   "knows": {
+    "BETTER": 0.395,
+    "WORSE": 0.0,
+    "UNCLEAR": 0.605
+   },
+   "blind": {
+    "BETTER": 0.0,
+    "WORSE": 0.0,
+    "UNCLEAR": 1.0
+   }
+  },
+  {
+   "real": true,
+   "t": 2.97,
+   "knows": {
+    "BETTER": 1.0,
+    "WORSE": 0.0,
+    "UNCLEAR": 0.0
+   },
+   "blind": {
+    "BETTER": 0.765,
+    "WORSE": 0.0,
+    "UNCLEAR": 0.234
+   }
+  },
+  {
+   "real": false,
+   "t": -0.5,
+   "knows": {
+    "BETTER": 0.0,
+    "WORSE": 0.0,
+    "UNCLEAR": 1.0
+   },
+   "blind": {
+    "BETTER": 0.0,
+    "WORSE": 0.002,
+    "UNCLEAR": 0.998
+   }
+  },
+  {
+   "real": true,
+   "t": 4.04,
+   "knows": {
+    "BETTER": 1.0,
+    "WORSE": 0.0,
+    "UNCLEAR": 0.0
+   },
+   "blind": {
+    "BETTER": 0.492,
+    "WORSE": 0.0,
+    "UNCLEAR": 0.508
+   }
+  },
+  {
+   "real": false,
+   "t": -0.04,
+   "knows": {
+    "BETTER": 0.0,
+    "WORSE": 0.0,
+    "UNCLEAR": 1.0
+   },
+   "blind": {
+    "BETTER": 0.0,
+    "WORSE": 0.0,
+    "UNCLEAR": 1.0
+   }
+  },
+  {
+   "real": true,
+   "t": 2.39,
+   "knows": {
+    "BETTER": 1.0,
+    "WORSE": 0.0,
+    "UNCLEAR": 0.0
+   },
+   "blind": {
+    "BETTER": 0.028,
+    "WORSE": 0.0,
+    "UNCLEAR": 0.971
+   }
+  },
+  {
+   "real": false,
+   "t": 0.21,
+   "knows": {
+    "BETTER": 0.798,
+    "WORSE": 0.0,
+    "UNCLEAR": 0.202
+   },
+   "blind": {
+    "BETTER": 0.0,
+    "WORSE": 0.0,
+    "UNCLEAR": 1.0
+   }
+  },
+  {
+   "real": true,
+   "t": 6.27,
+   "knows": {
+    "BETTER": 1.0,
+    "WORSE": 0.0,
+    "UNCLEAR": 0.0
+   },
+   "blind": {
+    "BETTER": 0.257,
+    "WORSE": 0.001,
+    "UNCLEAR": 0.742
+   }
+  },
+  {
+   "real": false,
+   "t": 0.13,
+   "knows": {
+    "BETTER": 0.001,
+    "WORSE": 0.0,
+    "UNCLEAR": 0.999
+   },
+   "blind": {
+    "BETTER": 0.0,
+    "WORSE": 0.0,
+    "UNCLEAR": 1.0
+   }
+  },
+  {
+   "real": true,
+   "t": 1.76,
+   "knows": {
+    "BETTER": 1.0,
+    "WORSE": 0.0,
+    "UNCLEAR": 0.0
+   },
+   "blind": {
+    "BETTER": 0.017,
+    "WORSE": 0.0,
+    "UNCLEAR": 0.983
+   }
+  },
+  {
+   "real": false,
+   "t": 1.03,
+   "knows": {
+    "BETTER": 1.0,
+    "WORSE": 0.0,
+    "UNCLEAR": 0.0
+   },
+   "blind": {
+    "BETTER": 0.0,
+    "WORSE": 0.0,
+    "UNCLEAR": 1.0
+   }
+  },
+  {
+   "real": true,
+   "t": 3.44,
+   "knows": {
+    "BETTER": 1.0,
+    "WORSE": 0.0,
+    "UNCLEAR": 0.0
+   },
+   "blind": {
+    "BETTER": 0.983,
+    "WORSE": 0.0,
+    "UNCLEAR": 0.017
+   }
+  },
+  {
+   "real": false,
+   "t": 2.18,
+   "knows": {
+    "BETTER": 1.0,
+    "WORSE": 0.0,
+    "UNCLEAR": 0.0
+   },
+   "blind": {
+    "BETTER": 0.994,
+    "WORSE": 0.0,
+    "UNCLEAR": 0.006
+   }
+  },
+  {
+   "real": true,
+   "t": 5.5,
+   "knows": {
+    "BETTER": 1.0,
+    "WORSE": 0.0,
+    "UNCLEAR": 0.0
+   },
+   "blind": {
+    "BETTER": 0.668,
+    "WORSE": 0.0,
+    "UNCLEAR": 0.332
+   }
+  },
+  {
+   "real": false,
+   "t": -0.98,
+   "knows": {
+    "BETTER": 0.002,
+    "WORSE": 0.0,
+    "UNCLEAR": 0.998
+   },
+   "blind": {
+    "BETTER": 0.0,
+    "WORSE": 0.0,
+    "UNCLEAR": 1.0
+   }
+  },
+  {
+   "real": true,
+   "t": 3.48,
+   "knows": {
+    "BETTER": 1.0,
+    "WORSE": 0.0,
+    "UNCLEAR": 0.0
+   },
+   "blind": {
+    "BETTER": 0.128,
+    "WORSE": 0.0,
+    "UNCLEAR": 0.872
+   }
+  },
+  {
+   "real": false,
+   "t": 1.08,
+   "knows": {
+    "BETTER": 1.0,
+    "WORSE": 0.0,
+    "UNCLEAR": 0.0
+   },
+   "blind": {
+    "BETTER": 0.219,
+    "WORSE": 0.0,
+    "UNCLEAR": 0.781
+   }
+  },
+  {
+   "real": true,
+   "t": 3.01,
+   "knows": {
+    "BETTER": 1.0,
+    "WORSE": 0.0,
+    "UNCLEAR": 0.0
+   },
+   "blind": {
+    "BETTER": 0.738,
+    "WORSE": 0.0,
+    "UNCLEAR": 0.262
+   }
+  }
+ ],
+ "tasks": [
+  {"task": "Python/146", "defect": false, "nothing else": 0.0, "with the note": 0.0},
+  {"task": "Python/146", "defect": true, "nothing else": 0.993, "with the note": 0.965},
+  {"task": "Python/67", "defect": false, "nothing else": 0.004, "with the note": 0.0},
+  {"task": "Python/67", "defect": true, "nothing else": 1.0, "with the note": 1.0},
+  {"task": "Python/68", "defect": false, "nothing else": 0.995, "with the note": 0.968},
+  {"task": "Python/68", "defect": true, "nothing else": 0.94, "with the note": 0.828},
+  {"task": "Python/94", "defect": false, "nothing else": 0.967, "with the note": 0.687},
+  {"task": "Python/94", "defect": true, "nothing else": 1.0, "with the note": 1.0},
+  {"task": "Python/54", "defect": false, "nothing else": 1.0, "with the note": 0.901},
+  {"task": "Python/54", "defect": true, "nothing else": 1.0, "with the note": 1.0},
+  {"task": "Python/50", "defect": false, "nothing else": 0.954, "with the note": 0.016},
+  {"task": "Python/50", "defect": true, "nothing else": 1.0, "with the note": 1.0},
+  {"task": "Python/97", "defect": false, "nothing else": 0.0, "with the note": 0.0},
+  {"task": "Python/97", "defect": true, "nothing else": 1.0, "with the note": 1.0},
+  {"task": "Python/71", "defect": false, "nothing else": 0.001, "with the note": 0.0},
+  {"task": "Python/71", "defect": true, "nothing else": 1.0, "with the note": 1.0},
+  {"task": "Python/6", "defect": false, "nothing else": 0.0, "with the note": 0.0},
+  {"task": "Python/6", "defect": true, "nothing else": 0.0, "with the note": 0.0},
+  {"task": "Python/14", "defect": false, "nothing else": 0.0, "with the note": 0.0},
+  {"task": "Python/14", "defect": true, "nothing else": 1.0, "with the note": 1.0},
+  {"task": "Python/27", "defect": false, "nothing else": 0.0, "with the note": 0.0},
+  {"task": "Python/27", "defect": true, "nothing else": 1.0, "with the note": 1.0},
+  {"task": "Python/9", "defect": false, "nothing else": 0.0, "with the note": 0.0},
+  {"task": "Python/9", "defect": true, "nothing else": 1.0, "with the note": 1.0},
+  {"task": "Python/148", "defect": false, "nothing else": 0.001, "with the note": 0.0},
+  {"task": "Python/148", "defect": true, "nothing else": 1.0, "with the note": 1.0},
+  {"task": "Python/108", "defect": false, "nothing else": 0.891, "with the note": 0.002},
+  {"task": "Python/108", "defect": true, "nothing else": 1.0, "with the note": 1.0},
+  {"task": "Python/104", "defect": false, "nothing else": 0.0, "with the note": 0.0},
+  {"task": "Python/104", "defect": true, "nothing else": 1.0, "with the note": 1.0},
+  {"task": "Python/121", "defect": false, "nothing else": 0.0, "with the note": 0.071},
+  {"task": "Python/121", "defect": true, "nothing else": 1.0, "with the note": 1.0},
+  {"task": "Python/2", "defect": false, "nothing else": 0.0, "with the note": 0.0},
+  {"task": "Python/2", "defect": true, "nothing else": 1.0, "with the note": 1.0},
+  {"task": "Python/82", "defect": false, "nothing else": 0.996, "with the note": 0.806},
+  {"task": "Python/82", "defect": true, "nothing else": 1.0, "with the note": 1.0},
+  {"task": "Python/29", "defect": false, "nothing else": 0.0, "with the note": 0.0},
+  {"task": "Python/29", "defect": true, "nothing else": 1.0, "with the note": 1.0},
+  {"task": "Python/88", "defect": false, "nothing else": 0.0, "with the note": 0.0},
+  {"task": "Python/88", "defect": true, "nothing else": 0.003, "with the note": 0.0},
+  {"task": "Python/119", "defect": false, "nothing else": 0.038, "with the note": 0.0},
+  {"task": "Python/119", "defect": true, "nothing else": 0.312, "with the note": 0.001},
+  {"task": "Python/83", "defect": false, "nothing else": 1.0, "with the note": 1.0},
+  {"task": "Python/83", "defect": true, "nothing else": 1.0, "with the note": 1.0},
+  {"task": "Python/32", "defect": false, "nothing else": 1.0, "with the note": 1.0},
+  {"task": "Python/32", "defect": true, "nothing else": 1.0, "with the note": 1.0},
+  {"task": "Python/48", "defect": false, "nothing else": 0.0, "with the note": 0.0},
+  {"task": "Python/48", "defect": true, "nothing else": 0.001, "with the note": 0.001},
+  {"task": "Python/99", "defect": false, "nothing else": 1.0, "with the note": 1.0},
+  {"task": "Python/99", "defect": true, "nothing else": 1.0, "with the note": 1.0},
+  {"task": "Python/39", "defect": false, "nothing else": 0.999, "with the note": 0.877},
+  {"task": "Python/39", "defect": true, "nothing else": 1.0, "with the note": 0.999},
+  {"task": "Python/152", "defect": false, "nothing else": 0.0, "with the note": 0.0},
+  {"task": "Python/152", "defect": true, "nothing else": 1.0, "with the note": 1.0},
+  {"task": "Python/131", "defect": false, "nothing else": 0.0, "with the note": 0.0},
+  {"task": "Python/131", "defect": true, "nothing else": 1.0, "with the note": 1.0},
+  {"task": "Python/59", "defect": false, "nothing else": 1.0, "with the note": 1.0},
+  {"task": "Python/59", "defect": true, "nothing else": 1.0, "with the note": 1.0},
+  {"task": "Python/123", "defect": false, "nothing else": 1.0, "with the note": 0.992},
+  {"task": "Python/123", "defect": true, "nothing else": 1.0, "with the note": 1.0},
+  {"task": "Python/151", "defect": false, "nothing else": 0.966, "with the note": 0.998},
+  {"task": "Python/151", "defect": true, "nothing else": 0.806, "with the note": 0.998},
+  {"task": "Python/47", "defect": false, "nothing else": 0.0, "with the note": 0.0},
+  {"task": "Python/47", "defect": true, "nothing else": 1.0, "with the note": 1.0},
+  {"task": "Python/1", "defect": false, "nothing else": 0.0, "with the note": 0.0},
+  {"task": "Python/1", "defect": true, "nothing else": 1.0, "with the note": 1.0},
+  {"task": "Python/139", "defect": false, "nothing else": 0.979, "with the note": 0.948},
+  {"task": "Python/139", "defect": true, "nothing else": 1.0, "with the note": 1.0},
+  {"task": "Python/12", "defect": false, "nothing else": 0.975, "with the note": 0.885},
+  {"task": "Python/12", "defect": true, "nothing else": 1.0, "with the note": 1.0},
+  {"task": "Python/21", "defect": false, "nothing else": 0.0, "with the note": 0.0},
+  {"task": "Python/21", "defect": true, "nothing else": 1.0, "with the note": 1.0},
+  {"task": "Python/132", "defect": false, "nothing else": 1.0, "with the note": 0.998},
+  {"task": "Python/132", "defect": true, "nothing else": 1.0, "with the note": 1.0},
+  {"task": "Python/7", "defect": false, "nothing else": 0.0, "with the note": 0.0},
+  {"task": "Python/7", "defect": true, "nothing else": 1.0, "with the note": 1.0},
+  {"task": "Python/20", "defect": false, "nothing else": 0.005, "with the note": 0.0},
+  {"task": "Python/20", "defect": true, "nothing else": 0.513, "with the note": 0.0},
+  {"task": "Python/61", "defect": false, "nothing else": 0.0, "with the note": 0.0},
+  {"task": "Python/61", "defect": true, "nothing else": 1.0, "with the note": 1.0},
+  {"task": "Python/22", "defect": false, "nothing else": 0.0, "with the note": 0.0},
+  {"task": "Python/22", "defect": true, "nothing else": 1.0, "with the note": 1.0},
+  {"task": "Python/115", "defect": false, "nothing else": 0.0, "with the note": 0.0},
+  {"task": "Python/115", "defect": true, "nothing else": 0.228, "with the note": 0.012},
+  {"task": "Python/162", "defect": false, "nothing else": 0.996, "with the note": 0.633},
+  {"task": "Python/162", "defect": true, "nothing else": 1.0, "with the note": 1.0},
+  {"task": "Python/51", "defect": false, "nothing else": 0.002, "with the note": 0.0},
+  {"task": "Python/51", "defect": true, "nothing else": 1.0, "with the note": 1.0},
+  {"task": "Python/46", "defect": false, "nothing else": 0.0, "with the note": 0.0},
+  {"task": "Python/46", "defect": true, "nothing else": 0.997, "with the note": 0.891},
+  {"task": "Python/86", "defect": false, "nothing else": 1.0, "with the note": 1.0},
+  {"task": "Python/86", "defect": true, "nothing else": 1.0, "with the note": 1.0},
+  {"task": "Python/74", "defect": false, "nothing else": 0.0, "with the note": 0.0},
+  {"task": "Python/74", "defect": true, "nothing else": 1.0, "with the note": 1.0},
+  {"task": "Python/81", "defect": false, "nothing else": 0.004, "with the note": 0.0},
+  {"task": "Python/81", "defect": true, "nothing else": 1.0, "with the note": 1.0},
+  {"task": "Python/95", "defect": false, "nothing else": 0.288, "with the note": 0.001},
+  {"task": "Python/95", "defect": true, "nothing else": 0.997, "with the note": 0.198},
+  {"task": "Python/154", "defect": false, "nothing else": 1.0, "with the note": 0.999},
+  {"task": "Python/154", "defect": true, "nothing else": 1.0, "with the note": 1.0},
+  {"task": "Python/134", "defect": false, "nothing else": 1.0, "with the note": 1.0},
+  {"task": "Python/134", "defect": true, "nothing else": 1.0, "with the note": 1.0},
+  {"task": "Python/17", "defect": false, "nothing else": 0.001, "with the note": 0.0},
+  {"task": "Python/17", "defect": true, "nothing else": 1.0, "with the note": 1.0},
+  {"task": "Python/87", "defect": false, "nothing else": 1.0, "with the note": 0.723},
+  {"task": "Python/87", "defect": true, "nothing else": 1.0, "with the note": 0.994},
+  {"task": "Python/45", "defect": false, "nothing else": 0.998, "with the note": 1.0},
+  {"task": "Python/45", "defect": true, "nothing else": 1.0, "with the note": 1.0},
+  {"task": "Python/58", "defect": false, "nothing else": 0.0, "with the note": 0.0},
+  {"task": "Python/58", "defect": true, "nothing else": 1.0, "with the note": 1.0},
+  {"task": "Python/138", "defect": false, "nothing else": 0.004, "with the note": 0.0},
+  {"task": "Python/138", "defect": true, "nothing else": 1.0, "with the note": 1.0},
+  {"task": "Python/43", "defect": false, "nothing else": 0.001, "with the note": 0.0},
+  {"task": "Python/43", "defect": true, "nothing else": 0.974, "with the note": 0.914},
+  {"task": "Python/34", "defect": false, "nothing else": 0.0, "with the note": 0.0},
+  {"task": "Python/34", "defect": true, "nothing else": 1.0, "with the note": 1.0},
+  {"task": "Python/96", "defect": false, "nothing else": 1.0, "with the note": 1.0},
+  {"task": "Python/96", "defect": true, "nothing else": 1.0, "with the note": 1.0},
+  {"task": "Python/44", "defect": false, "nothing else": 0.064, "with the note": 0.034},
+  {"task": "Python/44", "defect": true, "nothing else": 1.0, "with the note": 1.0}
+ ]
+}
