@@ -9,11 +9,17 @@ those are read later, possibly by another build.
 
 ### Changed behaviour you can see
 
+- **A new roadmap** ([documentation/roadmap.md](documentation/roadmap.md)): five milestones in order, each with a line that
+  says when it is finished, issues with the design of its items (#171 to #199), and what is left out on purpose. What is finished moved
+  to [what works today](documentation/status.md). The [comparison](documentation/landscape.md#feature-by-feature) goes
+  feature by feature now. No behaviour of the program changes.
+- **Known problem, written down:** a `.env` in the project is copied and can be read by the model, so with a hosted model
+  its text leaves the machine (#179). See [limitations](documentation/limitations.md).
 - **Two new pages compare APORIA with the others, and say where it is behind.** [The field](documentation/landscape.md)
   has thirty-three tools: agents, sandboxes, record keepers, numerical and reliability tools. [Related
   research](documentation/related-research.md) has thirty-four papers and eleven datasets. The tables are made from
   `documentation/data/*.json`, where each entry names its source and the day it was read, and a test keeps pages and data
-  together. Seven things worth taking became issues #171 to #177. No behaviour of the program changes.
+  together. Seven things worth taking became issues #171 to #177.
 - **A measurement of what a sweep over many inputs would show** (`software/research/change-sweep`), with the 164 Python
   defects of HumanEvalPack (MIT). Of 57 wrong changes that one documented example does not show, running old and new code
   on up to 1,000 inputs made from that example shows 43 or 44. This is what #171 will be built on.
