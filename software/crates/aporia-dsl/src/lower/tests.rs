@@ -544,3 +544,21 @@ fn a_constant_of_nature_brings_its_unit() {
         expect_errors("model m \"\" {\n input v : m/s in [0, speed_of_light]\n let y = v\n}\n");
     assert!(msgs.iter().any(|m| m.contains("has a unit")), "{msgs:?}");
 }
+
+#[test]
+fn a_power_is_a_whole_number_only_when_that_is_certain() {
+    let num = |m: &Model| m.outputs.last().map(|o| o.ty.num);
+    let m = ok("model p \"\" {\n input n : count in [-3, 8]\n let y = 2 ^ n\n}\n");
+    assert_eq!(num(&m), Some(NumType::F64), "2 ^ -1 is a half");
+    let m = ok("model p \"\" {\n input n : count in [-3, 8]\n let y = n ^ 2\n}\n");
+    assert_eq!(num(&m), Some(NumType::I64));
+    let m = ok("model p \"\" {\n input n : count in [1, 8]\n let y = n ^ -2\n}\n");
+    assert_eq!(num(&m), Some(NumType::F64));
+}
+
+#[test]
+fn a_pure_number_to_any_power_has_no_unit_and_no_warning() {
+    let text = "model p \"\" {\n input n : count in [1, 8]\n let y = 2 ^ n\n require y <= 256\n}\n";
+    let compiled = compile("p.ap", text);
+    assert!(compiled.diagnostics.is_empty(), "{}", compiled.diagnostics);
+}

@@ -195,6 +195,10 @@ impl Binder {
             BinOp::Pow => {
                 if let Some(k) = int_value(&r) {
                     l.unit.pow(k)
+                } else if l.unit.is_dimensionless() && l.unit.same_scale_as(&Unit::dimensionless())
+                {
+                    // A pure number to any power is a pure number.
+                    Unit::dimensionless()
                 } else {
                     self.warning(
                     format!(
@@ -254,7 +258,9 @@ impl Binder {
             );
             return (None, None, l.num);
         }
-        let target = if op == BinOp::Div {
+        // A power stays whole only when it is certain to be: `2 ^ n` is a half for n = -1.
+        let whole_power = int_value(&r).is_some_and(|k| k >= 0);
+        let target = if op == BinOp::Div || (op == BinOp::Pow && !whole_power) {
             NumType::F64
         } else if l.num == r.num {
             l.num

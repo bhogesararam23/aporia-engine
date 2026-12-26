@@ -90,7 +90,9 @@ pub fn bin_i64(op: Binop, a: i64, b: i64) -> (i64, Flags) {
         Binop::Sub => a.checked_sub(b),
         Binop::Mul => a.checked_mul(b),
         Binop::Div => a.checked_div(b),
-        Binop::Rem => a.checked_rem(b),
+        // Never negative, as for the other representation: what `%` means must not hang on it.
+        Binop::Rem => a.checked_rem_euclid(b),
+        Binop::Pow => u32::try_from(b).ok().and_then(|b| a.checked_pow(b)),
         Binop::Min => Some(a.min(b)),
         Binop::Max => Some(a.max(b)),
         other => {
@@ -303,6 +305,20 @@ mod tests {
         let (v, f) = bin_i64(Binop::Mul, i64::MAX, 2);
         assert_eq!(v, 0);
         assert!(f.integer_overflow);
+    }
+
+    #[test]
+    fn a_whole_number_has_powers_and_the_remainder_the_real_ones_have() {
+        assert_eq!(bin_i64(Binop::Pow, -3, 3).0, -27);
+        assert_eq!(bin_i64(Binop::Pow, 0, 0).0, 1);
+        assert!(bin_i64(Binop::Pow, 10, 40).1.integer_overflow);
+        assert!(bin_i64(Binop::Pow, 2, -1).1.integer_overflow);
+        for (a, b) in [(-7, 4), (7, 4), (-7, -4), (7, -4), (-8, 4)] {
+            let whole = bin_i64(Binop::Rem, a, b).0;
+            let real = bin_f64(Binop::Rem, a as f64, b as f64, FpMode::F64).0;
+            assert_eq!(whole as f64, real, "{a} % {b}");
+        }
+        assert!(bin_i64(Binop::Rem, 1, 0).1.zero_division);
     }
 
     #[test]

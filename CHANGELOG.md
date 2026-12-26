@@ -9,6 +9,9 @@ those are read later, possibly by another build.
 
 ### Changed behaviour you can see
 
+- **Powers and remainders of whole numbers** (#234). `2 ^ n` with a whole-number `n` crashed the instrument; it is a real
+  number now, because it is a half for n = -1, while `n ^ 2` stays whole. `%` is never negative for whole numbers either,
+  as it already was for the others. A pure number raised to any power has no unit, and there is no warning about it.
 - **No more false differences on whole-number inputs** (#233). For an input declared `count` the higher-precision path used
   the sampled value without rounding it, so `aporia run` compared two different inputs and reported what it found. One
   small model went from 36 findings to none. One published experiment counted such false alarms on a control;
