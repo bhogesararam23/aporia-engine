@@ -13,7 +13,8 @@ hold a change, the measurements behind it, a sentence about what else the change
 somebody else can run all of it again without trusting the model, the person or us. A month later, when the code changes,
 what was learned is still there and is checked.
 
-Most of that chain works today. What is missing decides the order:
+The middle of that chain works today: the plan, the agreement, the copy, the runs, the comparison and a record that can be
+checked. The two ends do not yet. What is missing decides the order:
 
 1. [An answer that can be checked](#1-an-answer-that-can-be-checked), because a wrong change that looks right is the worst
    thing this program can hand over, and it has done so.
@@ -31,8 +32,9 @@ The sandbox, the platforms and the science go on [beside this](#beside-the-miles
 
 **How it is decided.** What can be measured first is measured first, on the [field trial](field-trial.md) or on public
 defects, and is not built when the number does not move ([why](decisions.md)). Several items below were found in no
-product as they are described; [the frontier](frontier.md) says which, what comes nearest, and what was tried. A milestone is finished when its last line
-is true, through the real binary, and not when its boxes are ticked. There are no dates: this has one maintainer.
+product as they are described; [the frontier](frontier.md) says which, what comes nearest, and what was tried. A milestone is
+finished when its last line is true, through the real binary, and not when its boxes are ticked. There are no dates: this
+has one maintainer.
 
 ## 1. An answer that can be checked
 
@@ -116,7 +118,8 @@ record still passes its check.
       those it found.
 - [ ] **The instrument against the published method nearest to it** (#177), AK-MCS, on the same corpus.
 
-Attempts, second reader and AK-MCS cost time per run. They are built only if they beat one attempt that is given the same time.
+Attempts, second reader and AK-MCS cost time per run. They are built only if they beat one attempt that is
+given the same time.
 
 **Finished when** a study with a sweep, a repeated measurement and a rejected idea is done from one objective, and its
 tables can be put into a paper as they are.
