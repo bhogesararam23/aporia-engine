@@ -538,6 +538,8 @@ pub struct V2Summary<'a> {
     pub altered: String,
     /// See [`crate::check::Ledger::tried`].
     pub tried: String,
+    /// See [`crate::reading::Reading::describe`].
+    pub read: String,
     /// What the project's documentation says about the names in the changes.
     pub passages: &'a [crate::passages::Passage],
     pub failure: Option<&'a str>,
@@ -615,6 +617,13 @@ pub fn render_v2_report(summary: &V2Summary<'_>) -> String {
              authorise an export: `aporia agent export <this-directory> --out <patch-file>`.\n",
         );
     }
+
+    let _ = write!(
+        out,
+        "\n## What the model read\n\n{}\nCounted from its calls of `read_file` and `read_file_range`. What a search, a command or an edit \
+         showed of a file is not in it.\n",
+        summary.read
+    );
 
     out.push_str("\n## Approvals\n\n");
     if summary.approvals.is_empty() {

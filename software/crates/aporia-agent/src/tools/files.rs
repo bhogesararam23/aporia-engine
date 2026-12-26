@@ -394,7 +394,7 @@ impl Tool for ReadFileRange {
         })?;
         let text = String::from_utf8_lossy(&bytes);
         let total = text.lines().count() as u64;
-        let mut shown = String::new();
+        let (mut shown, mut stopped) = (String::new(), false);
         if start > total.max(1) {
             // Not a failure. A model that pages through a file keeps asking for the next range until it
             // gets nothing back; a real one (#87) answered an error here by asking for the range after
@@ -402,7 +402,7 @@ impl Tool for ReadFileRange {
             // what paging expects, and it is the truth.
             shown = format!(
                 "(end of file: `{path}` has {total} lines, so there is nothing at or after line {start}; \
-                 you have already seen all of it)\n"
+                 the lines before it are all there is)\n"
             );
         }
         for (index, line) in text.lines().enumerate() {
@@ -412,9 +412,11 @@ impl Tool for ReadFileRange {
                 if number > start && shown.len() + line.len() > SHOWN_MAX {
                     let _ = writeln!(
                         shown,
-                        "[stopped before line {number}, because this is all that one read shows; go on with start_line {number}]"
+                        "[lines {start} to {} of {total}; this is all that one read shows; go on with start_line {number}]",
+                        number - 1
                     );
                     end = number - 1;
+                    stopped = true;
                     break;
                 }
                 let _ = writeln!(shown, "{number}: {line}");
@@ -423,12 +425,16 @@ impl Tool for ReadFileRange {
                 break;
             }
         }
+        end = end.min(total);
+        if !stopped && start <= end {
+            let _ = writeln!(shown, "[lines {start} to {end} of {total}]");
+        }
         Ok(ToolOutput {
             text: shown,
             data: Json::object(vec![
                 ("path", Json::text(path)),
                 ("start_line", Json::count(start)),
-                ("end_line", Json::count(end.min(total))),
+                ("end_line", Json::count(end)),
                 ("total_lines", Json::count(total)),
             ]),
             artifacts: Vec::new(),
@@ -902,7 +908,7 @@ mod tests {
             r#"{"path":"src/main.py","start_line":2,"end_line":2}"#,
         )
         .expect("ok");
-        assert_eq!(output.text.trim(), "2:     return 42");
+        assert_eq!(output.text, "2:     return 42\n[lines 2 to 2 of 2]\n");
         // Past the end is an empty page that says where the file ends, not a failure (#87).
         let past = run_tool(
             &sandbox,

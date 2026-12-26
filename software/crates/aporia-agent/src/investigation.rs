@@ -537,6 +537,8 @@ pub struct Investigation {
     pub passages: Vec<crate::passages::Passage>,
     /// What has been run since the last change. In memory only: a resume rebuilds it from the journal.
     pub ledger: crate::check::Ledger,
+    /// What the model opened to read. In memory only, like the ledger.
+    pub reading: crate::reading::Reading,
     /// The JSON objects programs printed, with the evidence id of the run. In memory only, like the ledger.
     pub printed: Vec<(String, Json)>,
     /// The successful calls by which the model wrote something. In memory only, like the ledger.
@@ -595,6 +597,9 @@ impl Investigation {
         }
         if class.is_none() && WRITES.contains(&call.name.as_str()) {
             self.written.insert(invocation.to_string());
+        }
+        if class.is_none() {
+            self.reading.completed(&call.name, &call.arguments, text);
         }
         self.ledger.completed(invocation, call, class, text);
     }

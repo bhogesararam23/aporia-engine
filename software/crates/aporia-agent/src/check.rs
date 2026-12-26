@@ -522,7 +522,7 @@ fn describe_runs(runs: &[Run]) -> String {
 }
 
 /// The last change of every path that did not end with the bytes it started with.
-fn net_changed(changes: &[FileChange]) -> Vec<&FileChange> {
+pub(crate) fn net_changed(changes: &[FileChange]) -> Vec<&FileChange> {
     // Records made before paths were normalized may spell one file two ways.
     let paths: Vec<String> = changes
         .iter()

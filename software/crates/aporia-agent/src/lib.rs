@@ -33,6 +33,7 @@ pub mod passages;
 pub mod plan;
 pub mod prompt;
 pub mod provider;
+pub mod reading;
 pub mod record;
 pub mod report;
 pub mod resume;

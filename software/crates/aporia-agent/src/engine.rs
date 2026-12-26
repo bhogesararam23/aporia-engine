@@ -1092,6 +1092,10 @@ impl Engine {
             verdict: self.verdict(),
             altered: self.investigation.change_check().altered(),
             tried: self.investigation.ledger.tried(&self.investigation.changes),
+            read: self
+                .investigation
+                .reading
+                .describe(&self.investigation.changes),
             passages: &self.investigation.passages,
             failure: self.failure.as_deref(),
             notes: &self.notes,
