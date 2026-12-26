@@ -497,3 +497,34 @@ fn an_external_model_writes_and_reads_back_as_canonical_air() {
     let back = aporia_ir::from_text(&text).unwrap_or_else(|e| panic!("{e}\n{text}"));
     assert_eq!(m, back);
 }
+
+#[test]
+fn a_declared_name_is_never_read_as_the_constant_of_that_name() {
+    let head = "model m \"\" {\n input x in [1, 2]\n input e in [0.1, 0.2]\n let y = 2 * x\n";
+    for rule in [
+        "require y in [0, e]",
+        "require y == 2 within e",
+        "check scales_as(y wrt x, e)",
+    ] {
+        let msgs = expect_errors(&format!("{head} {rule}\n}}\n"));
+        assert!(
+            msgs.iter().any(|m| m.contains("a value of this model")),
+            "{rule}: {msgs:?}"
+        );
+    }
+    // Nobody declared it here, so it is Euler's number.
+    let m = ok("model m \"\" {\n input x in [1, e]\n let y = x\n}\n");
+    assert!(
+        matches!(m.params[0].domain, aporia_ir::Domain::Interval { hi, .. }
+        if hi == std::f64::consts::E)
+    );
+}
+
+#[test]
+fn a_declared_name_does_not_adopt_a_unit_as_a_number_does() {
+    let ok_text = "model m \"\" {\n input a : m in [1, 2]\n let y = a\n require y <= pi\n}\n";
+    ok(ok_text);
+    let text = "model m \"\" {\n input a : m in [1, 2]\n input pi in [3, 4]\n let y = a\n \
+                require y <= pi\n}\n";
+    assert!(!expect_errors(text).is_empty());
+}

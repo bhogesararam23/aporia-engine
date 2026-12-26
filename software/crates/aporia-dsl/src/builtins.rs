@@ -206,7 +206,7 @@ pub fn is_constant_callable(name: &str) -> bool {
     lookup(name).is_some_and(|f| f.constant)
 }
 
-/// Names that mean the same thing in every model and cannot be shadowed by a parameter.
+/// Names that mean the same thing in every model that does not declare them itself.
 pub const NAMED_CONSTANTS: &[(&str, f64)] = &[
     ("pi", std::f64::consts::PI),
     ("tau", std::f64::consts::TAU),

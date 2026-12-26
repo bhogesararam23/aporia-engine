@@ -1,6 +1,6 @@
 //! Expressions: operators, widening and comparison.
 
-use super::util::{adopt_units, int_value, literal, op_name};
+use super::util::{int_value, literal, op_name};
 use super::{Binder, Bound};
 use crate::ast::{BinOp, CmpSyntax, Expr, LitValue, UnOp};
 use crate::span::Span;
@@ -173,7 +173,7 @@ impl Binder {
             (left, self.expr_in(rhs, right)?)
         };
         if matches!(op, BinOp::Add | BinOp::Sub | BinOp::Rem) {
-            adopt_units(lhs, &mut l, rhs, &mut r);
+            self.adopt_units(lhs, &mut l, rhs, &mut r);
         }
 
         let unit = match op {
@@ -307,7 +307,7 @@ impl Binder {
     ) -> Option<Bound> {
         let mut l = self.expr(lhs)?;
         let mut r = self.expr(rhs)?;
-        adopt_units(lhs, &mut l, rhs, &mut r);
+        self.adopt_units(lhs, &mut l, rhs, &mut r);
         self.compare_units(l.unit, r.unit, span, "the two sides of a comparison");
         if (l.num == NumType::Bool || r.num == NumType::Bool)
             && !matches!(cmp, CmpSyntax::Eq | CmpSyntax::Ne)

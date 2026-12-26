@@ -1,40 +1,50 @@
 //! Small helpers over the syntax and over bound values.
 
-use super::Bound;
+use super::{Binder, Bound};
 use crate::ast::{BinOp, CmpSyntax, Expr, LitValue, RequireStmt, UnOp};
 use crate::builtins;
 use crate::units::Unit;
 use aporia_ir::{Lit, NumType, Operand};
+use std::collections::HashMap;
 
 /// Is this expression written as a number, possibly with a sign in front of it? The question has to
 /// be asked of the syntax: `-2` lowers to an instruction, so by the time a `Bound` exists there is
 /// no way to tell it apart from a negated measurement.
-fn plain_number(e: &Expr) -> bool {
+fn plain_number(scope: &HashMap<String, Bound>, e: &Expr) -> bool {
     match e {
         Expr::Lit {
             value: LitValue::Number { .. },
             ..
         } => true,
-        // `pi` and `e` are written as names but carry no unit, so they adopt one the same way.
-        Expr::Ident { name, .. } => builtins::named_constant(name).is_some(),
+        // `pi` and `e` are written as names but carry no unit, so they adopt one the same way, unless
+        // the model declares something of that name.
+        Expr::Ident { name, .. } => {
+            !scope.contains_key(name) && builtins::named_constant(name).is_some()
+        }
         Expr::Unary {
             op: UnOp::Neg,
             expr,
             ..
-        } => plain_number(expr),
+        } => plain_number(scope, expr),
         _ => false,
     }
 }
 
-/// Give a plain literal the unit of the quantity it met, so the comparison afterwards means
-/// something. Only one side may adopt: two literals are both pure numbers and nothing changes.
-pub(super) fn adopt_units(a: &Expr, left: &mut Bound, b: &Expr, right: &mut Bound) {
-    let a_plain = plain_number(a);
-    let b_plain = plain_number(b);
-    if a_plain && !b_plain && !right.unit.dim.is_unknown() && !right.unit.is_dimensionless() {
-        left.unit = right.unit;
-    } else if b_plain && !a_plain && !left.unit.dim.is_unknown() && !left.unit.is_dimensionless() {
-        right.unit = left.unit;
+impl Binder {
+    /// Give a plain literal the unit of the quantity it met, so the comparison afterwards means
+    /// something. Only one side may adopt: two literals are both pure numbers and nothing changes.
+    pub(super) fn adopt_units(&self, a: &Expr, left: &mut Bound, b: &Expr, right: &mut Bound) {
+        let a_plain = plain_number(&self.scope, a);
+        let b_plain = plain_number(&self.scope, b);
+        if a_plain && !b_plain && !right.unit.dim.is_unknown() && !right.unit.is_dimensionless() {
+            left.unit = right.unit;
+        } else if b_plain
+            && !a_plain
+            && !left.unit.dim.is_unknown()
+            && !left.unit.is_dimensionless()
+        {
+            right.unit = left.unit;
+        }
     }
 }
 

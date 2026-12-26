@@ -24,6 +24,18 @@ pub(super) fn fold(b: &mut Binder, e: &Expr, what: &str) -> Option<f64> {
             }
         },
         Expr::Ident { name, span } => {
+            // What the model declares wins, as it does in an expression. Reading the constant here
+            // would check a rule against 2.718 where its author wrote their own `e`.
+            if b.scope.contains_key(name) {
+                b.error(
+                    format!(
+                        "`{name}` is a value of this model and not a constant, so {what} cannot be \
+                         worked out at compile time"
+                    ),
+                    *span,
+                );
+                return None;
+            }
             if let Some(v) = builtins::named_constant(name) {
                 return Some(v);
             }

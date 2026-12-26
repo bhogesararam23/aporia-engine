@@ -9,6 +9,9 @@ those are read later, possibly by another build.
 
 ### Changed behaviour you can see
 
+- **A name that a model declares is never read as a constant** (#232). In a range, a tolerance or a scaling exponent, a
+  model's own `e` was silently taken for 2.718281828459045, so its rule was checked against a number that nobody wrote.
+  That is an error now, which says why.
 - **A rule can be proven for every input.** The new command [`aporia prove`](documentation/instrument.md#proofs-instead-of-samples)
   decides each `require` of a model over its whole domain, by interval arithmetic: proven, proven to be broken, or
   undecided, and where. It reads the model twice, as mathematics and as IEEE 754 binary64 calculates, because a rule can
