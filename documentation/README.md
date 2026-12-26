@@ -44,7 +44,8 @@ so. New here? Read [getting started](getting-started.md); it has pictures.
 |---|---|
 | [CONTRIBUTING](../CONTRIBUTING.md) | the short version: set up, check, open a pull request |
 | [Developer guide](developer-guide.md) | layout, crate edges, checks, how to add things, how these pages and pictures are made |
-| [Roadmap](roadmap.md) | what is done, with its evidence, and what is next |
+| [What works today](status.md) | what is finished, with its evidence, and what the sandbox enforces on each system |
+| [Roadmap](roadmap.md) | what comes next, in order, and what is left out on purpose |
 | [CHANGELOG](../CHANGELOG.md) | what changed for a user, and the version of every file format |
 | [SECURITY](../SECURITY.md) | what to report privately, and how |
 

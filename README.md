@@ -96,7 +96,7 @@ longer accepted:
 ![A recording: a report is verified, one word in it is replaced with sed, and aporia agent report refuses it because its hash is not the recorded one](documentation/media/tamper.gif)
 
 [Architecture](documentation/architecture.md) ·
-[what the sandbox enforces on each system](documentation/roadmap.md#2-execution-security-what-a-program-the-model-starts-can-and-cannot-do)
+[what the sandbox enforces on each system](documentation/status.md#execution-security-what-a-program-the-model-starts-can-and-cannot-do)
 
 ## What to expect
 

@@ -179,7 +179,7 @@ test user may write; `APORIA_CGROUP_BASE` names it) and, for the three project d
 `APORIA_TEST_SECCOMP=allowlist` (run them under the default-deny filter with hardening required). CI sets
 all four where they hold (the cgroup step creates its own delegated subtree, see the workflow). Locally,
 without them, the tests that need a mechanism the machine lacks say so and skip; a skip is not a pass, and
-`documentation/roadmap.md` says which rows of the platform table were run on which operating system.
+`documentation/status.md` says which rows of the platform table were run on which operating system.
 The macOS and Windows tests (`tests/seatbelt.rs`, `tests/job.rs`) compile only there and run only on those
 runners; from another machine `cargo check --target aarch64-apple-darwin` or
 `--target x86_64-pc-windows-gnu` (with `clippy --all-targets`) is what can be done, and it is not a test.
