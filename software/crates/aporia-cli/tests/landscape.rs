@@ -1,6 +1,6 @@
 //! The comparison with other tools is data, and the pages are made from it. `documentation/data/*.json` is what
-//! was read, where and when; the tables of `landscape.md` and `related-research.md` have to be what that data
-//! gives. To write them again after a change to the data:
+//! was read, where and when; the tables of `landscape.md`, `related-research.md` and `frontier.md` have to be what
+//! that data gives. To write them again after a change to the data:
 //!
 //! ```text
 //! APORIA_WRITE_TABLES=1 cargo test -p aporia-cli --test landscape
@@ -106,10 +106,7 @@ fn features() -> String {
     let columns = ["what", "who has it", "APORIA today", "next"];
     let rows = list(&data, "features").iter().map(|feature| {
         let next = if let Some((milestone, issues)) = planned(feature) {
-            let links: Vec<String> = issues
-                .iter()
-                .map(|issue| format!("[#{issue}]({ISSUES}/{issue})"))
-                .collect();
+            let links: Vec<String> = issues.iter().map(|issue| link(*issue)).collect();
             format!("{milestone}: {}", links.join(", "))
         } else {
             let plan = feature.get("plan").expect("plan");
@@ -127,6 +124,72 @@ fn features() -> String {
         ]
     });
     table(&columns, rows)
+}
+
+fn link(issue: u64) -> String {
+    format!("[#{issue}]({ISSUES}/{issue})")
+}
+
+/// The milestone and the issue of an idea, or nothing when it is left out.
+fn place(idea: &Json) -> Option<(u64, u64)> {
+    let plan = idea.get("plan").expect("plan");
+    let milestone = plan.get("milestone").and_then(Json::as_u64)?;
+    let issue = plan.get("issue").and_then(Json::as_u64);
+    Some((milestone, issue.expect("an issue")))
+}
+
+fn ideas() -> String {
+    let data = data("ideas.json");
+    table(
+        &[
+            "idea",
+            "on paper",
+            "nearest that exists",
+            "measured here",
+            "next",
+        ],
+        list(&data, "ideas").iter().map(|idea| {
+            let next = if let Some((milestone, issue)) = place(idea) {
+                format!("{milestone}: {}", link(issue))
+            } else {
+                let plan = idea.get("plan").expect("plan");
+                format!("left out: {}", text(plan, "left_out"))
+            };
+            let sources: Vec<String> = list(idea, "sources")
+                .iter()
+                .enumerate()
+                .map(|(at, source)| format!("[{}]({})", at + 1, text(source, "url")))
+                .collect();
+            vec![
+                text(idea, "name").to_string(),
+                format!("{} ({})", text(idea, "on_paper"), sources.join(", ")),
+                text(idea, "nearest").to_string(),
+                text(idea, "measured").to_string(),
+                next,
+            ]
+        }),
+    )
+}
+
+/// Each search once, with the ideas it was made for.
+fn searches() -> String {
+    let data = data("ideas.json");
+    let mut rows: Vec<(String, Vec<String>)> = Vec::new();
+    for idea in list(&data, "ideas") {
+        let name = text(idea, "name").to_string();
+        for search in list(idea, "searches") {
+            let search = search.as_str().expect("a search is a text");
+            match rows.iter_mut().find(|(known, _)| known == search) {
+                Some((_, names)) => names.push(name.clone()),
+                None => rows.push((search.to_string(), vec![name.clone()])),
+            }
+        }
+    }
+    table(
+        &["search", "for"],
+        rows.into_iter()
+            .map(|(search, names)| vec![search, names.join("; ")]),
+    )
 }
 
 /// The table a marker asks for.
@@ -165,8 +228,11 @@ fn made(name: &str) -> String {
             }),
         );
     }
-    if name == "features" {
-        return features();
+    match name {
+        "features" => return features(),
+        "ideas" => return ideas(),
+        "searches" => return searches(),
+        _ => {}
     }
     if let Some(topic) = name.strip_prefix("papers: ") {
         return papers(topic);
@@ -276,7 +342,7 @@ fn with_tables(page: &str) -> (String, BTreeSet<String>) {
 #[test]
 fn the_tables_are_what_the_data_says() {
     let mut names = BTreeSet::new();
-    for page in ["landscape.md", "related-research.md"] {
+    for page in ["landscape.md", "related-research.md", "frontier.md"] {
         let path = documentation().join(page);
         let written = std::fs::read_to_string(&path).expect(page);
         let (wanted, found) = with_tables(&written);
@@ -302,15 +368,19 @@ fn the_tables_are_what_the_data_says() {
     }
     assert!(names.contains("datasets"));
     assert!(names.contains("features"));
+    assert!(names.contains("ideas"));
+    assert!(names.contains("searches"));
 }
 
-/// The comparison says where on the roadmap a feature is. The roadmap has to have it there.
+/// The comparison and the frontier say where on the roadmap a thing is. The roadmap has to have it there.
 #[test]
-fn a_planned_feature_is_in_its_milestone_on_the_roadmap() {
+fn what_is_planned_is_in_its_milestone_on_the_roadmap() {
     let roadmap = std::fs::read_to_string(documentation().join("roadmap.md")).expect("roadmap");
-    let data = data("features.json");
+    let (known, new) = (data("features.json"), data("ideas.json"));
+    let features = list(&known, "features").iter().filter_map(planned);
+    let ideas = list(&new, "ideas").iter().filter_map(place);
     let mut seen = 0;
-    for (milestone, issues) in list(&data, "features").iter().filter_map(planned) {
+    for (milestone, issues) in features.chain(ideas.map(|(at, issue)| (at, vec![issue]))) {
         let start = roadmap
             .find(&format!("\n## {milestone}. "))
             .unwrap_or_else(|| panic!("the roadmap has no milestone {milestone}"));
@@ -324,7 +394,7 @@ fn a_planned_feature_is_in_its_milestone_on_the_roadmap() {
             seen += 1;
         }
     }
-    assert!(seen > 10, "{seen} features are planned");
+    assert!(seen > 20, "{seen} things are planned");
 }
 
 fn is_a_day(value: &str) -> bool {
@@ -377,6 +447,27 @@ fn every_entry_names_its_source_and_the_day() {
         }
     }
     let papers = data("papers.json");
+    let ideas = data("ideas.json");
+    for idea in list(&ideas, "ideas") {
+        let id = text(idea, "id");
+        assert!(ids.insert(format!("idea {id}")), "idea {id} is there twice");
+        // "Not found" is worth nothing without what was looked for.
+        assert!(!list(idea, "searches").is_empty(), "{id}: no search");
+        assert!(!list(idea, "sources").is_empty(), "{id}: no source");
+        for source in list(idea, "sources") {
+            let url = text(source, "url");
+            assert!(url.starts_with("https://"), "{id}: {url}");
+            assert!(is_a_day(text(source, "read")), "{id}: {url}");
+            text(source, "says");
+            if let Some(paper) = url.strip_prefix("https://arxiv.org/abs/") {
+                let known = list(&papers, "papers").iter();
+                assert!(
+                    known.clone().any(|entry| text(entry, "arxiv") == paper),
+                    "{id}: {paper} is not among the papers"
+                );
+            }
+        }
+    }
     for paper in list(&papers, "papers") {
         let id = text(paper, "arxiv");
         assert!(ids.insert(id.to_string()), "{id} is there twice");
@@ -395,7 +486,7 @@ fn every_entry_names_its_source_and_the_day() {
             "{id}"
         );
     }
-    for file in [&tools, &features, &papers, &datasets] {
+    for file in [&tools, &features, &papers, &datasets, &ideas] {
         assert!(is_a_day(text(file, "checked")));
     }
 }

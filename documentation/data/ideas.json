@@ -1,0 +1,373 @@
+{
+  "about": "Ideas that no product was found to do as described, by the searches given, with the nearest thing that exists. 'None found' means not found by these searches. The table 'ideas' in documentation/frontier.md is made from this file.",
+  "checked": "2026-12-26",
+  "ideas": [
+    {
+      "id": "rule",
+      "name": "Say in words where a change alters the result",
+      "on_paper": "regions of input for two versions of a program (2013); what stays true before and after a change (2025)",
+      "nearest": "none found in a product; research prototypes list the differing tests",
+      "measured": "for about half of the changes that alter only some results, a rule of two conditions is at least 90% right and finds at least 90%",
+      "plan": {
+        "milestone": 1,
+        "issue": 200
+      },
+      "searches": [
+        "coding agent patch shows region of inputs where behavior changed, summarize behavioral difference as a condition on inputs, semantic differencing LLM 2026",
+        "differential testing partition input space where two program versions differ decision tree rule explain \"behavioral differences\" learned predicate paper",
+        "likely invariants old function satisfied broken by patch Daikon invariants LLM patch review explain behavior change \"invariant\" regression 2025 2026 arXiv",
+        "product pull request behavioral diff runs old and new version of code on generated inputs shows changed outputs AI code review tool"
+      ],
+      "sources": [
+        {
+          "url": "https://mboehme.github.io/paper/ICSE13.pdf",
+          "read": "2026-12-26",
+          "says": "abstract: explores the partitions of the input space in which two versions differ or do not, one after the other"
+        },
+        {
+          "url": "https://arxiv.org/abs/2510.15512",
+          "read": "2026-12-26",
+          "says": "abstract: compares likely invariants of two versions"
+        }
+      ]
+    },
+    {
+      "id": "seen",
+      "name": "No repair without a problem that was seen",
+      "on_paper": "agents change code that needs no change, and being told to reproduce first helps in part (2026)",
+      "nearest": "rules people add to an agent themselves, by a hook that refuses edits before a failing reproduction (2026)",
+      "measured": "no",
+      "plan": {
+        "milestone": 1,
+        "issue": 202
+      },
+      "searches": [
+        "calibrated success prediction coding agent local model learns from user's accept reject history \"abstain\" product shows probability patch is correct reliability diagram 2026",
+        "coding agent refuses to submit fix until bug reproduced fail-to-pass gate enforced by harness \"reproduce first\" test must fail before patch product agent hook 2026"
+      ],
+      "sources": [
+        {
+          "url": "https://arxiv.org/abs/2605.07769",
+          "read": "2026-12-26",
+          "says": "abstract: undesirable changes in 35 to 65% of the cases"
+        },
+        {
+          "url": "https://dev.to/yureki_lab/how-i-taught-my-ai-coding-agent-to-reproduce-bugs-before-fixing-them-594g",
+          "read": "2026-12-26",
+          "says": "a hook that refuses edits until a failing reproduction is on the branch"
+        },
+        {
+          "url": "https://dev.to/diegoprieri/nothing-gets-committed-on-the-agents-word-re-running-typecheck-and-tests-as-a-gate-2oaj",
+          "read": "2026-12-26",
+          "says": "a regression test that passes before the change makes a report 'not reproduced'"
+        }
+      ]
+    },
+    {
+      "id": "pins",
+      "name": "One question with a concrete input, and the answer kept as a test",
+      "on_paper": "a question when candidates disagree (2023); choices kept as records that run (2026)",
+      "nearest": "none found",
+      "measured": "no",
+      "plan": {
+        "milestone": 3,
+        "issue": 203
+      },
+      "searches": [
+        "distinguishing input clarification question user intent candidate programs disagree code generation interactive arXiv",
+        "coding agent asks user to choose expected output for a concrete input where candidate implementations disagree product feature IDE 2026"
+      ],
+      "sources": [
+        {
+          "url": "https://arxiv.org/abs/2610.03237",
+          "read": "2026-12-26",
+          "says": "abstract: a separating input for 92.5% of the decision points"
+        },
+        {
+          "url": "https://arxiv.org/abs/2310.10996",
+          "read": "2026-12-26",
+          "says": "abstract: asks when candidates disagree"
+        },
+        {
+          "url": "https://arxiv.org/abs/2612.17115",
+          "read": "2026-12-26",
+          "says": "abstract: describing the draft did better than offering a choice"
+        }
+      ]
+    },
+    {
+      "id": "asked",
+      "name": "What the model had read when it asks for more",
+      "on_paper": "labels that follow data through an agent (2025)",
+      "nearest": "none found",
+      "measured": "no",
+      "plan": {
+        "milestone": 3,
+        "issue": 204
+      },
+      "searches": [
+        "information flow control taint tracking LLM agents prompt injection secure by design capabilities CaMeL FIDES coding agent 2026",
+        "coding agent marks permission request with provenance \"influenced by untrusted content\" taint label shown to user approval prompt injection product 2026"
+      ],
+      "sources": [
+        {
+          "url": "https://arxiv.org/abs/2505.23643",
+          "read": "2026-12-26",
+          "says": "abstract: labels for secrecy and trust, enforced by rule"
+        },
+        {
+          "url": "https://arxiv.org/abs/2606.02668",
+          "read": "2026-12-26",
+          "says": "abstract: the approval must be drawn from the real action"
+        }
+      ]
+    },
+    {
+      "id": "ask-up",
+      "name": "One question to a stronger model, and the text that leaves is shown",
+      "on_paper": "models that cut a request down to what is needed (2026)",
+      "nearest": "none found that shows the text",
+      "measured": "no; to be measured before it is built",
+      "plan": {
+        "milestone": 3,
+        "issue": 205
+      },
+      "searches": [
+        "local small model agent asks stronger cloud model only minimal redacted question privacy delegation coding \"minimal disclosure\" 2026",
+        "coding agent that runs locally and consults cloud model showing exactly what text leaves the machine approval hybrid local frontier \"advisor\" open source agent 2026"
+      ],
+      "sources": [
+        {
+          "url": "https://arxiv.org/abs/2605.16630",
+          "read": "2026-12-26",
+          "says": "abstract: keeps identifiers on the device and sends the least specific form"
+        },
+        {
+          "url": "https://arxiv.org/abs/2606.04067",
+          "read": "2026-12-26",
+          "says": "abstract: rewrites requests before they leave"
+        }
+      ]
+    },
+    {
+      "id": "first",
+      "name": "The expected result is written down before the experiment, and the host keeps it",
+      "on_paper": "falsification with error control (2025); pre-registration as instructions for agents (2026), without a measured effect on wrong headlines",
+      "nearest": "a plugin for Claude Code that freezes a plan before the run (2026)",
+      "measured": "no",
+      "plan": {
+        "milestone": 4,
+        "issue": 206
+      },
+      "searches": [
+        "pre-registration for AI agents hypothesis prediction before experiment falsification agent framework arXiv 2026",
+        "LLM agent expected information gain choose next experiment discriminate hypotheses debugging Bayesian experimental design arXiv 2026",
+        "agent harness enforces prediction before running experiment host records expected outcome then compares surprise score coding agent tool \"expected outcome\""
+      ],
+      "sources": [
+        {
+          "url": "https://arxiv.org/abs/2612.15554",
+          "read": "2026-12-26",
+          "says": "abstract: 5 of 64 without and 4 of 64 with the library fell for the trap"
+        },
+        {
+          "url": "https://neurips.cc/virtual/2026/156477",
+          "read": "2026-12-26",
+          "says": "abstract: a result of 0.997 that was repeated bit for bit and was invalid; a constant answer reached 0.906"
+        },
+        {
+          "url": "https://neurips.cc/virtual/2026/156509",
+          "read": "2026-12-26",
+          "says": "abstract: freezes a plan before the run; a plugin for Claude Code"
+        }
+      ]
+    },
+    {
+      "id": "hit",
+      "name": "A second reader whose hit rate is known",
+      "on_paper": "advice to test a reviewer on planted defects (2026)",
+      "nearest": "done by hand: a set of planted defects, scored once",
+      "measured": "no; to be measured before it is built",
+      "plan": {
+        "milestone": 4,
+        "issue": 207
+      },
+      "searches": [
+        "inject known bugs to test AI code reviewer attention seeded defects canary measure reviewer reliability per session agent 2026"
+      ],
+      "sources": [
+        {
+          "url": "https://www.infoworld.com/article/4255140/plant-a-bug-before-you-trust-an-ai-code-reviewer.html",
+          "read": "2026-12-26",
+          "says": "advises two or three dozen pull requests with one planted defect each to judge a reviewer once"
+        }
+      ]
+    },
+    {
+      "id": "map",
+      "name": "A map of where a change alters a numerical result",
+      "on_paper": "the region around a failing input (2020), not for a change",
+      "nearest": "none found",
+      "measured": "it can be drawn; random points and the nearest one are right on 94 to 99% of the area, and today's instrument leaves more than a quarter of it undecided in most runs",
+      "plan": {
+        "milestone": 5,
+        "issue": 201
+      },
+      "searches": [
+        "AI coding agents silently change numerical results scientific code floating point regression agent 2026",
+        "differential testing partition input space where two program versions differ decision tree rule explain \"behavioral differences\" learned predicate paper"
+      ],
+      "sources": [
+        {
+          "url": "https://arxiv.org/abs/2007.15231",
+          "read": "2026-12-26",
+          "says": "abstract: identifies the failure region of a program with numeric inputs"
+        }
+      ]
+    },
+    {
+      "id": "range",
+      "name": "A valid range that is kept with the code and checked when it changes",
+      "on_paper": "contracts that state where a simulation model is valid (2024)",
+      "nearest": "PhaseProbe: finds a boundary along one parameter and keeps it as a test; it passes or fails, and does not say that a range has shrunk",
+      "measured": "no",
+      "plan": {
+        "milestone": 5,
+        "issue": 209
+      },
+      "searches": [
+        "domain of validity of scientific software automatically determined \"validity region\" simulation code certificate card trust region where results can be trusted tool",
+        "continuous integration check that validity domain or failure region of a simulation shrank after code change regression of failure boundary numerical software",
+        "performance or accuracy \"operating envelope\" OR \"validity envelope\" regression test numerical simulation CI tool tracks boundary shift between code versions"
+      ],
+      "sources": [
+        {
+          "url": "https://arxiv.org/abs/2404.19356",
+          "read": "2026-12-26",
+          "says": "abstract: contracts capture the validity domains of simulation models"
+        },
+        {
+          "url": "https://pypi.org/project/phaseprobe/",
+          "read": "2026-12-26",
+          "says": "one-dimensional scan, refinement of the bracket, replay file and a generated pytest"
+        }
+      ]
+    },
+    {
+      "id": "rerun",
+      "name": "A report that its reader can run again",
+      "on_paper": "numbers of a manuscript bound to their runs (2026, a plugin for one agent); agents that repeat papers (2026)",
+      "nearest": "the same plugin, for manuscripts; PhaseProbe replays its own findings",
+      "measured": "no",
+      "plan": {
+        "milestone": 5,
+        "issue": 208
+      },
+      "searches": [
+        "report whose claims can be re-executed by the reader agent \"claim\" verification re-run evidence executable report AI scientist reproducibility 2026 arXiv",
+        "proof-carrying code changes AI agent patch comes with checkable certificate reviewer verifies cheaply 2026 arXiv",
+        "tool re-runs all measurements in a computational notebook or report and verifies each stated number \"executable paper\" continuous verification of claims open source Quarto ReproZip 2026"
+      ],
+      "sources": [
+        {
+          "url": "https://neurips.cc/virtual/2026/156509",
+          "read": "2026-12-26",
+          "says": "abstract: freezes a plan, binds numbers to runs and checks each against its artifact; a plugin for Claude Code"
+        },
+        {
+          "url": "https://neurips.cc/virtual/2026/156477",
+          "read": "2026-12-26",
+          "says": "abstract: running again catches tampering only"
+        },
+        {
+          "url": "https://neurips.cc/virtual/2026/171439",
+          "read": "2026-12-26",
+          "says": "abstract: policy, and not the generator, decides what evidence a change needs"
+        },
+        {
+          "url": "https://arxiv.org/abs/2607.02134",
+          "read": "2026-12-26",
+          "says": "abstract: twelve runs on four papers"
+        }
+      ]
+    },
+    {
+      "id": "odds",
+      "name": "A probability that was counted",
+      "on_paper": "rules for not answering, with a guarantee (2026); filters for hopeless patches (2025)",
+      "nearest": "none found",
+      "measured": "one candidate signal was tried and is weak, see below",
+      "plan": {
+        "milestone": 5,
+        "issue": 210
+      },
+      "searches": [
+        "conformal prediction abstention coding agent patch correctness guarantee risk control selective acceptance arXiv 2026",
+        "calibrated success prediction coding agent local model learns from user's accept reject history \"abstain\" product shows probability patch is correct reliability diagram 2026"
+      ],
+      "sources": [
+        {
+          "url": "https://arxiv.org/abs/2602.06948",
+          "read": "2026-12-26",
+          "says": "abstract: 22% success where 77% was predicted"
+        },
+        {
+          "url": "https://arxiv.org/abs/2605.17029",
+          "read": "2026-12-26",
+          "says": "abstract: a calibrated rule for not answering"
+        },
+        {
+          "url": "https://arxiv.org/abs/2510.03217",
+          "read": "2026-12-26",
+          "says": "abstract: two policies at Google"
+        }
+      ]
+    },
+    {
+      "id": "strength",
+      "name": "How many small mistakes would this check have noticed?",
+      "on_paper": "planted faults to find weak tests (2025), and to reject wrong patches of a benchmark (2026)",
+      "nearest": "tools for mutation testing grade the tests of a project",
+      "measured": "hardly better than counting the lines that ran",
+      "plan": {
+        "left_out": "the number does not say enough"
+      },
+      "searches": [
+        "mutation testing measures strength of evidence for an AI agent's patch verification mutate the fix arXiv 2026",
+        "mutation testing product for AI generated code pull request \"mutation score\" of changed lines agent verifies tests would catch wrong fix tool 2026"
+      ],
+      "sources": [
+        {
+          "url": "https://arxiv.org/abs/2501.12862",
+          "read": "2026-12-26",
+          "says": "abstract: planted faults guide the writing of tests at Meta"
+        },
+        {
+          "url": "https://arxiv.org/abs/2603.00520",
+          "read": "2026-12-26",
+          "says": "abstract: variants of patches show weak tests"
+        }
+      ]
+    },
+    {
+      "id": "replay",
+      "name": "Which step of the session went wrong?",
+      "on_paper": "repeat a run with one step changed (2026, open source)",
+      "nearest": "an open-source research tool",
+      "measured": "no",
+      "plan": {
+        "left_out": "needs many runs of a session, and one takes minutes to hours with a local model; going back a step (#185) helps sooner"
+      },
+      "searches": [
+        "deterministic replay of LLM agent session counterfactual replay change one step what would have happened time-travel debugging agents 2026"
+      ],
+      "sources": [
+        {
+          "url": "https://arxiv.org/abs/2606.08275",
+          "read": "2026-12-26",
+          "says": "abstract: re-executes the run after a changed step and compares outcomes"
+        }
+      ]
+    }
+  ]
+}
