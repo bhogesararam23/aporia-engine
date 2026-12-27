@@ -242,17 +242,18 @@ theorem sweep_sound {s : Step} {g : List Iv → Bool} {i low : ℕ} {P Q : (ℕ 
       exact ⟨fun r hr => absurd hr (Nat.not_lt_zero r), hg inside hq h.1⟩
     · have hm : m ≠ 0 := by omega
       rw [ite_eq_right hm] at h
+      have h := h.2
       split at h
       · rename_i c hc
         have r := s.run_sound hv hc
-        have k' := ih r.2 (hs v hq) e (by omega) h.2
+        have k' := ih r.2 (hs v hq) e (by omega) h
         have e' : n - k = (n - (k + 1)) + 1 := by omega
         rw [e']
         refine ⟨fun round hr => ?_, by rw [Function.iterate_succ_apply]; exact k'.2⟩
         cases round with
         | zero => exact r.1
         | succ round => rw [Function.iterate_succ_apply]; exact k'.1 round (by omega)
-      · cases h.2
+      · cases h
 
 /-- A loop whose number of rounds is a whole input that is not the same on all of the box: the input, one round, the
 least and the largest number. -/
