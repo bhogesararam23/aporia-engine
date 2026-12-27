@@ -4,9 +4,9 @@
 //! and for a program. A rule is judged in the two readings of the model, because they can differ and a
 //! reader who is told only one of them would not know.
 
-use crate::certificate;
 use crate::refuse::unknown_flag;
 use crate::run::{Exit, Loaded, compile_model, load_model};
+use crate::{certificate, lean};
 use aporia_ir::Model;
 use aporia_proof::{
     Interval, LIBRARY_ULPS, Limits, Method, Part, Proof, Reading, applies, largest_rounding_error,
@@ -17,7 +17,7 @@ use std::fmt::Write as _;
 use std::io::{Read, Write};
 use std::path::Path;
 
-const FLAGS: &str = "--reading --boxes --certificate --json";
+const FLAGS: &str = "--reading --boxes --certificate --lean --json";
 
 /// Boxes looked at for the bound of the rounding errors.
 const ERROR_BOXES: usize = 200;
@@ -30,6 +30,7 @@ struct Args {
     readings: Vec<Reading>,
     limits: Limits,
     certificate: Option<String>,
+    lean: Option<String>,
     json: bool,
 }
 
@@ -39,6 +40,7 @@ fn parse(flags: &[String]) -> Result<Args, String> {
         readings: vec![Reading::Exact, Reading::Computed],
         limits: Limits::default(),
         certificate: None,
+        lean: None,
         json: false,
     };
     let mut rest = flags.iter();
@@ -66,6 +68,10 @@ fn parse(flags: &[String]) -> Result<Args, String> {
                         .clone(),
                 );
             }
+            "--lean" => {
+                let file = rest.next().filter(|f| !f.starts_with('-'));
+                args.lean = Some(file.ok_or("--lean needs the name of a new file")?.clone());
+            }
             "-" if args.path.is_empty() => args.path = "-".to_string(),
             other if other.starts_with('-') => return Err(unknown_flag(other, FLAGS)),
             other if args.path.is_empty() => args.path = other.to_string(),
@@ -75,10 +81,17 @@ fn parse(flags: &[String]) -> Result<Args, String> {
     if args.path.is_empty() {
         return Err("prove needs a model file, e.g. aporia prove model.ap".to_string());
     }
-    if args.certificate.is_some() && !args.readings.contains(&Reading::Exact) {
-        return Err(
-            "a certificate is about the real numbers, so --reading binary64 has none".to_string(),
-        );
+    if !args.readings.contains(&Reading::Exact) {
+        for (asked, what) in [
+            (args.certificate.is_some(), "a certificate"),
+            (args.lean.is_some(), "a text in Lean"),
+        ] {
+            if asked {
+                return Err(format!(
+                    "{what} is about the real numbers, so --reading binary64 has none"
+                ));
+            }
+        }
     }
     Ok(args)
 }
@@ -151,6 +164,23 @@ pub fn command(flags: &[String], out: &mut dyn Write, err: &mut dyn Write) -> Ex
         let _ = writeln!(err, "aporia: {message}");
         return Exit::Input;
     }
+    if let Some(file) = &args.lean {
+        let saved = lean::write(&loaded, &proofs).and_then(|w| save(file, &w.text).map(|()| w));
+        match saved {
+            Ok(w) => {
+                let _ = writeln!(
+                    err,
+                    "{file}: {} in Lean, with {} for its checker to confirm",
+                    counted(w.rules, "rule"),
+                    counted(w.theorems, "theorem")
+                );
+            }
+            Err(message) => {
+                let _ = writeln!(err, "aporia: {message}");
+                return Exit::Input;
+            }
+        }
+    }
     let text = if args.json {
         json(&loaded, &proofs, &errors).to_pretty()
     } else {
@@ -163,12 +193,16 @@ pub fn command(flags: &[String], out: &mut dyn Write, err: &mut dyn Write) -> Ex
     verdict(&proofs)
 }
 
+fn counted(n: usize, what: &str) -> String {
+    format!("{n} {what}{}", if n == 1 { "" } else { "s" })
+}
+
 /// Write a new file. One that is there may be somebody's proof of something else.
 fn save(file: &str, text: &str) -> Result<(), String> {
-    let mut to = std::fs::File::create_new(file)
-        .map_err(|e| format!("the certificate {file} was not written: {e}"))?;
+    let mut to =
+        std::fs::File::create_new(file).map_err(|e| format!("{file} was not written: {e}"))?;
     to.write_all(text.as_bytes())
-        .map_err(|e| format!("the certificate {file} was not written: {e}"))
+        .map_err(|e| format!("{file} was not written: {e}"))
 }
 
 /// `Clean` only when every rule is proven everywhere in every reading that was asked for.
