@@ -289,6 +289,7 @@ impl Evaluator<'_> {
                 Dd::from_f64(v)
             }
             Builtin::Lerp => args[0].add(args[1].sub(args[0]).mul(args[2])),
+            Builtin::ModPow => Dd::from_f64(modular_power(f[0], f[1], f[2])),
         }
     }
 
@@ -347,6 +348,28 @@ fn lit(l: Lit) -> f64 {
             }
         }
     }
+}
+
+/// `a^n mod m` for whole numbers up to 2^53, or NaN. From the highest binary digit of the exponent down,
+/// where the interpreter goes from the lowest up, so the two are not one calculation done twice.
+fn modular_power(a: f64, n: f64, m: f64) -> f64 {
+    let whole = |v: f64| v.fract() == 0.0 && v.abs() <= 9_007_199_254_740_992.0;
+    if !(whole(a) && whole(n) && whole(m)) || n < 0.0 || m < 1.0 {
+        return f64::NAN;
+    }
+    let (n, m) = (n as u64, m as i128);
+    let a = (a as i128).rem_euclid(m);
+    let out = (0..u64::BITS - n.leading_zeros())
+        .rev()
+        .fold(1 % m, |rest, bit| {
+            let square = rest * rest % m;
+            if n >> bit & 1 == 1 {
+                square * a % m
+            } else {
+                square
+            }
+        });
+    out as f64
 }
 
 #[cfg(test)]

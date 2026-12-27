@@ -86,7 +86,7 @@
       "name": "Gauss's sum of the first n whole numbers",
       "says": "1 + 2 + … + n is n(n + 1)/2",
       "holds": 1,
-      "why": "every input"
+      "why": "every input, and by induction every n"
     },
     {
       "id": "euler-prime-polynomial",
@@ -123,6 +123,23 @@
       "why": "every input"
     },
     {
+      "id": "fermat-little-theorem-40-digits",
+      "field": "Number theory",
+      "name": "Fermat's little theorem for a prime of 40 digits",
+      "says": "a^(p - 1) leaves the remainder 1 when it is divided by the prime p = 10³⁹ + 3, for a from 2 to 60",
+      "holds": 1,
+      "why": "every input",
+      "note": "in the real numbers; binary64 cannot hold the prime"
+    },
+    {
+      "id": "nicomachus-theorem",
+      "field": "Number theory",
+      "name": "Nicomachus' theorem",
+      "says": "the first n cubes add up to the square of what the first n numbers add up to",
+      "holds": 1,
+      "why": "every input, and by induction every n"
+    },
+    {
       "id": "quadratic-discriminant",
       "field": "Algebra",
       "name": "The discriminant of a quadratic equation",
@@ -137,6 +154,22 @@
       "says": "x³ + px + q = 0 has three real solutions exactly when -4p³ - 27q² is not negative",
       "holds": 0.4,
       "why": "the area is 24/5 of the 12 square units"
+    },
+    {
+      "id": "motzkin-polynomial",
+      "field": "Algebra",
+      "name": "Motzkin's polynomial",
+      "says": "x⁴y² + x²y⁴ - 3x²y² + 1 is never negative, although it is no sum of squares of polynomials",
+      "holds": 1,
+      "why": "every input"
+    },
+    {
+      "id": "cubic-three-solutions",
+      "field": "Algebra",
+      "name": "The number of real roots of a cubic",
+      "says": "x³ + px + q = 0 has three different real solutions exactly when -4p³ - 27q² is positive",
+      "holds": 0.4,
+      "why": "the same share as for the discriminant, counted on the equation itself"
     },
     {
       "id": "sylvester-criterion",
@@ -169,8 +202,7 @@
       "name": "Bernoulli's inequality",
       "says": "(1 + x)ⁿ is at least 1 + nx for every x of at least -1 and every whole n of at least 1",
       "holds": 1,
-      "why": "every input",
-      "note": "with a margin of 10⁻⁶, because both sides are equal at x = 0"
+      "why": "every input, and by induction every n"
     },
     {
       "id": "jordan-inequality",
@@ -186,8 +218,23 @@
       "name": "Young's inequality for products",
       "says": "ab is at most a³/3 + b^(3/2)/(3/2)",
       "holds": 1,
-      "why": "every input",
-      "note": "with a margin of 10⁻³, because both sides are equal along b = a²"
+      "why": "every input"
+    },
+    {
+      "id": "inequality-of-means",
+      "field": "Inequalities",
+      "name": "The inequality of the arithmetic and the geometric mean",
+      "says": "x³ + y³ + z³ is at least 3xyz",
+      "holds": 1,
+      "why": "every input, by a sum of squares"
+    },
+    {
+      "id": "cauchy-schwarz-inequality",
+      "field": "Inequalities",
+      "name": "The Cauchy–Schwarz inequality",
+      "says": "the square of a·c + b·d is at most (a² + b²)(c² + d²)",
+      "holds": 1,
+      "why": "every input: the difference is (ad - bc)²"
     },
     {
       "id": "taylor-lagrange",
@@ -203,8 +250,16 @@
       "name": "The tangent line of the logarithm",
       "says": "ln(1 + x) is at most x",
       "holds": 1,
-      "why": "every input",
-      "note": "with a margin of 10⁻⁹, because both sides are equal at x = 0"
+      "why": "every input"
+    },
+    {
+      "id": "geometric-series",
+      "field": "Real analysis",
+      "name": "The geometric series",
+      "says": "1 + r + r² + … + rⁿ⁻¹ is (1 - rⁿ)/(1 - r)",
+      "holds": 1,
+      "why": "every input, and by induction every n",
+      "note": "to within 10⁻¹², because the machine rounds"
     },
     {
       "id": "basel-problem",
@@ -280,6 +335,14 @@
       "binary64": 0.8507462686567164
     },
     {
+      "id": "cassini-identity",
+      "field": "Combinatorics",
+      "name": "Cassini's identity for the Fibonacci numbers",
+      "says": "F(n + 1)² - F(n + 1)·F(n) - F(n)² is 1 and -1 in turn",
+      "holds": 1,
+      "why": "every input, and by induction every n"
+    },
+    {
       "id": "euler-planar-graphs",
       "field": "Graph theory",
       "name": "Euler's formula for planar graphs",
@@ -318,8 +381,7 @@
       "name": "Samuelson's inequality",
       "says": "no value lies more than √(n - 1) standard deviations from the mean, here for three values",
       "holds": 1,
-      "why": "every input",
-      "note": "with a margin of 0.02, because both sides are equal where x = y"
+      "why": "every input"
     },
     {
       "id": "gradient-descent-step",
@@ -412,6 +474,14 @@
       "note": "ax³ + bx² + cx over [-1, 1], whose integral is 2b/3"
     },
     {
+      "id": "euler-method-error",
+      "field": "Numerical analysis",
+      "name": "The global error of Euler's method",
+      "says": "after n steps of the length 1/n, Euler's method for u' = -u misses e⁻¹ by at most 1/(2n)",
+      "holds": 1,
+      "why": "every input; against the equation itself, and not against a finer step"
+    },
+    {
       "id": "repeated-prisoners-dilemma",
       "field": "Game theory",
       "name": "Cooperation in the repeated prisoner's dilemma",
@@ -442,8 +512,7 @@
       "name": "Shannon's entropy of a coin",
       "says": "it is never more than one bit",
       "holds": 1,
-      "why": "every input",
-      "note": "with a margin of 10⁻⁶, because a fair coin has exactly one bit"
+      "why": "every input"
     },
     {
       "id": "hamming-bound",
@@ -509,8 +578,7 @@
       "name": "Galileo's parabola of a projectile",
       "says": "the range is v² sin 2θ/g, and no angle beats 45°",
       "holds": 1,
-      "why": "every input",
-      "note": "with a margin of one part in 1000, because 45° reaches it"
+      "why": "every input"
     },
     {
       "id": "coulomb-friction",
@@ -527,7 +595,16 @@
       "says": "two bodies that keep their momentum and their energy leave with the speeds of Huygens' formulas",
       "holds": 1,
       "why": "every input",
-      "note": "to within 1%, which is what the enclosure can show"
+      "note": "to within one part in 10¹², because the machine rounds"
+    },
+    {
+      "id": "pendulum-period",
+      "field": "Classical mechanics",
+      "name": "The period of a pendulum",
+      "says": "let go at 90°, a pendulum of 1 m reaches its lowest point after 0.5921 s, 18% later than a small swing would",
+      "holds": 0.460307933,
+      "why": "0.5921 s is K(sin 45°)·√(l/g), with the complete elliptic integral K = 1.854075",
+      "known_to": 1e-06
     },
     {
       "id": "escape-velocity",
@@ -541,7 +618,7 @@
       "id": "kepler-equation",
       "field": "Gravitation",
       "name": "Kepler's equation",
-      "says": "M = E - e·sin E has exactly one solution on every ellipse: its slope 1 - e·cos E is positive",
+      "says": "M = E - e·sin E has exactly one solution E for every mean anomaly M and every ellipse",
       "holds": 1,
       "why": "every input"
     },
@@ -724,6 +801,14 @@
       "why": "an absorbance of 1"
     },
     {
+      "id": "ostwald-dilution",
+      "field": "Chemistry",
+      "name": "Ostwald's dilution law",
+      "says": "a weak acid in water dissociates to one degree and to no other: K = cα²/(1 - α) has one solution α",
+      "holds": 1,
+      "why": "every input"
+    },
+    {
       "id": "michaelis-menten",
       "field": "Biochemistry",
       "name": "The Michaelis–Menten equation",
@@ -737,8 +822,7 @@
       "name": "The Hardy–Weinberg law",
       "says": "never more than half of a population carries two different versions of a gene",
       "holds": 1,
-      "why": "every input",
-      "note": "with a margin of 10⁻⁷, because p = 1/2 reaches it"
+      "why": "every input"
     },
     {
       "id": "logistic-growth",
@@ -747,6 +831,14 @@
       "says": "a population below what its habitat carries never grows past it in small steps",
       "holds": 1,
       "why": "every input"
+    },
+    {
+      "id": "lotka-volterra",
+      "field": "Ecology",
+      "name": "The cycles of Lotka and Volterra",
+      "says": "x - ln x + y - ln y does not change while hunters y and prey x follow their equations",
+      "holds": 1,
+      "why": "every input, to within 10⁻⁴"
     },
     {
       "id": "herd-immunity",

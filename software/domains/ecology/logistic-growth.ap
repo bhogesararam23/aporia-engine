@@ -6,5 +6,5 @@ model logistic_growth "Verhulst's logistic growth: a population below what its h
     advance n = n + rate * n * (1 - n)
   }
   let last = n
-  require last <= 1.000001
+  require last <= 1
 }

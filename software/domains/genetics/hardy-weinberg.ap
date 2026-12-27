@@ -1,5 +1,5 @@
 model hardy_weinberg "The Hardy–Weinberg law: never more than half of a population carries two different versions of a gene" {
   input p in [0, 1]
   let mixed = 2 * p * (1 - p)
-  require mixed <= 0.5000001
+  require mixed <= 0.5
 }

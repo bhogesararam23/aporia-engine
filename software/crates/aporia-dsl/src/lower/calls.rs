@@ -267,6 +267,25 @@ impl Binder {
                     unit: u,
                 })
             }
+            "mod_pow" => {
+                if a.iter()
+                    .any(|v| v.num != NumType::I64 || !v.unit.is_dimensionless())
+                {
+                    self.error("`mod_pow` takes three whole numbers", span);
+                    return None;
+                }
+                let args = a.iter().map(|v| v.value).collect();
+                let ty = Ty {
+                    num: NumType::I64,
+                    dim: dimensionless_out.dim,
+                };
+                let builtin = Builtin::ModPow;
+                Some(Bound {
+                    value: self.emit(ty, InstrKind::Call { builtin, args }),
+                    num: NumType::I64,
+                    unit: dimensionless_out,
+                })
+            }
             "finite" => {
                 if !a[0].num.is_float() {
                     self.error("`finite` applies to a measured quantity", span);

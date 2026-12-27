@@ -182,6 +182,12 @@ pub const FUNCS: &[Func] = &[
         constant: true,
         predicate: false,
     },
+    Func {
+        name: "mod_pow",
+        arity: 3,
+        constant: false,
+        predicate: false,
+    },
     // `fma` is in the vocabulary because a fused multiply-add is an independent numerical path,
     // not just a faster one: writing `fma(a, b, c)` next to `a*b + c` gives APORIA two ways to get
     // the same answer and therefore something to compare.

@@ -6,12 +6,16 @@
 //! with the reason, and never a guess.
 
 use crate::elementary;
+use crate::flow;
 use crate::gradient::{self, Gradient};
 use crate::interval::{Interval, Reading};
 use crate::polynomial::Polynomial;
+use crate::rounding::{self, Rounded, Rounding};
+use crate::series::{Node, System};
 use crate::value::{Arithmetic, Defined, Value, is_finite};
 use aporia_ir::{
-    Binop, BlockId, CmpOp, ConstraintKind, Id, Instr, InstrKind, Lit, Model, NumType, Operand, Unop,
+    Binop, BlockId, CmpOp, ConstraintKind, Id, Instr, InstrKind, Lit, Meaning, Model, NumType,
+    Operand, SlotId, Unop,
 };
 use std::collections::{BTreeSet, HashMap};
 use std::rc::Rc;
@@ -31,6 +35,7 @@ pub const EXTERNAL: &str = "a value comes from a program, so there is no arithme
 pub const SINGLE: &str = "a value is in binary32, which is not supported yet";
 pub const PASSES: &str = "how often a loop runs depends on an input that was not narrowed down";
 pub const STEPS: &str = "the model takes more steps than one evaluation may";
+pub const FLOW: &str = "the solution of a differential equation was not enclosed on so wide a box";
 pub const WHOLE: &str = "a whole number is divided, or grows beyond 2^53";
 
 #[derive(Clone, Debug)]
@@ -45,6 +50,8 @@ struct Dual {
     product: Option<Rc<Product>>,
     /// The value in terms of others, for the real numbers.
     polynomial: Option<Rc<Polynomial>>,
+    /// What the machine has in its place, when that is followed as well.
+    rounded: Option<Rc<Rounded>>,
 }
 
 /// `of * by`, kept so that `e - k * e * dt` can be read as `e * (1 - k * dt)`.
@@ -63,6 +70,7 @@ impl Dual {
             identity: 0,
             product: None,
             polynomial: None,
+            rounded: None,
         }
     }
 }
@@ -76,9 +84,20 @@ pub struct Judged {
     /// The left side minus the right side, for the rules that compare: its enclosure and its
     /// derivatives.
     pub difference: Option<(Interval, Vec<Interval>)>,
+    /// How far the same difference can be from that when the machine calculates it.
+    pub off: Option<f64>,
     pub reasons: BTreeSet<&'static str>,
     pub assumed_library: bool,
     pub steps: u64,
+}
+
+/// What is followed besides the values.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Follow {
+    Values,
+    Derivatives,
+    /// The derivatives, and how far the machine is from the real number.
+    Rounding,
 }
 
 /// Evaluate `model` on `inputs` and judge its rule number `rule`.
@@ -89,30 +108,76 @@ pub fn judge(
     inputs: &[Interval],
     reading: Reading,
     most_steps: u64,
-    derivatives: bool,
+    follow: Follow,
 ) -> Judged {
-    let mut machine = Machine {
-        model,
-        inputs,
-        directions: if derivatives { inputs.len() } else { 0 },
-        algebra: derivatives && reading == Reading::Exact,
-        environment: vec![None; model.instrs.len()],
-        slots: Vec::new(),
-        arithmetic: Arithmetic::new(reading),
-        steps: 0,
-        identities: 0,
-        origins: HashMap::new(),
-        variables: HashMap::new(),
-        most_steps,
-        lost: false,
-        reasons: BTreeSet::new(),
-    };
-    for slot in &model.slots {
-        let start = machine.operand(&slot.init);
-        machine.slots.push(start);
-    }
+    let mut machine = Machine::new(model, inputs, reading, most_steps, follow);
+    machine.start();
     machine.block(0);
     machine.conclude(rule)
+}
+
+/// The left side of an equation minus its right side, for the inputs of a box and an unknown in `x`:
+/// what it can be, and its derivatives, the last one with respect to the unknown.
+pub fn residual(
+    model: &Model,
+    equation: &Meaning,
+    inputs: &[Interval],
+    x: Interval,
+    steps: &mut u64,
+) -> Option<(Interval, Vec<Interval>)> {
+    let Meaning::Equation {
+        body,
+        unknown,
+        residual,
+        ..
+    } = equation
+    else {
+        return None;
+    };
+    let most = 1_000_000;
+    let mut machine = Machine::new(model, inputs, Reading::Exact, most, Follow::Derivatives);
+    machine.directions += 1;
+    // Thousands of these are looked at, and following the polynomials as well rarely pays.
+    machine.algebra = false;
+    machine.start();
+    // The program up to the equation, which may use what was calculated there.
+    for id in &model.blocks[0].instrs {
+        if matches!(model.instrs[*id as usize].kind, InstrKind::For { body: b, .. } if b == *body) {
+            break;
+        }
+        machine.instruction(*id);
+    }
+    let mut slopes = vec![Interval::ZERO; machine.directions];
+    *slopes.last_mut()? = Interval::ONE;
+    machine.slots[*unknown as usize] = Dual {
+        value: Value::of(x),
+        gradient: Some(slopes),
+        // The numbers below this are taken by the inputs.
+        identity: u64::MAX - inputs.len() as u64,
+        ..Dual::unknown()
+    };
+    let out = machine.operand(residual);
+    *steps += machine.steps;
+    if machine.lost || out.value.defined != Defined::Everywhere {
+        return None;
+    }
+    Some((out.value.range, out.gradient?))
+}
+
+/// A system of differential equations while it is put together.
+struct Gather {
+    system: System,
+    /// Where an operand that was met before is.
+    known: Vec<(Operand, usize)>,
+    /// What the given quantities of the system are in the program, the states first.
+    given: Vec<Operand>,
+}
+
+impl Gather {
+    fn add(&mut self, node: Node) -> usize {
+        self.system.nodes.push(node);
+        self.system.nodes.len() - 1
+    }
 }
 
 struct Machine<'a> {
@@ -125,6 +190,9 @@ struct Machine<'a> {
     environment: Vec<Option<Dual>>,
     slots: Vec<Dual>,
     arithmetic: Arithmetic,
+    rounding: Option<Rounding>,
+    /// The machine's number for each value that was made before, so that its error is one error.
+    known: HashMap<u64, Rc<Rounded>>,
     steps: u64,
     /// How many identities were given out.
     identities: u64,
@@ -137,20 +205,72 @@ struct Machine<'a> {
     reasons: BTreeSet<&'static str>,
 }
 
-impl Machine<'_> {
+impl<'a> Machine<'a> {
+    fn new(
+        model: &'a Model,
+        inputs: &'a [Interval],
+        reading: Reading,
+        most_steps: u64,
+        follow: Follow,
+    ) -> Self {
+        let derivatives = follow != Follow::Values;
+        Self {
+            model,
+            inputs,
+            directions: if derivatives { inputs.len() } else { 0 },
+            algebra: derivatives && reading == Reading::Exact,
+            environment: vec![None; model.instrs.len()],
+            slots: Vec::new(),
+            arithmetic: Arithmetic::new(reading),
+            rounding: (follow == Follow::Rounding).then(Rounding::new),
+            known: HashMap::new(),
+            steps: 0,
+            identities: 0,
+            origins: HashMap::new(),
+            variables: HashMap::new(),
+            most_steps,
+            lost: false,
+            reasons: BTreeSet::new(),
+        }
+    }
+
+    /// Give every slot its first value.
+    fn start(&mut self) {
+        for slot in &self.model.slots {
+            let start = self.operand(&slot.init);
+            self.slots.push(start);
+        }
+    }
+
     fn conclude(mut self, rule: usize) -> Judged {
         let (verdict, difference) = if self.lost {
             (None, None)
         } else {
             self.rule(rule)
         };
+        let off = if self.lost { None } else { self.off(rule) };
+        let library = self
+            .rounding
+            .as_ref()
+            .is_some_and(Rounding::assumed_library);
         Judged {
             verdict: if self.lost { None } else { verdict },
             difference,
+            off,
             reasons: self.reasons,
-            assumed_library: self.arithmetic.assumed_library,
+            assumed_library: self.arithmetic.assumed_library || library,
             steps: self.steps,
         }
+    }
+
+    /// How far the two sides of a rule can be off, taken together.
+    fn off(&mut self, rule: usize) -> Option<f64> {
+        self.rounding.as_ref()?;
+        let ConstraintKind::Cmp { lhs, rhs, .. } = &self.model.constraints[rule].kind else {
+            return None;
+        };
+        let (lhs, rhs) = (self.operand(lhs).rounded?, self.operand(rhs).rounded?);
+        Some(lhs.error.as_ref()?.minus(rhs.error.as_ref()?).size())
     }
 
     fn rule(&mut self, rule: usize) -> (Option<bool>, Option<(Interval, Vec<Interval>)>) {
@@ -224,8 +344,20 @@ impl Machine<'_> {
         let Some(instruction) = model.instrs.get(id as usize) else {
             return Dual::unknown();
         };
-        let out = match &instruction.kind {
+        let mut out = match &instruction.kind {
             InstrKind::For { trip, body } => {
+                match model.meaning(*body) {
+                    // This one only samples an equation, and has nothing for the rest of the program.
+                    Some(Meaning::Equation { .. }) => return Dual::unknown(),
+                    // In the real numbers the question is about the equation and not about the method.
+                    Some(Meaning::Flow {
+                        duration, rates, ..
+                    }) if self.arithmetic.reading == Reading::Exact => {
+                        self.flow(duration, rates);
+                        return Dual::unknown();
+                    }
+                    _ => {}
+                }
                 self.repeat(trip, *body);
                 return Dual::unknown();
             }
@@ -257,14 +389,74 @@ impl Machine<'_> {
                 self.stored(value, gradient, instruction, None)
             }
         };
+        if self.rounding.is_some() {
+            out.rounded = Some(self.rounded(instruction, &out));
+        }
         self.environment[id as usize] = Some(out.clone());
         out
+    }
+
+    /// What the machine has where the instruction gives `out`.
+    fn rounded(&mut self, instruction: &Instr, out: &Dual) -> Rc<Rounded> {
+        if out.identity != 0
+            && let Some(known) = self.known.get(&out.identity)
+        {
+            return known.clone();
+        }
+        let operands: Vec<Dual> = match &instruction.kind {
+            InstrKind::Bin { a, b, .. } => vec![self.operand(a), self.operand(b)],
+            InstrKind::Un { a, .. } => vec![self.operand(a)],
+            InstrKind::Call { args, .. } => args.iter().map(|a| self.operand(a)).collect(),
+            _ => Vec::new(),
+        };
+        let machine: Option<Vec<Rc<Rounded>>> =
+            operands.iter().map(|d| d.rounded.clone()).collect();
+        let (Some(rounding), Some(machine)) = (&mut self.rounding, machine) else {
+            return Rc::new(Rounded::unknown());
+        };
+        let both: Vec<rounding::Both<'_>> = operands
+            .iter()
+            .zip(&machine)
+            .map(|(d, m)| (&d.value, &**m))
+            .collect();
+        let exact = machine.iter().all(|m| {
+            m.error
+                .as_ref()
+                .is_some_and(|e| *e == rounding::Error::default())
+        });
+        let made = match (&instruction.kind, &both[..]) {
+            // Whole numbers are not rounded, and neither is a conversion that changes nothing.
+            _ if out.whole && exact => Rounded::exact(out.value),
+            _ if out.whole => Rounded::unknown(),
+            (
+                InstrKind::Un {
+                    op: Unop::Cast(NumType::F64),
+                    ..
+                },
+                _,
+            ) => (*machine[0]).clone(),
+            (InstrKind::Bin { op, .. }, [a, b]) => rounding.binary(*op, *a, *b, &out.value),
+            (InstrKind::Un { op, .. }, [a]) => rounding.unary(*op, *a, &out.value),
+            (InstrKind::Call { builtin, .. }, args) => rounding.call(*builtin, args, &out.value),
+            _ => Rounded::unknown(),
+        };
+        let made = Rc::new(made);
+        if out.identity != 0 && self.known.len() < MOST_ORIGINS {
+            self.known.insert(out.identity, made.clone());
+        }
+        made
     }
 
     fn repeat(&mut self, trip: &Operand, body: BlockId) {
         let passes = self.operand(trip).value;
         let first = passes.range.lo.trunc();
-        if passes.defined != Defined::Everywhere || first != passes.range.hi.trunc() {
+        // The machine has to go round as often.
+        let same = self.rounding.is_none()
+            || self.operand(trip).rounded.is_some_and(|r| {
+                let of = r.value.range.monotone(f64::trunc);
+                r.value.defined == Defined::Everywhere && of == Interval::point(first)
+            });
+        if !same || passes.defined != Defined::Everywhere || first != passes.range.hi.trunc() {
             self.lost = true;
             self.reasons.insert(PASSES);
             return;
@@ -274,6 +466,139 @@ impl Machine<'_> {
             self.block(body);
             done += 1.0;
         }
+    }
+
+    /// Put the solution of a differential equation into the slots it is about.
+    fn flow(&mut self, duration: &Operand, rates: &[(SlotId, Operand)]) {
+        let states: Vec<SlotId> = rates.iter().map(|(slot, _)| *slot).collect();
+        let mut gather = Gather {
+            system: System::default(),
+            known: Vec::new(),
+            given: states.iter().map(|s| Operand::Slot(*s)).collect(),
+        };
+        let end = self
+            .system(&mut gather, duration, rates)
+            .and_then(|()| self.followed(&gather));
+        if end.is_none() {
+            self.reasons.insert(FLOW);
+        }
+        for (at, slot) in states.iter().enumerate() {
+            let next = match &end {
+                Some(end) => {
+                    let slopes = end.slopes.get(at).cloned().unwrap_or_default();
+                    self.dual(Value::of(end.states[at]), Some(slopes), false, None)
+                }
+                None => Dual::unknown(),
+            };
+            self.slots[*slot as usize] = next;
+        }
+    }
+
+    fn system(
+        &mut self,
+        gather: &mut Gather,
+        duration: &Operand,
+        rates: &[(SlotId, Operand)],
+    ) -> Option<()> {
+        for (_, rate) in rates {
+            let rate = self.gather(gather, rate)?;
+            gather.system.rates.push(rate);
+        }
+        // Were it a state, it would change on the way.
+        if gather.given.contains(duration) {
+            return None;
+        }
+        gather.system.duration = self.gather(gather, duration)?;
+        Some(())
+    }
+
+    fn followed(&mut self, gather: &Gather) -> Option<flow::End> {
+        let given: Vec<Dual> = gather.given.iter().map(|o| self.operand(o)).collect();
+        let bounded = |d: &Dual| {
+            let slopes = d.gradient.as_ref();
+            d.value.defined == Defined::Everywhere
+                && d.value.range.is_bounded()
+                && slopes.is_some_and(|s| s.iter().all(Interval::is_bounded))
+        };
+        if !given.iter().all(bounded) {
+            return None;
+        }
+        let ranges: Vec<Interval> = given.iter().map(|d| d.value.range).collect();
+        let slopes = given.into_iter().filter_map(|d| d.gradient).collect();
+        let end = flow::follow(&gather.system, &ranges, &slopes)?;
+        self.steps += end.work;
+        Some(end)
+    }
+
+    /// The position of what an operand is in the system, with everything it is made from.
+    fn gather(&mut self, to: &mut Gather, operand: &Operand) -> Option<usize> {
+        if let Some((_, at)) = to.known.iter().find(|(o, _)| o == operand) {
+            return Some(*at);
+        }
+        let model = self.model;
+        let of_the_loop = |id: &Id| !model.blocks[0].instrs.contains(id);
+        let node = match operand {
+            Operand::Lit(literal) => Node::Number(Interval::point(literal.as_f64()?)),
+            Operand::Node(id) if of_the_loop(id) => match &model.instrs.get(*id as usize)?.kind {
+                InstrKind::Bin { op, a, b } => {
+                    let exponent = match b {
+                        Operand::Lit(v) if *op == Binop::Pow => v.as_f64(),
+                        _ => None,
+                    };
+                    let base = self.gather(to, a)?;
+                    match exponent {
+                        Some(n) if (1.0..=8.0).contains(&n) && n.fract() == 0.0 => {
+                            let mut power = base;
+                            for _ in 1..n as u32 {
+                                power = to.add(Node::Bin(Binop::Mul, power, base));
+                            }
+                            to.known.push((*operand, power));
+                            return Some(power);
+                        }
+                        Some(n) => Node::Power(base, n),
+                        None => {
+                            // A power that is calculated from literals, as in x^(3/2).
+                            let other = self.gather(to, b)?;
+                            match (op, &to.system.nodes[other]) {
+                                (Binop::Pow, Node::Number(v)) if v.is_point() => {
+                                    Node::Power(base, v.lo)
+                                }
+                                _ => Node::Bin(*op, base, other),
+                            }
+                        }
+                    }
+                }
+                InstrKind::Un {
+                    op: Unop::Cast(NumType::F64),
+                    a,
+                } => {
+                    let same = self.gather(to, a)?;
+                    to.known.push((*operand, same));
+                    return Some(same);
+                }
+                InstrKind::Un { op, a } => {
+                    let a = self.gather(to, a)?;
+                    Node::Un(*op, a)
+                }
+                _ => return None,
+            },
+            // A state of the flow, or something from before it.
+            _ => {
+                let known = to.given.iter().position(|o| o == operand);
+                let outside = self.operand(operand);
+                if known.is_none() && constant(&outside) {
+                    Node::Number(outside.value.range)
+                } else {
+                    Node::Given(known.unwrap_or_else(|| {
+                        to.given.push(*operand);
+                        to.given.len() - 1
+                    }))
+                }
+            }
+        };
+        let at = to.add(node);
+        to.known.push((*operand, at));
+        Some(at)
     }
 
     /// The number of a value (value numbering). The program is deterministic, so what was made from the
@@ -304,6 +629,7 @@ impl Machine<'_> {
             identity: self.identify(origin),
             product: None,
             polynomial: None,
+            rounded: None,
         }
     }
 
@@ -497,6 +823,7 @@ impl Machine<'_> {
             identity: 0,
             product: None,
             polynomial: None,
+            rounded: None,
         };
         let parts = |d: &Dual| match &d.product {
             Some(p) => vec![(d.clone(), one.clone()), (p.of.clone(), p.by.clone())],
@@ -591,6 +918,15 @@ impl Machine<'_> {
     }
 
     fn operand(&mut self, operand: &Operand) -> Dual {
+        let mut out = self.read(operand);
+        // The machine reads inputs and literals as they are.
+        if self.rounding.is_some() && matches!(operand, Operand::Lit(_) | Operand::Param(_)) {
+            out.rounded = Some(Rc::new(Rounded::exact(out.value)));
+        }
+        out
+    }
+
+    fn read(&mut self, operand: &Operand) -> Dual {
         match operand {
             Operand::Lit(Lit::F32(_)) => self.give_up(SINGLE),
             Operand::Lit(literal) => {
@@ -622,6 +958,7 @@ impl Machine<'_> {
                     identity: u64::MAX - i as u64,
                     product: None,
                     polynomial: None,
+                    rounded: None,
                 }
             }
             Operand::Slot(i) => self

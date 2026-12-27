@@ -7,7 +7,8 @@
 //! every backend may assume the verifier passed.
 
 use crate::ir::{
-    Binop, BlockId, Builtin, ConstraintKind, Domain, Id, Instr, InstrKind, Model, Operand, Unop,
+    Binop, BlockId, Builtin, ConstraintKind, Domain, Id, Instr, InstrKind, Meaning, Model, Operand,
+    Unop,
 };
 use std::fmt;
 
@@ -70,7 +71,71 @@ pub fn verify(model: &Model) -> Report {
     check_domains(model, &mut report);
     check_types(model, &mut report);
     check_declarations(model, &defs, &mut report);
+    check_meanings(model, &defs, &mut report);
     report
+}
+
+/// A meaning is believed by whoever proves something, so it may only name what is there.
+fn check_meanings(model: &Model, scope: &Scope, report: &mut Report) {
+    for meaning in &model.meanings {
+        let mut wrong = |what: &str| {
+            let message = format!("the meaning of block {} {what}", meaning.body());
+            report.errors.push(VerError::global(message));
+        };
+        let looped = scope.parent.get(meaning.body() as usize);
+        if looped != Some(&Some(0)) {
+            wrong("is not about a loop of the first block");
+        }
+        match meaning {
+            Meaning::Equation {
+                body,
+                unknown,
+                lo,
+                hi,
+                residual,
+                constraint,
+                ..
+            } => {
+                if *unknown as usize >= model.slots.len() {
+                    wrong("names a slot that does not exist");
+                }
+                if !(lo.is_finite() && hi.is_finite() && lo < hi) {
+                    wrong("has no range to look in");
+                }
+                if *constraint as usize >= model.constraints.len() {
+                    wrong("names a rule that does not exist");
+                }
+                if let Operand::Node(id) = residual
+                    && scope.def_block.get(*id as usize) != Some(body)
+                    && scope.def_block.get(*id as usize) != Some(&0)
+                {
+                    wrong("has a residual that its loop does not calculate");
+                }
+            }
+            Meaning::Flow {
+                body,
+                duration,
+                rates,
+            } => {
+                if let Operand::Node(id) = duration
+                    && scope.def_block.get(*id as usize) != Some(&0)
+                {
+                    wrong("has a duration that is not known before its loop");
+                }
+                for (slot, rate) in rates {
+                    if *slot as usize >= model.slots.len() {
+                        wrong("names a slot that does not exist");
+                    }
+                    if let Operand::Node(id) = rate
+                        && scope.def_block.get(*id as usize) != Some(body)
+                        && scope.def_block.get(*id as usize) != Some(&0)
+                    {
+                        wrong("has a rate that its loop does not calculate");
+                    }
+                }
+            }
+        }
+    }
 }
 
 /// Which block defines each instruction, and whether it is a loop body of another block.

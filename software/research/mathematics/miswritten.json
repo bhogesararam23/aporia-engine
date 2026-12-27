@@ -1,58 +1,54 @@
 {
- "possible": 1378,
- "tried": 1129,
- "laws": 92,
+ "possible": 1590,
+ "tried": 1317,
+ "laws": 104,
  "ends": {
-  "refused: units": 74,
-  "survived": 227,
-  "noticed": 822,
-  "refused: language": 6
+  "noticed": 984,
+  "survived": 251,
+  "refused: units": 82
  },
  "in laws that hold everywhere": {
-  "survived": 174,
-  "refused: units": 10,
-  "noticed": 310,
-  "refused: language": 5
+  "noticed": 459,
+  "survived": 195,
+  "refused: units": 14
  },
  "in laws with a border": {
-  "refused: units": 64,
-  "noticed": 512,
-  "survived": 53,
-  "refused: language": 1
+  "noticed": 525,
+  "survived": 56,
+  "refused: units": 68
  },
  "in laws that have units": {
-  "refused: units": 64,
-  "noticed": 227,
-  "survived": 28
+  "noticed": 240,
+  "refused: units": 73,
+  "survived": 30
  },
  "by kind": {
   "another name": {
-   "refused: units": 38,
-   "survived": 64,
-   "noticed": 214,
-   "refused: language": 6
+   "noticed": 276,
+   "refused: units": 45,
+   "survived": 68
   },
   "comparison": {
-   "noticed": 86,
-   "survived": 10
+   "survived": 13,
+   "noticed": 92
   },
   "exponent": {
-   "noticed": 15,
-   "refused: units": 8,
-   "survived": 2
+   "survived": 5,
+   "noticed": 30,
+   "refused: units": 8
   },
   "factor of two": {
-   "noticed": 239,
-   "survived": 74
+   "noticed": 266,
+   "survived": 68
   },
   "product for quotient": {
-   "survived": 40,
-   "refused: units": 28,
-   "noticed": 139
+   "noticed": 159,
+   "survived": 54,
+   "refused: units": 29
   },
   "sign": {
-   "noticed": 129,
-   "survived": 37
+   "survived": 43,
+   "noticed": 161
   }
  },
  "survivors": [
@@ -83,10 +79,6 @@
   {
    "law": "archimedes-pi",
    "kind": "product for quotient"
-  },
-  {
-   "law": "balmer-series",
-   "kind": "another name"
   },
   {
    "law": "balmer-series",
@@ -122,6 +114,10 @@
   },
   {
    "law": "bernoulli-inequality",
+   "kind": "another name"
+  },
+  {
+   "law": "bernoulli-inequality",
    "kind": "factor of two"
   },
   {
@@ -153,6 +149,30 @@
    "kind": "factor of two"
   },
   {
+   "law": "cassini-identity",
+   "kind": "comparison"
+  },
+  {
+   "law": "cauchy-schwarz-inequality",
+   "kind": "another name"
+  },
+  {
+   "law": "cauchy-schwarz-inequality",
+   "kind": "another name"
+  },
+  {
+   "law": "cauchy-schwarz-inequality",
+   "kind": "exponent"
+  },
+  {
+   "law": "cauchy-schwarz-inequality",
+   "kind": "product for quotient"
+  },
+  {
+   "law": "cauchy-schwarz-inequality",
+   "kind": "sign"
+  },
+  {
    "law": "collatz-conjecture",
    "kind": "another name"
   },
@@ -178,22 +198,6 @@
   },
   {
    "law": "collatz-conjecture",
-   "kind": "factor of two"
-  },
-  {
-   "law": "collatz-conjecture",
-   "kind": "factor of two"
-  },
-  {
-   "law": "collatz-conjecture",
-   "kind": "factor of two"
-  },
-  {
-   "law": "collatz-conjecture",
-   "kind": "factor of two"
-  },
-  {
-   "law": "collatz-conjecture",
    "kind": "product for quotient"
   },
   {
@@ -217,31 +221,75 @@
    "kind": "sign"
   },
   {
-   "law": "collatz-conjecture",
+   "law": "courant-friedrichs-lewy",
+   "kind": "factor of two"
+  },
+  {
+   "law": "courant-friedrichs-lewy",
+   "kind": "factor of two"
+  },
+  {
+   "law": "courant-friedrichs-lewy",
+   "kind": "product for quotient"
+  },
+  {
+   "law": "courant-friedrichs-lewy",
+   "kind": "product for quotient"
+  },
+  {
+   "law": "courant-friedrichs-lewy",
+   "kind": "product for quotient"
+  },
+  {
+   "law": "courant-friedrichs-lewy",
    "kind": "sign"
   },
   {
-   "law": "courant-friedrichs-lewy",
+   "law": "cubic-three-solutions",
+   "kind": "another name"
+  },
+  {
+   "law": "cubic-three-solutions",
+   "kind": "another name"
+  },
+  {
+   "law": "cubic-three-solutions",
+   "kind": "another name"
+  },
+  {
+   "law": "cubic-three-solutions",
+   "kind": "exponent"
+  },
+  {
+   "law": "cubic-three-solutions",
+   "kind": "exponent"
+  },
+  {
+   "law": "cubic-three-solutions",
    "kind": "factor of two"
   },
   {
-   "law": "courant-friedrichs-lewy",
+   "law": "cubic-three-solutions",
    "kind": "factor of two"
   },
   {
-   "law": "courant-friedrichs-lewy",
+   "law": "cubic-three-solutions",
    "kind": "product for quotient"
   },
   {
-   "law": "courant-friedrichs-lewy",
+   "law": "cubic-three-solutions",
    "kind": "product for quotient"
   },
   {
-   "law": "courant-friedrichs-lewy",
+   "law": "cubic-three-solutions",
    "kind": "product for quotient"
   },
   {
-   "law": "courant-friedrichs-lewy",
+   "law": "cubic-three-solutions",
+   "kind": "sign"
+  },
+  {
+   "law": "cubic-three-solutions",
    "kind": "sign"
   },
   {
@@ -265,12 +313,24 @@
    "kind": "factor of two"
   },
   {
-   "law": "euler-buckling",
+   "law": "euler-method-error",
    "kind": "another name"
   },
   {
-   "law": "euler-prime-polynomial",
+   "law": "euler-method-error",
+   "kind": "another name"
+  },
+  {
+   "law": "euler-method-error",
    "kind": "factor of two"
+  },
+  {
+   "law": "euler-method-error",
+   "kind": "product for quotient"
+  },
+  {
+   "law": "euler-method-error",
+   "kind": "product for quotient"
   },
   {
    "law": "euler-prime-polynomial",
@@ -333,12 +393,12 @@
    "kind": "comparison"
   },
   {
-   "law": "fermat-pseudoprimes",
-   "kind": "another name"
+   "law": "fermat-little-theorem-40-digits",
+   "kind": "comparison"
   },
   {
    "law": "fermat-pseudoprimes",
-   "kind": "factor of two"
+   "kind": "another name"
   },
   {
    "law": "fermat-pseudoprimes",
@@ -379,6 +439,10 @@
   {
    "law": "gauss-sum",
    "kind": "comparison"
+  },
+  {
+   "law": "geometric-series",
+   "kind": "factor of two"
   },
   {
    "law": "gershgorin-circles",
@@ -485,8 +549,12 @@
    "kind": "sign"
   },
   {
-   "law": "inverse-square-dose",
+   "law": "inequality-of-means",
    "kind": "another name"
+  },
+  {
+   "law": "inequality-of-means",
+   "kind": "sign"
   },
   {
    "law": "isoperimetric-inequality",
@@ -530,15 +598,23 @@
   },
   {
    "law": "kepler-equation",
+   "kind": "another name"
+  },
+  {
+   "law": "kepler-equation",
    "kind": "factor of two"
+  },
+  {
+   "law": "kepler-equation",
+   "kind": "product for quotient"
   },
   {
    "law": "kepler-equation",
    "kind": "sign"
   },
   {
-   "law": "kepler-third-law",
-   "kind": "another name"
+   "law": "kepler-equation",
+   "kind": "sign"
   },
   {
    "law": "largest-exact-whole-number",
@@ -593,10 +669,6 @@
    "kind": "sign"
   },
   {
-   "law": "logarithm-tangent",
-   "kind": "factor of two"
-  },
-  {
    "law": "logistic-growth",
    "kind": "another name"
   },
@@ -618,10 +690,26 @@
   },
   {
    "law": "logistic-growth",
+   "kind": "sign"
+  },
+  {
+   "law": "lotka-volterra",
+   "kind": "another name"
+  },
+  {
+   "law": "lotka-volterra",
    "kind": "factor of two"
   },
   {
-   "law": "logistic-growth",
+   "law": "lotka-volterra",
+   "kind": "product for quotient"
+  },
+  {
+   "law": "lotka-volterra",
+   "kind": "product for quotient"
+  },
+  {
+   "law": "lotka-volterra",
    "kind": "sign"
   },
   {
@@ -653,6 +741,14 @@
    "kind": "sign"
   },
   {
+   "law": "motzkin-polynomial",
+   "kind": "factor of two"
+  },
+  {
+   "law": "motzkin-polynomial",
+   "kind": "sign"
+  },
+  {
    "law": "nernst-equation",
    "kind": "sign"
   },
@@ -661,8 +757,8 @@
    "kind": "factor of two"
   },
   {
-   "law": "newton-raphson-square-root",
-   "kind": "factor of two"
+   "law": "nicomachus-theorem",
+   "kind": "comparison"
   },
   {
    "law": "nyquist-shannon",
@@ -671,6 +767,30 @@
   {
    "law": "nyquist-shannon",
    "kind": "sign"
+  },
+  {
+   "law": "ostwald-dilution",
+   "kind": "another name"
+  },
+  {
+   "law": "ostwald-dilution",
+   "kind": "product for quotient"
+  },
+  {
+   "law": "ostwald-dilution",
+   "kind": "product for quotient"
+  },
+  {
+   "law": "ostwald-dilution",
+   "kind": "product for quotient"
+  },
+  {
+   "law": "ostwald-dilution",
+   "kind": "product for quotient"
+  },
+  {
+   "law": "pendulum-period",
+   "kind": "product for quotient"
   },
   {
    "law": "price-elasticity",
@@ -690,19 +810,7 @@
   },
   {
    "law": "projectile-range",
-   "kind": "factor of two"
-  },
-  {
-   "law": "projectile-range",
    "kind": "product for quotient"
-  },
-  {
-   "law": "rayleigh-criterion",
-   "kind": "another name"
-  },
-  {
-   "law": "repeated-prisoners-dilemma",
-   "kind": "another name"
   },
   {
    "law": "repeated-prisoners-dilemma",
@@ -762,10 +870,6 @@
   },
   {
    "law": "samuelson-inequality",
-   "kind": "factor of two"
-  },
-  {
-   "law": "samuelson-inequality",
    "kind": "product for quotient"
   },
   {
@@ -821,10 +925,6 @@
    "kind": "sign"
   },
   {
-   "law": "skin-effect",
-   "kind": "another name"
-  },
-  {
    "law": "softmax-overflow",
    "kind": "another name"
   },
@@ -843,10 +943,6 @@
   {
    "law": "softmax-overflow",
    "kind": "sign"
-  },
-  {
-   "law": "stefan-boltzmann",
-   "kind": "another name"
   },
   {
    "law": "stirling-robbins",
@@ -947,10 +1043,6 @@
   {
    "law": "young-inequality",
    "kind": "another name"
-  },
-  {
-   "law": "young-inequality",
-   "kind": "factor of two"
   },
   {
    "law": "young-inequality",

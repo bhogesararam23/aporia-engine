@@ -9,7 +9,7 @@
 use crate::dim::{Dimension, NumType, Ty};
 use crate::ir::{
     Block, BlockId, Builtin, CmpOp, Constraint, ConstraintId, ConstraintKind, Direction, Domain,
-    Instr, InstrKind, Lit, Model, Operand, Origin, Output, Param, Relation, RelationId,
+    Instr, InstrKind, Lit, Meaning, Model, Operand, Origin, Output, Param, Relation, RelationId,
     RelationKind, Slot, Trace, Unop,
 };
 use std::fmt::Write as _;
@@ -373,7 +373,72 @@ pub fn to_text(model: &Model) -> String {
             }
         }
     }
+    for m in &model.meanings {
+        match m {
+            Meaning::Equation {
+                body,
+                unknown,
+                lo,
+                hi,
+                residual,
+                count,
+                constraint,
+            } => {
+                let _ = writeln!(
+                    s,
+                    "equation {body} s{unknown} {} {} {} {count} {constraint}",
+                    hexf(*lo),
+                    hexf(*hi),
+                    residual.to_canonical()
+                );
+            }
+            Meaning::Flow {
+                body,
+                duration,
+                rates,
+            } => {
+                let _ = write!(s, "flow {body} {}", duration.to_canonical());
+                for (slot, rate) in rates {
+                    let _ = write!(s, " s{slot} {}", rate.to_canonical());
+                }
+                s.push('\n');
+            }
+        }
+    }
     s
+}
+
+fn parse_equation(fs: &[String]) -> Option<Meaning> {
+    let [_, body, unknown, lo, hi, residual, count, constraint] = fs else {
+        return None;
+    };
+    Some(Meaning::Equation {
+        body: body.parse().ok()?,
+        unknown: unknown.strip_prefix('s')?.parse().ok()?,
+        lo: unhexf(lo).ok()?,
+        hi: unhexf(hi).ok()?,
+        residual: parse_operand(residual).ok()?,
+        count: count.parse().ok()?,
+        constraint: constraint.parse().ok()?,
+    })
+}
+
+fn parse_flow(fs: &[String]) -> Option<Meaning> {
+    let [_, body, duration, rates @ ..] = fs else {
+        return None;
+    };
+    let (pairs, []) = rates.as_chunks::<2>() else {
+        return None;
+    };
+    let rate = |[slot, rate]: &[String; 2]| {
+        let slot = slot.strip_prefix('s')?.parse().ok()?;
+        Some((slot, parse_operand(rate).ok()?))
+    };
+    Some(Meaning::Flow {
+        body: body.parse().ok()?,
+        duration: parse_operand(duration).ok()?,
+        rates: pairs.iter().map(rate).collect::<Option<_>>()?,
+    })
 }
 
 /// Parse canonical text back into a model.
@@ -707,6 +772,14 @@ pub fn from_text(text: &str) -> Result<Model, TextError> {
                     kind,
                     origin,
                 });
+            }
+            "equation" => {
+                let equation = parse_equation(&fs).ok_or_else(|| err(line, "bad equation"))?;
+                model.meanings.push(equation);
+            }
+            "flow" => {
+                let flow = parse_flow(&fs).ok_or_else(|| err(line, "bad flow"))?;
+                model.meanings.push(flow);
             }
             other => return Err(err(line, format!("unknown keyword `{other}`"))),
         }

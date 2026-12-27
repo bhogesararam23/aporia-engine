@@ -1,0 +1,12 @@
+model geometric_series "The geometric series: 1 + r + r² + … + rⁿ⁻¹ is (1 - rⁿ)/(1 - r)" {
+  input r in [0, 0.9]
+  input n : count in [0, 30]
+  state power = 1.0
+  state sum = 0.0
+  loop n {
+    advance sum = sum + power
+    advance power = power * r
+  }
+  let error = abs(sum * (1 - r) - (1 - power))
+  require error <= 1e-12
+}

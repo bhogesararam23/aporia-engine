@@ -6,5 +6,5 @@ model samuelson_inequality "Samuelson's inequality: no value lies more than √(
   let variance = ((x - mean) ^ 2 + (y - mean) ^ 2 + (z - mean) ^ 2) / 3
   let farthest = z - mean
   let gap = 2 * variance - farthest ^ 2
-  require gap >= -0.02
+  require gap >= 0
 }

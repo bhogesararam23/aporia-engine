@@ -14,8 +14,8 @@ aporia domains prove geometry        # decide a field again, here and now
   general: Fermat's little theorem is proven here for nine primes and 26 bases, not for all.
 - **A share** says how much of the range satisfies the rule, and why it is that much. Finding such a border is what the
   instrument is for.
-- **A margin** is given where both sides of a law are equal somewhere. Arithmetic with rounded numbers cannot settle an
-  equality of that kind; the [roadmap](roadmap.md) has what can.
+- **Both sides may be equal somewhere**, as in Bernoulli's inequality at x = 0. Those laws are proven by algebra and without a
+  margin ([how](instrument.md#proofs-instead-of-samples)).
 - Constants of nature that are not exact by definition carry their usual values, and the quantities are in SI units.
 
 These are textbook laws with known answers, and they were chosen so that the instrument can be checked by them. A new
@@ -23,7 +23,7 @@ law needs one file and one entry in [`software/domains/index.json`](../software/
 
 <!-- laws -->
 
-92 laws in 47 fields.
+104 laws in 47 fields.
 
 ## Mathematics
 
@@ -34,16 +34,23 @@ law needs one file and one entry in [`software/domains/index.json`](../software/
 | Number theory | [Fermat's primality test and its liars](../software/domains/number-theory/fermat-pseudoprimes.ap) | that 2^(n - 1) leaves the remainder 1 does not prove that n is prime | 99.67% of the inputs: it is wrong for 341, 561 among the 598 numbers (3, 5, 7 … up to 600, against trial division up to 25) |
 | Number theory | [The Collatz conjecture, for the first hundred numbers](../software/domains/number-theory/collatz-conjecture.ap) | halving an even number, and tripling an odd one and adding 1, reaches 1 within 118 steps | every input |
 | Number theory | [Fermat's little theorem](../software/domains/number-theory/fermat-little-theorem.ap) | a^p leaves the same remainder as a when it is divided by a prime p | every input |
+| Number theory | [Fermat's little theorem for a prime of 40 digits](../software/domains/number-theory/fermat-little-theorem-40-digits.ap) | a^(p - 1) leaves the remainder 1 when it is divided by the prime p = 10³⁹ + 3, for a from 2 to 60 | every input (in the real numbers; binary64 cannot hold the prime) |
+| Number theory | [Nicomachus' theorem](../software/domains/number-theory/nicomachus-theorem.ap) | the first n cubes add up to the square of what the first n numbers add up to | every input |
 | Algebra | [The discriminant of a quadratic equation](../software/domains/algebra/quadratic-discriminant.ap) | x² + bx + c = 0 has a real solution exactly when b² - 4c is not negative | 33.33% of the inputs: the area below c = b²/4 is 4/3 of the 4 square units |
 | Algebra | [Cardano's cubic and its discriminant](../software/domains/algebra/cubic-discriminant.ap) | x³ + px + q = 0 has three real solutions exactly when -4p³ - 27q² is not negative | 40.00% of the inputs: the area is 24/5 of the 12 square units |
+| Algebra | [Motzkin's polynomial](../software/domains/algebra/motzkin-polynomial.ap) | x⁴y² + x²y⁴ - 3x²y² + 1 is never negative, although it is no sum of squares of polynomials | every input |
+| Algebra | [The number of real roots of a cubic](../software/domains/algebra/cubic-three-solutions.ap) | x³ + px + q = 0 has three different real solutions exactly when -4p³ - 27q² is positive | 40.00% of the inputs: the same share as for the discriminant, counted on the equation itself |
 | Linear algebra | [Sylvester's criterion](../software/domains/linear-algebra/sylvester-criterion.ap) | a symmetric matrix with diagonal 2, d and side entry a is positive definite exactly when 2d - a² is positive | 66.67% of the inputs: the area above d = a²/2 |
 | Linear algebra | [Gershgorin's circle theorem](../software/domains/linear-algebra/gershgorin-circles.ap) | a matrix whose diagonal entries exceed the rest of their row is never singular | every input (for the symmetric matrix with diagonal d and side entries a, b and c) |
 | Linear algebra | [The spectral radius and Jacobi's iteration](../software/domains/linear-algebra/jacobi-iteration.ap) | Jacobi's method for the matrix with rows (1, a) and (b, 1), neither of them negative, converges exactly when ab is less than 1 | 59.66% of the inputs: the area below ab = 1 is 1 + ln 4 of 4 |
-| Inequalities | [Bernoulli's inequality](../software/domains/inequalities/bernoulli-inequality.ap) | (1 + x)ⁿ is at least 1 + nx for every x of at least -1 and every whole n of at least 1 | every input (with a margin of 10⁻⁶, because both sides are equal at x = 0) |
+| Inequalities | [Bernoulli's inequality](../software/domains/inequalities/bernoulli-inequality.ap) | (1 + x)ⁿ is at least 1 + nx for every x of at least -1 and every whole n of at least 1 | every input |
 | Inequalities | [Jordan's inequality](../software/domains/inequalities/jordan-inequality.ap) | sin x lies between 2x/π and x for x between 0 and π/2 | every input |
-| Inequalities | [Young's inequality for products](../software/domains/inequalities/young-inequality.ap) | ab is at most a³/3 + b^(3/2)/(3/2) | every input (with a margin of 10⁻³, because both sides are equal along b = a²) |
+| Inequalities | [Young's inequality for products](../software/domains/inequalities/young-inequality.ap) | ab is at most a³/3 + b^(3/2)/(3/2) | every input |
+| Inequalities | [The inequality of the arithmetic and the geometric mean](../software/domains/inequalities/inequality-of-means.ap) | x³ + y³ + z³ is at least 3xyz | every input |
+| Inequalities | [The Cauchy–Schwarz inequality](../software/domains/inequalities/cauchy-schwarz-inequality.ap) | the square of a·c + b·d is at most (a² + b²)(c² + d²) | every input |
 | Real analysis | [Taylor's theorem with Lagrange's remainder](../software/domains/real-analysis/taylor-lagrange.ap) | x - x³/6 differs from sin x by at most x⁵/120 | every input |
-| Real analysis | [The tangent line of the logarithm](../software/domains/real-analysis/logarithm-tangent.ap) | ln(1 + x) is at most x | every input (with a margin of 10⁻⁹, because both sides are equal at x = 0) |
+| Real analysis | [The tangent line of the logarithm](../software/domains/real-analysis/logarithm-tangent.ap) | ln(1 + x) is at most x | every input |
+| Real analysis | [The geometric series](../software/domains/real-analysis/geometric-series.ap) | 1 + r + r² + … + rⁿ⁻¹ is (1 - rⁿ)/(1 - r) | every input (to within 10⁻¹², because the machine rounds) |
 | Series | [Euler's sum of the inverse squares (the Basel problem)](../software/domains/series/basel-problem.ap) | 1 + 1/4 + 1/9 + … + 1/n² misses π²/6 by less than 1/n and by more than 1/(n + 1) | every input |
 | Series | [Leibniz's series for π and his test for alternating series](../software/domains/series/leibniz-series.ap) | the sum 1 - 1/3 + 1/5 - … after n terms misses π/4 by less than the next term | every input |
 | Series | [Euler's constant and the harmonic numbers](../software/domains/series/harmonic-numbers.ap) | 1 + 1/2 + … + 1/n - ln n lies between 0.5772 and 1 and never falls below Euler's constant | every input |
@@ -53,11 +60,12 @@ law needs one file and one entry in [`software/domains/index.json`](../software/
 | Geometry | [The five Platonic solids](../software/domains/geometry/platonic-solids.ap) | p-sided faces, q at a corner, close to a solid exactly when 1/p + 1/q is more than 1/2 | 13.89% of the inputs: five of the 36 pairs: {3,3}, {3,4}, {3,5}, {4,3} and {5,3} |
 | Combinatorics | [Stirling's formula with Robbins' bounds](../software/domains/combinatorics/stirling-robbins.ap) | ln n! lies between Stirling's value plus 1/(12n + 1) and plus 1/(12n) | every input |
 | Combinatorics | [The factorial](../software/domains/combinatorics/factorial-overflow.ap) | n! is finite for every n; in IEEE 754 binary64 it overflows from 171! on | every input; in binary64 85.07% |
+| Combinatorics | [Cassini's identity for the Fibonacci numbers](../software/domains/combinatorics/cassini-identity.ap) | F(n + 1)² - F(n + 1)·F(n) - F(n)² is 1 and -1 in turn | every input |
 | Graph theory | [Euler's formula for planar graphs](../software/domains/graph-theory/euler-planar-graphs.ap) | a complete graph with n corners can be drawn without crossings only when n(n - 1)/2 is at most 3n - 6 | 20.00% of the inputs: among 3 to 12 corners only 3 and 4 |
 | Probability | [The birthday problem](../software/domains/probability/birthday-problem.ap) | among 23 people it is more likely than not that two share a birthday | 56.00% of the inputs: from 23 on, which are 28 of the 50 numbers |
 | Probability | [Bayes' theorem and the base rate](../software/domains/probability/bayes-theorem.ap) | a positive result of a test that is right in 99% of the ill and 95% of the healthy means illness only when more than 4.8% are ill | 75.96% of the inputs: the change is at a prevalence of 5/104 |
 | Statistics | [Hoeffding's inequality](../software/domains/statistics/hoeffding-inequality.ap) | n observations between 0 and 1 give a mean within ε in 95% of cases when 2·exp(-2nε²) is at most 0.05 | 69.21% of the inputs: n has to be at least ln 40/(2ε²) |
-| Statistics | [Samuelson's inequality](../software/domains/statistics/samuelson-inequality.ap) | no value lies more than √(n - 1) standard deviations from the mean, here for three values | every input (with a margin of 0.02, because both sides are equal where x = y) |
+| Statistics | [Samuelson's inequality](../software/domains/statistics/samuelson-inequality.ap) | no value lies more than √(n - 1) standard deviations from the mean, here for three values | every input |
 | Optimisation | [The step limit of gradient descent](../software/domains/optimisation/gradient-descent-step.ap) | on a parabola of curvature L the method converges exactly when the step is below 2/L | 70.81% of the inputs: the area below 2/L |
 | Optimisation | [The second-order condition for convexity](../software/domains/optimisation/second-order-convexity.ap) | ln(1 + eˣ), the softplus function, is convex: its second derivative is positive | every input |
 | Dynamical systems | [The period-doubling of the logistic map](../software/domains/dynamical-systems/logistic-fixed-point.ap) | the fixed point 1 - 1/r of x → rx(1 - x) is stable exactly up to r = 3 | 66.67% of the inputs: the slope there is 2 - r |
@@ -69,6 +77,7 @@ law needs one file and one entry in [`software/domains/index.json`](../software/
 | Numerical analysis | [Von Neumann's stability condition for the heat equation](../software/domains/numerical-analysis/heat-equation-step.ap) | the explicit scheme is stable for the shortest wave exactly when D·Δt/Δx² is at most 1/2 | 50.00% of the inputs: half of the range |
 | Numerical analysis | [Heron's and Newton's iteration for a square root](../software/domains/numerical-analysis/newton-raphson-square-root.ap) | six steps from any start between 1 and 3 give √2 to within a millionth | every input |
 | Numerical analysis | [Simpson's rule](../software/domains/numerical-analysis/simpson-rule.ap) | it integrates every cubic polynomial exactly | every input (ax³ + bx² + cx over [-1, 1], whose integral is 2b/3) |
+| Numerical analysis | [The global error of Euler's method](../software/domains/numerical-analysis/euler-method-error.ap) | after n steps of the length 1/n, Euler's method for u' = -u misses e⁻¹ by at most 1/(2n) | every input |
 | Game theory | [Cooperation in the repeated prisoner's dilemma](../software/domains/game-theory/repeated-prisoners-dilemma.ap) | the threat to stop cooperating works exactly when the future counts for at least (T - R)/(T - P) | 49.49% of the inputs: from (5 - 3)/(5 - 1) = 1/2 on |
 
 ## Computing and information
@@ -77,7 +86,7 @@ law needs one file and one entry in [`software/domains/index.json`](../software/
 |---|---|---|---|
 | Computer arithmetic | [The rounding of IEEE 754 binary64](../software/domains/computer-arithmetic/sum-of-tenths.ap) | adding 0.1 again and again misses n/10 by less than one part in 10¹⁴ for a hundred steps | every input |
 | Computer arithmetic | [The whole numbers of IEEE 754 binary64](../software/domains/computer-arithmetic/largest-exact-whole-number.ap) | x + 1 differs from x for every number; in binary64 only up to 2⁵³ | every input; in binary64 54.17% |
-| Information theory | [Shannon's entropy of a coin](../software/domains/information-theory/binary-entropy.ap) | it is never more than one bit | every input (with a margin of 10⁻⁶, because a fair coin has exactly one bit) |
+| Information theory | [Shannon's entropy of a coin](../software/domains/information-theory/binary-entropy.ap) | it is never more than one bit | every input |
 | Coding theory | [The Hamming bound](../software/domains/coding-theory/hamming-bound.ap) | r check bits can correct one flipped bit in m bits only when 2ʳ is at least m + r + 1 | 62.50% of the inputs: 80 of the 128 pairs |
 | Cryptography | [The correctness of RSA](../software/domains/cryptography/rsa-round-trip.ap) | decrypting an encrypted message gives the message back | every input (with the modulus 33 = 3 · 11 and the exponents 3 and 7) |
 | Signal processing | [The sampling theorem of Nyquist and Shannon](../software/domains/signal-processing/nyquist-shannon.ap) | a tone sampled 48 000 times a second keeps its frequency exactly up to 24 kHz | 60.00% of the inputs: half the sampling rate |
@@ -90,11 +99,12 @@ law needs one file and one entry in [`software/domains/index.json`](../software/
 | field | law | what it says | proven for |
 |---|---|---|---|
 | Classical mechanics | [The small-angle approximation](../software/domains/classical-mechanics/small-angle-pendulum.ap) | replacing sin θ by θ is wrong by at most 1% up to 0.2446 rad (14°) | 23.65% of the inputs: the solution of θ = 1.01·sin θ |
-| Classical mechanics | [Galileo's parabola of a projectile](../software/domains/classical-mechanics/projectile-range.ap) | the range is v² sin 2θ/g, and no angle beats 45° | every input (with a margin of one part in 1000, because 45° reaches it) |
+| Classical mechanics | [Galileo's parabola of a projectile](../software/domains/classical-mechanics/projectile-range.ap) | the range is v² sin 2θ/g, and no angle beats 45° | every input |
 | Classical mechanics | [Coulomb's law of friction](../software/domains/classical-mechanics/coulomb-friction.ap) | a block stays on a slope exactly while tan θ is at most the coefficient of friction | 38.64% of the inputs: arctan 0.5 = 0.4636 rad |
-| Classical mechanics | [Conservation of energy in an elastic collision](../software/domains/classical-mechanics/elastic-collision.ap) | two bodies that keep their momentum and their energy leave with the speeds of Huygens' formulas | every input (to within 1%, which is what the enclosure can show) |
+| Classical mechanics | [Conservation of energy in an elastic collision](../software/domains/classical-mechanics/elastic-collision.ap) | two bodies that keep their momentum and their energy leave with the speeds of Huygens' formulas | every input (to within one part in 10¹², because the machine rounds) |
+| Classical mechanics | [The period of a pendulum](../software/domains/classical-mechanics/pendulum-period.ap) | let go at 90°, a pendulum of 1 m reaches its lowest point after 0.5921 s, 18% later than a small swing would | 46.03% of the inputs: 0.5921 s is K(sin 45°)·√(l/g), with the complete elliptic integral K = 1.854075 |
 | Gravitation | [The escape velocity](../software/domains/gravitation/escape-velocity.ap) | a body leaves the Earth for good exactly from √(2GM/r) on, 11.18 km/s at the surface | 54.57% of the inputs: 11 179.9 m/s |
-| Gravitation | [Kepler's equation](../software/domains/gravitation/kepler-equation.ap) | M = E - e·sin E has exactly one solution on every ellipse: its slope 1 - e·cos E is positive | every input |
+| Gravitation | [Kepler's equation](../software/domains/gravitation/kepler-equation.ap) | M = E - e·sin E has exactly one solution E for every mean anomaly M and every ellipse | every input |
 | Gravitation | [Kepler's third law](../software/domains/gravitation/kepler-third-law.ap) | an orbit takes less than a sidereal day exactly below the geostationary radius of 42 164 km | 81.78% of the inputs: r³ = GM·(T/2π)² |
 | Relativity | [Einstein's addition of velocities](../software/domains/relativity/velocity-addition.ap) | two speeds below that of light never add up to more than it | every input (speeds as shares of the speed of light) |
 | Relativity | [The Lorentz factor and Newton's kinetic energy](../software/domains/relativity/newtonian-kinetic-energy.ap) | ½mv² is within 1% of the relativistic value up to 11.5% of the speed of light | 33.94% of the inputs: 34.60 million m/s |
@@ -122,9 +132,11 @@ law needs one file and one entry in [`software/domains/index.json`](../software/
 | Chemistry | [The Henderson–Hasselbalch equation](../software/domains/chemistry/henderson-hasselbalch.ap) | an acetate buffer (pKa 4.76) stays between pH 3.76 and 5.76 while the ratio lies between 1/10 and 10 | 49.52% of the inputs: a ratio from 0.1 to 10 |
 | Chemistry | [The Nernst equation](../software/domains/chemistry/nernst-equation.ap) | a copper–zinc cell gives at least 1.08 V while the zinc is at most 4.74 times as concentrated as the copper | 61.27% of the inputs: exp(2F · 0.02 V/(RT)) = 4.74 |
 | Chemistry | [The Beer–Lambert law](../software/domains/chemistry/beer-lambert.ap) | a dye of 5000 m²/mol in 1 cm lets at least 10% of the light through up to 0.02 mol/m³ | 20.00% of the inputs: an absorbance of 1 |
+| Chemistry | [Ostwald's dilution law](../software/domains/chemistry/ostwald-dilution.ap) | a weak acid in water dissociates to one degree and to no other: K = cα²/(1 - α) has one solution α | every input |
 | Biochemistry | [The Michaelis–Menten equation](../software/domains/biochemistry/michaelis-menten.ap) | an enzyme works at 90% of its top speed from nine times the Michaelis constant on | 55.00% of the inputs: 9 Km |
-| Genetics | [The Hardy–Weinberg law](../software/domains/genetics/hardy-weinberg.ap) | never more than half of a population carries two different versions of a gene | every input (with a margin of 10⁻⁷, because p = 1/2 reaches it) |
+| Genetics | [The Hardy–Weinberg law](../software/domains/genetics/hardy-weinberg.ap) | never more than half of a population carries two different versions of a gene | every input |
 | Ecology | [Verhulst's logistic growth](../software/domains/ecology/logistic-growth.ap) | a population below what its habitat carries never grows past it in small steps | every input |
+| Ecology | [The cycles of Lotka and Volterra](../software/domains/ecology/lotka-volterra.ap) | x - ln x + y - ln y does not change while hunters y and prey x follow their equations | every input |
 | Epidemiology | [The threshold of Kermack and McKendrick](../software/domains/epidemiology/herd-immunity.ap) | an infection dies out exactly when a share of at least 1 - 1/R₀ is immune | 35.84% of the inputs: the area above 1 - 1/R₀ |
 
 ## Earth and climate

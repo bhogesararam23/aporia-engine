@@ -250,13 +250,15 @@ aporia prove model.ap
 
 ```
 rule   final > 0
-  in the real numbers     proven for 83.3055%, broken for 16.6945%, undecided for less than 0.0001%
-                          holds      dt in [0.001, 0.49999967098236076]
-                          undecided  dt in [0.49999967098236076, 0.5000002422332763]
-                          broken     dt in [0.5000002422332763, 0.6]
-  as binary64 calculates  proven for 8.6121%, broken for 0%, undecided for 91.3879%
-                          holds      dt in [0.001, 0.052586242675781256]
-                          undecided  dt in [0.052586242675781256, 0.6]
+  in the real numbers     proven for 83.3054%, broken for 16.6945%, undecided for less than 0.0001%
+                          holds      dt in [0.001, 0.4999995231628418]
+                          undecided  dt in [0.4999995231628418, 0.5]
+                          broken     dt in [0.5, 0.6]
+  as binary64 calculates  proven for 45.0694%, broken for 0%, undecided for 54.9306%
+                          holds      dt in [0.001, 0.270965576171875]
+                          undecided  dt in [0.270965576171875, 0.6]
+                          also by a bound of the rounding errors
+                          rounding moves left minus right by at most 3.3e-8
 ```
 
 That is the model above. Theory puts the change at a step of exactly 1/2, and nobody told the program.
@@ -277,12 +279,85 @@ binary64. A number written in the model means the binary64 number nearest to it,
 | `e - k * e * dt` read as `e * (1 - k * dt)` | the distributive law, for the real numbers only |
 | `x * v - v * x` is zero | a polynomial normal form, for the real numbers only |
 | two values made in the same way are the same number | value numbering |
-| which box next | branch and bound: the largest undecided box is halved, until all is decided, the limit is reached, or the border of a broken rule is known to a millionth of the domain |
+| which box next | branch and bound: the largest undecided box is cut in two, at the simplest number near its middle, until all is decided, the limit is reached, or the border of a broken rule is known to a millionth of the domain |
+
+**Where both sides meet.** `(1 + x)^n >= 1 + n * x` is an equality at x = 0, and no value with a width can settle it there.
+Then the model is run once more with formulas in the place of numbers, in fractions that are never rounded, and the rule
+becomes a question about the sign of one polynomial. What decided it is named under the result (`also by …`).
+
+| step | what it is |
+|---|---|
+| the sign of a polynomial on a box | its Bernstein coefficients, with de Casteljau's algorithm for the halves |
+| `x^3 - 3 * x * y^2 + 2 * y^3` is `(x - y)^2 * (x + 2 * y)` | a factor that occurs twice is one the polynomial shares with its derivative (Euclid's algorithm); a square is never negative |
+| never negative, and no square to be seen | a sum of squares, by Putinar's Positivstellensatz. A numerical method (Douglas and Rachford's) proposes it; only an exact check of the identity and of each matrix counts |
+| `sqrt(x)`, `sin(x)`, `abs(x)` in a formula | a variable of its own, with `sqrt(x)^2 = x` and `sin^2 + cos^2 = 1` |
+| `-p * log2(p) - (1 - p) * log2(1 - p) <= 1` at p = 1/2 | the derivative as a formula, in which terms cancel; if it has one sign, an end decides |
+
+**What the machine calculates.** The second reading is decided in two ways. Either the enclosure of what binary64 can produce
+settles the rule, or the real one does with a margin larger than all rounding errors together. For that the errors are
+kept apart, one term for each rounding (affine arithmetic): in `0.5 * (x + 2 / x)` the error of `x` comes in twice, near the
+square root of 2 with opposite signs, and cancels. The bound is printed as well. `rounding moves left minus right by at most
+1.7e-16` holds for every input, and is not the largest error that was seen. There is no such line when the machine may have an
+infinity, a NaN, or a jump of `floor` elsewhere.
+
+**For every n, however large.** A loop is followed for the numbers of rounds in the domain. `aporia prove` also tries
+mathematical induction over it, and if that works the answer has a second line:
+
+```
+rule   error <= 0
+  in the real numbers     PROVEN for every input
+                          and for every whole number n from 0 on, by mathematical induction
+```
+
+There are two ways to it. If a round adds a polynomial in the number of rounds, the state has a closed form (Faulhaber's
+formulas), and what is checked is that the form is right for no rounds and goes from k rounds to k + 1. Otherwise the rule
+itself is assumed after k rounds and has to follow after k + 1, which is how Bernoulli proved his inequality. The loop must
+run `n` times for an input `n`, and may not use `n` inside. That nothing is found does not mean that there is an exception.
+
+**How many solutions an equation has.** An iteration that settles does not show that there is a solution, nor that it is the
+only one. `solve` asks for that:
+
+```
+solve anomaly : rad in [0, 6.283185307179586] : anomaly - eccentricity * sin(anomaly) = mean
+solve x in [-4, 4] : x ^ 3 + p * x + q = 0 has 3 solutions
+```
+
+Without a number it means exactly one, for every input of the model. `aporia run` tries 257 places in the range and counts
+the changes of sign, which can miss two solutions that lie close together. `aporia prove` cuts the range into stretches on
+which the two sides are never equal, or on which their difference only rises or only falls. In the second case there is at
+most one solution (Rolle's theorem), and there is one exactly if the signs at the ends differ (Bolzano's intermediate value
+theorem). Where two solutions meet, as at the border of the cubic's discriminant, it stays undecided. The solution itself has
+no name in the rest of the model.
+
+**Differential equations.** `flow` lets the state follow an equation for some time. This is a pendulum of one metre, let go at
+90 degrees:
+
+```
+state angle : rad = pi / 2
+state speed : 1/s = 0
+flow time in 200 steps {
+  angle' = speed
+  speed' = -gravity / length * sin(angle)
+}
+```
+
+`aporia run`, and the binary64 half of a proof, carry out the classical Runge–Kutta method with that many steps (1000 if
+nothing is said). The real-number half is about the *equation*: at every step a box is found that the solution cannot leave
+(the Picard–Lindelöf theorem), and inside it the solution is a Taylor polynomial of degree 11 plus Lagrange's remainder. So
+that the boxes do not grow when the solution turns, they turn with it (Lohner's method). For the pendulum the first pass
+through the lowest point is enclosed between 0.5920615 s and 0.5920617 s, which is what the complete elliptic integral gives.
+A method can be written beside the equation and compared with it, instead of with a finer step: that is the law
+`euler-method-error` of the catalogue. An equation whose right side has a corner, or whose solution goes to infinity, stays
+undecided there, and so does a wide range of starts over a long time.
+
+**Large whole numbers.** The real-number reading calculates with whole numbers of any size: `10^39 + 3` is a number of 40
+digits, and `mod_pow(a, n, m)` the remainder of `a^n` divided by `m`, by repeated squaring. `aporia run` executes the same
+model with 64-bit integers and reports the overflow.
 
 **What it does not do.**
 
-- *Undecided is not a warning.* It means that the arithmetic was too coarse, as it mostly is for a long computation read
-  as binary64, where the laws of algebra may not be used.
+- *Undecided is not a warning.* It means that the arithmetic was too coarse. Where both sides are equal, a rule that is
+  true for the real numbers is often false for single binary64 numbers, and those are not looked for.
 - It decides `require`. The `check` relations (monotone, symmetric, conserved) are measured by `aporia run` and are not
   proven.
 - For `exp`, `sin` and the like, IEEE 754 promises no accuracy. The binary64 reading assumes 8 units in the last place

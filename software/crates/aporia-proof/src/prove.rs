@@ -5,10 +5,13 @@
 //! every single box was proven, which is a statement about all inputs and not a share that rounds to
 //! one.
 
-use crate::evaluate::{Judged, judge};
+use crate::algebra::{self, Attempt};
+use crate::evaluate::{Follow, Judged, judge};
+use crate::exact::with_budget;
+use crate::induction::{Induction, for_every_number};
 use crate::interval::{Interval, Reading::Exact};
-use crate::{Reading, evaluate};
-use aporia_ir::{Domain, Model, NumType, Param};
+use crate::{Reading, evaluate, solutions};
+use aporia_ir::{Domain, Meaning, Model, NumType, Param};
 use std::collections::{BTreeSet, BinaryHeap};
 
 /// How much work one proof may do.
@@ -32,10 +35,63 @@ impl Default for Limits {
 /// The share of the domain that may stay undecided along the border of a rule that is broken elsewhere.
 const FINE_ENOUGH: f64 = 1e-6;
 
+/// Algebra is slower than intervals. After this many boxes it could not decide it is left out, and
+/// what it may do for one box and for one rule is limited (see [`with_budget`]).
+const ALGEBRA_TRIES: usize = 12;
+const ALGEBRA_PER_BOX: u64 = 1_000_000;
+const ALGEBRA_PER_RULE: u64 = 6_000_000;
+
 /// The steps one evaluation may take, which is also the interpreter's limit.
 const STEPS_PER_BOX: u64 = 20_000_000;
 /// More combinations of choices than this are refused rather than listed.
 const MOST_COMBINATIONS: usize = 100_000;
+
+/// How something was shown. In the order of how much it takes, so that the last one is worth naming.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Method {
+    /// An enclosure of both sides (Moore, 1966).
+    Intervals,
+    /// An enclosure by the derivatives, and the ends of what only rises or only falls.
+    MeanValue,
+    /// The rule for the real numbers, and a bound of all rounding errors together.
+    Rounding,
+    /// The solution of a differential equation, by Taylor's theorem and Lohner's method.
+    Flow,
+    /// Both sides are the same polynomial, or differ by a number.
+    Algebra,
+    /// The derivative, as a formula, has one sign, so the rule was decided at an end.
+    Slope,
+    /// The Bernstein coefficients of a polynomial have one sign.
+    Bernstein,
+    /// The same, after a factor that occurs twice was taken out.
+    Square,
+    /// A sum of squares, by Putinar's Positivstellensatz.
+    SumOfSquares,
+    /// Mathematical induction over the rounds of a loop.
+    Induction,
+    /// The number of solutions of an equation, from the signs at the ends of every stretch on which the
+    /// slope has one sign.
+    Solutions,
+}
+
+impl Method {
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Intervals => "interval arithmetic",
+            Self::MeanValue => "the mean value theorem",
+            Self::Rounding => "a bound of the rounding errors",
+            Self::Flow => "an enclosure of the differential equation (Taylor, Lohner)",
+            Self::Algebra => "algebra",
+            Self::Slope => "the sign of the derivative",
+            Self::Bernstein => "Bernstein polynomials",
+            Self::Square => "a squared factor that was taken out",
+            Self::Solutions => "the intermediate value theorem and Rolle's theorem",
+            Self::Induction => "mathematical induction",
+            Self::SumOfSquares => "a sum of squares (Putinar's Positivstellensatz)",
+        }
+    }
+}
 
 /// One input's part of a box.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -63,9 +119,14 @@ impl Side {
                 self.part(middle + 1.0, hi, 1.0 - left),
             ));
         }
-        let middle = self.range.midpoint();
-        (lo < middle && middle < hi)
-            .then(|| (self.part(lo, middle, 0.5), self.part(middle, hi, 0.5)))
+        let middle = simplest_near_the_middle(self.range);
+        let left = (middle - lo) / (hi - lo);
+        (lo < middle && middle < hi).then(|| {
+            (
+                self.part(lo, middle, left),
+                self.part(middle, hi, 1.0 - left),
+            )
+        })
     }
 
     fn part(&self, lo: f64, hi: f64, share: f64) -> Self {
@@ -75,6 +136,23 @@ impl Side {
             share: self.share * share,
         }
     }
+}
+
+/// Where to cut a range: in its middle half, at the number with the fewest binary digits.
+///
+/// Two sides of an inequality mostly meet at a number like 0, 1/2 or 1. A box that has it inside stays
+/// undecided however small it gets, and one that ends there does not.
+fn simplest_near_the_middle(range: Interval) -> f64 {
+    let middle = range.midpoint();
+    let quarter = range.hi / 4.0 - range.lo / 4.0;
+    let (lo, hi) = (middle - quarter, middle + quarter);
+    if lo <= 0.0 && 0.0 <= hi {
+        return 0.0;
+    }
+    // The largest power of two that is not wider than the half has a multiple in it.
+    let step = 2f64.powi((hi - lo).log2().floor() as i32);
+    let cut = (middle / step).round() * step;
+    if lo <= cut && cut <= hi { cut } else { middle }
 }
 
 /// A box, one side per input in the order they are declared.
@@ -129,6 +207,10 @@ pub struct Proof {
     pub judged: usize,
     /// Why undecided boxes could not be judged, beyond being too wide.
     pub reasons: BTreeSet<&'static str>,
+    /// The rule holds beyond the domain as well: for every whole number in the place of this input.
+    pub induction: Option<Induction>,
+    /// What the parts were decided with.
+    pub methods: BTreeSet<Method>,
     /// The verdict leans on [`crate::LIBRARY_ULPS`].
     pub assumed_library: bool,
 }
@@ -229,6 +311,13 @@ fn first_boxes(model: &Model) -> Result<Vec<Sides>, String> {
     Ok(boxes)
 }
 
+/// Whether the question makes sense in this reading. How many solutions an equation has is a question
+/// about real numbers: among binary64 numbers it mostly has none.
+#[must_use]
+pub fn applies(model: &Model, rule: usize, reading: Reading) -> bool {
+    reading == Reading::Exact || model.equation(rule as u16).is_none()
+}
+
 /// Prove rule number `rule` of `model` on its whole domain, as far as the limits allow.
 ///
 /// # Errors
@@ -239,6 +328,9 @@ pub fn prove(
     reading: Reading,
     limits: Limits,
 ) -> Result<Proof, String> {
+    if !applies(model, rule, reading) {
+        return Err("the number of solutions is a question about real numbers only".to_string());
+    }
     let name = &model
         .constraints
         .get(rule)
@@ -261,11 +353,28 @@ pub fn prove(
             undecided: 0.0,
             judged: 0,
             reasons: BTreeSet::new(),
+            methods: BTreeSet::new(),
+            induction: None,
             assumed_library: false,
         },
+        tries: ALGEBRA_TRIES,
+        budget: ALGEBRA_PER_RULE,
+        fix_whole: false,
+        flows: model
+            .meanings
+            .iter()
+            .any(|m| matches!(m, Meaning::Flow { .. })),
     };
-    for sides in first_boxes(model)? {
-        search.wait(sides);
+    let boxes = first_boxes(model)?;
+    let about_values = model.equation(rule as u16).is_none();
+    if about_values && reading == Reading::Exact && search.by_induction() {
+        for sides in boxes {
+            search.settle(sides, Some(true));
+        }
+    } else {
+        for sides in boxes {
+            search.wait(sides);
+        }
     }
     search.run(limits);
     Ok(search.finish())
@@ -280,6 +389,14 @@ struct Search<'a> {
     order: usize,
     waiting: BinaryHeap<Waiting>,
     proof: Proof,
+    /// How many more boxes algebra is tried on without success.
+    tries: usize,
+    /// How much exact arithmetic is left.
+    budget: u64,
+    /// Algebra could go on if a whole-number input were one number.
+    fix_whole: bool,
+    /// The model has a differential equation.
+    flows: bool,
 }
 
 impl Search<'_> {
@@ -307,10 +424,13 @@ impl Search<'_> {
             self.judged += 1;
             let (verdict, slopes, reasons) = self.look(&sides);
             if verdict.is_some() {
+                if self.reading == Exact && self.flows {
+                    self.proof.methods.insert(Method::Flow);
+                }
                 self.settle(sides, verdict);
                 continue;
             }
-            if let Some((a, b)) = halve(&sides, slopes.as_deref()) {
+            if let Some((a, b)) = halve(&sides, slopes.as_deref(), self.fix_whole) {
                 self.wait(a);
                 self.wait(b);
             } else {
@@ -322,14 +442,20 @@ impl Search<'_> {
 
     fn finish(mut self) -> Proof {
         // What is still waiting was not decided. It is looked at once more for the reasons only.
-        if let Some(largest) = self.waiting.peek() {
+        let about_values = self.model.equation(self.rule as u16).is_none();
+        if let Some(largest) = self.waiting.peek().filter(|_| about_values) {
             let ranges = ranges(&largest.sides);
-            let seen = self.evaluate(&ranges, false);
+            let seen = self.evaluate(&ranges, self.reading, Follow::Values);
             self.proof.reasons.extend(seen.reasons);
         }
         while let Some(Waiting { sides, .. }) = self.waiting.pop() {
             self.settle(sides, None);
         }
+        // The parts are the whole domain, and the rounding in their shares should not say otherwise.
+        let all = self.proof.holds + self.proof.broken + self.proof.undecided;
+        self.proof.holds /= all;
+        self.proof.broken /= all;
+        self.proof.undecided /= all;
         self.proof.judged = self.judged;
         self.proof
     }
@@ -344,14 +470,14 @@ impl Search<'_> {
         self.proof.parts.push(Part { sides, verdict });
     }
 
-    fn evaluate(&mut self, ranges: &[Interval], derivatives: bool) -> Judged {
+    fn evaluate(&mut self, ranges: &[Interval], reading: Reading, follow: Follow) -> Judged {
         let seen = judge(
             self.model,
             self.rule,
             ranges,
-            self.reading,
+            reading,
             STEPS_PER_BOX,
-            derivatives,
+            follow,
         );
         self.steps += seen.steps;
         self.proof.assumed_library |= seen.assumed_library;
@@ -365,19 +491,111 @@ impl Search<'_> {
         sides: &Sides,
     ) -> (Option<bool>, Option<Vec<Interval>>, BTreeSet<&'static str>) {
         let ranges = ranges(sides);
-        let plain = self.evaluate(&ranges, false);
-        if plain.verdict.is_some() || self.reading == Reading::Computed {
+        if let Some(equation) = self.model.equation(self.rule as u16)
+            && let Meaning::Equation { count: wanted, .. } = equation
+        {
+            let found = solutions::count(self.model, equation, &ranges, &mut self.steps);
+            let verdict = found.map(|found| found == *wanted);
+            if verdict.is_some() {
+                self.proof.methods.insert(Method::Solutions);
+            }
+            return (verdict, None, BTreeSet::new());
+        }
+        let plain = self.evaluate(&ranges, self.reading, Follow::Values);
+        if plain.verdict.is_some() {
+            self.proof.methods.insert(Method::Intervals);
             return (plain.verdict, None, plain.reasons);
         }
-        let seen = self.evaluate(&ranges, true);
-        if ranges.iter().all(Interval::is_point) {
-            return (seen.verdict, None, seen.reasons);
+        if self.reading == Reading::Computed {
+            let (verdict, slopes) = self.by_rounding(&ranges);
+            if verdict.is_some() {
+                self.proof.methods.insert(Method::Rounding);
+            }
+            return (verdict, slopes, plain.reasons);
         }
-        let Some((range, slopes)) = seen.difference else {
-            return (None, None, plain.reasons);
+        let seen = self.evaluate(&ranges, Exact, Follow::Derivatives);
+        let (mut verdict, mut slopes) = (seen.verdict, None);
+        if let Some((range, found)) = seen.difference
+            && !ranges.iter().all(Interval::is_point)
+        {
+            let gap = self.tighter(&ranges, range, &found);
+            verdict = verdict.or(self.decided(gap));
+            slopes = Some(found);
+        }
+        if verdict.is_some() {
+            self.proof.methods.insert(Method::MeanValue);
+        } else {
+            verdict = self.by_algebra(&ranges);
+        }
+        (verdict, slopes, plain.reasons)
+    }
+
+    /// The machine's rule by way of the real one: the difference of the two sides in the real numbers, and
+    /// how far the machine can be from it. Which of two binary64 numbers is larger is not rounded.
+    fn by_rounding(&mut self, ranges: &[Interval]) -> (Option<bool>, Option<Vec<Interval>>) {
+        let seen = self.evaluate(ranges, Exact, Follow::Rounding);
+        let (Some((range, slopes)), Some(off)) = (seen.difference, seen.off) else {
+            return (None, None);
         };
-        let gap = self.tighter(&ranges, range, &slopes);
-        (self.decided(gap), Some(slopes), plain.reasons)
+        let off = Interval::new(-off, off);
+        let mut gap = self.tighter(ranges, range, &slopes);
+        if self.decided(gap.add(&off, Exact)).is_none() && self.budget > 0 {
+            let most = self.budget.min(ALGEBRA_PER_BOX / 10);
+            let formula = || algebra::difference(self.model, self.rule, ranges);
+            let (formula, used) = with_budget(most, formula);
+            self.budget -= used;
+            gap = formula.map_or(gap, |formula| gap.meet(&formula));
+        }
+        (self.decided(gap.add(&off, Exact)), Some(slopes))
+    }
+
+    /// Every value of a counted input at once, those above its domain included.
+    fn by_induction(&mut self) -> bool {
+        let hull = |input: &Param| match &input.domain {
+            Domain::Interval { lo, hi } => Interval::new(*lo, *hi),
+            Domain::Choices(values) => values
+                .iter()
+                .map(|v| Interval::point(*v))
+                .reduce(|a, b| a.hull(&b))
+                .unwrap_or(Interval::WHOLE),
+        };
+        let inputs: Vec<Interval> = self.model.params.iter().map(hull).collect();
+        let attempt = || for_every_number(self.model, self.rule, &inputs);
+        let (found, used) = with_budget(ALGEBRA_PER_BOX, attempt);
+        self.budget -= used;
+        if found.is_some() {
+            self.proof.methods.insert(Method::Induction);
+        }
+        self.proof.induction = found;
+        self.proof.induction.is_some()
+    }
+
+    fn by_algebra(&mut self, ranges: &[Interval]) -> Option<bool> {
+        self.fix_whole = false;
+        if self.tries == 0 || self.budget == 0 {
+            return None;
+        }
+        let most = self.budget.min(ALGEBRA_PER_BOX);
+        let attempt = || algebra::decide(self.model, self.rule, ranges);
+        let (attempt, used) = with_budget(most, attempt);
+        self.budget -= used;
+        match attempt {
+            Attempt::Decided(verdict, method) => {
+                self.proof.methods.insert(method);
+                self.tries = ALGEBRA_TRIES;
+                Some(verdict)
+            }
+            Attempt::Open => {
+                self.tries -= 1;
+                None
+            }
+            Attempt::NotFixed => {
+                self.fix_whole = true;
+                None
+            }
+            // It may be another matter on a narrower box, and finding out was cheap.
+            Attempt::NotAlgebra => None,
+        }
     }
 
     /// The rule as a statement about `lhs - rhs`, which in the real numbers means the same.
@@ -400,6 +618,10 @@ impl Search<'_> {
         }
     }
 
+    fn derivatives(&mut self, ranges: &[Interval]) -> Option<(Interval, Vec<Interval>)> {
+        self.evaluate(ranges, Exact, Follow::Derivatives).difference
+    }
+
     /// Narrow the enclosure of `lhs - rhs`, first with the mean value theorem, then by going to the
     /// end of every input in which it only rises or only falls.
     fn tighter(&mut self, ranges: &[Interval], range: Interval, slopes: &[Interval]) -> Interval {
@@ -411,7 +633,7 @@ impl Search<'_> {
             .iter()
             .map(|r| Interval::point(r.midpoint()))
             .collect();
-        if let Some((centre, _)) = self.evaluate(&middle, true).difference {
+        if let Some((centre, _)) = self.derivatives(&middle) {
             let mut linear = centre;
             for ((r, m), slope) in ranges.iter().zip(&middle).zip(slopes) {
                 linear = linear.add(&slope.mul(&r.sub(m, Exact), Exact), Exact);
@@ -430,10 +652,10 @@ impl Search<'_> {
                     })
                     .collect()
             };
-            if let Some((top, _)) = self.evaluate(&end(true), true).difference {
+            if let Some((top, _)) = self.derivatives(&end(true)) {
                 out.hi = out.hi.min(top.hi);
             }
-            if let Some((bottom, _)) = self.evaluate(&end(false), true).difference {
+            if let Some((bottom, _)) = self.derivatives(&end(false)) {
                 out.lo = out.lo.max(bottom.lo);
             }
         }
@@ -442,11 +664,13 @@ impl Search<'_> {
 }
 
 /// Halve the side that matters most: with the derivatives, the one along which the difference can
-/// change most; without them, the one that is widest for its input.
-fn halve(sides: &Sides, slopes: Option<&[Interval]>) -> Option<(Sides, Sides)> {
+/// change most; without them, the one that is widest for its input. Whole numbers come first when
+/// something waits for them to be fixed.
+fn halve(sides: &Sides, slopes: Option<&[Interval]>, whole: bool) -> Option<(Sides, Sides)> {
     let weight = |i: usize| -> f64 {
         let side = &sides[i];
         match slopes {
+            _ if whole && side.whole => f64::MAX,
             Some(s) if s.iter().all(Interval::is_bounded) => s[i].magnitude() * side.range.width(),
             _ => side.share,
         }
@@ -463,6 +687,53 @@ fn halve(sides: &Sides, slopes: Option<&[Interval]>) -> Option<(Sides, Sides)> {
         }
     }
     None
+}
+
+/// A bound of how far the machine's left side minus its right side is from the real one, for every input:
+/// the largest distance that is possible, and not the largest that was seen.
+///
+/// `None` when there is none, because the machine may have a NaN, an infinity or another number of
+/// rounds somewhere. The boxes where the bound is largest are cut until `boxes` were looked at.
+///
+/// # Errors
+/// When there is no such rule, or the domain cannot be divided into finitely many bounded boxes.
+pub fn largest_rounding_error(
+    model: &Model,
+    rule: usize,
+    boxes: usize,
+) -> Result<Option<f64>, String> {
+    if rule >= model.constraints.len() {
+        return Err(format!("the model has no rule number {rule}"));
+    }
+    if model.equation(rule as u16).is_some() {
+        return Ok(None);
+    }
+    let off = |sides: &Sides| {
+        let ranges = ranges(sides);
+        judge(model, rule, &ranges, Exact, STEPS_PER_BOX, Follow::Rounding).off
+    };
+    // Nothing known counts as worse than any number.
+    let look = |sides: Sides| (off(&sides).unwrap_or(f64::INFINITY), sides);
+    let mut parts: Vec<(f64, Sides)> = first_boxes(model)?.into_iter().map(look).collect();
+    let worst = |parts: &[(f64, Sides)]| {
+        let order = |a: &usize, b: &usize| {
+            let (x, y) = (&parts[*a], &parts[*b]);
+            x.0.total_cmp(&y.0)
+                .then(size(&x.1).total_cmp(&size(&y.1)))
+                .then(b.cmp(a))
+        };
+        (0..parts.len()).max_by(order)
+    };
+    while parts.len() < boxes {
+        let Some(at) = worst(&parts) else { break };
+        let Some((a, b)) = halve(&parts[at].1, None, false) else {
+            break;
+        };
+        parts[at] = look(a);
+        parts.push(look(b));
+    }
+    let largest = worst(&parts).map(|at| parts[at].0);
+    Ok(largest.filter(|v| v.is_finite()))
 }
 
 fn ranges(sides: &Sides) -> Vec<Interval> {

@@ -1,0 +1,13 @@
+model pendulum_period "The period of a pendulum: let go at 90°, a pendulum of 1 m reaches its lowest point after 0.5921 s, 18% later than a small swing would" {
+  input time : s in [0.5, 0.7]
+  let length : m = 1
+  let gravity : m/s^2 = 9.80665
+  state angle : rad = pi / 2
+  state speed : 1/s = 0
+  flow time in 200 steps {
+    angle' = speed
+    speed' = -gravity / length * sin(angle)
+  }
+  let final = angle
+  require final >= 0
+}

@@ -1,0 +1,13 @@
+model lotka_volterra "The cycles of Lotka and Volterra: x - ln x + y - ln y does not change while hunters y and prey x follow their equations" {
+  input prey in [0.9, 1.1]
+  state x = prey
+  state y = 0.5
+  let before = prey - ln(prey) + 0.5 - ln(0.5)
+  flow 3 in 60 steps {
+    x' = x * (1 - y)
+    y' = y * (x - 1)
+  }
+  let after = x - ln(x) + y - ln(y)
+  let change = abs(after - before)
+  require change <= 1e-4
+}

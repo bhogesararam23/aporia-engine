@@ -1,0 +1,6 @@
+model ostwald_dilution "Ostwald's dilution law: a weak acid in water dissociates to one degree and to no other: K = cα²/(1 - α) has one solution α" {
+  input constant : mol/m^3 in [1e-6, 10]
+  input concentration : mol/m^3 in [1, 1000]
+  let ratio = constant / concentration
+  solve degree in [0, 1] : concentration * degree * degree = constant * (1 - degree)
+}

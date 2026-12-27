@@ -1,0 +1,9 @@
+model cauchy_schwarz_inequality "The Cauchy–Schwarz inequality: the square of a·c + b·d is at most (a² + b²)(c² + d²)" {
+  input a in [-1, 2]
+  input b in [-3, 3]
+  input c in [-1, 5]
+  input d in [0, 2]
+  let product = (a * c + b * d) ^ 2
+  let lengths = (a ^ 2 + b ^ 2) * (c ^ 2 + d ^ 2)
+  require product <= lengths
+}

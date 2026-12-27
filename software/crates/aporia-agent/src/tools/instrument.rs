@@ -196,7 +196,7 @@ impl ProveModel {
         Self {
             meta: ToolMeta::new(
                 "prove_model",
-                "Decide every `require` of a .ap model for ALL inputs of its domain, not for samples: proven, proven to be broken, or undecided, and where. It is interval arithmetic, not a guess, and it is about the rules as the model states them. It succeeds only when every rule is proven for every input; otherwise it fails and says where a rule is broken or was left undecided. Reading `real` treats the model as mathematics, `binary64` as the machine calculates, which is often left undecided.",
+                "Decide every `require` of a .ap model for ALL inputs of its domain, not for samples: proven, proven to be broken, or undecided, and where. It is a proof (intervals, exact algebra, induction over a loop), not a guess, and it is about the rules as the model states them. Besides `require`, a model can say `solve x in [0, 2] : x ^ 2 = a` (exactly one solution, or `has 3 solutions`), and let states follow a differential equation: `flow 3 { x' = v ... }`. It succeeds only when every rule is proven for every input; otherwise it fails and says where a rule is broken or was left undecided. Reading `real` treats the model as mathematics, `binary64` as the machine calculates.",
                 r#"{"type":"object","properties":{"model":{"type":"string","minLength":1},"reading":{"type":"string","enum":["real","binary64"],"description":"defaults to real"}},"required":["model"],"additionalProperties":false}"#,
                 Risk::Execute,
                 OUTPUT_LIMIT,

@@ -581,3 +581,101 @@ fn a_quantity_written_as_a_number_adds_to_a_calculated_one() {
     );
     assert!(!msgs.is_empty());
 }
+
+#[test]
+fn an_equation_becomes_a_loop_and_says_what_it_is() {
+    let text = "model t \"\" {\n input a : m in [1, 2]\n let b = a\n \
+                solve x : m in [0, 3] : x + b = 2 * a has 1 solution\n}\n";
+    let compiled = compile("t.ap", text);
+    assert!(
+        !compiled.diagnostics.has_errors(),
+        "{}",
+        compiled.diagnostics
+    );
+    let m = compiled.model;
+    let [
+        aporia_ir::Meaning::Equation {
+            lo,
+            hi,
+            count,
+            constraint,
+            ..
+        },
+    ] = &m.meanings[..]
+    else {
+        panic!("{:?}", m.meanings)
+    };
+    assert_eq!((*lo, *hi, *count, *constraint), (0.0, 3.0, 1, 0));
+    assert_eq!(m.constraints[0].name, "1 solution for x in [0, 3]");
+    // Neither the unknown nor the counters are results of the model.
+    assert_eq!(m.outputs.len(), 1);
+    assert_eq!(
+        aporia_ir::from_text(&aporia_ir::to_text(&m)).as_ref(),
+        Ok(&m)
+    );
+    for (wrong, why) in [
+        ("solve a in [0, 1] : a = 0.5", "already defined"),
+        ("solve x in [1, 0] : x = 0.5", "empty"),
+        ("solve x in [0, 1] : x = a", "two sides of an equation"),
+        ("solve x in {0, 1} : x = 1", "range"),
+        ("solve x in [0, 1] : x = 1 has many solutions", "how many"),
+    ] {
+        let text = format!("model t \"\" {{\n input a : m in [1, 2]\n let b = a\n {wrong}\n}}\n");
+        let told = compile("t.ap", &text).diagnostics.to_string();
+        assert!(told.contains(why), "{wrong}: {told}");
+    }
+}
+
+#[test]
+fn a_flow_is_a_method_and_an_equation() {
+    let text = "model t \"\" {\n input k : 1/s in [1, 2]\n state x : m = 1\n state v : m/s = 0\n \
+                flow 3 : s in 50 steps {\n x' = v\n v' = -x\n }\n}\n";
+    // The unit of the second line is wrong: a place is no acceleration.
+    let told = expect_errors(&text.replace("3 : s", "3"));
+    assert!(!told.is_empty());
+    let text = "model t \"\" {\n input k : 1/s in [1, 2]\n let time : s = 3\n state x : m = 1\n \
+                state v : m/s = 0\n flow time in 50 steps {\n let pull = k * k * x\n x' = v\n \
+                v' = -pull\n }\n}\n";
+    let m = ok(text);
+    let [aporia_ir::Meaning::Flow { rates, .. }] = &m.meanings[..] else {
+        panic!("{:?}", m.meanings)
+    };
+    assert_eq!(rates.iter().map(|r| r.0).collect::<Vec<_>>(), [0, 1]);
+    assert_eq!(
+        aporia_ir::from_text(&aporia_ir::to_text(&m)).as_ref(),
+        Ok(&m)
+    );
+    for (wrong, why) in [
+        (("x' = v", "x' = x"), "the rate of `x`"),
+        (("x' = v", "y' = v"), "not a state variable"),
+        (("x' = v", "v' = -pull"), "two rates"),
+        (("x : m = 1", "x = 1"), "whole numbers"),
+        (("in 50 steps", "in 0 steps"), "steps"),
+        (("x' = v", "x = v"), "how fast"),
+        (("let pull", "let time"), "already defined"),
+    ] {
+        let told = compile("t.ap", &text.replace(wrong.0, wrong.1));
+        let told = told.diagnostics.to_string();
+        assert!(told.contains(why), "{wrong:?}: {told}");
+    }
+}
+
+#[test]
+fn a_damaged_note_about_a_loop_is_not_read() {
+    let m = ok(
+        "model t \"\" {\n input a in [1, 2]\n state x = 1.0\n flow a in 5 steps {\n x' = -x\n }\n}\n",
+    );
+    let text = aporia_ir::to_text(&m);
+    let line = text.lines().find(|l| l.starts_with("flow ")).unwrap();
+    for wrong in [
+        line.rsplit_once(' ').unwrap().0,
+        &line.replace(" s0 ", " x0 "),
+        "flow",
+        "equation 1",
+    ] {
+        assert!(
+            aporia_ir::from_text(&text.replace(line, wrong)).is_err(),
+            "{wrong}"
+        );
+    }
+}

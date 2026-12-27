@@ -102,6 +102,8 @@ pub enum Punct {
     Ne,
     /// Approximate equality, used by `require`.
     Approx,
+    /// The rate of change of a state, in a `flow`: `x' = v`.
+    Prime,
 }
 
 impl Punct {
@@ -131,6 +133,7 @@ impl Punct {
             Self::Eq => "==",
             Self::Ne => "!=",
             Self::Approx => "~",
+            Self::Prime => "'",
         }
     }
 }

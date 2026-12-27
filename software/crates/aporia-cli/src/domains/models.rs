@@ -22,12 +22,28 @@ pub const MODELS: &[(&str, &str)] = &[
         include_str!("../../../../domains/number-theory/fermat-little-theorem.ap"),
     ),
     (
+        "fermat-little-theorem-40-digits",
+        include_str!("../../../../domains/number-theory/fermat-little-theorem-40-digits.ap"),
+    ),
+    (
+        "nicomachus-theorem",
+        include_str!("../../../../domains/number-theory/nicomachus-theorem.ap"),
+    ),
+    (
         "quadratic-discriminant",
         include_str!("../../../../domains/algebra/quadratic-discriminant.ap"),
     ),
     (
         "cubic-discriminant",
         include_str!("../../../../domains/algebra/cubic-discriminant.ap"),
+    ),
+    (
+        "motzkin-polynomial",
+        include_str!("../../../../domains/algebra/motzkin-polynomial.ap"),
+    ),
+    (
+        "cubic-three-solutions",
+        include_str!("../../../../domains/algebra/cubic-three-solutions.ap"),
     ),
     (
         "sylvester-criterion",
@@ -54,12 +70,24 @@ pub const MODELS: &[(&str, &str)] = &[
         include_str!("../../../../domains/inequalities/young-inequality.ap"),
     ),
     (
+        "inequality-of-means",
+        include_str!("../../../../domains/inequalities/inequality-of-means.ap"),
+    ),
+    (
+        "cauchy-schwarz-inequality",
+        include_str!("../../../../domains/inequalities/cauchy-schwarz-inequality.ap"),
+    ),
+    (
         "taylor-lagrange",
         include_str!("../../../../domains/real-analysis/taylor-lagrange.ap"),
     ),
     (
         "logarithm-tangent",
         include_str!("../../../../domains/real-analysis/logarithm-tangent.ap"),
+    ),
+    (
+        "geometric-series",
+        include_str!("../../../../domains/real-analysis/geometric-series.ap"),
     ),
     (
         "basel-problem",
@@ -96,6 +124,10 @@ pub const MODELS: &[(&str, &str)] = &[
     (
         "factorial-overflow",
         include_str!("../../../../domains/combinatorics/factorial-overflow.ap"),
+    ),
+    (
+        "cassini-identity",
+        include_str!("../../../../domains/combinatorics/cassini-identity.ap"),
     ),
     (
         "euler-planar-graphs",
@@ -162,6 +194,10 @@ pub const MODELS: &[(&str, &str)] = &[
         include_str!("../../../../domains/numerical-analysis/simpson-rule.ap"),
     ),
     (
+        "euler-method-error",
+        include_str!("../../../../domains/numerical-analysis/euler-method-error.ap"),
+    ),
+    (
         "repeated-prisoners-dilemma",
         include_str!("../../../../domains/game-theory/repeated-prisoners-dilemma.ap"),
     ),
@@ -216,6 +252,10 @@ pub const MODELS: &[(&str, &str)] = &[
     (
         "elastic-collision",
         include_str!("../../../../domains/classical-mechanics/elastic-collision.ap"),
+    ),
+    (
+        "pendulum-period",
+        include_str!("../../../../domains/classical-mechanics/pendulum-period.ap"),
     ),
     (
         "escape-velocity",
@@ -314,6 +354,10 @@ pub const MODELS: &[(&str, &str)] = &[
         include_str!("../../../../domains/chemistry/beer-lambert.ap"),
     ),
     (
+        "ostwald-dilution",
+        include_str!("../../../../domains/chemistry/ostwald-dilution.ap"),
+    ),
+    (
         "michaelis-menten",
         include_str!("../../../../domains/biochemistry/michaelis-menten.ap"),
     ),
@@ -324,6 +368,10 @@ pub const MODELS: &[(&str, &str)] = &[
     (
         "logistic-growth",
         include_str!("../../../../domains/ecology/logistic-growth.ap"),
+    ),
+    (
+        "lotka-volterra",
+        include_str!("../../../../domains/ecology/lotka-volterra.ap"),
     ),
     (
         "herd-immunity",

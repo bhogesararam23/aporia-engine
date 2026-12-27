@@ -25,13 +25,16 @@ def slips(text):
     # The domain is not the law: only what is calculated and required is changed.
     lines, at = [], start
     for line in text[start:].splitlines(keepends=True):
-        if not line.strip().startswith(("input", "#", "//")):
+        if not line.strip().startswith(("input", "#", "//", "flow", "loop")):
             lines.append((at, line))
         at += len(line)
-    names = sorted(set(re.findall(r"^\s*(?:input|let|state|const)\s+(\w+)", text, re.M)))
+    names = sorted(set(re.findall(r"^\s*(?:input|let|state|const|solve)\s+(\w+)", text, re.M)))
     for begin, line in lines:
         # In `let x = ...` the name on the left is no place for a slip.
-        body = line.index("=") + 1 if re.match(r"\s*(let|state|const|advance)", line) else 0
+        body = line.index("=") + 1 if re.match(r"\s*(let|state|const|advance|\w+')", line) else 0
+        # In `solve x in [a, b] : left = right` the range says where to look.
+        if line.strip().startswith("solve"):
+            body = line.rindex(" : ") + 3
         found = [m for m in TOKEN.finditer(line)]
         for number, m in enumerate(found):
             if m.start() < body or m.group().startswith(('"', "//")):
@@ -62,7 +65,7 @@ def slips(text):
 def prove(text, folder, name):
     path = pathlib.Path(folder) / f"{name}.ap"
     path.write_text(text)
-    out = subprocess.run([APORIA, "prove", path, "--reading", "real", "--json"], capture_output=True, text=True, timeout=300)
+    out = subprocess.run([APORIA, "prove", path, "--reading", "real", "--boxes", "2000", "--json"], capture_output=True, text=True, timeout=300)
     if not out.stdout.startswith("{"):
         return None, out.stderr
     rules = json.loads(out.stdout)["rules"]

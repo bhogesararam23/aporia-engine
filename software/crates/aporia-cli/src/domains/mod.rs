@@ -8,7 +8,7 @@ mod models;
 
 use crate::refuse::unknown_flag;
 use crate::run::{Exit, compile_model};
-use aporia_proof::{Limits, Reading, prove};
+use aporia_proof::{Limits, Reading, applies, prove};
 use aporia_store::Json;
 use std::fmt::Write as _;
 use std::io::Write;
@@ -18,7 +18,7 @@ const INDEX: &str = include_str!("../../../../domains/index.json");
 /// Enough for a border in two dimensions to be known to about a hundredth of the domain.
 const LIMITS: Limits = Limits {
     boxes: 4000,
-    steps: 200_000_000,
+    steps: 50_000_000,
 };
 /// Rounding in the sum of the shares, and in the number that was worked out by hand.
 const ROUNDING: f64 = 1e-9;
@@ -116,6 +116,12 @@ pub fn check(law: &Law) -> Result<Found, String> {
     let mut everywhere = true;
     for rule in 0..loaded.model.constraints.len() {
         for (at, reading) in [Reading::Exact, Reading::Computed].into_iter().enumerate() {
+            // Where only the real numbers are asked about, their answer stands for both.
+            let reading = if applies(&loaded.model, rule, reading) {
+                reading
+            } else {
+                Reading::Exact
+            };
             let proof = prove(&loaded.model, rule, reading, LIMITS)?;
             proven[at] = proven[at].min(proof.holds);
             possible[at] = possible[at].min(1.0 - proof.broken);

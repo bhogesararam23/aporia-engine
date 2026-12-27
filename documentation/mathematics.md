@@ -19,16 +19,18 @@ again; a proof can be checked by somebody who trusts nobody.
 ## What is here today
 
 `aporia prove` decides a rule for every input of its domain, by interval arithmetic with rounding outwards (Moore 1966),
-the mean value theorem, and branch and bound. The [instrument's page](instrument.md#proofs-instead-of-samples) has the
+the mean value theorem, and branch and bound. Where that is not enough it uses algebra in exact fractions, induction over a
+loop, the intermediate value theorem, and enclosures of differential equations. The [instrument's page](instrument.md#proofs-instead-of-samples) has the
 method and an example.
 
 | it can | it cannot |
 |---|---|
-| say **where** a rule holds and where it does not, with a proof for both | settle an inequality whose two sides are equal somewhere, except where terms cancel (#236) |
-| follow √, exp, ln, sine, cosine, tangent, their inverses, powers, remainders and loops | speak about all whole numbers; the range in the file is the claim (#240) |
-| do it for the real numbers and, apart from that, for what IEEE 754 binary64 calculates | follow the rounding errors tightly: for 14 of 92 laws more than 5% stays undecided (#237) |
-| refuse a rule whose two sides have different units | prove that a solution exists (#238), or enclose a differential equation (#239) |
-| be tried on 92 laws with a known answer | be checked by somebody else's program (#241), or by Lean (#243) |
+| say **where** a rule holds and where it does not, with a proof for both | settle every inequality whose two sides are equal somewhere; polynomials of up to four variables and degree six it does |
+| follow √, exp, ln, sine, cosine, tangent, their inverses, powers, remainders and loops | speak about all whole numbers, except by an induction that it finds by itself |
+| do it for the real numbers and, apart from that, for what IEEE 754 binary64 calculates | find the single binary64 numbers for which a rule that is true for the real numbers is false |
+| say how many solutions an equation has, and enclose the solution of a differential equation | do that for several equations with several unknowns (#261), or for partial differential equations |
+| refuse a rule whose two sides have different units | work out a sum of squares, an invariant or a substitution that it was not built for |
+| be tried on 104 laws with a known answer | be checked by somebody else's program (#241), or by Lean (#243) |
 
 ## What Lean is, and what it leaves open
 
@@ -54,14 +56,14 @@ none is claimed. What stands is the prover, the catalogue and the measurement be
 
 ## How a wrong statement is noticed
 
-The first of the three could be measured. In each of the 92 laws one place was changed at a time, as a slip of the pen
-would: 1129 slips. Then units and prover were asked.
+The first of the three could be measured. In each of the 104 laws one place was changed at a time, as a slip of the pen
+would: 1317 slips. Then units and prover were asked.
 
 | | the units refuse it | another share is proven | nobody notices |
 |---|---|---|---|
-| all laws | 7% | 73% | 20% |
-| laws that hold for every input | 2% | 62% | **35%** |
-| laws with a border, beyond which they fail | 10% | 81% | **8%** |
+| all laws | 6% | 75% | 19% |
+| laws that hold for every input | 2% | 69% | **29%** |
+| laws with a border, beyond which they fail | 10% | 81% | **9%** |
 
 "True for every input" says little about what was written down, because a bound that is too weak is true as well. A
 statement should come with the place where it *stops* being true. That is a property of statements, not of our prover, and it

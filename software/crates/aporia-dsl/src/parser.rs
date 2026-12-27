@@ -12,9 +12,9 @@
 //! place where `-x^2` is decided.
 
 use crate::ast::{
-    AdvanceStmt, AstModel, BinOp, CheckStmt, CmpSyntax, DomainSyntax, Expr, InputDecl, LetDecl,
-    LitValue, LoopStmt, Member, MonotoneDir, RelationSyntax, RequireKind, RequireStmt, StateDecl,
-    UnOp, WatchStmt,
+    AdvanceStmt, AstModel, BinOp, CheckStmt, CmpSyntax, DomainSyntax, Expr, FlowLine, FlowStmt,
+    InputDecl, LetDecl, LitValue, LoopStmt, Member, MonotoneDir, RelationSyntax, RequireKind,
+    RequireStmt, SolveStmt, StateDecl, UnOp, WatchStmt,
 };
 use crate::builtins;
 use crate::span::{Diagnostic, Diagnostics, Span};
@@ -296,10 +296,13 @@ impl Parser<'_> {
                 let found = k.text();
                 self.errors.push(
                     Diagnostic::error(format!("`{found}` cannot start a statement"), span)
-                        .with_help("statements start with input, state, let, advance, loop, watch, require or check"),
+                        .with_help("statements start with input, state, let, advance, loop, watch, flow, require, solve or check"),
                 );
                 return Err(Bail);
             }
+            // Not a keyword, so that a model may still have a quantity of that name.
+            None if self.at_word("solve") => Member::Solve(self.solve()?),
+            None if self.at_word("flow") => Member::Flow(self.flow()?),
             None => {
                 let kind = self.peek_kind().clone();
                 self.errors.push(Diagnostic::error(
@@ -540,6 +543,109 @@ impl Parser<'_> {
         Ok(WatchStmt {
             name: named,
             value,
+            span,
+        })
+    }
+
+    fn at_word(&self, word: &str) -> bool {
+        matches!(self.peek_kind(), TokenKind::Ident(n) if n == word)
+    }
+
+    /// `flow <duration> [in <n> steps] { ... }`, where each line is a `let` or the rate of a state.
+    fn flow(&mut self) -> Parsed<FlowStmt> {
+        const DEFAULT_STEPS: u32 = 1000;
+        let start = self.bump().span;
+        let duration = self.expr()?;
+        let mut steps = DEFAULT_STEPS;
+        if self.at_keyword(Keyword::In) {
+            self.bump();
+            steps = match *self.peek_kind() {
+                TokenKind::Number { value, int: true } if (1.0..=1e6).contains(&value) => {
+                    value as u32
+                }
+                _ => return Err(self.unexpected("a number of steps, up to a million")),
+            };
+            self.bump();
+            if !self.at_word("steps") {
+                return Err(self.unexpected("`steps`"));
+            }
+            self.bump();
+        }
+        self.expect_punct(Punct::LBrace)?;
+        let mut body = Vec::new();
+        loop {
+            self.eat_newlines();
+            if self.at_punct(Punct::RBrace) {
+                break;
+            }
+            if self.at_keyword(Keyword::Let) {
+                body.push(FlowLine::Let(self.let_decl()?));
+                continue;
+            }
+            let (name, name_span) = self.expect_ident()?;
+            if !self.at_punct(Punct::Prime) {
+                return Err(
+                    self.unexpected("`'`, as in `x' = v`: a flow says how fast a state changes")
+                );
+            }
+            self.bump();
+            self.expect_punct(Punct::Equals)?;
+            let value = self.expr()?;
+            body.push(FlowLine::Rate {
+                name,
+                name_span,
+                value,
+            });
+        }
+        let end = self.bump().span;
+        Ok(FlowStmt {
+            duration,
+            steps,
+            body,
+            span: start.merge(end),
+        })
+    }
+
+    fn solve(&mut self) -> Parsed<SolveStmt> {
+        let start = self.bump().span;
+        let (name, name_span) = self.expect_ident()?;
+        let unit = self.annotated_unit()?;
+        if !self.at_keyword(Keyword::In) {
+            return Err(self.unexpected("`in` followed by the range to look in"));
+        }
+        self.bump();
+        let DomainSyntax::Interval { lo, hi } = self.domain()? else {
+            return Err(self.unexpected("a range `[low, high]` to look in"));
+        };
+        self.expect_punct(Punct::Colon)?;
+        let lhs = self.expr()?;
+        self.expect_punct(Punct::Equals)?;
+        let rhs = self.expr()?;
+        let mut count = 1;
+        if self.at_word("has") {
+            self.bump();
+            count = match *self.peek_kind() {
+                TokenKind::Number { value, int: true } if value <= 100.0 => value as u32,
+                _ => return Err(self.unexpected("how many solutions there are, up to 100")),
+            };
+            self.bump();
+            if !(self.at_word("solutions") || self.at_word("solution")) {
+                return Err(self.unexpected("`solutions`"));
+            }
+            self.bump();
+        }
+        let span = start.merge(rhs.span());
+        let doc = self.optional_string();
+        Ok(SolveStmt {
+            name,
+            name_span,
+            unit,
+            lo,
+            hi,
+            lhs,
+            rhs,
+            count,
+            doc,
             span,
         })
     }
@@ -1241,6 +1347,20 @@ mod tests {
             }
             other => panic!("{other:?}"),
         }
+    }
+
+    #[test]
+    fn an_equation_says_what_is_unknown_where_and_how_often() {
+        let Member::Solve(s) = one("solve x : m in [0, 2] : x ^ 2 = 2") else {
+            panic!()
+        };
+        assert_eq!((s.name.as_str(), s.count), ("x", 1));
+        let Member::Solve(s) = one("solve x in [0, 2] : x ^ 2 = 2 has 0 solutions \"none\"") else {
+            panic!()
+        };
+        assert_eq!((s.count, s.doc.as_deref()), (0, Some("none")));
+        // The word is still free for a name.
+        assert!(matches!(one("let solve = 3"), Member::Let(_)));
     }
 
     #[test]

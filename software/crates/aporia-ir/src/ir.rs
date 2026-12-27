@@ -347,6 +347,9 @@ pub enum Builtin {
     Clamp,
     /// `lerp(a, b, t)` with dimensionless `t`.
     Lerp,
+    /// `mod_pow(a, n, m)`: the remainder of `a^n` when it is divided by `m`, for whole numbers. The
+    /// power itself is never written out, so `n` can be large.
+    ModPow,
 }
 
 impl Builtin {
@@ -358,6 +361,7 @@ impl Builtin {
             Self::Fma => "fma",
             Self::Clamp => "clamp",
             Self::Lerp => "lerp",
+            Self::ModPow => "mod_pow",
         }
     }
 
@@ -370,12 +374,18 @@ impl Builtin {
     pub const fn arity(&self) -> usize {
         match self {
             Self::Atan2 | Self::Hypot => 2,
-            Self::Fma | Self::Clamp | Self::Lerp => 3,
+            Self::Fma | Self::Clamp | Self::Lerp | Self::ModPow => 3,
         }
     }
 
-    pub const ALL: &'static [Self] =
-        &[Self::Atan2, Self::Hypot, Self::Fma, Self::Clamp, Self::Lerp];
+    pub const ALL: &'static [Self] = &[
+        Self::Atan2,
+        Self::Hypot,
+        Self::Fma,
+        Self::Clamp,
+        Self::Lerp,
+        Self::ModPow,
+    ];
 }
 
 /// A computed value.
@@ -584,6 +594,44 @@ pub enum ConstraintKind {
     Finite { value: Operand },
 }
 
+/// What a loop is about, where that is more than its rounds.
+///
+/// The interpreters carry out the loop and need nothing else. The note is for those who reason about the
+/// model: a proof is about the equation, and not about the points at which a loop tried it.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Meaning {
+    /// The loop over `body` puts numbers from `lo` to `hi` into `unknown` and counts how often
+    /// `residual` changes its sign. The rule `constraint` says that there are `count` numbers in that
+    /// range for which `residual` is zero.
+    Equation {
+        body: BlockId,
+        unknown: SlotId,
+        lo: f64,
+        hi: f64,
+        residual: Operand,
+        count: u32,
+        constraint: ConstraintId,
+    },
+    /// The loop over `body` follows the solution of a differential equation for `duration` with a numerical
+    /// method: each slot changes at the rate beside it, which `body` calculates from the slots as they
+    /// are at its start.
+    Flow {
+        body: BlockId,
+        duration: Operand,
+        rates: Vec<(SlotId, Operand)>,
+    },
+}
+
+impl Meaning {
+    /// The body of the loop it is about.
+    #[must_use]
+    pub const fn body(&self) -> BlockId {
+        match self {
+            Self::Equation { body, .. } | Self::Flow { body, .. } => *body,
+        }
+    }
+}
+
 /// A expected behaviour across the parameter space rather than at one point.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Relation {
@@ -656,6 +704,7 @@ pub struct Model {
     pub traces: Vec<Trace>,
     pub constraints: Vec<Constraint>,
     pub relations: Vec<Relation>,
+    pub meanings: Vec<Meaning>,
 }
 
 impl Model {
@@ -672,6 +721,7 @@ impl Model {
             traces: Vec::new(),
             constraints: Vec::new(),
             relations: Vec::new(),
+            meanings: Vec::new(),
         }
     }
 
@@ -696,6 +746,20 @@ impl Model {
         self.instrs.push(instr);
         self.blocks[block as usize].instrs.push(id);
         id
+    }
+
+    /// What the loop over `body` is about, if that was declared.
+    #[must_use]
+    pub fn meaning(&self, body: BlockId) -> Option<&Meaning> {
+        self.meanings.iter().find(|m| m.body() == body)
+    }
+
+    /// The equation a rule counts the solutions of, if it is a rule of that kind.
+    #[must_use]
+    pub fn equation(&self, rule: ConstraintId) -> Option<&Meaning> {
+        self.meanings
+            .iter()
+            .find(|m| matches!(m, Meaning::Equation { constraint, .. } if *constraint == rule))
     }
 
     /// Total number of distinct values reachable as parameters, in declaration order.
