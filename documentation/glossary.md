@@ -44,3 +44,8 @@ Words that mean something particular in this project.
 | **TRUSTED** | no evidence of a problem was found with the evaluations spent. It does not mean proven correct |
 | **SUSPICIOUS** | there is evidence against the results in this region, and the finding holds it |
 | **UNKNOWN** | not enough evidence for either |
+| **proven, broken, undecided** | the answers of `aporia prove`, for every input and not for samples: the rule holds, it does not, or the arithmetic was too coarse to say |
+| **reading** | how a proof takes the model: as mathematics with real numbers, or as IEEE 754 binary64 calculates it |
+| **law** | an entry of the [catalogue](domains.md): a statement with a name, as a model, with the share of its range for which it holds |
+| **border** | where a rule stops being true |
+| **interval arithmetic** | calculating with ranges that are rounded outwards, so that the true value cannot fall out |

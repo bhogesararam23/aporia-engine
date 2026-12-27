@@ -4,6 +4,17 @@ This page is the record of what is finished. A line is here only when its tests 
 evidence, so that it can be checked against the code in the same commit. What comes next is the
 [roadmap](roadmap.md); what does not work is in [limitations](limitations.md).
 
+## Proofs, and the laws they were tried on
+
+- **`aporia prove`** decides every `require` of a model for all inputs of its domain, for the real numbers and for what
+  IEEE 754 binary64 calculates: `crates/aporia-proof`, with tests that run hundreds of programs at points of the proven
+  boxes, and with planted mistakes in the prover that these tests caught.
+- **[92 laws in 47 fields](domains.md)**, 15 of the fields in mathematics. The share of the inputs for which each holds was
+  worked out by hand, and `crates/aporia-cli/tests/domains.rs` proves all of them again and compares.
+- **The units of the SI**: seven base units, 22 with special names, and eleven constants that are exact by definition.
+- **The agent can prove** a model's rules in the sandbox, with `prove_model`; an undecided proof does not count as passed.
+- Open: no proof assistant has checked any of it. [Milestones 1 and 2](roadmap.md#1-proofs-that-reach-further) are about that.
+
 ## The agent
 
 Charter §10 asks for an agent that inspects a project, finds what it does not know, proposes experiments,

@@ -9,6 +9,11 @@ those are read later, possibly by another build.
 
 ### Changed behaviour you can see
 
+- **A new [roadmap](documentation/roadmap.md)**, in ten milestones. Mathematics comes first: proofs that reach further, Lean as
+  the judge, from a guess to a theorem, and every field that calculates. Its 23 new items each have an issue with a design,
+  and [mathematics and proofs](documentation/mathematics.md) has the tools and the 53 papers behind them.
+- **Names instead of codes.** The documentation calls each experiment by what it did; the codes of the frozen files are in
+  one table.
 - **The agent can prove, too.** The new tool `prove_model` decides the rules of a model for every input, in the sandbox and
   without a network. It counts as passed only when every rule is proven, so a change is not called checked because of a
   proof that was left undecided.

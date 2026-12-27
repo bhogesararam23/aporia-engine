@@ -372,9 +372,28 @@ to anyone changing them:
   by digest in `aporia-search/tests/strategies.rs`: adding an arm is exactly the change that can move
   them by accident, and a moved trajectory would silently invalidate every published comparison.
 - **A baseline is not removable because it performed badly.** `levelset` reaches as many entries as the
-  multi-evidence search and resolves more of them across seeds; E1 is recorded as "not separated" and
+  multi-evidence search and resolves more of them across seeds; the baseline comparison is recorded as "not separated" and
   the arm stays in the default plan. Tuning a baseline against a desired outcome, or dropping one that
   wins, is the same error in the other direction.
+
+## Adding a law to the catalogue
+
+1. Write `software/domains/<field>/<id>.ap`. The title is the law's proper name and what it says; the range is the one for
+   which the law is stated; every quantity has its unit. Start from a neighbour: `aporia domains show ID`.
+2. Work out by hand for which share of the range the rule holds, and add the entry to `software/domains/index.json` with that
+   share and the reason (`why`). **Do this before you run the prover.** If the two disagree, find out which is wrong; the
+   number in the index is never copied from the output.
+3. From `software/`, write the list and the page, and then check:
+
+```bash
+APORIA_WRITE_TABLES=1 cargo test --release -p aporia-cli --test domains
+```
+
+```bash
+cargo test --release -p aporia-cli --test domains
+```
+
+A law that cannot be written in the language belongs into the issue about missing fields (#257), with what was missing.
 
 ## Recording an experiment
 
@@ -385,7 +404,7 @@ to anyone changing them:
    is to prove the measurement is *possible* (identities distinct, costs equal, output interpretable),
    never to pick the metric. Both pilots run so far found a defect the test suite could not: a
    comparison block that named three arms after the plan measured four, and archive directories named
-   so that E2's eleven arms overwrote each other.
+   so that the channel ablation's eleven arms overwrote each other.
 1. Run it. `aporia-bench run --budgets … --seeds …` writes `results-<identity>.json` and archives
    every top-of-ladder campaign, replaying each before reporting. An ablation arm (`--ablate …`) is a
    separate plan, so it gets its own identity and cannot overwrite the full instrument's file; the run
@@ -406,7 +425,7 @@ to anyone changing them:
 Numbers are only documented if they were measured. No fabricated speedups, detections, benchmark
 rows, citations or "successful build" claims; `TRUSTED` is never described as *proven correct*.
 
-A null is a result and gets written as one. E1 did not separate the search strategies; E2 did not
+A null is a result and gets written as one. The baseline comparison did not separate the search strategies; the channel ablation did not
 support the claim that fusing five channels localises something no subset localises. Neither null is
 a reason to change the instrument after looking: removing a baseline because it performs badly, or a
 channel because it looks unhelpful, destroys the comparison that made the finding possible.
