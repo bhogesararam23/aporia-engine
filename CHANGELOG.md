@@ -9,6 +9,10 @@ those are read later, possibly by another build.
 
 ### Changed behaviour you can see
 
+- **A false statement could be proven** (#296). For a function of a quotient whose numerator is one input, such as `ln(y / (x - y))`, the
+  formula for the derivative took the inner derivative as 1, and a rule could be decided at the wrong end of a box. `aporia prove
+  --reading real` was wrong for such models, in every version until now. The second checker refuses these proofs, and accepts all of
+  the catalogue and the corpus. If you have such a model, prove it again.
 - **[The model language on one page](documentation/language.md)** (#273), with a first model in five minutes. A test runs every example.
 - **`aporia new NAME`** (#278) writes a first model with a comment beside each line. After a proof that did not succeed, one line says
   what to do next: an input at which the rule is false, or how to look closer. **`aporia check FILE...`** only compiles.
