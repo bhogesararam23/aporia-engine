@@ -1,0 +1,6 @@
+model sylvester_criterion "Sylvester's criterion: a symmetric matrix with diagonal 2, d and side entry a is positive definite exactly when 2d - a² is positive" {
+  input a in [-2, 2]
+  input d in [0, 2]
+  let determinant = 2 * d - a * a
+  require determinant > 0
+}

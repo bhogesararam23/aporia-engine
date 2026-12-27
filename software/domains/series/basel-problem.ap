@@ -1,0 +1,12 @@
+model basel_problem "Euler's sum of the inverse squares (the Basel problem): 1 + 1/4 + 1/9 + … + 1/n² misses π²/6 by less than 1/n and by more than 1/(n + 1)" {
+  input n : count in [1, 300]
+  state k = 0.0
+  state sum = 0.0
+  loop n {
+    advance k = k + 1
+    advance sum = sum + 1 / (k * k)
+  }
+  let missing = pi * pi / 6 - sum
+  require missing < 1 / n
+  require missing > 1 / (n + 1)
+}

@@ -1,0 +1,5 @@
+model moment_magnitude "The moment magnitude of Hanks and Kanamori: one step of magnitude is about 32 times the energy, and two are exactly 1000 times" {
+  input magnitude in [5, 9]
+  let ratio = 10 ^ (1.5 * (magnitude - 4))
+  require ratio >= 1000
+}

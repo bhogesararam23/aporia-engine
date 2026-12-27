@@ -1,0 +1,5 @@
+model logarithm_tangent "The tangent line of the logarithm: ln(1 + x) is at most x" {
+  input x in [-0.9, 10]
+  let gap = x - ln(1 + x)
+  require gap >= -1e-9
+}

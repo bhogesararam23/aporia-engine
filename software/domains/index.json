@@ -1,0 +1,841 @@
+{
+  "about": "Laws with a proper name, each written as a model whose rule is decided for every input. `holds` is the share of the inputs for which the rule holds, worked out by hand from `why`; `binary64` is that share where rounding or overflow changes it.",
+  "groups": [
+    {
+      "name": "Mathematics",
+      "fields": [
+        "Number theory",
+        "Algebra",
+        "Linear algebra",
+        "Inequalities",
+        "Real analysis",
+        "Series",
+        "Geometry",
+        "Combinatorics",
+        "Graph theory",
+        "Probability",
+        "Statistics",
+        "Optimisation",
+        "Dynamical systems",
+        "Numerical analysis",
+        "Game theory"
+      ]
+    },
+    {
+      "name": "Computing and information",
+      "fields": [
+        "Computer arithmetic",
+        "Information theory",
+        "Coding theory",
+        "Cryptography",
+        "Signal processing",
+        "Machine learning",
+        "Computer architecture",
+        "Queueing theory"
+      ]
+    },
+    {
+      "name": "Physics",
+      "fields": [
+        "Classical mechanics",
+        "Gravitation",
+        "Relativity",
+        "Quantum mechanics",
+        "Nuclear physics",
+        "Thermodynamics",
+        "Fluid dynamics",
+        "Electromagnetism",
+        "Optics",
+        "Acoustics"
+      ]
+    },
+    {
+      "name": "Chemistry and life",
+      "fields": [
+        "Chemistry",
+        "Biochemistry",
+        "Genetics",
+        "Ecology",
+        "Epidemiology"
+      ]
+    },
+    {
+      "name": "Earth and climate",
+      "fields": [
+        "Atmospheric science",
+        "Climate science",
+        "Seismology",
+        "Geodesy"
+      ]
+    },
+    {
+      "name": "Engineering and economics",
+      "fields": [
+        "Control theory",
+        "Solid mechanics",
+        "Transport",
+        "Finance",
+        "Economics"
+      ]
+    }
+  ],
+  "laws": [
+    {
+      "id": "gauss-sum",
+      "field": "Number theory",
+      "name": "Gauss's sum of the first n whole numbers",
+      "says": "1 + 2 + … + n is n(n + 1)/2",
+      "holds": 1,
+      "why": "every input"
+    },
+    {
+      "id": "euler-prime-polynomial",
+      "field": "Number theory",
+      "name": "Euler's polynomial for primes",
+      "says": "n² + n + 41 is prime for every n below 40, and not for n = 40",
+      "holds": 0.9215686274509803,
+      "why": "40² + 40 + 41 = 41²; of the 51 numbers 4 fail",
+      "note": "trial division up to 51, the square root of the largest value"
+    },
+    {
+      "id": "fermat-pseudoprimes",
+      "field": "Number theory",
+      "name": "Fermat's primality test and its liars",
+      "says": "that 2^(n - 1) leaves the remainder 1 does not prove that n is prime",
+      "holds": 0.9966555183946488,
+      "why": "it is wrong for 341, 561 among the 598 numbers",
+      "note": "3, 5, 7 … up to 600, against trial division up to 25"
+    },
+    {
+      "id": "collatz-conjecture",
+      "field": "Number theory",
+      "name": "The Collatz conjecture, for the first hundred numbers",
+      "says": "halving an even number, and tripling an odd one and adding 1, reaches 1 within 118 steps",
+      "holds": 1,
+      "why": "every input; nobody has proven it for all numbers"
+    },
+    {
+      "id": "fermat-little-theorem",
+      "field": "Number theory",
+      "name": "Fermat's little theorem",
+      "says": "a^p leaves the same remainder as a when it is divided by a prime p",
+      "holds": 1,
+      "why": "every input"
+    },
+    {
+      "id": "quadratic-discriminant",
+      "field": "Algebra",
+      "name": "The discriminant of a quadratic equation",
+      "says": "x² + bx + c = 0 has a real solution exactly when b² - 4c is not negative",
+      "holds": 0.3333333333333333,
+      "why": "the area below c = b²/4 is 4/3 of the 4 square units"
+    },
+    {
+      "id": "cubic-discriminant",
+      "field": "Algebra",
+      "name": "Cardano's cubic and its discriminant",
+      "says": "x³ + px + q = 0 has three real solutions exactly when -4p³ - 27q² is not negative",
+      "holds": 0.4,
+      "why": "the area is 24/5 of the 12 square units"
+    },
+    {
+      "id": "sylvester-criterion",
+      "field": "Linear algebra",
+      "name": "Sylvester's criterion",
+      "says": "a symmetric matrix with diagonal 2, d and side entry a is positive definite exactly when 2d - a² is positive",
+      "holds": 0.6666666666666666,
+      "why": "the area above d = a²/2"
+    },
+    {
+      "id": "gershgorin-circles",
+      "field": "Linear algebra",
+      "name": "Gershgorin's circle theorem",
+      "says": "a matrix whose diagonal entries exceed the rest of their row is never singular",
+      "holds": 1,
+      "why": "every input",
+      "note": "for the symmetric matrix with diagonal d and side entries a, b and c"
+    },
+    {
+      "id": "jacobi-iteration",
+      "field": "Linear algebra",
+      "name": "The spectral radius and Jacobi's iteration",
+      "says": "Jacobi's method for the matrix with rows (1, a) and (b, 1) converges exactly when ab is less than 1",
+      "holds": 0.5965735902799727,
+      "why": "the area below ab = 1 is 1 + ln 4 of 4"
+    },
+    {
+      "id": "bernoulli-inequality",
+      "field": "Inequalities",
+      "name": "Bernoulli's inequality",
+      "says": "(1 + x)ⁿ is at least 1 + nx for every x of at least -1 and every whole n of at least 1",
+      "holds": 1,
+      "why": "every input",
+      "note": "with a margin of 10⁻⁶, because both sides are equal at x = 0"
+    },
+    {
+      "id": "jordan-inequality",
+      "field": "Inequalities",
+      "name": "Jordan's inequality",
+      "says": "sin x lies between 2x/π and x for x between 0 and π/2",
+      "holds": 1,
+      "why": "every input"
+    },
+    {
+      "id": "young-inequality",
+      "field": "Inequalities",
+      "name": "Young's inequality for products",
+      "says": "ab is at most a³/3 + b^(3/2)/(3/2)",
+      "holds": 1,
+      "why": "every input",
+      "note": "with a margin of 10⁻³, because both sides are equal along b = a²"
+    },
+    {
+      "id": "taylor-lagrange",
+      "field": "Real analysis",
+      "name": "Taylor's theorem with Lagrange's remainder",
+      "says": "x - x³/6 differs from sin x by at most x⁵/120",
+      "holds": 1,
+      "why": "every input"
+    },
+    {
+      "id": "logarithm-tangent",
+      "field": "Real analysis",
+      "name": "The tangent line of the logarithm",
+      "says": "ln(1 + x) is at most x",
+      "holds": 1,
+      "why": "every input",
+      "note": "with a margin of 10⁻⁹, because both sides are equal at x = 0"
+    },
+    {
+      "id": "basel-problem",
+      "field": "Series",
+      "name": "Euler's sum of the inverse squares (the Basel problem)",
+      "says": "1 + 1/4 + 1/9 + … + 1/n² misses π²/6 by less than 1/n and by more than 1/(n + 1)",
+      "holds": 1,
+      "why": "every input"
+    },
+    {
+      "id": "leibniz-series",
+      "field": "Series",
+      "name": "Leibniz's series for π and his test for alternating series",
+      "says": "the sum 1 - 1/3 + 1/5 - … after n terms misses π/4 by less than the next term",
+      "holds": 1,
+      "why": "every input"
+    },
+    {
+      "id": "harmonic-numbers",
+      "field": "Series",
+      "name": "Euler's constant and the harmonic numbers",
+      "says": "1 + 1/2 + … + 1/n - ln n lies between 0.5772 and 1 and never falls below Euler's constant",
+      "holds": 1,
+      "why": "every input"
+    },
+    {
+      "id": "triangle-inequality",
+      "field": "Geometry",
+      "name": "The triangle inequality, by Heron's formula",
+      "says": "three lengths form a triangle exactly when s(s - a)(s - b)(s - c) is not negative",
+      "holds": 0.5,
+      "why": "for a longest side of 1 the other two have to add up to at least 1"
+    },
+    {
+      "id": "isoperimetric-inequality",
+      "field": "Geometry",
+      "name": "The isoperimetric inequality",
+      "says": "of all shapes with one circumference the circle has the largest area: a rectangle always has less",
+      "holds": 1,
+      "why": "every input"
+    },
+    {
+      "id": "archimedes-pi",
+      "field": "Geometry",
+      "name": "Archimedes' bounds for π",
+      "says": "π lies between half the circumferences of the regular n-gons inside and around the unit circle",
+      "holds": 1,
+      "why": "every input"
+    },
+    {
+      "id": "platonic-solids",
+      "field": "Geometry",
+      "name": "The five Platonic solids",
+      "says": "p-sided faces, q at a corner, close to a solid exactly when 1/p + 1/q is more than 1/2",
+      "holds": 0.1388888888888889,
+      "why": "five of the 36 pairs: {3,3}, {3,4}, {3,5}, {4,3} and {5,3}"
+    },
+    {
+      "id": "stirling-robbins",
+      "field": "Combinatorics",
+      "name": "Stirling's formula with Robbins' bounds",
+      "says": "ln n! lies between Stirling's value plus 1/(12n + 1) and plus 1/(12n)",
+      "holds": 1,
+      "why": "every input"
+    },
+    {
+      "id": "factorial-overflow",
+      "field": "Combinatorics",
+      "name": "The factorial",
+      "says": "n! is finite for every n; in IEEE 754 binary64 it overflows from 171! on",
+      "holds": 1,
+      "why": "every input",
+      "binary64": 0.8507462686567164
+    },
+    {
+      "id": "euler-planar-graphs",
+      "field": "Graph theory",
+      "name": "Euler's formula for planar graphs",
+      "says": "a complete graph with n corners can be drawn without crossings only when n(n - 1)/2 is at most 3n - 6",
+      "holds": 0.2,
+      "why": "among 3 to 12 corners only 3 and 4"
+    },
+    {
+      "id": "birthday-problem",
+      "field": "Probability",
+      "name": "The birthday problem",
+      "says": "among 23 people it is more likely than not that two share a birthday",
+      "holds": 0.56,
+      "why": "from 23 on, which are 28 of the 50 numbers"
+    },
+    {
+      "id": "bayes-theorem",
+      "field": "Probability",
+      "name": "Bayes' theorem and the base rate",
+      "says": "a positive result of a test that is right in 99% of the ill and 95% of the healthy means illness only when more than 4.8% are ill",
+      "holds": 0.7596153846153847,
+      "why": "the change is at a prevalence of 5/104"
+    },
+    {
+      "id": "hoeffding-inequality",
+      "field": "Statistics",
+      "name": "Hoeffding's inequality",
+      "says": "n observations between 0 and 1 give a mean within ε in 95% of cases when 2·exp(-2nε²) is at most 0.05",
+      "holds": 0.692078,
+      "why": "n has to be at least ln 40/(2ε²)",
+      "known_to": 2e-06
+    },
+    {
+      "id": "samuelson-inequality",
+      "field": "Statistics",
+      "name": "Samuelson's inequality",
+      "says": "no value lies more than √(n - 1) standard deviations from the mean, here for three values",
+      "holds": 1,
+      "why": "every input",
+      "note": "with a margin of 0.02, because both sides are equal where x = y"
+    },
+    {
+      "id": "gradient-descent-step",
+      "field": "Optimisation",
+      "name": "The step limit of gradient descent",
+      "says": "on a parabola of curvature L the method converges exactly when the step is below 2/L",
+      "holds": 0.7081453659370776,
+      "why": "the area below 2/L"
+    },
+    {
+      "id": "second-order-convexity",
+      "field": "Optimisation",
+      "name": "The second-order condition for convexity",
+      "says": "ln(1 + eˣ), the softplus function, is convex: its second derivative is positive",
+      "holds": 1,
+      "why": "every input"
+    },
+    {
+      "id": "logistic-fixed-point",
+      "field": "Dynamical systems",
+      "name": "The period-doubling of the logistic map",
+      "says": "the fixed point 1 - 1/r of x → rx(1 - x) is stable exactly up to r = 3",
+      "holds": 0.6666666666666666,
+      "why": "the slope there is 2 - r"
+    },
+    {
+      "id": "mandelbrot-escape",
+      "field": "Dynamical systems",
+      "name": "The Mandelbrot set",
+      "says": "for a c within 1/4 of zero the iteration z → z² + c never leaves the disc of radius 1/2",
+      "holds": 1,
+      "why": "every input",
+      "note": "for the absolute values, which bound the complex numbers"
+    },
+    {
+      "id": "lyapunov-damped-oscillator",
+      "field": "Dynamical systems",
+      "name": "Lyapunov's stability theorem",
+      "says": "the energy of a damped oscillator never rises",
+      "holds": 1,
+      "why": "every input"
+    },
+    {
+      "id": "forward-euler-stability",
+      "field": "Numerical analysis",
+      "name": "The stability limit of Euler's method",
+      "says": "for u' = -λu the step may be at most 2/λ",
+      "holds": 0.5,
+      "why": "λ = 50 per second gives 0.04 s"
+    },
+    {
+      "id": "runge-kutta-stability",
+      "field": "Numerical analysis",
+      "name": "The stability limit of the classical Runge–Kutta method",
+      "says": "for u' = -λu the step may be at most 2.7853/λ",
+      "holds": 0.6955622965928024,
+      "why": "the real root of 1 + z + z²/2 + z³/6 + z⁴/24 = 1 is -2.785293563405282"
+    },
+    {
+      "id": "courant-friedrichs-lewy",
+      "field": "Numerical analysis",
+      "name": "The Courant–Friedrichs–Lewy condition",
+      "says": "the upwind scheme for a wave amplifies no component exactly when the Courant number is at most 1",
+      "holds": 0.6644295302013423,
+      "why": "in von Neumann's analysis the squared growth is 1 - 2c(1 - c)(1 - cos θ)"
+    },
+    {
+      "id": "heat-equation-step",
+      "field": "Numerical analysis",
+      "name": "Von Neumann's stability condition for the heat equation",
+      "says": "the explicit scheme is stable for the shortest wave exactly when D·Δt/Δx² is at most 1/2",
+      "holds": 0.5,
+      "why": "half of the range"
+    },
+    {
+      "id": "newton-raphson-square-root",
+      "field": "Numerical analysis",
+      "name": "Heron's and Newton's iteration for a square root",
+      "says": "six steps from any start between 1 and 3 give √2 to within a millionth",
+      "holds": 1,
+      "why": "every input"
+    },
+    {
+      "id": "simpson-rule",
+      "field": "Numerical analysis",
+      "name": "Simpson's rule",
+      "says": "it integrates every cubic polynomial exactly",
+      "holds": 1,
+      "why": "every input",
+      "note": "ax³ + bx² + cx over [-1, 1], whose integral is 2b/3"
+    },
+    {
+      "id": "repeated-prisoners-dilemma",
+      "field": "Game theory",
+      "name": "Cooperation in the repeated prisoner's dilemma",
+      "says": "the threat to stop cooperating works exactly when the future counts for at least (T - R)/(T - P)",
+      "holds": 0.494949494949495,
+      "why": "from (5 - 3)/(5 - 1) = 1/2 on"
+    },
+    {
+      "id": "sum-of-tenths",
+      "field": "Computer arithmetic",
+      "name": "The rounding of IEEE 754 binary64",
+      "says": "adding 0.1 again and again misses n/10 by less than one part in 10¹⁴ for a hundred steps",
+      "holds": 1,
+      "why": "every input"
+    },
+    {
+      "id": "largest-exact-whole-number",
+      "field": "Computer arithmetic",
+      "name": "The whole numbers of IEEE 754 binary64",
+      "says": "x + 1 differs from x for every number; in binary64 only up to 2⁵³",
+      "holds": 1,
+      "why": "every input",
+      "binary64": 0.5416666666666666
+    },
+    {
+      "id": "binary-entropy",
+      "field": "Information theory",
+      "name": "Shannon's entropy of a coin",
+      "says": "it is never more than one bit",
+      "holds": 1,
+      "why": "every input",
+      "note": "with a margin of 10⁻⁶, because a fair coin has exactly one bit"
+    },
+    {
+      "id": "hamming-bound",
+      "field": "Coding theory",
+      "name": "The Hamming bound",
+      "says": "r check bits can correct one flipped bit in m bits only when 2ʳ is at least m + r + 1",
+      "holds": 0.625,
+      "why": "80 of the 128 pairs"
+    },
+    {
+      "id": "rsa-round-trip",
+      "field": "Cryptography",
+      "name": "The correctness of RSA",
+      "says": "decrypting an encrypted message gives the message back",
+      "holds": 1,
+      "why": "every input",
+      "note": "with the modulus 33 = 3 · 11 and the exponents 3 and 7"
+    },
+    {
+      "id": "nyquist-shannon",
+      "field": "Signal processing",
+      "name": "The sampling theorem of Nyquist and Shannon",
+      "says": "a tone sampled 48 000 times a second keeps its frequency exactly up to 24 kHz",
+      "holds": 0.6,
+      "why": "half the sampling rate"
+    },
+    {
+      "id": "softmax-overflow",
+      "field": "Machine learning",
+      "name": "The overflow of the softmax function",
+      "says": "e^x/(e^x + 1) is a number for every x; in binary64 the plain formula fails from 709.8 on",
+      "holds": 1,
+      "why": "every input",
+      "binary64": 0.7097827128933841
+    },
+    {
+      "id": "amdahl-law",
+      "field": "Computer architecture",
+      "name": "Amdahl's law",
+      "says": "a program of which 95% runs in parallel is never 20 times as fast",
+      "holds": 1,
+      "why": "every input"
+    },
+    {
+      "id": "single-server-queue",
+      "field": "Queueing theory",
+      "name": "The queue with one server (M/M/1)",
+      "says": "on average at most nine wait or are served while the load is at most 90%",
+      "holds": 0.9090909090909092,
+      "why": "ρ/(1 - ρ) = 9"
+    },
+    {
+      "id": "small-angle-pendulum",
+      "field": "Classical mechanics",
+      "name": "The small-angle approximation",
+      "says": "replacing sin θ by θ is wrong by at most 1% up to 0.2446 rad (14°)",
+      "holds": 0.2364613087814973,
+      "why": "the solution of θ = 1.01·sin θ"
+    },
+    {
+      "id": "projectile-range",
+      "field": "Classical mechanics",
+      "name": "Galileo's parabola of a projectile",
+      "says": "the range is v² sin 2θ/g, and no angle beats 45°",
+      "holds": 1,
+      "why": "every input",
+      "note": "with a margin of one part in 1000, because 45° reaches it"
+    },
+    {
+      "id": "coulomb-friction",
+      "field": "Classical mechanics",
+      "name": "Coulomb's law of friction",
+      "says": "a block stays on a slope exactly while tan θ is at most the coefficient of friction",
+      "holds": 0.3863730075006718,
+      "why": "arctan 0.5 = 0.4636 rad"
+    },
+    {
+      "id": "elastic-collision",
+      "field": "Classical mechanics",
+      "name": "Conservation of energy in an elastic collision",
+      "says": "two bodies that keep their momentum and their energy leave with the speeds of Huygens' formulas",
+      "holds": 1,
+      "why": "every input",
+      "note": "to within 1%, which is what the enclosure can show"
+    },
+    {
+      "id": "escape-velocity",
+      "field": "Gravitation",
+      "name": "The escape velocity",
+      "says": "a body leaves the Earth for good exactly from √(2GM/r) on, 11.18 km/s at the surface",
+      "holds": 0.5457274509866261,
+      "why": "11 179.9 m/s"
+    },
+    {
+      "id": "kepler-equation",
+      "field": "Gravitation",
+      "name": "Kepler's equation",
+      "says": "M = E - e·sin E has exactly one solution on every ellipse: its slope 1 - e·cos E is positive",
+      "holds": 1,
+      "why": "every input"
+    },
+    {
+      "id": "kepler-third-law",
+      "field": "Gravitation",
+      "name": "Kepler's third law",
+      "says": "an orbit takes less than a sidereal day exactly below the geostationary radius of 42 164 km",
+      "holds": 0.8177713866066533,
+      "why": "r³ = GM·(T/2π)²"
+    },
+    {
+      "id": "velocity-addition",
+      "field": "Relativity",
+      "name": "Einstein's addition of velocities",
+      "says": "two speeds below that of light never add up to more than it",
+      "holds": 1,
+      "why": "every input",
+      "note": "speeds as shares of the speed of light"
+    },
+    {
+      "id": "newtonian-kinetic-energy",
+      "field": "Relativity",
+      "name": "The Lorentz factor and Newton's kinetic energy",
+      "says": "½mv² is within 1% of the relativistic value up to 11.5% of the speed of light",
+      "holds": 0.3393709921743902,
+      "why": "34.60 million m/s"
+    },
+    {
+      "id": "planck-law",
+      "field": "Quantum mechanics",
+      "name": "Planck's law and the Rayleigh–Jeans law",
+      "says": "the classical energy of an oscillator is within 1% of Planck's only for photons far below kT",
+      "holds": 0.11660529886237415,
+      "why": "hf below 0.0200 kT, at 300 K"
+    },
+    {
+      "id": "photoelectric-effect",
+      "field": "Quantum mechanics",
+      "name": "Einstein's photoelectric equation",
+      "says": "light frees electrons from sodium (2.28 eV) exactly above 551 THz",
+      "holds": 0.6409977897209125,
+      "why": "the work function over Planck's constant"
+    },
+    {
+      "id": "balmer-series",
+      "field": "Quantum mechanics",
+      "name": "Rydberg's formula and the Balmer series",
+      "says": "seven lines of hydrogen that end on the second level are visible",
+      "holds": 0.3888888888888889,
+      "why": "n = 3 to 9 of the 18 levels, between 380 and 750 nm"
+    },
+    {
+      "id": "radioactive-decay",
+      "field": "Nuclear physics",
+      "name": "The law of radioactive decay",
+      "says": "a gram of carbon loses its carbon-14 to below 0.1% after 57 000 years, the reach of radiocarbon dating",
+      "holds": 0.7137992993889221,
+      "why": "ten half-lives of 5730 years, nearly"
+    },
+    {
+      "id": "inverse-square-dose",
+      "field": "Nuclear physics",
+      "name": "The inverse-square law of radiation dose",
+      "says": "at 1 mSv per hour in 1 m, a limit of 20 µSv per hour is kept from 7.07 m on",
+      "holds": 0.32543690979272494,
+      "why": "√50 m"
+    },
+    {
+      "id": "carnot-efficiency",
+      "field": "Thermodynamics",
+      "name": "Carnot's theorem",
+      "says": "no engine between 500 K and 300 K turns more than 40% of the heat into work",
+      "holds": 0.6666666666666667,
+      "why": "1 - 300/500"
+    },
+    {
+      "id": "van-der-waals",
+      "field": "Thermodynamics",
+      "name": "Van der Waals' equation and the critical point",
+      "says": "above the critical temperature the pressure always falls with the volume; below it there are unstable states",
+      "holds": 0.863474,
+      "why": "T/Tc at least (3V - 1)²/(4V³), in units of the critical volume",
+      "known_to": 2e-06
+    },
+    {
+      "id": "stefan-boltzmann",
+      "field": "Thermodynamics",
+      "name": "The Stefan–Boltzmann law",
+      "says": "a black body radiates more than sunlight brings to the Earth (1361 W/m²) exactly above 393.6 K",
+      "holds": 0.26598525582973037,
+      "why": "(1361/σ)^¼"
+    },
+    {
+      "id": "reynolds-number",
+      "field": "Fluid dynamics",
+      "name": "Reynolds' criterion for laminar flow in a pipe",
+      "says": "water in a pipe 2 cm wide flows in layers up to 11.5 cm/s",
+      "holds": 0.23087557603686637,
+      "why": "a Reynolds number of 2300"
+    },
+    {
+      "id": "bernoulli-cavitation",
+      "field": "Fluid dynamics",
+      "name": "Bernoulli's equation and cavitation",
+      "says": "water at 20 °C that flows at 2 m/s and atmospheric pressure boils in a throat where it reaches 14.2 m/s",
+      "holds": 0.43657998569887757,
+      "why": "14.224 m/s"
+    },
+    {
+      "id": "series-resonance-damping",
+      "field": "Electromagnetism",
+      "name": "The damping of a series circuit",
+      "says": "a resistor, an inductor of 10 mH and a capacitor of 1 µF do not ring exactly from 200 Ω on",
+      "holds": 0.8,
+      "why": "2√(L/C)"
+    },
+    {
+      "id": "skin-effect",
+      "field": "Electromagnetism",
+      "name": "The skin effect",
+      "says": "an alternating current fills a copper wire of 1 mm radius only up to 4.26 kHz",
+      "holds": 0.21080148940050378,
+      "why": "where √(ρ/πfμ₀) is 1 mm"
+    },
+    {
+      "id": "total-internal-reflection",
+      "field": "Optics",
+      "name": "Snell's law and total reflection",
+      "says": "light in glass (n = 1.5) leaves into air only up to 41.8° from the vertical",
+      "holds": 0.464794685494883,
+      "why": "arcsin(1/1.5)"
+    },
+    {
+      "id": "rayleigh-criterion",
+      "field": "Optics",
+      "name": "The Rayleigh criterion",
+      "says": "a telescope tells two stars one arcsecond apart in green light from 13.8 cm of aperture on",
+      "holds": 0.8702993080890893,
+      "why": "1.22 λ/θ"
+    },
+    {
+      "id": "equal-temperament",
+      "field": "Acoustics",
+      "name": "Equal temperament",
+      "says": "only the fourth and the fifth of the twelve steps come within 2 cents of a simple ratio 4/3 or 3/2",
+      "holds": 0.18181818181818182,
+      "why": "the steps 5 and 7 of the 11 between unison and octave"
+    },
+    {
+      "id": "arrhenius-equation",
+      "field": "Chemistry",
+      "name": "The Arrhenius equation",
+      "says": "a reaction with 50 kJ/mol runs at least twice as fast as at 298.15 K from 308.6 K on",
+      "holds": 0.5891319764424842,
+      "why": "a rise of 10.5 K, the chemist's rule of ten degrees"
+    },
+    {
+      "id": "henderson-hasselbalch",
+      "field": "Chemistry",
+      "name": "The Henderson–Hasselbalch equation",
+      "says": "an acetate buffer (pKa 4.76) stays between pH 3.76 and 5.76 while the ratio lies between 1/10 and 10",
+      "holds": 0.495247623811906,
+      "why": "a ratio from 0.1 to 10"
+    },
+    {
+      "id": "nernst-equation",
+      "field": "Chemistry",
+      "name": "The Nernst equation",
+      "says": "a copper–zinc cell still gives 1.08 V while the zinc is at most 10 times as concentrated as the copper, nearly",
+      "holds": 0.6126899924050645,
+      "why": "a ratio of 4.74"
+    },
+    {
+      "id": "beer-lambert",
+      "field": "Chemistry",
+      "name": "The Beer–Lambert law",
+      "says": "a dye of 5000 m²/mol in 1 cm lets at least 10% of the light through up to 0.02 mol/m³",
+      "holds": 0.2,
+      "why": "an absorbance of 1"
+    },
+    {
+      "id": "michaelis-menten",
+      "field": "Biochemistry",
+      "name": "The Michaelis–Menten equation",
+      "says": "an enzyme works at 90% of its top speed from nine times the Michaelis constant on",
+      "holds": 0.55,
+      "why": "9 Km"
+    },
+    {
+      "id": "hardy-weinberg",
+      "field": "Genetics",
+      "name": "The Hardy–Weinberg law",
+      "says": "never more than half of a population carries two different versions of a gene",
+      "holds": 1,
+      "why": "every input",
+      "note": "with a margin of 10⁻⁷, because p = 1/2 reaches it"
+    },
+    {
+      "id": "logistic-growth",
+      "field": "Ecology",
+      "name": "Verhulst's logistic growth",
+      "says": "a population below what its habitat carries never grows past it in small steps",
+      "holds": 1,
+      "why": "every input"
+    },
+    {
+      "id": "herd-immunity",
+      "field": "Epidemiology",
+      "name": "The threshold of Kermack and McKendrick",
+      "says": "an infection dies out exactly when a share of at least 1 - 1/R₀ is immune",
+      "holds": 0.358352,
+      "why": "the area above 1 - 1/R₀",
+      "known_to": 2e-06
+    },
+    {
+      "id": "barometric-formula",
+      "field": "Atmospheric science",
+      "name": "The barometric formula",
+      "says": "air at 288.15 K keeps at least half of its pressure up to 5846 m",
+      "holds": 0.5846461013317384,
+      "why": "ln 2 · RT/(Mg)"
+    },
+    {
+      "id": "planetary-equilibrium",
+      "field": "Climate science",
+      "name": "The equilibrium temperature of a planet",
+      "says": "without a greenhouse effect the Earth freezes for every albedo above 7.2%",
+      "holds": 0.08030754408989679,
+      "why": "4σT⁴ against 1361 W/m²"
+    },
+    {
+      "id": "moment-magnitude",
+      "field": "Seismology",
+      "name": "The moment magnitude of Hanks and Kanamori",
+      "says": "one step of magnitude is about 32 times the energy, and two are exactly 1000 times",
+      "holds": 0.75,
+      "why": "from magnitude 6 on, against an earthquake of magnitude 4"
+    },
+    {
+      "id": "horizon-distance",
+      "field": "Geodesy",
+      "name": "The distance to the horizon",
+      "says": "the short formula √(2Rh) is within 0.01% of the true distance up to 2549 m of height",
+      "holds": 0.25480371146870545,
+      "why": "2548.8 m"
+    },
+    {
+      "id": "routh-hurwitz",
+      "field": "Control theory",
+      "name": "The Routh–Hurwitz criterion",
+      "says": "s³ + as² + 4s + K, with a positive K, has all its roots in the left half-plane exactly when K is below 4a",
+      "holds": 0.5,
+      "why": "half of the range lies below K = 4a"
+    },
+    {
+      "id": "euler-buckling",
+      "field": "Solid mechanics",
+      "name": "Euler's critical load",
+      "says": "a steel rod 1 cm thick and 1 m long buckles under 969 N",
+      "holds": 0.48447307312968463,
+      "why": "π²EI/L²"
+    },
+    {
+      "id": "von-mises-criterion",
+      "field": "Solid mechanics",
+      "name": "The von Mises yield criterion",
+      "says": "steel of 250 MPa under tension and shear holds while √(σ² + 3τ²) stays below",
+      "holds": 0.45344984105855446,
+      "why": "a quarter of an ellipse"
+    },
+    {
+      "id": "stopping-distance",
+      "field": "Transport",
+      "name": "The stopping distance",
+      "says": "a car on a dry road (friction 0.7) that reacts in one second stops within 50 m up to 73 km/h",
+      "holds": 0.492825460159093,
+      "why": "20.220 m/s"
+    },
+    {
+      "id": "rule-of-72",
+      "field": "Finance",
+      "name": "Compound interest and the rule of 72",
+      "says": "72 divided by the interest rate in percent gives the doubling time to within 4% between 4% and 15% a year",
+      "holds": 1,
+      "why": "every input"
+    },
+    {
+      "id": "price-elasticity",
+      "field": "Economics",
+      "name": "The price elasticity of demand",
+      "says": "with a demand of 100 - 2p a higher price brings in more money exactly up to 25",
+      "holds": 0.5,
+      "why": "where the elasticity is -1"
+    }
+  ]
+}

@@ -1,0 +1,8 @@
+model equal_temperament "Equal temperament: only the fourth and the fifth of the twelve steps come within 2 cents of a simple ratio 4/3 or 3/2" {
+  input step : count in [1, 11]
+  let cents = 100 * step
+  let from_fourth = abs(cents - 1200 * log2(4 / 3))
+  let from_fifth = abs(cents - 1200 * log2(3 / 2))
+  let error = min(from_fourth, from_fifth)
+  require error <= 2
+}

@@ -1,0 +1,6 @@
+model cubic_discriminant "Cardano's cubic and its discriminant: x³ + px + q = 0 has three real solutions exactly when -4p³ - 27q² is not negative" {
+  input p in [-3, 0]
+  input q in [-2, 2]
+  let discriminant = -4 * p ^ 3 - 27 * q ^ 2
+  require discriminant >= 0
+}

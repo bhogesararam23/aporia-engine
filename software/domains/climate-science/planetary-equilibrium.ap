@@ -1,0 +1,8 @@
+model planetary_equilibrium "The equilibrium temperature of a planet: without a greenhouse effect the Earth freezes for every albedo above 7.2%" {
+  input albedo in [0, 0.9]
+  let sunlight : W/m^2 = 1361
+  let freezing : K = 273.15
+  let absorbed = sunlight * (1 - albedo) / 4
+  let radiated = stefan_boltzmann_constant * freezing ^ 4
+  require absorbed >= radiated
+}

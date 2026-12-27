@@ -1,0 +1,6 @@
+model routh_hurwitz "The Routh–Hurwitz criterion: s³ + as² + 4s + K, with a positive K, has all its roots in the left half-plane exactly when K is below 4a" {
+  input a in [0, 1]
+  input gain in [0, 4]
+  let margin = a * 4 - gain
+  require margin > 0
+}

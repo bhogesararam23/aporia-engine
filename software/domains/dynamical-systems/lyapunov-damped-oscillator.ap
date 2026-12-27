@@ -1,0 +1,7 @@
+model lyapunov_damped_oscillator "Lyapunov's stability theorem: the energy of a damped oscillator never rises" {
+  input position in [-1, 1]
+  input velocity in [-1, 1]
+  let damping = 0.3
+  let power = velocity * (-position - damping * velocity) + position * velocity
+  require power <= 0
+}

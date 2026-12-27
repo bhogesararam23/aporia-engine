@@ -1,0 +1,8 @@
+model skin_effect "The skin effect: an alternating current fills a copper wire of 1 mm radius only up to 4.26 kHz" {
+  input frequency : Hz in [50, 20000]
+  let resistivity : ohm*m = 1.68e-8
+  let permeability : H/m = 1.25663706127e-6
+  let depth = sqrt(resistivity / (pi * frequency * permeability))
+  let radius : m = 0.001
+  require depth >= radius
+}

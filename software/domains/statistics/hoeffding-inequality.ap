@@ -1,0 +1,6 @@
+model hoeffding_inequality "Hoeffding's inequality: n observations between 0 and 1 give a mean within ε in 95% of cases when 2·exp(-2nε²) is at most 0.05" {
+  input observations in [10, 1000]
+  input error in [0.02, 0.2]
+  let risk = 2 * exp(-2 * observations * error ^ 2)
+  require risk <= 0.05
+}

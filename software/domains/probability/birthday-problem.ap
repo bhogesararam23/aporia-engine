@@ -1,0 +1,11 @@
+model birthday_problem "The birthday problem: among 23 people it is more likely than not that two share a birthday" {
+  input n : count in [1, 50]
+  state k = 0.0
+  state different = 1.0
+  loop n {
+    advance different = different * (1 - k / 365)
+    advance k = k + 1
+  }
+  let shared = 1 - different
+  require shared >= 0.5
+}

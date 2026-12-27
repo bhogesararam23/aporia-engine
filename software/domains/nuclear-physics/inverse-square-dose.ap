@@ -1,0 +1,8 @@
+model inverse_square_dose "The inverse-square law of radiation dose: at 1 mSv per hour in 1 m, a limit of 20 µSv per hour is kept from 7.07 m on" {
+  input distance : m in [1, 10]
+  let rate_at_one_metre : Sv/h = 0.001
+  let one : m = 1
+  let limit : Sv/h = 2e-5
+  let rate = rate_at_one_metre * (one / distance) ^ 2
+  require rate <= limit
+}

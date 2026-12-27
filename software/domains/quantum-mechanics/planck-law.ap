@@ -1,0 +1,7 @@
+model planck_law "Planck's law and the Rayleigh–Jeans law: the classical energy of an oscillator is within 1% of Planck's only for photons far below kT" {
+  input frequency : Hz in [1e10, 1e12]
+  let temperature : K = 300
+  let x = planck_constant * frequency / (boltzmann_constant * temperature)
+  let planck_over_classical = x / (exp(x) - 1)
+  require planck_over_classical >= 0.99
+}

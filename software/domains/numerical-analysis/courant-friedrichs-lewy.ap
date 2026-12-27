@@ -1,0 +1,6 @@
+model courant_friedrichs_lewy "The Courant–Friedrichs–Lewy condition: the upwind scheme for a wave amplifies no component exactly when the Courant number is at most 1" {
+  input courant in [0.01, 1.5]
+  input angle in [0.1, 3.14]
+  let excess = -2 * courant * (1 - courant) * (1 - cos(angle))
+  require excess <= 0
+}

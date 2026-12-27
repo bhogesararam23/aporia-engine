@@ -1,0 +1,9 @@
+model largest_exact_whole_number "The whole numbers of IEEE 754 binary64: x + 1 differs from x for every number; in binary64 only up to 2⁵³" {
+  input exponent : count in [40, 63]
+  state x = 1.0
+  loop exponent {
+    advance x = x + x
+  }
+  let step = (x + 1) - x
+  require step >= 1
+}

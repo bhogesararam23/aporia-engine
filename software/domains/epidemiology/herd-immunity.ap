@@ -1,0 +1,6 @@
+model herd_immunity "The threshold of Kermack and McKendrick: an infection dies out exactly when a share of at least 1 - 1/R₀ is immune" {
+  input reproduction in [1, 6]
+  input immune in [0, 1]
+  let each_infects = reproduction * (1 - immune)
+  require each_infects <= 1
+}

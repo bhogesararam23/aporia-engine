@@ -9,6 +9,9 @@ those are read later, possibly by another build.
 
 ### Changed behaviour you can see
 
+- **A catalogue of laws in 47 fields**, 15 of them in mathematics. The new command `aporia domains` lists
+  [92 laws with a proper name](documentation/domains.md), prints one as a model to start from, and proves them for every
+  input. Each has an answer that was worked out by hand, and a test compares the two.
 - **A quantity written as a number adds to a calculated one** (#235). `let a : m = 2.5` and then `a + x` was refused with
   a message about mixed dimensions on line 1. Metres and seconds are still not added.
 - **Powers and remainders of whole numbers** (#234). `2 ^ n` with a whole-number `n` crashed the instrument; it is a real

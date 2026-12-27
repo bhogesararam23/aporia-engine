@@ -1,0 +1,12 @@
+model euler_prime_polynomial "Euler's polynomial for primes: n² + n + 41 is prime for every n below 40, and not for n = 40" {
+  input n : count in [0, 50]
+  let value = n * n + n + 41
+  state divisor = 1.0
+  state smallest = 1.0
+  loop 50 {
+    advance divisor = divisor + 1
+    let own = clamp(divisor - value + 1, 0, 1)
+    advance smallest = min(smallest, max(value % divisor, own))
+  }
+  require smallest >= 1
+}

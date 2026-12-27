@@ -1,0 +1,6 @@
+model logistic_fixed_point "The period-doubling of the logistic map: the fixed point 1 - 1/r of x → rx(1 - x) is stable exactly up to r = 3" {
+  input r in [1, 4]
+  let fixed_point = 1 - 1 / r
+  let slope = r * (1 - 2 * fixed_point)
+  require slope >= -1
+}

@@ -1,0 +1,6 @@
+model stefan_boltzmann "The Stefan–Boltzmann law: a black body radiates more than sunlight brings to the Earth (1361 W/m²) exactly above 393.6 K" {
+  input temperature : K in [100, 500]
+  let sunlight : W/m^2 = 1361
+  let radiated = stefan_boltzmann_constant * temperature ^ 4
+  require radiated >= sunlight
+}

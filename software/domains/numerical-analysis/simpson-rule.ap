@@ -1,0 +1,10 @@
+model simpson_rule "Simpson's rule: it integrates every cubic polynomial exactly" {
+  input a in [-1, 1]
+  input b in [-1, 1]
+  input c in [-1, 1]
+  let left = -a + b - c
+  let right = a + b + c
+  let simpson = (left + 4 * 0 + right) / 3
+  let error = abs(simpson - 2 * b / 3)
+  require error <= 1e-12
+}

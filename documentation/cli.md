@@ -13,6 +13,7 @@ the same in the terminal.
 | [`aporia agent list, report, status, diff, export, resume`](#after-an-investigation) | works with the record | only `resume` |
 | [`aporia run MODEL`](#aporia-run) | maps where a computation can be trusted | no |
 | [`aporia prove MODEL`](#aporia-prove) | decides a model's rules for every input | no |
+| [`aporia domains`](#aporia-domains) | laws with a name, as models: list, print or prove them | no |
 | [`aporia replay, report, compare`](#archives) | works with the archive of a run | no |
 | [`aporia bench`](#aporia-bench) | the measurement harness of this repository | no |
 | [`aporia investigate`](#aporia-investigate) | the earlier, one-pass form of `agent` | **yes** |
@@ -189,6 +190,22 @@ the model from standard input.
 
 Status `0`: every rule is proven. `1`: a rule is proven to be broken somewhere. `9`: none is, and something is
 undecided.
+
+## `aporia domains`
+
+```sh
+aporia domains
+aporia domains show kepler-equation > my.ap
+aporia domains prove geometry
+```
+
+The [catalogue of laws](domains.md): textbook laws from number theory to economics, each as a small model.
+
+| command | what it does |
+|---|---|
+| `aporia domains [NAME]` | lists all of them, or those whose field or name matches |
+| `aporia domains show NAME` | prints one as a model |
+| `aporia domains prove [NAME]` | decides them for every input, and compares with what is known. Status `1` if one does not agree |
 
 ## Archives
 

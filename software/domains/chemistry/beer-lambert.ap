@@ -1,0 +1,7 @@
+model beer_lambert "The Beer–Lambert law: a dye of 5000 m²/mol in 1 cm lets at least 10% of the light through up to 0.02 mol/m³" {
+  input concentration : mol/m^3 in [0, 0.1]
+  let absorption : m^2/mol = 5000
+  let path : m = 0.01
+  let transmitted = 10 ^ (-absorption * concentration * path)
+  require transmitted >= 0.1
+}

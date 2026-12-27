@@ -1,0 +1,5 @@
+model runge_kutta_stability "The stability limit of the classical Runge–Kutta method: for u' = -λu the step may be at most 2.7853/λ" {
+  input z in [-4, -0.01]
+  let growth = 1 + z * (1 + z / 2 * (1 + z / 3 * (1 + z / 4)))
+  require abs(growth) <= 1
+}

@@ -1,0 +1,6 @@
+model quadratic_discriminant "The discriminant of a quadratic equation: x² + bx + c = 0 has a real solution exactly when b² - 4c is not negative" {
+  input b in [-2, 2]
+  input c in [0, 1]
+  let discriminant = b * b - 4 * c
+  require discriminant >= 0
+}

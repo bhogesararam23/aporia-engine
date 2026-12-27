@@ -1,0 +1,6 @@
+model forward_euler_stability "The stability limit of Euler's method: for u' = -λu the step may be at most 2/λ" {
+  input step : s in [0, 0.08]
+  let rate : 1/s = 50
+  let growth = abs(1 - rate * step)
+  require growth <= 1
+}

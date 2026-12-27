@@ -1,0 +1,5 @@
+model amdahl_law "Amdahl's law: a program of which 95% runs in parallel is never 20 times as fast" {
+  input processors : count in [1, 1000000]
+  let speedup = 1 / (0.05 + 0.95 / processors)
+  require speedup < 20
+}

@@ -1,0 +1,7 @@
+model von_mises_criterion "The von Mises yield criterion: steel of 250 MPa under tension and shear holds while √(σ² + 3τ²) stays below" {
+  input tension : Pa in [0, 250e6]
+  input shear : Pa in [0, 250e6]
+  let equivalent_squared = tension ^ 2 + 3 * shear ^ 2
+  let strength : Pa = 250e6
+  require equivalent_squared <= strength ^ 2
+}

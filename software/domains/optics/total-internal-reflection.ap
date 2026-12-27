@@ -1,0 +1,5 @@
+model total_internal_reflection "Snell's law and total reflection: light in glass (n = 1.5) leaves into air only up to 41.8° from the vertical" {
+  input angle : rad in [0, 1.57]
+  let sine_outside = 1.5 * sin(angle)
+  require sine_outside <= 1
+}

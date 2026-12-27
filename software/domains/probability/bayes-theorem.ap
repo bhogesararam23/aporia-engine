@@ -1,0 +1,7 @@
+model bayes_theorem "Bayes' theorem and the base rate: a positive result of a test that is right in 99% of the ill and 95% of the healthy means illness only when more than 4.8% are ill" {
+  input prevalence in [0, 0.2]
+  let true_positive = 0.99 * prevalence
+  let false_positive = 0.05 * (1 - prevalence)
+  let ill_when_positive = true_positive / (true_positive + false_positive)
+  require ill_when_positive >= 0.5
+}

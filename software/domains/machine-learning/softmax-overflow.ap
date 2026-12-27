@@ -1,0 +1,6 @@
+model softmax_overflow "The overflow of the softmax function: e^x/(e^x + 1) is a number for every x; in binary64 the plain formula fails from 709.8 on" {
+  input logit in [0, 1000]
+  let largest = exp(logit)
+  let share = largest / (largest + 1)
+  require finite(share)
+}

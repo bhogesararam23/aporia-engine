@@ -1,0 +1,7 @@
+model rayleigh_criterion "The Rayleigh criterion: a telescope tells two stars one arcsecond apart in green light from 13.8 cm of aperture on" {
+  input aperture : m in [0.01, 1]
+  let wavelength : m = 550e-9
+  let separation = pi / 648000
+  let resolved = 1.22 * wavelength / aperture
+  require resolved <= separation
+}

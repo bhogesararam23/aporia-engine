@@ -1,0 +1,6 @@
+model young_inequality "Young's inequality for products: ab is at most a³/3 + b^(3/2)/(3/2)" {
+  input a in [0, 2]
+  input b in [0, 4]
+  let gap = a ^ 3 / 3 + b * sqrt(b) / 1.5 - a * b
+  require gap >= -0.001
+}

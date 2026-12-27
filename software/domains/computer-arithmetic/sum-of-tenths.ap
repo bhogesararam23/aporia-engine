@@ -1,0 +1,9 @@
+model sum_of_tenths "The rounding of IEEE 754 binary64: adding 0.1 again and again misses n/10 by less than one part in 10¹⁴ for a hundred steps" {
+  input n : count in [1, 100]
+  state sum = 0.0
+  loop n {
+    advance sum = sum + 0.1
+  }
+  let error = abs(sum - n / 10)
+  require error <= 1e-13
+}

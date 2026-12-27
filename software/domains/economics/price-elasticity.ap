@@ -1,0 +1,5 @@
+model price_elasticity "The price elasticity of demand: with a demand of 100 - 2p a higher price brings in more money exactly up to 25" {
+  input price in [0, 50]
+  let marginal_revenue = 100 - 4 * price
+  require marginal_revenue >= 0
+}

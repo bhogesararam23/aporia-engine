@@ -1,0 +1,6 @@
+model taylor_lagrange "Taylor's theorem with Lagrange's remainder: x - x³/6 differs from sin x by at most x⁵/120" {
+  input x in [0.5, 3]
+  let error = abs(sin(x) - (x - x ^ 3 / 6))
+  let bound = x ^ 5 / 120
+  require error <= bound
+}

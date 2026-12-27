@@ -1,0 +1,6 @@
+model gradient_descent_step "The step limit of gradient descent: on a parabola of curvature L the method converges exactly when the step is below 2/L" {
+  input curvature in [1, 5]
+  input step in [0, 1]
+  let factor = curvature * step
+  require factor < 2
+}

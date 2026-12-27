@@ -1,0 +1,7 @@
+model photoelectric_effect "Einstein's photoelectric equation: light frees electrons from sodium (2.28 eV) exactly above 551 THz" {
+  input frequency : Hz in [3e14, 1e15]
+  let voltage : V = 2.28
+  let work_function = elementary_charge * voltage
+  let kinetic_energy = planck_constant * frequency - work_function
+  require kinetic_energy >= 0
+}

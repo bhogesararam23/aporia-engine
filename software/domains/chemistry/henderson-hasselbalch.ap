@@ -1,0 +1,5 @@
+model henderson_hasselbalch "The Henderson–Hasselbalch equation: an acetate buffer (pKa 4.76) stays between pH 3.76 and 5.76 while the ratio lies between 1/10 and 10" {
+  input ratio in [0.01, 20]
+  let ph = 4.76 + log10(ratio)
+  require abs(ph - 4.76) <= 1
+}

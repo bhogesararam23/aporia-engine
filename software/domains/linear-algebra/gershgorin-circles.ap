@@ -1,0 +1,8 @@
+model gershgorin_circles "Gershgorin's circle theorem: a matrix whose diagonal entries exceed the rest of their row is never singular" {
+  input a in [-1, 1]
+  input b in [-1, 1]
+  input c in [-1, 1]
+  input d in [2.5, 4]
+  let determinant = d * (d * d - c * c) - a * (a * d - b * c) + b * (a * c - b * d)
+  require determinant > 0
+}

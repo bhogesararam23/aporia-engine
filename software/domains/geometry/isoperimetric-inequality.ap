@@ -1,0 +1,8 @@
+model isoperimetric_inequality "The isoperimetric inequality: of all shapes with one circumference the circle has the largest area: a rectangle always has less" {
+  input width : m in [0.1, 10]
+  input height : m in [0.1, 10]
+  let circumference = 2 * (width + height)
+  let area = width * height
+  let gap = circumference ^ 2 - 4 * pi * area
+  require gap > 0
+}

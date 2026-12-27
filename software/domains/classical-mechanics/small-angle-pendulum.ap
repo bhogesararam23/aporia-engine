@@ -1,0 +1,6 @@
+model small_angle_pendulum "The small-angle approximation: replacing sin θ by θ is wrong by at most 1% up to 0.2446 rad (14°)" {
+  input angle : rad in [0.01, 1]
+  let exact = sin(angle)
+  let error = (angle - exact) / exact
+  require error <= 0.01
+}

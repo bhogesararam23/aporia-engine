@@ -1,0 +1,8 @@
+model carnot_efficiency "Carnot's theorem: no engine between 500 K and 300 K turns more than 40% of the heat into work" {
+  input efficiency in [0, 0.6]
+  let heat : J = 1000
+  let hot : K = 500
+  let cold : K = 300
+  let entropy_made = heat * (1 - efficiency) / cold - heat / hot
+  require entropy_made >= 0
+}
