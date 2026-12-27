@@ -415,29 +415,28 @@ inductive Tree where
 def lower (box : List Iv) (i : ℕ) (m : ℤ) : List Iv := box.modify i fun a => ⟨a.lo, m⟩
 def upper (box : List Iv) (i : ℕ) (m : ℤ) : List Iv := box.modify i fun a => ⟨m, a.hi⟩
 
+/-- One input gets another interval that still holds its value. -/
+theorem inside_modify {box : List Iv} {v : ℕ → ℝ} {i : ℕ} {f : Iv → Iv} (hv : Inside box v)
+    (hf : ∀ a : Iv, a.Has (v i) → (f a).Has (v i)) : Inside (box.modify i f) v := by
+  intro j a ha
+  rw [List.getElem?_modify] at ha
+  cases hb : box[j]? with
+  | none => simp [hb] at ha
+  | some b =>
+    by_cases e : i = j
+    · subst e
+      simp [hb] at ha
+      subst ha
+      exact hf b (hv i b hb)
+    · simp [hb, e] at ha
+      subst ha
+      exact hv j b hb
+
 theorem inside_cut {box : List Iv} {v : ℕ → ℝ} (hv : Inside box v) (i : ℕ) (m : ℤ) :
     Inside (lower box i m) v ∨ Inside (upper box i m) v := by
   rcases le_total (v i * one) m with h | h
-  · left
-    intro j a ha
-    unfold lower at ha
-    rw [List.getElem?_modify] at ha
-    simp only [Option.map_eq_some_iff] at ha
-    obtain ⟨b, hb, rfl⟩ := ha
-    have k := hv j b hb
-    by_cases e : i = j
-    · subst e; simpa using ⟨k.1, h⟩
-    · simpa [e] using k
-  · right
-    intro j a ha
-    unfold upper at ha
-    rw [List.getElem?_modify] at ha
-    simp only [Option.map_eq_some_iff] at ha
-    obtain ⟨b, hb, rfl⟩ := ha
-    have k := hv j b hb
-    by_cases e : i = j
-    · subst e; simpa using ⟨h, k.2⟩
-    · simpa [e] using k
+  · exact Or.inl (inside_modify hv fun a ha => ⟨ha.1, h⟩)
+  · exact Or.inr (inside_modify hv fun a ha => ⟨h, ha.2⟩)
 
 /-- The widest input. -/
 def widest : List Iv → ℕ
@@ -484,34 +483,14 @@ theorem inside_cut_whole {box : List Iv} {v : ℕ → ℝ} (hv : Inside box v) {
   have hs := one_pos
   obtain ⟨z, hz⟩ := hz
   rcases le_or_gt z m with h | h
-  · left
-    intro j a ha
-    unfold lower at ha
-    rw [List.getElem?_modify] at ha
-    simp only [Option.map_eq_some_iff] at ha
-    obtain ⟨b, hb, rfl⟩ := ha
-    have k := hv j b hb
-    by_cases e : i = j
-    · subst e
-      have h' : (z : ℝ) ≤ m := by exact_mod_cast h
-      have : v i * one ≤ ((m * one : ℤ) : ℝ) := by
-        rw [hz]; push_cast; exact mul_le_mul_of_nonneg_right h' hs.le
-      simpa using ⟨k.1, this⟩
-    · simpa [e] using k
-  · right
-    intro j a ha
-    unfold upper at ha
-    rw [List.getElem?_modify] at ha
-    simp only [Option.map_eq_some_iff] at ha
-    obtain ⟨b, hb, rfl⟩ := ha
-    have k := hv j b hb
-    by_cases e : i = j
-    · subst e
-      have h' : ((m : ℝ) + 1) ≤ z := by exact_mod_cast h
-      have : (((m + 1) * one : ℤ) : ℝ) ≤ v i * one := by
-        rw [hz]; push_cast; exact mul_le_mul_of_nonneg_right h' hs.le
-      simpa using ⟨this, k.2⟩
-    · simpa [e] using k
+  · have h' : (z : ℝ) ≤ m := by exact_mod_cast h
+    have k : v i * one ≤ ((m * one : ℤ) : ℝ) := by
+      rw [hz]; push_cast; exact mul_le_mul_of_nonneg_right h' hs.le
+    exact Or.inl (inside_modify hv fun a ha => ⟨ha.1, k⟩)
+  · have h' : ((m : ℝ) + 1) ≤ z := by exact_mod_cast h
+    have k : (((m + 1) * one : ℤ) : ℝ) ≤ v i * one := by
+      rw [hz]; push_cast; exact mul_le_mul_of_nonneg_right h' hs.le
+    exact Or.inr (inside_modify hv fun a ha => ⟨k, ha.2⟩)
 
 /-- `f` settles every part. -/
 def Tree.check (f : List Iv → Bool) (whole : List Bool) : Tree → List Iv → Bool
