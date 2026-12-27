@@ -25,6 +25,7 @@ mod approval;
 pub mod archive;
 pub mod bench;
 mod certificate;
+pub mod check;
 pub mod compare;
 pub mod demo;
 pub mod doctor;

@@ -458,6 +458,11 @@ impl Lexer<'_> {
             }
             _ => {
                 let ch = self.char_at(start).unwrap_or('\u{fffd}');
+                let said = "unexpected character `|`";
+                if ch == '|' && self.errors.iter().any(|e| e.message == said) {
+                    // `|x|` is one mistake and not two.
+                    return false;
+                }
                 let span = Span::new(start as u32, (start + ch.len_utf8()) as u32);
                 let mut found = Diagnostic::error(format!("unexpected character `{ch}`"), span);
                 found.help = match ch {

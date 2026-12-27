@@ -4,6 +4,7 @@ Start here
   doctor                      is this machine ready: sandbox, toolchains, model servers
   demo                        a complete investigation of a small project; its model is a script
   new <name>                  write a first model, commented and proven as it stands, to change into your own
+  check <model.ap>...         does it compile: nothing is proven and nothing is run
   sandbox <dir> -- <program> [args]
                               run one command in the box an investigation's programs run in
 

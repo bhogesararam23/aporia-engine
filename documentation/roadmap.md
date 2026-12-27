@@ -133,8 +133,8 @@ the three lines above.
 
 *After the installation nobody knows what to type.*
 
-- [x] **`aporia new`, and an answer that says what to do next** (#278): a first model that is proven as it stands, and one line
-      of advice after each verdict.
+- [x] **`aporia new`, and an answer that says what to do next** (#278): a first model that is proven as it stands, one line of
+      advice after a proof that did not succeed, and `aporia check`, which only compiles.
 - [ ] **When a proof is undecided, say why** (#281). *"Who's wrong, you or Dafny?"* asked one of the experienced users in
       [a study](https://doi.org/10.1145/3763181). Whether the statement is false or the proof was not found is told
       apart here already; the second still has no explanation.

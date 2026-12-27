@@ -78,3 +78,42 @@ fn undecided_is_told_apart_from_false() {
         "{text}"
     );
 }
+
+#[test]
+fn check_compiles_and_does_nothing_else() {
+    let dir = folder("check");
+    assert_eq!(aporia(&dir, &["new", "good"]).0, Some(0));
+    let (status, text) = aporia(&dir, &["check", "good.ap"]);
+    assert_eq!(status, Some(0), "{text}");
+    assert!(
+        text.contains("good.ap compiles: 2 inputs, 1 rule"),
+        "{text}"
+    );
+    // A rule that is false compiles all the same.
+    std::fs::write(
+        dir.join("false.ap"),
+        "model m \"\" {\n input x in [1, 2]\n require x <= 0\n}\n",
+    )
+    .unwrap();
+    assert_eq!(aporia(&dir, &["check", "false.ap"]).0, Some(0));
+
+    std::fs::write(
+        dir.join("bars.ap"),
+        "model m \"\" {\n input x in [1, 2]\n let y = |x|\n require y <= 3\n}\n",
+    )
+    .unwrap();
+    let (status, text) = aporia(&dir, &["check", "bars.ap", "good.ap"]);
+    assert_eq!(status, Some(3), "{text}");
+    assert_eq!(
+        text.matches("error:").count(),
+        1,
+        "one mistake, one message: {text}"
+    );
+    assert!(
+        text.contains("good.ap compiles"),
+        "the others are looked at too: {text}"
+    );
+    for wrong in [&["check"][..], &["check", "--fast"]] {
+        assert_eq!(aporia(&dir, wrong).0, Some(2), "{wrong:?}");
+    }
+}

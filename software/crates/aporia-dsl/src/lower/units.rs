@@ -204,9 +204,14 @@ impl Binder {
         if a.dim.is_unknown() || b.dim.is_unknown() {
             return;
         }
+        let mix = if where_.starts_with("the two") {
+            "mix"
+        } else {
+            "mixes"
+        };
         if a.dim != b.dim {
             self.error(
-                format!("{where_} mixes {} and {}", a.describe(), b.describe()),
+                format!("{where_} {mix} {} and {}", a.describe(), b.describe()),
                 span,
             );
             return;
@@ -214,7 +219,7 @@ impl Binder {
         if !a.same_scale_as(&b) {
             let factor = a.scale.max(b.scale) / a.scale.min(b.scale);
             let message = format!(
-                "{where_} mixes {} and {}, a factor of {factor}",
+                "{where_} {mix} {} and {}, a factor of {factor}",
                 a.describe(),
                 b.describe(),
             );

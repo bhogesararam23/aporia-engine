@@ -100,7 +100,7 @@ let sum = (a to m) + b
 require sum >= 1001
 ```
 
-```aporia refused mixes km and m, a factor of 1000
+```aporia refused mix km and m, a factor of 1000
 input a : km in [1, 2]
 input b : m in [1, 2]
 let sum = a + b

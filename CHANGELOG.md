@@ -11,7 +11,7 @@ those are read later, possibly by another build.
 
 - **[The model language on one page](documentation/language.md)** (#273), with a first model in five minutes. A test runs every example.
 - **`aporia new NAME`** (#278) writes a first model with a comment beside each line. After a proof that did not succeed, one line says
-  what to do next: an input at which the rule is false, or how to look closer.
+  what to do next: an input at which the rule is false, or how to look closer. **`aporia check FILE...`** only compiles.
 - **Proofs take less time** (#288, #291): Lotka and Volterra's cycles 5 s and not 11, long simulations two thirds of what they took.
   Sums of products of intervals are calculated in assembly, for x86-64 and AArch64, with the processor's own rounding. The answers
   are the same to the last bit, and `APORIA_KERNEL=reference` turns it off.

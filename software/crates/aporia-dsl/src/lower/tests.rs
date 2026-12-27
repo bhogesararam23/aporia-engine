@@ -95,7 +95,7 @@ fn a_unit_mismatch_is_an_error() {
     let msgs = expect_errors(
         "model u \"\" {\n input a : m in [0, 1]\n input b : s in [0, 1]\n let c = a + b\n}\n",
     );
-    assert!(msgs.iter().any(|m| m.contains("mixes m and s")), "{msgs:?}");
+    assert!(msgs.iter().any(|m| m.contains("mix m and s")), "{msgs:?}");
 }
 
 /// `(input, lines)` as a model with the output `y`.

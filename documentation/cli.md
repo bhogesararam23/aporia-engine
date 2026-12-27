@@ -50,6 +50,15 @@ aporia new stopping
 It writes `stopping.ap`: a small model with a comment beside each line, whose rule is proven as it stands and broken by the change
 that its last comment invites. It never writes over a file that is there. The [language](language.md) is on one page.
 
+## `aporia check`
+
+```sh
+aporia check model.ap other.ap
+```
+
+It compiles each file and says what is wrong with it, and neither proves nor runs anything. The status is `0` if all of them
+compile and `3` if one does not.
+
 ## `aporia sandbox`
 
 ```sh

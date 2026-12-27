@@ -6,6 +6,7 @@
 //! aporia run <model.ap> --program "<prog args>" analyse a model whose outputs come from a program
 //! aporia prove <model.ap>                       prove its rules for every input, or prove them broken
 //! aporia new <name>                               write a first model that is proven as it stands
+//! aporia check <model.ap>...                      does it compile
 //! aporia examine <model.ap>                     say what its rules state, and where they stop being true
 //! aporia domains [show|prove] [NAME]             the catalogue of laws: list, print or prove them
 //! aporia replay <archive-dir>                   check an archive, then reproduce its run
@@ -39,8 +40,8 @@ use aporia_bench::{out, outln};
 use aporia_cli::refuse::{did_you_mean, unknown_flag};
 use aporia_cli::run::Exit;
 use aporia_cli::{
-    agent, bench, compare, demo, doctor, domains, examine, investigate, new, prove, replay, report,
-    run, sandbox,
+    agent, bench, check, compare, demo, doctor, domains, examine, investigate, new, prove, replay,
+    report, run, sandbox,
 };
 use aporia_search::Config;
 use std::path::PathBuf;
@@ -70,7 +71,7 @@ const RUN_FLAGS: &str =
     "--budget --program --timeout --archive --numerical-every --differential-every";
 
 /// The words `aporia` answers to.
-const COMMANDS: [&str; 16] = [
+const COMMANDS: [&str; 17] = [
     "doctor",
     "demo",
     "sandbox",
@@ -78,6 +79,7 @@ const COMMANDS: [&str; 16] = [
     "investigate",
     "run",
     "new",
+    "check",
     "prove",
     "examine",
     "domains",
@@ -115,10 +117,13 @@ fn main() {
             Exit::Usage
         }
         Some("run") => run_command(&args[1..]),
-        Some("new" | "prove" | "examine" | "domains") if help_requested(&args[1..]) => show_help(),
-        Some(word @ ("new" | "prove" | "examine" | "domains")) => {
+        Some("new" | "check" | "prove" | "examine" | "domains") if help_requested(&args[1..]) => {
+            show_help()
+        }
+        Some(word @ ("new" | "check" | "prove" | "examine" | "domains")) => {
             let command = match word {
                 "new" => new::command,
+                "check" => check::command,
                 "prove" => prove::command,
                 "examine" => examine::command,
                 _ => domains::command,
