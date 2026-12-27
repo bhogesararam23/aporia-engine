@@ -78,6 +78,12 @@ fn ends_and_units() {
     assert_eq!(count("solve x in [-2, 2] : x ^ 2 = a"), (false, 1.0));
     // At the very end of the range, for every a.
     assert_eq!(count("solve x in [0, 5] : a * x = 0"), (true, 0.0));
+    // It leaves the range at a = 1.5, so half of the inputs have none.
+    let p = proof("input a in [1, 2]\n let b = a\n solve x in [0, 1.5] : x = a has 0 solutions");
+    assert!(
+        (p.holds - 0.5).abs() < 1e-3 && (p.broken - 0.5).abs() < 1e-3,
+        "{p:?}"
+    );
     // Twice at one point: the slope is zero there, and nothing is claimed.
     let (all, broken) = count("solve x in [-1, 2] : a * (x - 0.3) ^ 2 = 0");
     assert!(!all && broken == 0.0);

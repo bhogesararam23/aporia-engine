@@ -699,6 +699,22 @@ mod tests {
     }
 
     #[test]
+    fn a_matrix_with_a_negative_eigenvalue_is_refused() {
+        let block = Block {
+            weight: Form::one(),
+            basis: vec![Form::one(), Form::variable(0)],
+            products: Vec::new(),
+        };
+        // The entries (0, 0), (0, 1) and (1, 1).
+        let judge = |entries: [i64; 3]| {
+            let entries: Vec<Rational> = entries.iter().map(|v| Rational::whole(*v)).collect();
+            no_negative_eigenvalue(&block, &entries)
+        };
+        assert!(judge([1, 1, 1]) && judge([2, 1, 1]) && judge([0, 0, 3]) && judge([0, 0, 0]));
+        assert!(!judge([1, 2, 1]) && !judge([-1, 0, 1]) && !judge([1, 0, -1]) && !judge([0, 1, 5]));
+    }
+
+    #[test]
     fn a_proof_is_not_a_proposal() {
         // x^2 + y^2 - 1/1000000 is negative only in a tiny disc, which numbers might overlook.
         let f = form(&[(&[(0, 2)], 1_000_000), (&[(1, 2)], 1_000_000), (&[], -1)]);

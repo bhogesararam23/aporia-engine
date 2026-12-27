@@ -41,6 +41,16 @@ fn what_is_true_in_the_domain_and_not_beyond_it_is_not_proven_by_induction() {
     let p = sum("k", "require sum <= 100 * n");
     assert!(p.everywhere(), "it does hold up to 40");
     assert!(p.induction.is_none());
+    // At n = 0 the sum is zero, and it is positive only from 1 on.
+    let from_zero = "input n : count in [0, 40]\n state k = 0.0\n state sum = 0.0\n loop n {\n \
+                     advance k = k + 1\n advance sum = sum + k\n }\n require sum > 0";
+    let p = proof(from_zero);
+    assert!(p.induction.is_none() && p.broken > 0.0);
+    assert!(
+        proof(&from_zero.replace("[0, 40]", "[1, 40]"))
+            .induction
+            .is_some()
+    );
     // (n - 41)(n - 42) is never negative for whole n, and there is no telling from the formula alone.
     let p = sum("1", "let v = (sum - 41) * (sum - 42)\n require v > 0");
     assert!(p.everywhere() && p.induction.is_none());
