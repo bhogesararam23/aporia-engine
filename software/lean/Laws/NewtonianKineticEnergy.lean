@@ -30,14 +30,14 @@ theorem holds1_1 : ∀ speed ∈ Set.Icc (34472000 : ℝ) 34597000, Rule1 speed 
       (.num 0.99 99 100 (by norm_num))
       (.div (.mul (.num 0.5 5 10 (by norm_num)) (.pow (.div (.var 0) (.num 299792458 299792458 1 (by norm_num))) 2)) (.div (.pow (.div (.var 0) (.num 299792458 299792458 1 (by norm_num))) 2) (.mul (.sqrt (.sub (.num 1 1 1 (by norm_num)) (.pow (.div (.var 0) (.num 299792458 299792458 1 (by norm_num))) 2))) (.add (.num 1 1 1 (by norm_num)) (.sqrt (.sub (.num 1 1 1 (by norm_num)) (.pow (.div (.var 0) (.num 299792458 299792458 1 (by norm_num))) 2)))))))).Holds (values [speed]) :=
     Rule.byTree _
-    (.cut 0 (2111 * 2 ^ 142)
-    (.cut 0 (1055 * 2 ^ 143)
-    (.cut 0 (527 * 2 ^ 144)
+    (.cut 0 (2111 * 2 ^ 94)
+    (.cut 0 (1055 * 2 ^ 95)
+    (.cut 0 (527 * 2 ^ 96)
     (.leaf 11)
     (.leaf 11))
     (.leaf 11))
-    (.cut 0 (16893 * 2 ^ 139)
-    (.cut 0 (4223 * 2 ^ 141)
+    (.cut 0 (16893 * 2 ^ 91)
+    (.cut 0 (4223 * 2 ^ 93)
     (.leaf 11)
     (.leaf 11))
     (.leaf 11)))
@@ -53,7 +53,7 @@ theorem broken1_2 : ∀ speed ∈ Set.Icc (34598000 : ℝ) 34603000, ¬ Rule1 sp
       (.div (.mul (.num 0.5 5 10 (by norm_num)) (.pow (.div (.var 0) (.num 299792458 299792458 1 (by norm_num))) 2)) (.div (.pow (.div (.var 0) (.num 299792458 299792458 1 (by norm_num))) 2) (.mul (.sqrt (.sub (.num 1 1 1 (by norm_num)) (.pow (.div (.var 0) (.num 299792458 299792458 1 (by norm_num))) 2))) (.add (.num 1 1 1 (by norm_num)) (.sqrt (.sub (.num 1 1 1 (by norm_num)) (.pow (.div (.var 0) (.num 299792458 299792458 1 (by norm_num))) 2)))))))
       (.num 0.99 99 100 (by norm_num))).Holds (values [speed]) :=
     Rule.byTree _
-    (.cut 0 (8447 * 2 ^ 140)
+    (.cut 0 (8447 * 2 ^ 92)
     (.leaf 11)
     (.leaf 11))
     (box := [side (34598000) (34603000) 1])

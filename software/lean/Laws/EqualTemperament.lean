@@ -11,9 +11,9 @@ namespace Aporia.EqualTemperament
 /-- `error <= 2` -/
 def Rule1 (step : ℕ) : Prop :=
   let cents : ℝ := 100 * (step : ℝ)
-  0 < 4 / 3 ∧
+  0 < (4 / 3 : ℝ) ∧
   let from_fourth : ℝ := |cents - 1200 * Real.logb 2 (4 / 3)|
-  0 < 3 / 2 ∧
+  0 < (3 / 2 : ℝ) ∧
   let from_fifth : ℝ := |cents - 1200 * Real.logb 2 (3 / 2)|
   let error : ℝ := min from_fourth from_fifth
   error ≤ 2

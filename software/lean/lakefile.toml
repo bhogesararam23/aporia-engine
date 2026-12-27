@@ -1,5 +1,5 @@
 name = "aporia"
-defaultTargets = ["Aporia", "Laws"]
+defaultTargets = ["Aporia", "Laws", "Proofs"]
 
 [[require]]
 name = "mathlib"
@@ -17,4 +17,8 @@ name = "Laws"
 # At most eight gigabytes for each file. Too large a proof is an error and does not take the machine down.
 moreLeanArgs = ["-M", "8000"]
 # The proofs name every fact, whether the step needs it or not.
-leanOptions = { weak.linter.unusedSimpArgs = false, weak.linter.unusedVariables = false, weak.linter.unnecessarySeqFocus = false, weak.linter.unusedTactic = false, maxRecDepth = 20000 }
+leanOptions = { weak.linter.unusedSimpArgs = false, weak.linter.unusedVariables = false, weak.linter.unnecessarySeqFocus = false, weak.linter.unusedTactic = false, maxRecDepth = 20000, maxHeartbeats = 0 }
+
+# Proofs by hand, for the laws that the checker cannot decide.
+[[lean_lib]]
+name = "Proofs"

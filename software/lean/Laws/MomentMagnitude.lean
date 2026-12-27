@@ -10,7 +10,7 @@ namespace Aporia.MomentMagnitude
 
 /-- `ratio >= 1000` -/
 def Rule1 (magnitude : ℝ) : Prop :=
-  0 < 10 ∧
+  0 < (10 : ℝ) ∧
   let ratio : ℝ := (10 : ℝ) ^ (1.5 * (magnitude - 4) : ℝ)
   ratio ≥ 1000
 
@@ -24,30 +24,30 @@ theorem broken1_1 : ∀ magnitude ∈ Set.Icc (5 : ℝ) 5.9999, ¬ Rule1 magnitu
       (.rpow (.num 10 10 1 (by norm_num)) (.mul (.num 1.5 15 10 (by norm_num)) (.sub (.var 0) (.num 4 4 1 (by norm_num)))))
       (.num 1000 1000 1 (by norm_num))).Holds (values [magnitude]) :=
     Rule.byTree _
-    (.cut 0 (767 * 2 ^ 121)
-    (.cut 0 (95 * 2 ^ 124)
-    (.cut 0 (23 * 2 ^ 126)
-    (.cut 0 (11 * 2 ^ 127)
+    (.cut 0 (767 * 2 ^ 73)
+    (.cut 0 (95 * 2 ^ 76)
+    (.cut 0 (23 * 2 ^ 78)
+    (.cut 0 (11 * 2 ^ 79)
     (.leaf 6)
     (.leaf 6))
-    (.cut 0 (47 * 2 ^ 125)
+    (.cut 0 (47 * 2 ^ 77)
     (.leaf 6)
     (.leaf 6)))
-    (.cut 0 (383 * 2 ^ 122)
-    (.cut 0 (191 * 2 ^ 123)
+    (.cut 0 (383 * 2 ^ 74)
+    (.cut 0 (191 * 2 ^ 75)
     (.leaf 6)
     (.leaf 6))
     (.leaf 6)))
-    (.cut 0 (12287 * 2 ^ 117)
-    (.cut 0 (3071 * 2 ^ 119)
-    (.cut 0 (1535 * 2 ^ 120)
+    (.cut 0 (12287 * 2 ^ 69)
+    (.cut 0 (3071 * 2 ^ 71)
+    (.cut 0 (1535 * 2 ^ 72)
     (.leaf 6)
     (.leaf 6))
-    (.cut 0 (6143 * 2 ^ 118)
+    (.cut 0 (6143 * 2 ^ 70)
     (.leaf 6)
     (.leaf 6)))
-    (.cut 0 (49151 * 2 ^ 115)
-    (.cut 0 (24575 * 2 ^ 116)
+    (.cut 0 (49151 * 2 ^ 67)
+    (.cut 0 (24575 * 2 ^ 68)
     (.leaf 6)
     (.leaf 6))
     (.leaf 6))))
@@ -63,8 +63,8 @@ theorem holds1_2 : ∀ magnitude ∈ Set.Icc (6 : ℝ) 9, Rule1 magnitude := by
       (.num 1000 1000 1 (by norm_num))
       (.rpow (.num 10 10 1 (by norm_num)) (.mul (.num 1.5 15 10 (by norm_num)) (.sub (.var 0) (.num 4 4 1 (by norm_num)))))).Holds (values [magnitude]) :=
     Rule.byTree _
-    (.cut 0 (1 * 2 ^ 131)
-    (.cut 0 (7 * 2 ^ 128)
+    (.cut 0 (1 * 2 ^ 83)
+    (.cut 0 (7 * 2 ^ 80)
     (.leaf 11)
     (.leaf 6))
     (.leaf 6))

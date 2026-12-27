@@ -10,7 +10,7 @@ namespace Aporia.HammingBound
 
 /-- `room >= 0` -/
 def Rule1 (data_bits : ℕ) (check_bits : ℕ) : Prop :=
-  0 < 2 ∧
+  0 < (2 : ℝ) ∧
   let room : ℝ := (2 : ℝ) ^ ((check_bits : ℝ) : ℝ) - ((data_bits : ℝ) + (check_bits : ℝ) + 1)
   room ≥ 0
 

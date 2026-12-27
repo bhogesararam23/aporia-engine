@@ -116,6 +116,17 @@ const NAMED: [(&str, &str); 12] = [
     ("sinh", "Real.sinh"),
 ];
 
+/// What has to be true of a formula. One without names would be read as a whole number.
+fn condition(before: &str, formula: &Text, e: &Expr, after: &str) -> String {
+    let mut used = HashSet::new();
+    names(e, &mut used);
+    if used.is_empty() {
+        format!("{before}({} : ℝ){after}", formula.text)
+    } else {
+        format!("{before}{}{after}", formula.at(SUM))
+    }
+}
+
 impl Writer {
     /// The text of a formula, and behind `needs` what has to be true so that it has a value.
     pub fn formula(&self, e: &Expr, needs: &mut Vec<String>) -> Result<Text, String> {
@@ -167,7 +178,7 @@ impl Writer {
     ) -> Result<Text, String> {
         let a = self.formula(lhs, needs)?;
         if op == BinOp::Pow {
-            return self.power(&a, rhs, needs);
+            return self.power(&a, lhs, rhs, needs);
         }
         let b = self.formula(rhs, needs)?;
         Ok(match op {
@@ -179,7 +190,7 @@ impl Writer {
             ),
             BinOp::Div | BinOp::Rem => {
                 if literal(rhs).is_none_or(|v| v == 0.0) {
-                    needs.push(format!("{} ≠ 0", b.at(SUM)));
+                    needs.push(condition("", &b, rhs, " ≠ 0"));
                 }
                 if op == BinOp::Div {
                     Text::new(
@@ -194,7 +205,11 @@ impl Writer {
         })
     }
 
-    fn power(&self, a: &Text, exponent: &Expr, needs: &mut Vec<String>) -> Result<Text, String> {
+    fn power(
+        &self,
+        a: &Text,
+        base: &Expr,
+        exponent: &Expr, needs: &mut Vec<String>) -> Result<Text, String> {
         if let Some(n) = literal(exponent)
             && n.fract() == 0.0
             && n.abs() < 1e6
@@ -203,12 +218,12 @@ impl Writer {
             return Ok(if n >= 0.0 {
                 Text::new(power, POWER)
             } else {
-                needs.push(format!("{power} ≠ 0"));
+                needs.push(condition("", &Text::new(power.clone(), POWER), base, " ≠ 0"));
                 Text::new(format!("1 / {power}"), PRODUCT)
             });
         }
         let b = self.formula(exponent, needs)?;
-        needs.push(format!("0 < {}", a.at(SUM)));
+        needs.push(condition("0 < ", a, base, ""));
         let base = if a.text.starts_with(|c: char| c.is_ascii_digit()) {
             format!("({} : ℝ)", a.text)
         } else {
@@ -232,10 +247,10 @@ impl Writer {
         let positive = args.first().and_then(literal);
         match name {
             "ln" | "log2" | "log10" if positive.is_none_or(|v| v <= 0.0) => {
-                needs.push(format!("0 < {}", all[0].at(SUM)));
+                needs.push(condition("0 < ", &all[0], &args[0], ""));
             }
             "sqrt" if positive.is_none_or(|v| v < 0.0) => {
-                needs.push(format!("0 ≤ {}", all[0].at(SUM)));
+                needs.push(condition("0 ≤ ", &all[0], &args[0], ""));
             }
             "tan" => needs.push(format!("Real.cos {} ≠ 0", all[0].at(ATOM))),
             _ => {}

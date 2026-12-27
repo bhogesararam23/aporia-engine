@@ -24,8 +24,8 @@ theorem claim1 : ∀ x ∈ Set.Icc (-0.9 : ℝ) 10, Rule1 x := by
       (.num 0 0 1 (by norm_num))
       (.sub (.var 0) (.log (.add (.num 1 1 1 (by norm_num)) (.var 0))))).Holds (values [x]) :=
     Rule.byTree _
-    (.cut 0 (1 * 2 ^ 130)
-    (.cut 0 (1 * 2 ^ 129)
+    (.cut 0 (1 * 2 ^ 82)
+    (.cut 0 (1 * 2 ^ 81)
     (.cut 0 (0 * 2 ^ 0)
     (.leaf 11)
     (.leaf 11))

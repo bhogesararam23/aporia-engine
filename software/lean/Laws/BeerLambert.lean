@@ -12,7 +12,7 @@ namespace Aporia.BeerLambert
 def Rule1 (concentration : ℝ) : Prop :=
   let absorption : ℝ := 5000
   let path : ℝ := 0.01
-  0 < 10 ∧
+  0 < (10 : ℝ) ∧
   let transmitted : ℝ := (10 : ℝ) ^ (-absorption * concentration * path : ℝ)
   transmitted ≥ 0.1
 
@@ -26,16 +26,16 @@ theorem holds1_1 : ∀ concentration ∈ Set.Icc (0 : ℝ) 0.01999, Rule1 concen
       (.num 0.1 1 10 (by norm_num))
       (.rpow (.num 10 10 1 (by norm_num)) (.mul (.mul (.neg (.num 5000 5000 1 (by norm_num))) (.var 0)) (.num 0.01 1 100 (by norm_num))))).Holds (values [concentration]) :=
     Rule.byTree _
-    (.cut 0 (163 * 2 ^ 115)
-    (.cut 0 (5 * 2 ^ 120)
-    (.cut 0 (1 * 2 ^ 122)
+    (.cut 0 (163 * 2 ^ 67)
+    (.cut 0 (5 * 2 ^ 72)
+    (.cut 0 (1 * 2 ^ 74)
     (.leaf 6)
     (.leaf 6))
-    (.cut 0 (81 * 2 ^ 116)
+    (.cut 0 (81 * 2 ^ 68)
     (.leaf 6)
     (.leaf 6)))
-    (.cut 0 (655 * 2 ^ 113)
-    (.cut 0 (327 * 2 ^ 114)
+    (.cut 0 (655 * 2 ^ 65)
+    (.cut 0 (327 * 2 ^ 66)
     (.leaf 6)
     (.leaf 6))
     (.leaf 6)))
@@ -51,16 +51,16 @@ theorem broken1_2 : ∀ concentration ∈ Set.Icc (0.02001 : ℝ) 0.1, ¬ Rule1 
       (.rpow (.num 10 10 1 (by norm_num)) (.mul (.mul (.neg (.num 5000 5000 1 (by norm_num))) (.var 0)) (.num 0.01 1 100 (by norm_num))))
       (.num 0.1 1 10 (by norm_num))).Holds (values [concentration]) :=
     Rule.byTree _
-    (.cut 0 (3 * 2 ^ 121)
-    (.cut 0 (21 * 2 ^ 118)
-    (.cut 0 (41 * 2 ^ 117)
+    (.cut 0 (3 * 2 ^ 73)
+    (.cut 0 (21 * 2 ^ 70)
+    (.cut 0 (41 * 2 ^ 69)
     (.leaf 6)
     (.leaf 6))
-    (.cut 0 (11 * 2 ^ 119)
+    (.cut 0 (11 * 2 ^ 71)
     (.leaf 6)
     (.leaf 6)))
-    (.cut 0 (1 * 2 ^ 124)
-    (.cut 0 (1 * 2 ^ 123)
+    (.cut 0 (1 * 2 ^ 76)
+    (.cut 0 (1 * 2 ^ 75)
     (.leaf 6)
     (.leaf 6))
     (.leaf 6)))

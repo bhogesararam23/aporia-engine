@@ -62,7 +62,7 @@ theorem has_zero : (at' 0).Has 0 := by
   constructor <;> simp [at']
 
 /-- How often a number of units has to be halved to be below 2⁻⁶. -/
-def halvings (a : ℤ) : ℕ := a.natAbs.log2 + 7 - 128
+def halvings (a : ℤ) : ℕ := a.natAbs.log2 + 7 - 80
 
 /-! ### The exponential function -/
 
@@ -107,18 +107,18 @@ theorem Has.squares {k : ℕ} : ∀ {a : Iv} {x : ℝ}, a.Has x → (a.squares k
     rwa [e] at h
 
 /-- How many terms of a series are taken. -/
-def terms : ℕ := 15
+def terms : ℕ := 10
 
 /-- Taylor's remainder is at most twice the first term that was left out. -/
 theorem remainder_le {y : ℝ} (hy : 0 ≤ y) :
     y * ((terms.succ : ℝ) * ((terms.factorial : ℝ) * terms)⁻¹) ≤ 2 * (y / (terms.factorial : ℝ)) := by
   have hf : (0 : ℝ) < (terms.factorial : ℝ) := by exact_mod_cast terms.factorial_pos
-  have h1 : ((terms.succ : ℕ) : ℝ) = 16 := by norm_num [terms]
-  have h2 : ((terms : ℕ) : ℝ) = 15 := by norm_num [terms]
+  have h1 : ((terms.succ : ℕ) : ℝ) = 11 := by norm_num [terms]
+  have h2 : ((terms : ℕ) : ℝ) = 10 := by norm_num [terms]
   rw [h1, h2]
   generalize (terms.factorial : ℝ) = f at hf ⊢
   have hz : 0 ≤ y / f := by positivity
-  have e : y * (16 * (f * 15)⁻¹) = 16 / 15 * (y / f) := by field_simp
+  have e : y * (11 * (f * 10)⁻¹) = 11 / 10 * (y / f) := by field_simp
   rw [e]
   linarith
 
@@ -193,21 +193,21 @@ theorem Has.exp {a b : Iv} {x : ℝ} (hx : a.Has x) (h : a.exp = some b) : b.Has
 
 /-! ### The logarithm -/
 
-/-- Newton's iteration for `exp g = a`. Nothing depends on its being right: the result is checked. -/
+/-- Halley's iteration for `exp g = a`, which triples the digits at each step. Nothing depends on its being right: the result is checked. -/
 def logStep (a : ℤ) : ℕ → ℤ → ℤ
   | 0, g => g
   | n + 1, g =>
-    match expAt (-g) with
-    | some e => litInt (g + a * e.lo / one - one) (logStep a n)
+    match expAt g with
+    | some e => litInt (g + 2 * (a - e.lo) * one / (a + e.lo)) (logStep a n)
     | none => g
 
 /-- About `log 2`, in units. -/
-def log2Units : ℤ := 235865763225513294137944142764154484399
+def log2Units : ℤ := 837963523372001241319907
 
-def logGuess (a : ℤ) : ℤ := logStep a 7 (((a.natAbs.log2 : ℤ) - 128) * log2Units)
+def logGuess (a : ℤ) : ℤ := logStep a 3 (((a.natAbs.log2 : ℤ) - 80) * log2Units + 423124036865120211147161)
 
 /-- Room for what is rounded in the check. -/
-def slack (a : ℤ) : ℤ := 2 ^ 24 + 2 ^ 24 * one / a
+def slack (a : ℤ) : ℤ := 1048576 + 1048576 * one / a
 
 /-- The bounds are right because `exp` of them is on the right side. -/
 def log (a : Iv) : Option Iv :=

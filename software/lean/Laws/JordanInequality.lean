@@ -47,8 +47,8 @@ theorem claim2 : ∀ x ∈ Set.Icc (0.001 : ℝ) 1.57, Rule2 x := by
       (.mul (.div (.num 2 2 1 (by norm_num)) .pi) (.var 0))
       (.sin (.var 0))).Holds (values [x]) :=
     Rule.byTree _
-    (.cut 0 (1 * 2 ^ 128)
-    (.cut 0 (1 * 2 ^ 127)
+    (.cut 0 (1 * 2 ^ 80)
+    (.cut 0 (1 * 2 ^ 79)
     (.leaf 11)
     (.leaf 11))
     (.leaf 11))

@@ -40,8 +40,8 @@ theorem broken1_2 : ∀ height ∈ Set.Icc (2548.8 : ℝ) 2549, ¬ Rule1 height 
       (.div (.mul (.mul (.num 2 2 1 (by norm_num)) (.num 6371000 6371000 1 (by norm_num))) (.var 0)) (.add (.mul (.mul (.num 2 2 1 (by norm_num)) (.num 6371000 6371000 1 (by norm_num))) (.var 0)) (.pow (.var 0) 2)))
       (.num 0.99980001 99980001 100000000 (by norm_num))).Holds (values [height]) :=
     Rule.byTree _
-    (.cut 0 (20391 * 2 ^ 125)
-    (.cut 0 (40781 * 2 ^ 124)
+    (.cut 0 (20391 * 2 ^ 77)
+    (.cut 0 (40781 * 2 ^ 76)
     (.leaf 11)
     (.leaf 11))
     (.leaf 11))

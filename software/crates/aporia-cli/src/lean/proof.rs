@@ -211,7 +211,7 @@ impl Reader<'_> {
     }
 }
 
-/// `v` in units of 2⁻¹²⁸, rounded down where it is finer.
+/// `v` in units of 2⁻⁸⁰, rounded down where it is finer.
 fn units(v: f64) -> String {
     let bits = v.abs().to_bits();
     let exponent = i32::try_from(bits >> 52).unwrap_or(0);
@@ -225,7 +225,7 @@ fn units(v: f64) -> String {
         digits /= 2;
         power += 1;
     }
-    power += 128;
+    power += 80;
     if power < 0 {
         digits = digits.checked_shr(power.unsigned_abs()).unwrap_or(0);
         power = 0;

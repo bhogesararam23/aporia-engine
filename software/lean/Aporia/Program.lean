@@ -3,7 +3,7 @@ Models with loops: a few assignments, some of them repeated, and a rule about wh
 
 The number of rounds is a number or a whole input. The checker carries out every round with bounds.
 -/
-import Aporia.Decide
+import Aporia.Slope
 
 namespace Aporia
 
@@ -165,23 +165,216 @@ def Program.Holds (v : ℕ → ℝ) (p : Program) : Prop := p.step.Fine v ∧ p.
 theorem Program.Holds.peel {a b : Step} {r : Rule} {v : ℕ → ℝ} (h : Program.Holds v ⟨.seq a b, r⟩) :
     a.Fine v ∧ Program.Holds (a.exec v) ⟨b, r⟩ := ⟨h.1.1, h.1.2, h.2⟩
 
-def Program.onBox (p : Program) (box : List Iv) : Bool :=
-  match p.step.run box with
-  | some b => p.rule.onBox b
-  | none => false
+/-! ### All numbers of rounds at once
 
-theorem Program.onBox_sound {box : List Iv} {v : ℕ → ℝ} (hv : Inside box v) (p : Program) (h : p.onBox box = true) :
-    p.Holds v := by
-  unfold Program.onBox at h
+Where a loop runs `n` times for an input `n`, the states after 1, 2, 3, ... rounds are met one after the other. So the
+rest of the program is looked at in passing, for each `n`, and nothing is carried out twice. -/
+
+/-- The step gives no new value to slot `i`. -/
+def Step.keeps (i : ℕ) : Step → Bool
+  | .skip => true
+  | .set j _ => decide (j ≠ i)
+  | .seq a b => a.keeps i && b.keeps i
+  | .loop _ s => s.keeps i
+
+theorem Step.exec_keeps {i : ℕ} (s : Step) : ∀ {v : ℕ → ℝ}, s.keeps i = true → s.exec v i = v i := by
+  induction s with
+  | skip => intro v _; rfl
+  | set j e =>
+    intro v h
+    simp only [Step.keeps, decide_eq_true_eq] at h
+    simp [Step.exec, Ne.symm h]
+  | seq a b iha ihb =>
+    intro v h
+    simp only [Step.keeps, Bool.and_eq_true] at h
+    simp only [Step.exec]
+    rw [ihb h.2, iha h.1]
+  | loop t s ih =>
+    intro v h
+    simp only [Step.keeps] at h
+    simp only [Step.exec]
+    generalize t.count v = n
+    induction n with
+    | zero => rfl
+    | succ n ihn => rw [Function.iterate_succ_apply', ih h, ihn]
+
+/-- `n` as an interval. -/
+def natural (n : ℕ) : Iv := Iv.at' (n * one)
+
+theorem has_natural (n : ℕ) : (natural n).Has (n : ℝ) := by
+  constructor <;> simp [natural, Iv.at']
+
+/-- From the state after `k` rounds: the rest `g` is right for each number of rounds from `k` on, `m` of them. -/
+def sweep (f : List Iv → Option (List Iv)) (g : List Iv → Bool) (i low : ℕ) : ℕ → ℕ → List Iv → Bool
+  | 0, _, _ => true
+  | m + 1, k, box =>
+    (if low ≤ k then g (box.set i (natural k)) else true) &&
+      (if m = 0 then true else
+        match f box with
+        | some c => sweep f g i low m (k + 1) c
+        | none => false)
+
+theorem sweep_sound {s : Step} {g : List Iv → Bool} {i low : ℕ} {P Q : (ℕ → ℝ) → Prop} {n : ℕ}
+    (hs : ∀ v, Q v → Q (s.exec v)) (hn : ∀ v, Q v → v i = n) (hlow : low ≤ n)
+    (hg : ∀ {box v}, Inside box v → Q v → g box = true → P v) (m : ℕ) :
+    ∀ {k : ℕ} {box : List Iv} {v : ℕ → ℝ}, Inside box v → Q v → k ≤ n → n < k + m →
+      sweep s.run g i low m k box = true →
+      (∀ round < n - k, s.Fine (s.exec^[round] v)) ∧ P (s.exec^[n - k] v) := by
+  induction m with
+  | zero => intro k box v _ _ h1 h2; omega
+  | succ m ih =>
+    intro k box v hv hq h1 h2 h
+    simp only [sweep, Bool.and_eq_true] at h
+    rcases Nat.eq_or_lt_of_le h1 with e | e
+    · subst e
+      rw [ite_eq_left hlow] at h
+      have inside : Inside (box.set i (natural k)) v := by
+        intro j a ha
+        rw [List.getElem?_set] at ha
+        by_cases hij : i = j
+        · subst hij
+          simp only [ite_true] at ha
+          split at ha
+          · simp only [Option.some.injEq] at ha; subst ha; rw [hn v hq]; exact has_natural k
+          · cases ha
+        · rw [ite_eq_right hij] at ha; exact hv j a ha
+      simp only [Nat.sub_self]
+      exact ⟨fun r hr => absurd hr (Nat.not_lt_zero r), hg inside hq h.1⟩
+    · have hm : m ≠ 0 := by omega
+      rw [ite_eq_right hm] at h
+      split at h
+      · rename_i c hc
+        have r := s.run_sound hv hc
+        have k' := ih r.2 (hs v hq) e (by omega) h.2
+        have e' : n - k = (n - (k + 1)) + 1 := by omega
+        rw [e']
+        refine ⟨fun round hr => ?_, by rw [Function.iterate_succ_apply]; exact k'.2⟩
+        cases round with
+        | zero => exact r.1
+        | succ round => rw [Function.iterate_succ_apply]; exact k'.1 round (by omega)
+      · cases h.2
+
+/-- A loop whose number of rounds is a whole input that is not the same on all of the box: the input, one round, the
+least and the largest number. -/
+def Step.open? (whole : List Bool) (box : List Iv) : Step → Option (ℕ × Step × ℕ × ℕ)
+  | .loop (.of (.var i)) s =>
+    match box[i]? with
+    | some side =>
+      if side.lo ≠ side.hi ∧ 0 ≤ side.lo ∧ whole[i]? = some true then
+        some (i, s, (side.lo / one).toNat, (side.hi / one).toNat)
+      else none
+    | none => none
+  | _ => none
+
+theorem Step.open?_eq {whole : List Bool} {box : List Iv} {a s : Step} {i low high : ℕ}
+    (h : a.open? whole box = some (i, s, low, high)) :
+    a = .loop (.of (.var i)) s ∧ ∃ side : Iv, box[i]? = some side ∧ 0 ≤ side.lo ∧ whole[i]? = some true ∧
+      low = (side.lo / one).toNat ∧ high = (side.hi / one).toNat := by
+  unfold Step.open? at h
   split at h
-  · rename_i b hb
-    have k := p.step.run_sound hv hb
-    exact ⟨k.1, p.rule.onBox_sound k.2 h⟩
+  · split at h
+    · rename_i side hside
+      split at h
+      · rename_i hc
+        simp only [Option.some.injEq, Prod.mk.injEq] at h
+        obtain ⟨rfl, rfl, rfl, rfl⟩ := h
+        exact ⟨rfl, side, hside, hc.2.1, hc.2.2, rfl, rfl⟩
+      · cases h
+    · cases h
   · cases h
+
+/-- Carry out the steps from left to right, a loop with an open number of rounds for all of them, and then look at the
+rule. -/
+def finish (whole : List Bool) (r : Rule) : Step → List Iv → Bool
+  | .skip, box => r.onBox box
+  | .set i e, box => match (Step.set i e).run box with
+    | some b => r.onBox b
+    | none => false
+  | .loop t s, box => match (Step.loop t s).run box with
+    | some b => r.onBox b
+    | none => false
+  | .seq a b, box =>
+    whole.zipIdx.all (fun w => !w.1 || a.keeps w.2) &&
+      match a.open? whole box with
+      | some (i, s, low, high) => sweep s.run (finish whole r b) i low (high + 1) 0 box
+      | none =>
+        match a.run box with
+        | some c => finish whole r b c
+        | none => false
+
+theorem whole_kept {whole : List Bool} {v w : ℕ → ℝ} {f : ℕ → Bool} (hw : Whole whole v)
+    (h : whole.zipIdx.all (fun w => !w.1 || f w.2) = true) (hf : ∀ i, f i = true → w i = v i) : Whole whole w := by
+  intro i hi
+  rw [List.all_eq_true] at h
+  have m : (true, i) ∈ whole.zipIdx := by
+    rw [List.mem_zipIdx_iff_getElem?]; exact hi
+  have k := h _ m
+  simp only [Bool.not_true, Bool.false_or] at k
+  rw [hf i k]
+  exact hw i hi
+
+theorem finish_sound (whole : List Bool) (r : Rule) (s : Step) :
+    ∀ {box : List Iv} {v : ℕ → ℝ}, Inside box v → Whole whole v → finish whole r s box = true →
+      Program.Holds v ⟨s, r⟩ := by
+  have plain : ∀ (s : Step) {box : List Iv} {v : ℕ → ℝ}, Inside box v →
+      (match s.run box with | some b => r.onBox b | none => false) = true → Program.Holds v ⟨s, r⟩ := by
+    intro s box v hv h
+    split at h
+    · rename_i b hb
+      have k := s.run_sound hv hb
+      exact ⟨k.1, r.onBox_sound k.2 h⟩
+    · cases h
+  induction s with
+  | skip => intro box v hv _ h; exact ⟨trivial, r.onBox_sound hv h⟩
+  | set i e => intro box v hv _ h; exact plain _ hv h
+  | loop t s _ => intro box v hv _ h; exact plain _ hv h
+  | seq a b _ ih =>
+    intro box v hv hw h
+    simp only [finish, Bool.and_eq_true] at h
+    obtain ⟨hk, h⟩ := h
+    split at h
+    · rename_i i s low high ho
+      obtain ⟨rfl, side, hside, h0, hwi, rfl, rfl⟩ := Step.open?_eq ho
+      have hone := one_pos
+      have hi := hv i side hside
+      obtain ⟨z, hz⟩ := hw i hwi
+      rw [hz] at hi
+      have lo : side.lo ≤ z * one := by exact_mod_cast hi.1
+      have up : z * one ≤ side.hi := by exact_mod_cast hi.2
+      have lo' : side.lo / one ≤ z := Int.ediv_le_of_le_mul Iv.one_pos' lo
+      have up' : z ≤ side.hi / one := Int.le_ediv_of_mul_le Iv.one_pos' up
+      have z0 : 0 ≤ z := (Int.ediv_nonneg h0 Iv.one_pos'.le).trans lo'
+      have hn : v i = (z.toNat : ℝ) := by
+        rw [hz]; exact_mod_cast (Int.toNat_of_nonneg z0).symm
+      have count : Times.count v (.of (.var i)) = z.toNat := by simp [Times.count, Ex.eval, hn]
+      have key := sweep_sound (P := fun v => Program.Holds v ⟨b, r⟩) (n := z.toNat)
+        (Q := fun u => Whole whole u ∧ u i = (z.toNat : ℝ))
+        (fun u hu => ⟨whole_kept hu.1 hk fun j hj => s.exec_keeps hj, by
+          have := whole_kept (w := s.exec u) hu.1 hk fun j hj => s.exec_keeps hj
+          rw [List.all_eq_true] at hk
+          have m : (true, i) ∈ whole.zipIdx := by rw [List.mem_zipIdx_iff_getElem?]; exact hwi
+          have k := hk _ m
+          simp only [Bool.not_true, Bool.false_or] at k
+          rw [s.exec_keeps k]; exact hu.2⟩)
+        (fun u hu => hu.2) (by omega) (fun hv' hq h' => ih hv' hq.1 h') _ hv ⟨hw, hn⟩ (Nat.zero_le _) (by omega) h
+      simp only [Nat.sub_zero] at key
+      refine ⟨⟨?_, ?_⟩, ?_⟩
+      · show ∀ round < Times.count v _, _
+        rw [count]; exact key.1
+      · show b.Fine (s.exec^[Times.count v _] v)
+        rw [count]; exact key.2.1
+      · show r.Holds (b.exec (s.exec^[Times.count v _] v))
+        rw [count]; exact key.2.2
+    · split at h
+      · rename_i c hc
+        have k := a.run_sound hv hc
+        have m := ih k.2 (whole_kept hw hk fun i hi => a.exec_keeps hi) h
+        exact ⟨⟨k.1, m.1⟩, m.2⟩
+      · cases h
 
 /-- What the checker accepts is true. -/
 theorem Program.byTree (p : Program) (t : Tree) {box : List Iv} {whole : List Bool} {v : ℕ → ℝ} (hv : Inside box v)
-    (hw : Whole whole v) (h : t.check p.onBox whole box = true) : p.Holds v :=
-  t.check_sound (P := fun v => p.Holds v) (fun hv h => p.onBox_sound hv h) hv hw h
+    (hw : Whole whole v) (h : t.check (finish whole p.rule p.step) whole box = true) : p.Holds v :=
+  t.check_sound (P := fun v => p.Holds v) (fun hv hw h => finish_sound whole p.rule p.step hv hw h) hv hw h
 
 end Aporia
