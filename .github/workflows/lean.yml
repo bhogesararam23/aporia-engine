@@ -1,0 +1,58 @@
+# Lean, the proof assistant, reads what APORIA states and checks what it proves. The versions of Lean and of Mathlib are
+# pinned in `software/lean`. Mathlib's compiled files are fetched and not built.
+#
+# Started by hand, with a text, it compiles that text against the same versions: a way to try something in Lean without
+# installing it.
+
+name: lean
+
+on:
+  push:
+    branches: [main]
+    paths: ["software/lean/**", ".github/workflows/lean.yml"]
+  pull_request:
+    paths: ["software/lean/**", ".github/workflows/lean.yml"]
+  workflow_dispatch:
+    inputs:
+      text:
+        description: A Lean text to compile, which may import Aporia and Mathlib
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lean-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    working-directory: software/lean
+
+jobs:
+  build:
+    name: Lean builds the proofs
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      # Only Lean's version manager. The steps below do the rest, so that they can be read.
+      - uses: leanprover/lean-action@v1
+        with:
+          auto-config: false
+          use-mathlib-cache: false
+          use-github-cache: false
+          lake-package-directory: software/lean
+      - name: fetch the compiled Mathlib
+        run: lake exe cache get
+      - name: the versions that were used
+        run: lake env lean --version && cat lake-manifest.json
+      - run: lake build
+      - name: compile the text that was given
+        if: github.event_name == 'workflow_dispatch' && inputs.text != ''
+        env:
+          TEXT: ${{ inputs.text }}
+        run: |
+          printf '%s\n' "$TEXT" > Try.lean
+          lake env lean Try.lean
