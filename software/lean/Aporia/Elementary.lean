@@ -84,11 +84,8 @@ theorem has_expSeries {a : Iv} {x : ℝ} (hx : a.Has x) (n : ℕ) :
       exact ih.1.add ih.2
     · have h := (ih.2.mul hx).divNat (Nat.succ_pos n)
       have e : x ^ n / (n.factorial : ℝ) * x / ((n + 1 : ℕ) : ℝ) = x ^ (n + 1) / ((n + 1).factorial : ℝ) := by
-        have : (n.factorial : ℝ) ≠ 0 := by exact_mod_cast n.factorial_ne_zero
-        have : ((n + 1 : ℕ) : ℝ) ≠ 0 := by exact_mod_cast n.succ_ne_zero
-        rw [Nat.factorial_succ]
-        push_cast
-        field_simp
+        rw [Nat.factorial_succ, pow_succ, div_mul_eq_mul_div, div_div, Nat.cast_mul,
+          mul_comm ((n + 1 : ℕ) : ℝ)]
       rw [← e]
       exact h
 
@@ -122,7 +119,8 @@ theorem has_expAt {a : ℤ} {b : Iv} (h : expAt a = some b) : b.Has (Real.exp ((
   simp only at h
   split at h
   · rename_i hc
-    cases h
+    have h := Option.some.inj h
+    subst h
     set k := halvings a
     have hs := one_pos
     have hx := (has_at a).divNat (show 0 < 2 ^ k by positivity)
@@ -256,28 +254,18 @@ theorem has_cisSeries {a : Iv} {x : ℝ} (hx : a.Has x) (n : ℕ) :
       exact ⟨by rw [Complex.add_re]; exact ih.1.1.add ih.2.1,
         by rw [Complex.add_im]; exact ih.1.2.add ih.2.2⟩
     · set t : ℂ := (x * Complex.I) ^ n / (n.factorial : ℂ) with ht
-      have e : (x * Complex.I) ^ (n + 1) / ((n + 1).factorial : ℂ) =
-          (((-(t.im * x) / ((n + 1 : ℕ) : ℝ) : ℝ) : ℂ) + ((t.re * x / ((n + 1 : ℕ) : ℝ) : ℝ) : ℂ) * Complex.I) := by
-        have h1 : (n.factorial : ℂ) ≠ 0 := by exact_mod_cast n.factorial_ne_zero
-        have h2 : ((n + 1 : ℕ) : ℂ) ≠ 0 := by exact_mod_cast n.succ_ne_zero
-        have h3 : (x * Complex.I) ^ (n + 1) / ((n + 1).factorial : ℂ) =
-            t * (x * Complex.I) / ((n + 1 : ℕ) : ℂ) := by
-          rw [ht, Nat.factorial_succ, pow_succ]
-          push_cast
-          field_simp
-        rw [h3]
-        conv_lhs => rw [← Complex.re_add_im t]
-        push_cast
-        field_simp
-        ring_nf
-        rw [Complex.I_sq]
-        ring
-      rw [e]
+      have h3 : (x * Complex.I) ^ (n + 1) / ((n + 1).factorial : ℂ) =
+          t * (x * Complex.I) / (((n + 1 : ℕ) : ℝ) : ℂ) := by
+        rw [ht, Nat.factorial_succ, pow_succ, div_mul_eq_mul_div, div_div, Nat.cast_mul,
+          mul_comm ((n + 1 : ℕ) : ℂ), Complex.ofReal_natCast]
+      rw [h3]
+      have re : (t * (x * Complex.I) / (((n + 1 : ℕ) : ℝ) : ℂ)).re = -(t.im * x) / ((n + 1 : ℕ) : ℝ) := by
+        rw [Complex.div_ofReal_re]; congr 1; simp
+      have im : (t * (x * Complex.I) / (((n + 1 : ℕ) : ℝ) : ℂ)).im = t.re * x / ((n + 1 : ℕ) : ℝ) := by
+        rw [Complex.div_ofReal_im]; congr 1; simp
       refine ⟨?_, ?_⟩
-      · have := (ih.2.2.mul hx).neg.divNat (Nat.succ_pos n)
-        simpa using this
-      · have := (ih.2.1.mul hx).divNat (Nat.succ_pos n)
-        simpa using this
+      · rw [re]; exact (ih.2.2.mul hx).neg.divNat (Nat.succ_pos n)
+      · rw [im]; exact (ih.2.1.mul hx).divNat (Nat.succ_pos n)
 
 /-- `k` times twice the angle. -/
 def doubles : ℕ → Iv × Iv → Iv × Iv
@@ -313,7 +301,8 @@ theorem has_cisAt {a : ℤ} {b : Iv × Iv} (h : cisAt a = some b) :
   simp only at h
   split at h
   · rename_i hc
-    cases h
+    have h := Option.some.inj h
+    subst h
     set k := halvings a
     have hs := one_pos
     have hx := (has_at a).divNat (show 0 < 2 ^ k by positivity)
@@ -415,20 +404,23 @@ theorem Has.cis {a : Iv} {b : Iv × Iv} {x : ℝ} (hx : a.Has x) (h : a.cis = so
 
 /-! ### The number π -/
 
-def pi : Iv := ⟨down (314159265358979323846 * one) (10 ^ 20), up (314159265358979323847 * one) (10 ^ 20)⟩
+def pi : Iv := ⟨down (314159265358979323846 * one) 100000000000000000000, up (314159265358979323847 * one) 100000000000000000000⟩
 
 theorem has_pi : pi.Has Real.pi := by
   have hs := one_pos
-  have h1 := down_le (314159265358979323846 * one) (show (0 : ℤ) < 10 ^ 20 by norm_num)
-  have h2 := le_up (314159265358979323847 * one) (show (0 : ℤ) < 10 ^ 20 by norm_num)
+  have h1 := down_le (314159265358979323846 * one) (show (0 : ℤ) < 100000000000000000000 by norm_num)
+  have h2 := le_up (314159265358979323847 * one) (show (0 : ℤ) < 100000000000000000000 by norm_num)
   have p1 := Real.pi_gt_d20
   have p2 := Real.pi_lt_d20
+  have q1 := mul_lt_mul_of_pos_right p1 hs
+  have q2 := mul_lt_mul_of_pos_right p2 hs
   push_cast at h1 h2
+  norm_num at q1 q2
   constructor
-  · show ((down (314159265358979323846 * one) (10 ^ 20) : ℤ) : ℝ) ≤ _
-    nlinarith
-  · show _ ≤ ((up (314159265358979323847 * one) (10 ^ 20) : ℤ) : ℝ)
-    nlinarith
+  · show ((down (314159265358979323846 * one) 100000000000000000000 : ℤ) : ℝ) ≤ _
+    linarith
+  · show _ ≤ ((up (314159265358979323847 * one) 100000000000000000000 : ℤ) : ℝ)
+    linarith
 
 end Iv
 end Aporia
