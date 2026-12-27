@@ -17,6 +17,7 @@ those are read later, possibly by another build.
   beside the model, as `beam.area(3 m, 4 m)`. Their text goes into the archive and the certificate.
 - **Seven more laws** that could not be stated before (#257): Heron, Chebyshev's sum inequality, Nesbitt, Schur, the harmonic mean, the irrationality
   of √2 and Fermat's last theorem for cubes. Lean confirms all seven, and 148 of 151 laws.
+- **A judge for the prover and the checker** (#284, #296): `software/checker/random_models.py` tries what is claimed about thousands of random models.
 - `aporia run` refuses a range without an end, and text behind a model that is no other model is an error.
 - **A rule is said back with its brackets** (#297). `a * (a - b)` was named `a*a-b`, also by `aporia examine`, which is there to show what a
   statement says. The verdicts were about the right rule.

@@ -86,10 +86,12 @@ In December 2026 `aporia prove` was found to have proven [a false statement](htt
 box, where it is false at x = 0.9, y = 0.5. A formula for a derivative was wrong for one kind of quotient, and had been since it
 was written. Three things are worth knowing about it:
 
-- **The second checker refused the proof.** It has its own way to the derivative. Nobody had asked it, because no law and no model of the
-  corpus has a quotient of that kind. Whoever writes a certificate and has it checked would have seen it.
-- **A random test found it,** the first one that put a quotient with two different inputs under a logarithm. The older one had tried
-  hundreds of thousands of points and never made that. There is a test for that kind now, with 336 such rules.
+- **The second checker refused the proof.** It has its own way to the derivative. It accepts the proofs of all laws and of the corpus, so none
+  of them rested on the mistake. Whoever writes a certificate and has it checked would have seen it.
+- **A random test found it,** a new one. The older one tries more than 40,000 points of programs put together at random, and never put
+  a quotient of this kind under a function. There is a test for that kind now, with 336 such rules.
+- **Both are set against each other since then.** `random_models.py` has the prover claim something about random models, tries every claim at
+  points, and lets the checker read the proof. With the mistake put back it raises the alarm. It runs on every push.
 - So a proof that matters is worth the second command: `aporia prove model.ap --certificate proof.json`, and then
   `python3 software/checker/aporia_check.py proof.json model.ap`.
 

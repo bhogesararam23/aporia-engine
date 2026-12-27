@@ -49,11 +49,18 @@ It looks at a leaf with bounds, then with slopes, and with formulas if the certi
 the prover's it cuts the box again, up to five times. A differential equation is followed again from the start, with 16
 coefficients at each step. What it cannot follow is refused and never accepted.
 
+A comparison that is known to be false on a box, because an assumption or another part of a rule covers the rest, is written into
+the inputs: with `a <= b` it reads `b` as `a + d` and `d` as at least zero. That is worked out here and not taken from the certificate.
+
 ## How it is tested
 
 - `test_checker.py`: `exp` and `ln` against decimal arithmetic with 60 digits, differential equations against their
   solutions, and certificates that are wrong by one number.
 - `damage.py FOLDER`: takes certificates that are right and makes each of them claim something false, in eight ways.
+- `random_models.py APORIA 6000`: models put together at random, with conditions, `or`, `implies` and ranges without an end. What the prover
+  claims about each part is tried at points, by a third judge of 30 lines, and the checker reads the proof. In 24,000 models no
+  claim was contradicted; the checker refused 1 in 24, because it knows less about values that may not exist. With
+  [the mistake of December 2026](https://github.com/bhogesararam23/aporia-engine/issues/296) put back, 3 of 4,000 are contradicted. This runs in CI.
 - `../scripts/check-proofs.py`: all proofs of the catalogue and the corpus, and then 100 damaged ones. This runs in CI.
 - With 14 binary digits in the place of 256: a bound that is rounded the wrong way is off by one unit, which nobody sees at 256
   digits and everybody at 14.
