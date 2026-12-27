@@ -9,6 +9,10 @@ those are read later, possibly by another build.
 
 ### Changed behaviour you can see
 
+- **What the machine calculates is decided much more often** (#237). `aporia prove` follows each rounding error on its own, so
+  that errors with opposite signs cancel. Newton's square root, Simpson's rule and the elastic collision were undecided for
+  every input as binary64 calculates and are proven now. It also prints a bound of the rounding errors that holds for
+  every input.
 - **Proofs for every n, however large** (#240). `aporia prove` tries mathematical induction over a loop that runs `n` times:
   Gauss's sum, Nicomachus' theorem, Cassini's identity and Bernoulli's inequality are proven for all whole numbers and not
   only for those of the domain. Whole numbers of any size are calculated exactly in the real-number reading, and the new

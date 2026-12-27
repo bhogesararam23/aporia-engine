@@ -155,10 +155,10 @@ once and without sampling:
 $ aporia domains show forward-euler-stability > step.ap
 $ aporia prove step.ap
 rule   growth <= 1
-  in the real numbers     proven for 49.9999%, broken for 50%, undecided for less than 0.0001%
-                          holds      step in [0, 0.039999923706054694]
-                          undecided  step in [0.039999923706054694, 0.04]
-                          broken     step in [0.04, 0.08]
+  in the real numbers     proven for 50%, broken for 50%, undecided for less than 0.0001%
+                          holds      step in [0, 0.039999961853027344]
+                          undecided  step in [0.039999961853027344, 0.04000002145767212]
+                          broken     step in [0.04000002145767212, 0.08]
 ```
 
 That is the stability limit of Euler's method, 2/λ, found by a program that was not told. `aporia domains` lists the other

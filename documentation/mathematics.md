@@ -24,9 +24,9 @@ method and an example.
 
 | it can | it cannot |
 |---|---|
-| say **where** a rule holds and where it does not, with a proof for both | settle an inequality whose two sides are equal somewhere, except where terms cancel (#236) |
-| follow √, exp, ln, sine, cosine, tangent, their inverses, powers, remainders and loops | speak about all whole numbers; the range in the file is the claim (#240) |
-| do it for the real numbers and, apart from that, for what IEEE 754 binary64 calculates | follow the rounding errors tightly: for 14 of 92 laws more than 5% stays undecided (#237) |
+| say **where** a rule holds and where it does not, with a proof for both | settle every inequality whose two sides are equal somewhere; polynomials of up to four variables and degree six it does |
+| follow √, exp, ln, sine, cosine, tangent, their inverses, powers, remainders and loops | speak about all whole numbers, except by an induction that it finds by itself |
+| do it for the real numbers and, apart from that, for what IEEE 754 binary64 calculates | find the single binary64 numbers for which a rule that is true for the real numbers is false |
 | refuse a rule whose two sides have different units | prove that a solution exists (#238), or enclose a differential equation (#239) |
 | be tried on 92 laws with a known answer | be checked by somebody else's program (#241), or by Lean (#243) |
 

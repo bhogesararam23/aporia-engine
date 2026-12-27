@@ -6,7 +6,7 @@
 //! one.
 
 use crate::algebra::{self, Attempt};
-use crate::evaluate::{Judged, judge};
+use crate::evaluate::{Follow, Judged, judge};
 use crate::exact::with_budget;
 use crate::induction::{Induction, for_every_number};
 use crate::interval::{Interval, Reading::Exact};
@@ -53,6 +53,8 @@ pub enum Method {
     Intervals,
     /// An enclosure by the derivatives, and the ends of what only rises or only falls.
     MeanValue,
+    /// The rule for the real numbers, and a bound of all rounding errors together.
+    Rounding,
     /// Both sides are the same polynomial, or differ by a number.
     Algebra,
     /// The derivative, as a formula, has one sign, so the rule was decided at an end.
@@ -73,6 +75,7 @@ impl Method {
         match self {
             Self::Intervals => "interval arithmetic",
             Self::MeanValue => "the mean value theorem",
+            Self::Rounding => "a bound of the rounding errors",
             Self::Algebra => "algebra",
             Self::Slope => "the sign of the derivative",
             Self::Bernstein => "Bernstein polynomials",
@@ -414,7 +417,7 @@ impl Search<'_> {
         // What is still waiting was not decided. It is looked at once more for the reasons only.
         if let Some(largest) = self.waiting.peek() {
             let ranges = ranges(&largest.sides);
-            let seen = self.evaluate(&ranges, false);
+            let seen = self.evaluate(&ranges, self.reading, Follow::Values);
             self.proof.reasons.extend(seen.reasons);
         }
         while let Some(Waiting { sides, .. }) = self.waiting.pop() {
@@ -439,14 +442,14 @@ impl Search<'_> {
         self.proof.parts.push(Part { sides, verdict });
     }
 
-    fn evaluate(&mut self, ranges: &[Interval], derivatives: bool) -> Judged {
+    fn evaluate(&mut self, ranges: &[Interval], reading: Reading, follow: Follow) -> Judged {
         let seen = judge(
             self.model,
             self.rule,
             ranges,
-            self.reading,
+            reading,
             STEPS_PER_BOX,
-            derivatives,
+            follow,
         );
         self.steps += seen.steps;
         self.proof.assumed_library |= seen.assumed_library;
@@ -460,14 +463,19 @@ impl Search<'_> {
         sides: &Sides,
     ) -> (Option<bool>, Option<Vec<Interval>>, BTreeSet<&'static str>) {
         let ranges = ranges(sides);
-        let plain = self.evaluate(&ranges, false);
-        if plain.verdict.is_some() || self.reading == Reading::Computed {
-            if plain.verdict.is_some() {
-                self.proof.methods.insert(Method::Intervals);
-            }
+        let plain = self.evaluate(&ranges, self.reading, Follow::Values);
+        if plain.verdict.is_some() {
+            self.proof.methods.insert(Method::Intervals);
             return (plain.verdict, None, plain.reasons);
         }
-        let seen = self.evaluate(&ranges, true);
+        if self.reading == Reading::Computed {
+            let (verdict, slopes) = self.by_rounding(&ranges);
+            if verdict.is_some() {
+                self.proof.methods.insert(Method::Rounding);
+            }
+            return (verdict, slopes, plain.reasons);
+        }
+        let seen = self.evaluate(&ranges, Exact, Follow::Derivatives);
         let (mut verdict, mut slopes) = (seen.verdict, None);
         if let Some((range, found)) = seen.difference
             && !ranges.iter().all(Interval::is_point)
@@ -482,6 +490,25 @@ impl Search<'_> {
             verdict = self.by_algebra(&ranges);
         }
         (verdict, slopes, plain.reasons)
+    }
+
+    /// The machine's rule by way of the real one: the difference of the two sides in the real numbers, and
+    /// how far the machine can be from it. Which of two binary64 numbers is larger is not rounded.
+    fn by_rounding(&mut self, ranges: &[Interval]) -> (Option<bool>, Option<Vec<Interval>>) {
+        let seen = self.evaluate(ranges, Exact, Follow::Rounding);
+        let (Some((range, slopes)), Some(off)) = (seen.difference, seen.off) else {
+            return (None, None);
+        };
+        let off = Interval::new(-off, off);
+        let mut gap = self.tighter(ranges, range, &slopes);
+        if self.decided(gap.add(&off, Exact)).is_none() && self.budget > 0 {
+            let most = self.budget.min(ALGEBRA_PER_BOX / 10);
+            let formula = || algebra::difference(self.model, self.rule, ranges);
+            let (formula, used) = with_budget(most, formula);
+            self.budget -= used;
+            gap = formula.map_or(gap, |formula| gap.meet(&formula));
+        }
+        (self.decided(gap.add(&off, Exact)), Some(slopes))
     }
 
     /// Every value of a counted input at once, those above its domain included.
@@ -553,6 +580,10 @@ impl Search<'_> {
         }
     }
 
+    fn derivatives(&mut self, ranges: &[Interval]) -> Option<(Interval, Vec<Interval>)> {
+        self.evaluate(ranges, Exact, Follow::Derivatives).difference
+    }
+
     /// Narrow the enclosure of `lhs - rhs`, first with the mean value theorem, then by going to the
     /// end of every input in which it only rises or only falls.
     fn tighter(&mut self, ranges: &[Interval], range: Interval, slopes: &[Interval]) -> Interval {
@@ -564,7 +595,7 @@ impl Search<'_> {
             .iter()
             .map(|r| Interval::point(r.midpoint()))
             .collect();
-        if let Some((centre, _)) = self.evaluate(&middle, true).difference {
+        if let Some((centre, _)) = self.derivatives(&middle) {
             let mut linear = centre;
             for ((r, m), slope) in ranges.iter().zip(&middle).zip(slopes) {
                 linear = linear.add(&slope.mul(&r.sub(m, Exact), Exact), Exact);
@@ -583,10 +614,10 @@ impl Search<'_> {
                     })
                     .collect()
             };
-            if let Some((top, _)) = self.evaluate(&end(true), true).difference {
+            if let Some((top, _)) = self.derivatives(&end(true)) {
                 out.hi = out.hi.min(top.hi);
             }
-            if let Some((bottom, _)) = self.evaluate(&end(false), true).difference {
+            if let Some((bottom, _)) = self.derivatives(&end(false)) {
                 out.lo = out.lo.max(bottom.lo);
             }
         }
@@ -618,6 +649,50 @@ fn halve(sides: &Sides, slopes: Option<&[Interval]>, whole: bool) -> Option<(Sid
         }
     }
     None
+}
+
+/// A bound of how far the machine's left side minus its right side is from the real one, for every input:
+/// the largest distance that is possible, and not the largest that was seen.
+///
+/// `None` when there is none, because the machine may have a NaN, an infinity or another number of
+/// rounds somewhere. The boxes where the bound is largest are cut until `boxes` were looked at.
+///
+/// # Errors
+/// When there is no such rule, or the domain cannot be divided into finitely many bounded boxes.
+pub fn largest_rounding_error(
+    model: &Model,
+    rule: usize,
+    boxes: usize,
+) -> Result<Option<f64>, String> {
+    if rule >= model.constraints.len() {
+        return Err(format!("the model has no rule number {rule}"));
+    }
+    let off = |sides: &Sides| {
+        let ranges = ranges(sides);
+        judge(model, rule, &ranges, Exact, STEPS_PER_BOX, Follow::Rounding).off
+    };
+    // Nothing known counts as worse than any number.
+    let look = |sides: Sides| (off(&sides).unwrap_or(f64::INFINITY), sides);
+    let mut parts: Vec<(f64, Sides)> = first_boxes(model)?.into_iter().map(look).collect();
+    let worst = |parts: &[(f64, Sides)]| {
+        let order = |a: &usize, b: &usize| {
+            let (x, y) = (&parts[*a], &parts[*b]);
+            x.0.total_cmp(&y.0)
+                .then(size(&x.1).total_cmp(&size(&y.1)))
+                .then(b.cmp(a))
+        };
+        (0..parts.len()).max_by(order)
+    };
+    while parts.len() < boxes {
+        let Some(at) = worst(&parts) else { break };
+        let Some((a, b)) = halve(&parts[at].1, None, false) else {
+            break;
+        };
+        parts[at] = look(a);
+        parts.push(look(b));
+    }
+    let largest = worst(&parts).map(|at| parts[at].0);
+    Ok(largest.filter(|v| v.is_finite()))
 }
 
 fn ranges(sides: &Sides) -> Vec<Interval> {

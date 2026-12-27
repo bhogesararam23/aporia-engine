@@ -10,6 +10,6 @@ model cassini_identity "Cassini's identity for the Fibonacci numbers: F(n + 1)²
     advance next = after
     advance sign = -sign
   }
-  let error = abs(next ^ 2 - next * fibonacci - fibonacci ^ 2 - sign)
+  let error = abs(next * next - next * fibonacci - fibonacci * fibonacci - sign)
   require error <= 0
 }

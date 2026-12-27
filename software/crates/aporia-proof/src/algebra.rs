@@ -93,6 +93,14 @@ pub fn decide(model: &Model, rule: usize, inputs: &[Interval]) -> Attempt {
     at_an_end(&mut run, rule, inputs).unwrap_or(Attempt::Open)
 }
 
+/// The left side minus the right side of the rule, enclosed after everything that cancels has done so.
+pub fn difference(model: &Model, rule: usize, inputs: &[Interval]) -> Option<Interval> {
+    let mut run = Algebra::new(model, inputs)?;
+    run.block(0)?;
+    let gap = run.gap(rule)?;
+    run.enclosed(&gap)
+}
+
 /// Where the left side minus the right side only rises, or only falls, with an input, the rule is
 /// decided by one end of it.
 fn at_an_end(run: &mut Algebra<'_>, rule: usize, inputs: &[Interval]) -> Option<Attempt> {

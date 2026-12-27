@@ -4,8 +4,9 @@ model nicomachus_theorem "Nicomachus' theorem: the first n cubes add up to the s
   state cubes = 0.0
   loop n {
     advance k = k + 1
-    advance cubes = cubes + k ^ 3
+    advance cubes = cubes + k * k * k
   }
-  let error = abs(cubes - (n * (n + 1) / 2) ^ 2)
+  let sum = n * (n + 1) / 2
+  let error = abs(cubes - sum * sum)
   require error <= 0
 }

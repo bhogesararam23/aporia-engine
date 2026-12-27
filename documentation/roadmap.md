@@ -50,13 +50,13 @@ and milestone 5 goes on beside the first four because people use the agent now. 
 
 ## 1. Proofs that reach further
 
-*For 14 of the 92 laws the machine's half stays partly undecided.*
+*Undecided is an answer, but no result.*
 
 - [x] **Inequalities whose two sides meet** (#236), such as Bernoulli's at x = 0: [Bernstein polynomials, repeated factors,
       and sums of squares](instrument.md#proofs-instead-of-samples) by Putinar's Positivstellensatz. A solver proposes, exact
       arithmetic checks. No law of the catalogue needs a margin for the real numbers any more.
-- [ ] **What the machine calculates** (#237): affine arithmetic, so that rounding errors that cancel do cancel, and the largest
-      error of a calculation as a proven number.
+- [x] **What the machine calculates** (#237): [affine arithmetic](instrument.md#proofs-instead-of-samples), so that rounding
+      errors that cancel do cancel, and the largest error of a calculation as a proven number.
 - [ ] **A solution exists, and is the only one** (#238): the interval Newton operator, Brouwer's fixed-point theorem, and the
       Newton–Kantorovich theorem for equations that are only solved numerically.
 - [ ] **The equation and not the method** (#239): the solution of a differential equation enclosed, by the Picard–Lindelöf

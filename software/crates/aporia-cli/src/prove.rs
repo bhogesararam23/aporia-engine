@@ -7,13 +7,18 @@
 use crate::refuse::unknown_flag;
 use crate::run::{Exit, Loaded, compile_model, load_model};
 use aporia_ir::Model;
-use aporia_proof::{Interval, LIBRARY_ULPS, Limits, Method, Part, Proof, Reading, prove};
+use aporia_proof::{
+    Interval, LIBRARY_ULPS, Limits, Method, Part, Proof, Reading, largest_rounding_error, prove,
+};
 use aporia_store::Json;
 use std::fmt::Write as _;
 use std::io::{Read, Write};
 use std::path::Path;
 
 const FLAGS: &str = "--reading --boxes --json";
+
+/// Boxes looked at for the bound of the rounding errors.
+const ERROR_BOXES: usize = 200;
 
 /// More stretches of one input than this are counted instead of listed.
 const MOST_BANDS: usize = 9;
@@ -95,10 +100,22 @@ pub fn command(flags: &[String], out: &mut dyn Write, err: &mut dyn Write) -> Ex
         return Exit::Input;
     }
     let mut proofs = Vec::new();
+    let mut errors = Vec::new();
     for rule in 0..loaded.model.constraints.len() {
         for reading in &args.readings {
             match prove(&loaded.model, rule, *reading, args.limits) {
-                Ok(proof) => proofs.push(proof),
+                Ok(proof) => {
+                    proofs.push(proof);
+                    // The bound is about both readings, so it stands with the one that needs it.
+                    errors.push(match reading {
+                        Reading::Exact => None,
+                        Reading::Computed => {
+                            largest_rounding_error(&loaded.model, rule, ERROR_BOXES)
+                                .ok()
+                                .flatten()
+                        }
+                    });
+                }
                 Err(message) => {
                     let _ = writeln!(err, "aporia: {message}");
                     return Exit::Input;
@@ -107,12 +124,12 @@ pub fn command(flags: &[String], out: &mut dyn Write, err: &mut dyn Write) -> Ex
         }
     }
     let text = if args.json {
-        json(&loaded, &proofs).to_pretty()
+        json(&loaded, &proofs, &errors).to_pretty()
     } else {
         for notice in &loaded.notices {
             let _ = writeln!(out, "{notice}");
         }
-        describe(&loaded.model, &proofs)
+        describe(&loaded.model, &proofs, &errors)
     };
     let _ = write!(out, "{text}");
     verdict(&proofs)
@@ -130,16 +147,24 @@ fn verdict(proofs: &[Proof]) -> Exit {
     }
 }
 
-fn describe(model: &Model, proofs: &[Proof]) -> String {
+fn describe(model: &Model, proofs: &[Proof], errors: &[Option<f64>]) -> String {
     let mut out = String::new();
     let _ = writeln!(out, "model  {}  {}", model.name, model.doc);
     let mut rule = "";
-    for proof in proofs {
+    for (proof, error) in proofs.iter().zip(errors) {
         if proof.rule != rule {
             let _ = writeln!(out, "\nrule   {}", proof.rule);
             rule = &proof.rule;
         }
         one(&mut out, model, proof);
+        if let Some(error) = error {
+            let line = if *error > 0.0 {
+                format!("rounding moves left minus right by at most {error:.1e}")
+            } else {
+                "nothing is rounded".to_string()
+            };
+            let _ = writeln!(out, "  {:<23} {line}", "");
+        }
     }
     if proofs.iter().any(|p| p.assumed_library) {
         let _ = writeln!(
@@ -259,9 +284,9 @@ fn region(model: &Model, part: &Part) -> String {
 }
 
 /// The same for a program. `everywhere` is the claim; the shares are for a picture of it.
-fn json(loaded: &Loaded, proofs: &[Proof]) -> Json {
+fn json(loaded: &Loaded, proofs: &[Proof], errors: &[Option<f64>]) -> Json {
     let model = &loaded.model;
-    let rules = proofs.iter().map(|proof| {
+    let rules = proofs.iter().zip(errors).map(|(proof, error)| {
         let broken = proof.largest_broken().map_or(Json::Null, |part| {
             let sides = model.params.iter().zip(&part.sides);
             Json::Arr(
@@ -292,6 +317,10 @@ fn json(loaded: &Loaded, proofs: &[Proof]) -> Json {
             ("undecided", Json::Num(proof.undecided)),
             ("broken_region", broken),
             ("boxes", Json::count(proof.judged as u64)),
+            (
+                "largest_rounding_error",
+                error.map_or(Json::Null, Json::Num),
+            ),
             (
                 "assumes_library_accuracy",
                 Json::Bool(proof.assumed_library),

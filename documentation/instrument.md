@@ -250,13 +250,15 @@ aporia prove model.ap
 
 ```
 rule   final > 0
-  in the real numbers     proven for 83.3055%, broken for 16.6945%, undecided for less than 0.0001%
-                          holds      dt in [0.001, 0.49999967098236076]
-                          undecided  dt in [0.49999967098236076, 0.5000002422332763]
-                          broken     dt in [0.5000002422332763, 0.6]
-  as binary64 calculates  proven for 8.6121%, broken for 0%, undecided for 91.3879%
-                          holds      dt in [0.001, 0.052586242675781256]
-                          undecided  dt in [0.052586242675781256, 0.6]
+  in the real numbers     proven for 83.3054%, broken for 16.6945%, undecided for less than 0.0001%
+                          holds      dt in [0.001, 0.4999995231628418]
+                          undecided  dt in [0.4999995231628418, 0.5]
+                          broken     dt in [0.5, 0.6]
+  as binary64 calculates  proven for 45.0694%, broken for 0%, undecided for 54.9306%
+                          holds      dt in [0.001, 0.270965576171875]
+                          undecided  dt in [0.270965576171875, 0.6]
+                          also by a bound of the rounding errors
+                          rounding moves left minus right by at most 3.3e-8
 ```
 
 That is the model above. Theory puts the change at a step of exactly 1/2, and nobody told the program.
@@ -291,6 +293,13 @@ becomes a question about the sign of one polynomial. What decided it is named un
 | `sqrt(x)`, `sin(x)`, `abs(x)` in a formula | a variable of its own, with `sqrt(x)^2 = x` and `sin^2 + cos^2 = 1` |
 | `-p * log2(p) - (1 - p) * log2(1 - p) <= 1` at p = 1/2 | the derivative as a formula, in which terms cancel; if it has one sign, an end decides |
 
+**What the machine calculates.** The second reading is decided in two ways. Either the enclosure of what binary64 can produce
+settles the rule, or the real one does with a margin larger than all rounding errors together. For that the errors are
+kept apart, one term for each rounding (affine arithmetic): in `0.5 * (x + 2 / x)` the error of `x` comes in twice, near the
+square root of 2 with opposite signs, and cancels. The bound is printed as well. `rounding moves left minus right by at most
+1.7e-16` holds for every input, and is not the largest error that was seen. There is no such line when the machine may have an
+infinity, a NaN, or a jump of `floor` elsewhere.
+
 **For every n, however large.** A loop is followed for the numbers of rounds in the domain. `aporia prove` also tries
 mathematical induction over it, and if that works the answer has a second line:
 
@@ -311,8 +320,8 @@ model with 64-bit integers and reports the overflow.
 
 **What it does not do.**
 
-- *Undecided is not a warning.* It means that the arithmetic was too coarse, as it mostly is for a long computation read
-  as binary64, where the laws of algebra may not be used.
+- *Undecided is not a warning.* It means that the arithmetic was too coarse. Where both sides are equal, a rule that is
+  true for the real numbers is often false for single binary64 numbers, and those are not looked for.
 - It decides `require`. The `check` relations (monotone, symmetric, conserved) are measured by `aporia run` and are not
   proven.
 - For `exp`, `sin` and the like, IEEE 754 promises no accuracy. The binary64 reading assumes 8 units in the last place
