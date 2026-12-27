@@ -296,7 +296,7 @@ impl Parser<'_> {
                 let found = k.text();
                 self.errors.push(
                     Diagnostic::error(format!("`{found}` cannot start a statement"), span)
-                        .with_help("statements start with input, state, let, advance, loop, watch, require or check"),
+                        .with_help("statements start with input, state, let, advance, loop, watch, flow, require, solve or check"),
                 );
                 return Err(Bail);
             }

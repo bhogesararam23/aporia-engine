@@ -181,8 +181,8 @@ fn describe(model: &Model, proofs: &[Proof], errors: &[Option<f64>]) -> String {
         );
     }
     out.push_str(
-        "\nnote   Proven means for every input, by interval arithmetic. No proof assistant has checked \
-         it,\n       and it is about the rule as written, not about whether it is the right rule.\n",
+        "\nnote   Proven means for every input, and not for samples. No proof assistant has checked it, \
+         and it is\n       about the rule as written, not about whether it is the right rule.\n",
     );
     out
 }
