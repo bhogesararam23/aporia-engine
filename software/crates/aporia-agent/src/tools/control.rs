@@ -915,9 +915,14 @@ fn cite_in_result(evidence: &[crate::investigation::Evidence]) -> String {
         .iter()
         .rev()
         .filter(|item| {
-            ["run_command:", "instrument_run:", "prove_model:"]
-                .iter()
-                .any(|tool| item.detail.starts_with(tool))
+            [
+                "run_command:",
+                "instrument_run:",
+                "prove_model:",
+                "check_proof:",
+            ]
+            .iter()
+            .any(|tool| item.detail.starts_with(tool))
         })
         .take(3)
         .map(|item| {

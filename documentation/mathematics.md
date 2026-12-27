@@ -30,7 +30,7 @@ method and an example.
 | do it for the real numbers and, apart from that, for what IEEE 754 binary64 calculates | find the single binary64 numbers for which a rule that is true for the real numbers is false |
 | say how many solutions an equation has, and enclose the solution of a differential equation | do that for several equations with several unknowns (#261), or for partial differential equations |
 | refuse a rule whose two sides have different units | work out a sum of squares, an invariant or a substitution that it was not built for |
-| be tried on 104 laws with a known answer | be checked by somebody else's program (#241), or by Lean (#243) |
+| be tried on 104 laws with a known answer, be checked by a second program, and be confirmed by Lean's kernel | have its binary64 half checked by anybody else |
 
 ## What Lean is, and what it leaves open
 
@@ -39,7 +39,7 @@ program of that type. A small part of it, the kernel, checks every proof. Mathli
 builds with it. When people say that a proof was checked by a machine, they mostly mean this.
 
 It is the baseline here too: **a result counts as proven to the world when Lean's kernel has checked it.** That is the
-second milestone. Three things are not in what the kernel says, and they are where APORIA has something to add:
+second milestone, and it is reached: Lean's kernel has checked [101 of the 104 laws](../software/lean/LAWS.md). Three things are not in what the kernel says, and they are where APORIA has something to add:
 
 1. **Whether the statement is the one that was meant.** The kernel cannot know. In five benchmarks that people use to
    compare provers, 398 defects could be certified by machine, among them statements about nothing. Of all that was read
@@ -51,8 +51,9 @@ second milestone. Three things are not in what the kernel says, and they are whe
    keywords, 13 of about 182,000 declarations in Mathlib concern finite precision, conditioning, stability or convergence of
    numerical methods ([the paper](https://arxiv.org/abs/2611.21570)).
 
-**What was tried of this here:** nothing with Lean itself. It is not installed where this was built, so no export exists and
-none is claimed. What stands is the prover, the catalogue and the measurement below.
+**What is here:** `aporia prove --lean` writes a model as statements in Lean, a [checker written in Lean](../software/lean/README.md)
+decides them in the kernel, and the agent's tool `check_proof` answers the second question for any Lean project. The first
+question has a measurement below. The third, a proof about the machine that Lean confirms, is open.
 
 ## How a wrong statement is noticed
 

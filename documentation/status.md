@@ -22,6 +22,11 @@ evidence, so that it can be checked against the code in the same commit. What co
   switches off a check of something that is right by construction.
 - **A second program checks the proofs** (#241): `software/checker/aporia_check.py`, in Python, without a line of APORIA's code. CI
   runs it on the proofs of all laws and of 42 corpus models, and on 200 damaged certificates, which it has to refuse.
+- **Lean confirms it** (#242, #243). `aporia prove --lean` writes a model as statements in Lean 4.37 with Mathlib. A checker that is
+  written and proven in Lean decides 80 of the 104 laws in Lean's kernel, 21 more have a proof by hand, and three are stated and
+  not proven. CI builds all of it and refuses any axiom that is not Lean's own ([`software/lean`](../software/lean/README.md)).
+- **The agent and Lean** (#244, #246): `check_proof` says what a theorem rests on and whether its statement was changed, and
+  `find_theorem` whether Mathlib has it already.
 - **Is it the statement that was meant?** (#245) `aporia examine` says a statement back with its units and shows where it stops
   being true. It brings the slips that nobody notices in laws without exception from 29% to 9%.
 - **[104 laws in 47 fields](domains.md)**, 15 of the fields in mathematics. The share of the inputs for which each holds was

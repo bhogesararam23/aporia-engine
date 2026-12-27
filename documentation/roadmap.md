@@ -73,27 +73,28 @@ catalogue, and `aporia domains prove` shows it.
 
 ## 2. Lean as the judge
 
-*A proof only its own program can read is a claim.*
+*A proof only its own program can read is a claim.* **Done.**
 
 - [x] **A proof somebody else can check** (#241): [a certificate](instrument.md#a-proof-somebody-else-can-check) with the tree of
       regions and a reason for each leaf, and a second program in another language that shares no code with the first. It
       accepts the proofs of all 104 laws and refuses every damaged one.
-- [ ] **A model as a statement in Lean** (#242), with Mathlib's real numbers, and with the conditions that Lean's total functions
-      hide (`x / 0 = 0`, `log 0 = 0`).
-- [ ] **Lean checks the certificate** (#243), in the kernel, with the three standard axioms and no other.
-- [ ] **A Lean tool for the agent** (#244) that says what a proof rests on: `sorry`, new axioms, `native_decide`, and whether the
-      statement is still the one a person approved.
+- [x] **A model as a statement in Lean** (#242): [`aporia prove --lean`](instrument.md#in-lean), with Mathlib's real numbers, and with
+      the conditions that Lean's total functions hide (`x / 0 = 0`, `log 0 = 0`). All 104 laws are stated.
+- [x] **Lean checks it** (#243), in the kernel, with the three standard axioms and no other: a checker that is written and proven in
+      Lean decides 80 laws, and 21 have a proof by hand. Three are stated and not proven.
+- [x] **A Lean tool for the agent** (#244): [`check_proof`](agent-workbench.md#proofs-in-lean) says what a proof rests on: `sorry`, new
+      axioms, the compiler, and whether the statement is still that of the original files.
 - [x] **A statement is checked before it is proven** (#245): [`aporia examine`](instrument.md#is-it-the-statement-that-was-meant)
       says it back with its units, a counterexample, what it does not depend on, how close its sides come, and the border where
       it stops being true.
-- [ ] **Is it known already?** (#246) Mathlib is searched before anything is proven, on this computer.
+- [x] **Is it known already?** (#246) `find_theorem` searches Mathlib before anything is proven, on this computer.
 
 **Finished when** the whole catalogue is a Lean project that builds in CI, each theorem with its axioms listed, and somebody who
 has never run APORIA can check it.
 
-Lean is not installed where this was planned, and only the certificate (#241) and the check of a
-statement (#245) can be built without it. For the rest the first step is CI with a pinned Lean and Mathlib, and what is
-written here about the way there may turn out wrong.
+It is finished: [`software/lean`](../software/lean/README.md). One thing turned out differently than it was planned. Lean does
+not read the certificate with its cuts. Its checker finds the cuts on its own, which made the files shorter and the checker
+smaller; the certificate is for the second program (#241).
 
 ## 3. From a guess to a theorem
 

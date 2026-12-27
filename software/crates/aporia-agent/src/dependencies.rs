@@ -10,6 +10,7 @@
 //!   directories in the workspace: what is measured has to be the copy the agent changes;
 //! * each **`node_modules`** is copied into the workspace, because Node.js looks for it beside the code and
 //!   because tools write caches into it;
+//! * the **packages of a Lean project** (`.lake/packages`, Mathlib for example) stay where they are, readable;
 //! * **crates and Go modules already downloaded** are readable, and nothing else of the cargo home, which
 //!   holds credentials.
 
@@ -27,6 +28,8 @@ pub struct Dependencies {
     cargo_registry: Option<PathBuf>,
     /// Go's download cache, when the project has a `go.mod`.
     go_downloads: Option<PathBuf>,
+    /// The packages Lake fetched, where they are.
+    lake: Vec<PathBuf>,
     /// What the project asks for and nobody installed, one sentence each.
     missing: Vec<String>,
 }
@@ -87,6 +90,12 @@ impl Dependencies {
                 .collect(),
             ..Self::default()
         };
+        for path in &copy.ignored {
+            if path.rsplit('/').next() == Some(".lake") && inside(path) {
+                let packages = source.join(path).join("packages");
+                found.lake.extend(packages.canonicalize().ok());
+            }
+        }
         if has("Cargo.toml") {
             found.cargo_registry = variable("CARGO_HOME")
                 .map(PathBuf::from)
@@ -151,6 +160,7 @@ impl Dependencies {
             );
         }
         paths.extend(self.go_downloads.iter().cloned());
+        paths.extend(self.lake.iter().cloned());
         paths
     }
 
@@ -267,6 +277,12 @@ impl Dependencies {
             said.push(format!(
                 "Programs can read the Go modules already downloaded to `{}`.",
                 downloads.display()
+            ));
+        }
+        for packages in &self.lake {
+            said.push(format!(
+                "Programs can read the packages that Lake fetched to `{}`.",
+                packages.display()
             ));
         }
         said.extend(self.missing.iter().cloned());

@@ -9,6 +9,13 @@ those are read later, possibly by another build.
 
 ### Changed behaviour you can see
 
+- **Lean confirms it** (#242, #243). `aporia prove model.ap --reading real --lean Model.lean` writes the rules as statements in
+  Lean with Mathlib, and theorems for the ranges on which they hold or are broken. Lean's kernel decides these with
+  [a checker](software/lean/README.md) that is written and proven in Lean. All 104 laws are stated, and 101 are proven, on Lean's own
+  three axioms and nothing else.
+- **What does a proof rest on?** (#244) The agent's tool `check_proof` builds a module of a Lean project and says what is wrong first:
+  a changed statement, a changed definition under it, `sorry`, a foreign axiom, or a calculation that is believed to the compiler.
+- **Is it known already?** (#246) `find_theorem` looks for a theorem in the packages of a Lean project, by words and by its statement.
 - **Is it the statement that was meant?** (#245) The new command `aporia examine` says a model's rule back in words and with its
   unit, and shows what gives a slip away: a counterexample, an input that makes no difference, a bound that is never reached,
   and where beyond its range the rule stops being true. After a proof, the agent is shown this without asking.

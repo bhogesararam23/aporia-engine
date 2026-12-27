@@ -1,0 +1,91 @@
+# Lean, the proof assistant, reads what APORIA states and checks what it proves. The versions of Lean and of Mathlib are
+# pinned in `software/lean`. Mathlib's compiled files are fetched and not built.
+#
+# Started by hand, with a text, it compiles that text against the same versions: a way to try something in Lean without
+# installing it.
+
+name: lean
+
+on:
+  push:
+    branches: [main]
+    paths: ["software/lean/**", ".github/workflows/lean.yml", "software/crates/aporia-agent/src/tools/*lean*", "software/crates/aporia-agent/src/tools/check_proof.lean"]
+  pull_request:
+    paths: ["software/lean/**", ".github/workflows/lean.yml", "software/crates/aporia-agent/src/tools/*lean*", "software/crates/aporia-agent/src/tools/check_proof.lean"]
+  workflow_dispatch:
+    inputs:
+      text:
+        description: A Lean text to compile, which may import Aporia and Mathlib
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lean-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    working-directory: software/lean
+
+jobs:
+  build:
+    name: Lean builds the proofs
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      # Only Lean's version manager. The steps below do the rest, so that they can be read.
+      - uses: leanprover/lean-action@v1
+        with:
+          auto-config: false
+          use-mathlib-cache: false
+          use-github-cache: false
+          lake-package-directory: software/lean
+      - name: fetch the compiled Mathlib
+        run: lake exe cache get
+      - name: the versions that were used
+        run: lake env lean --version
+      - run: lake build Aporia
+      - run: lake build Proofs Laws
+      # Fails when a theorem rests on anything but Lean's own three axioms.
+      - name: what all of it rests on
+        run: lake env lean Audit.lean
+      - name: compile the text that was given
+        if: github.event_name == 'workflow_dispatch' && inputs.text != ''
+        env:
+          TEXT: ${{ inputs.text }}
+        run: |
+          printf '%s\n' "$TEXT" > Try.lean
+          lake env lean Try.lean
+
+  # The agent's tool that asks Lean what a proof rests on, with the real Lean in the box.
+  agent:
+    name: the agent checks proofs
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: leanprover/lean-action@v1
+        with:
+          auto-config: false
+          use-mathlib-cache: false
+          use-github-cache: false
+          lake-package-directory: software/lean
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: software
+      - name: allow unprivileged user namespaces
+        run: |
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+      - name: fetch the compiled Mathlib
+        run: lake exe cache get
+      - run: cargo test --release -p aporia-cli --test check_proof_tool --test find_theorem_tool -- --nocapture
+        working-directory: software
+        env:
+          APORIA_REQUIRE_LEAN: "1"
+          APORIA_REQUIRE_ISOLATION: "1"
+          APORIA_LEAN_PROJECT: ${{ github.workspace }}/software/lean

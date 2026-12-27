@@ -141,12 +141,40 @@ and every call passes host validation before anything runs.
 | execution | `run_command` — an approved program, by bare name, in the workspace, with a timeout, a minimal environment, bounded output and declared artefacts |
 | other inputs | `try_inputs` — the original and the changed version of a Python function on a thousand inputs made from an example, [below](#what-else-a-change-alters) |
 | instrument | `instrument_run` — the Trust Atlas, still a separate process with its archive contract; `prove_model` — [decides a model's rules for every input](instrument.md#proofs-instead-of-samples), and counts as passed only when all are proven |
+| proofs in Lean | `check_proof` — builds a module of a Lean project and says [what a theorem rests on](#proofs-in-lean); `find_theorem` — looks in the project's packages, Mathlib for example, whether it is known already |
 | results | `read_results`, `compare_results` — a result file, and the differences between two of them |
 | control | `propose_plan`, `revise_plan`, `record_finding`, `propose_experiment`, `update_experiment`, `update_task`, `finish` |
 | export | `export_changeset` — prepares the workspace's net changes as a unified diff inside the record and asks permission to write it to a destination outside the sandbox; the write happens only after the recorded approval |
 
 Read-only tools never ask for approval. `run_command` and `try_inputs` need their program named in the approved
 scope; the plan asks for that, and the person approves the plan.
+
+## Proofs in Lean
+
+A project in [Lean](https://lean-lang.org) that builds is taken for a proof. It builds as well when a lemma is admitted with
+`sorry`, when a new axiom says what should be shown, when a calculation is believed to the compiler, and when the statement was
+made weaker on the way. `check_proof` builds the module, asks Lean about one theorem, asks the same about the original
+files, and puts what is wrong first:
+
+```text
+double_le: THE STATEMENT WAS CHANGED. In the original files it is: double_le (n : Nat) : n ≤ double n
+statement: double_le (n : Nat) : n ≤ n + n + 1
+axioms: propext, Quot.sound
+```
+
+- **It passes only** for a complete proof whose statement, and every definition of the project under it, is that of the
+  original files. It rests on `propext`, `Classical.choice` and `Quot.sound` at the most, which are Lean's own.
+- **A new theorem** is called new: nobody has approved its statement yet.
+- **What it cannot see:** whether the statement says what was meant. For models, `aporia examine` helps with that. And it
+  believes what Lean has built; a module that tampers with Lean itself while it is compiled is not found out.
+
+`find_theorem` asks whether it is known already. By words it searches the sources of the packages that Lake has fetched,
+and Lean confirms each name before it is said. By the statement it asks Lean's `exact?`. Nothing leaves the computer,
+because a question can say what somebody is working on. In CI it is asked for twenty things that Mathlib has, and finds 19.
+
+Both need `lake` in the approved scope. The packages in `.lake/packages` are readable in the box and not copied, so fetch them
+before (`lake exe cache get`). Both are tested with the real Lean on Linux; on Windows the packages are not linked into the
+box, so they work only for projects without any.
 
 ## What else a change alters
 
@@ -370,7 +398,7 @@ never described as a sandbox: the whole report is described as `protections: N e
 
 ### What a program sees on Linux
 
-Every program the agent starts for the project (`run_command`, the `instrument_run` and `prove_model` tools and the first
+Every program the agent starts for the project (`run_command`, the `instrument_run`, `prove_model`, `check_proof` and `find_theorem` tools and the first
 slice's tasks) and the `git` commands the host runs on your source are started through the launcher (the
 `aporia` binary's own hidden `__sandbox-launch` mode), which builds a private view with unprivileged
 user, mount, PID, IPC, UTS and (unless granted) network namespaces, from `forbid(unsafe_code)` code

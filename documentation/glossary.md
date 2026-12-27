@@ -45,6 +45,10 @@ Words that mean something particular in this project.
 | **SUSPICIOUS** | there is evidence against the results in this region, and the finding holds it |
 | **UNKNOWN** | not enough evidence for either |
 | **proven, broken, undecided** | the answers of `aporia prove`, for every input and not for samples: the rule holds, it does not, or the arithmetic was too coarse to say |
+| **certificate** | the proof that `aporia prove --certificate` writes down, for a second program to check. It holds nothing that has to be believed |
+| **checker, in Lean** | the program in `software/lean/Aporia` that decides a rule on a range. It is proven in Lean, and Lean's kernel carries it out |
+| **kernel** | the small part of Lean that checks every proof. A proof is believed because of it and not because of who wrote it |
+| **axioms, Lean's own** | `propext`, `Classical.choice` and `Quot.sound`. A theorem that rests on any other rests on somebody's word |
 | **reading** | how a proof takes the model: as mathematics with real numbers, or as IEEE 754 binary64 calculates it |
 | **law** | an entry of the [catalogue](domains.md): a statement with a name, as a model, with the share of its range for which it holds |
 | **border** | where a rule stops being true |

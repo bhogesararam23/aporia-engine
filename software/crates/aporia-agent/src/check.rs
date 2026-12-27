@@ -790,6 +790,17 @@ fn program_run(call: &ToolCall) -> Option<Program> {
                 environment: Vec::new(),
             })
         }
+        crate::tools::lean::NAME => {
+            let theorem = json::string(fields, "theorem").ok()?;
+            let command = format!("check_proof {theorem}");
+            Some(Program {
+                key: command.clone(),
+                command,
+                argv: Vec::new(),
+                directory: String::new(),
+                environment: Vec::new(),
+            })
+        }
         _ => None,
     }
 }
