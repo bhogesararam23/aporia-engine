@@ -296,3 +296,34 @@ fn programs_put_together_at_random_are_never_contradicted() {
     );
     assert!(compared > 40_000, "only {compared} points were compared");
 }
+
+/// The derivative of `ln(y / (x - y))` was that of `ln(y)`, and a rule was decided at the wrong end (#296).
+#[test]
+fn functions_of_quotients_are_never_contradicted() {
+    let mut rng = Rng::seeded(296);
+    let above = ["x", "y", "1", "x + y", "-y", "2 * x"];
+    let below = ["x - y", "x", "y", "x + y", "x * y", "3 - y", "x^2 + 1"];
+    let functions = ["ln", "exp", "sqrt", "atan", "sin", "tanh", "log10", "sinh"];
+    let mut compared = 0;
+    for (i, a) in above.iter().enumerate() {
+        for (j, b) in below.iter().enumerate() {
+            for (k, f) in functions.iter().enumerate() {
+                let other = ["x", "y", "0.4", "x - 2 * y", "-0.3 * y"][(i + j + k) % 5];
+                let m = model(&format!(
+                    "model m \"\" {{\n input x in [0.9, 1.4]\n input y in [0.2, 0.8]\n \
+                     let z = {f}(({a}) / ({b}))\n require z > {other}\n}}\n"
+                ));
+                let p = prove(&m, 0, Reading::Exact, limits(200)).unwrap();
+                compared += check(
+                    &format!("{f}({a} / ({b})) > {other}"),
+                    &m,
+                    0,
+                    &p,
+                    100,
+                    &mut rng,
+                );
+            }
+        }
+    }
+    assert!(compared > 20_000, "only {compared} points were compared");
+}

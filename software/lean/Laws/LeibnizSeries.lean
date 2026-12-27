@@ -8,7 +8,7 @@ import Aporia
 
 namespace Aporia.LeibnizSeries
 
-/-- `error < 1/2*n+1` -/
+/-- `error < 1/(2*n+1)` -/
 def Rule1 (n : ℕ) : Prop :=
   let k : ℝ := 0
   let sign : ℝ := 1

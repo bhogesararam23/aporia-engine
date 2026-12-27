@@ -174,7 +174,7 @@ theorem claim1 : ∀ n ∈ Set.Icc (1 : ℕ) 300, Rule1 n := by
       (whole_nat n (whole_real (whole_real (whole_real whole_nil))))
       (by decide +kernel)
 
-/-- `missing > 1/n+1` -/
+/-- `missing > 1/(n+1)` -/
 def Rule2 (n : ℕ) : Prop :=
   let k : ℝ := 0
   let sum : ℝ := 0

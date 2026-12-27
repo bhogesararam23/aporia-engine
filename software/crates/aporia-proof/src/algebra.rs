@@ -856,7 +856,9 @@ impl<'a> Algebra<'a> {
                 Quotient::of(Form::one())
             } else {
                 let (op, of) = self.functions.get(&which)?.clone();
-                let own = if of.top.as_ref() == &Form::variable(input) {
+                // Of `y / (x - y)` the dividend alone is the input, and that is another matter (#296).
+                let undivided = of.bottom.as_number() == Some(Rational::one());
+                let own = if undivided && of.top.as_ref() == &Form::variable(input) {
                     Quotient::of(Form::one())
                 } else {
                     self.derivative(&of, input)?

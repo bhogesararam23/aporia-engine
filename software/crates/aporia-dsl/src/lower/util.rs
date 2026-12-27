@@ -141,6 +141,33 @@ fn summary(e: &Expr) -> String {
     }
 }
 
+/// How strongly an operator holds its two sides together.
+fn binds(op: BinOp) -> u8 {
+    match op {
+        BinOp::Or => 1,
+        BinOp::And => 2,
+        BinOp::Add | BinOp::Sub => 4,
+        BinOp::Mul | BinOp::Div | BinOp::Rem => 5,
+        BinOp::Pow => 7,
+    }
+}
+
+/// The same for the outermost operator of an expression, as `name_of` writes it.
+fn strength(e: &Expr) -> u8 {
+    match e {
+        Expr::Binary { op, .. } => binds(*op),
+        Expr::Compare { .. } => 3,
+        // Between a product and a power: `-a*b` needs no brackets, and `(-a)^2` does.
+        Expr::Unary { .. } | Expr::Quantity { .. } => 6,
+        Expr::Lit {
+            value: LitValue::Number { value, .. },
+            ..
+        } if *value < 0.0 => 6,
+        Expr::In { expr, .. } => strength(expr),
+        _ => 9,
+    }
+}
+
 pub(super) fn name_of(e: &Expr) -> String {
     match e {
         Expr::Ident { name, .. } => name.clone(),
@@ -157,19 +184,36 @@ pub(super) fn name_of(e: &Expr) -> String {
                 at = lhs;
             }
             let mut name = name_of(at);
+            let mut before = strength(at);
             for (op, rhs) in spine.into_iter().rev() {
+                let own = binds(op);
+                // `(a^b)^c` and `(-a)^2` are the only ones whose left side needs brackets at the same strength.
+                if before < own || (op == BinOp::Pow && before == own) {
+                    name = format!("({name})");
+                }
                 name.push_str(op_name(op));
-                name.push_str(&name_of(rhs));
+                let (right, text) = (strength(rhs), name_of(rhs));
+                // `a - (-b)` and `2^(-a)` as well, which are hard to read without.
+                let bare =
+                    (right > own || (op == BinOp::Pow && right == own)) && !text.starts_with('-');
+                let text = if bare { text } else { format!("({text})") };
+                name.push_str(&text);
+                before = own;
             }
             name
         }
-        Expr::Unary { op, expr, .. } => {
-            format!(
-                "{}{}",
-                if *op == UnOp::Neg { "-" } else { "not " },
-                name_of(expr)
-            )
+        Expr::Unary {
+            op: UnOp::Neg,
+            expr,
+            ..
+        } => {
+            if strength(expr) > binds(BinOp::Mul) {
+                format!("-{}", name_of(expr))
+            } else {
+                format!("-({})", name_of(expr))
+            }
         }
+        Expr::Unary { expr, .. } => format!("not ({})", name_of(expr)),
         Expr::Call { func, args, .. } => {
             format!(
                 "{func}({})",

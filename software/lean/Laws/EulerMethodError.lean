@@ -8,7 +8,7 @@ import Aporia
 
 namespace Aporia.EulerMethodError
 
-/-- `error <= 1/2*n` -/
+/-- `error <= 1/(2*n)` -/
 def Rule1 (n : ℕ) : Prop :=
   let euler : ℝ := 1
   let exact : ℝ := 1
