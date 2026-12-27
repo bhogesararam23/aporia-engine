@@ -1115,7 +1115,7 @@
       "name": "A formal statement is checked by where it stops being true",
       "on_paper": "defects put into a program show a weak specification (2025) + the border of a rule, proven",
       "nearest": "ProofPatch asks Lean whether a hypothesis is needed or a counterexample exists; none found that widens the domain until the statement fails and compares that place with the source",
-      "measured": "of 1129 slips of the pen in 92 laws 35% pass where a law holds for every input, and 8% where its border is known",
+      "measured": "of 1317 slips of the pen in 104 laws 29% pass where a law holds for every input, and 9% where its border is known",
       "plan": {
         "milestone": 2,
         "issue": 245
@@ -1148,7 +1148,7 @@
       "name": "A false statement comes back with the region where it is true, as a hypothesis",
       "on_paper": "lemma incorporation (Lakatos 1976) + interval proofs + units",
       "nearest": "the Bernstein library for PVS approximates such regions for polynomials; PACE changes a conjecture by reasoning; none found that hands back the missing hypothesis, proven, for calculations with elementary functions and units",
-      "measured": "the region is there: 57 of the 92 laws have one, and it agrees with the textbook; the sentence is not",
+      "measured": "the region is there: 59 of the 104 laws have one, and it agrees with the textbook; the sentence is not",
       "plan": {
         "milestone": 3,
         "issue": 247
@@ -1177,7 +1177,7 @@
       "name": "One statement, proven for the real numbers and for the machine, and where the two part",
       "on_paper": "proofs over the real numbers + proofs of rounding errors",
       "nearest": "tools that make a program notice an unstable branch, and Lean libraries with both kinds of theorem; none found that shows both regions of one rule side by side",
-      "measured": "built: `aporia prove` gives both. For 14 of the 92 laws the machine's half leaves more than 5% undecided",
+      "measured": "built: `aporia prove` gives both. For 4 of the 104 laws the machine's half leaves more than 5% undecided",
       "plan": {
         "milestone": 1,
         "issue": 237
