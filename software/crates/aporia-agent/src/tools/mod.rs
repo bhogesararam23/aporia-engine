@@ -17,6 +17,8 @@ pub mod inputs;
 pub mod instrument;
 pub mod intel;
 pub mod invocations;
+pub mod lean;
+pub mod library;
 pub mod meta;
 pub mod registry;
 pub mod result;

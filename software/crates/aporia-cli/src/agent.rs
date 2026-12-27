@@ -189,6 +189,8 @@ fn registry() -> Registry {
     command::register(&mut registry).expect("command tool");
     inputs::register(&mut registry).expect("the tool that tries inputs");
     instrument::register(&mut registry).expect("instrument tool");
+    aporia_agent::tools::lean::register(&mut registry).expect("Lean tool");
+    aporia_agent::tools::library::register(&mut registry).expect("theorem search tool");
     results::register(&mut registry).expect("result tools");
     source_git::register(&mut registry).expect("source git tool");
     registry

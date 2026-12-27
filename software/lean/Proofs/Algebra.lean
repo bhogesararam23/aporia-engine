@@ -6,16 +6,13 @@ import Laws.BinaryEntropy
 import Laws.CauchySchwarzInequality
 import Laws.ElasticCollision
 import Laws.FermatLittleTheorem40Digits
-import Laws.HardyWeinberg
 import Laws.InequalityOfMeans
-import Laws.IsoperimetricInequality
 import Laws.LogarithmTangent
 import Laws.LyapunovDampedOscillator
 import Laws.MotzkinPolynomial
 import Laws.ProjectileRange
 import Laws.SamuelsonInequality
 import Laws.SimpsonRule
-import Laws.VelocityAddition
 import Laws.YoungInequality
 
 namespace Aporia
@@ -25,10 +22,6 @@ theorem CauchySchwarzInequality.claim1 : CauchySchwarzInequality.Claim1 := by
   show (a * c + b * d) ^ 2 ≤ (a ^ 2 + b ^ 2) * (c ^ 2 + d ^ 2)
   nlinarith [sq_nonneg (a * d - b * c)]
 
-theorem HardyWeinberg.claim1 : HardyWeinberg.Claim1 := by
-  intro p _
-  show 2 * p * (1 - p) ≤ 0.5
-  nlinarith [sq_nonneg (2 * p - 1)]
 
 theorem InequalityOfMeans.claim1 : InequalityOfMeans.Claim1 := by
   intro x hx y hy z hz
@@ -57,15 +50,6 @@ theorem SamuelsonInequality.claim1 : SamuelsonInequality.Claim1 := by
     (z - (x + y + z) / 3) ^ 2 ≥ 0
   nlinarith [sq_nonneg (x - y)]
 
-theorem VelocityAddition.claim1 : VelocityAddition.Claim1 := by
-  intro u hu v hv
-  have h : 0 < 1 + u * v := by nlinarith [mul_nonneg hu.1 hv.1]
-  refine ⟨h.ne', ?_⟩
-  show (u + v) / (1 + u * v) < 1
-  rw [div_lt_one h]
-  have h1 : u < 1 := by have := hu.2; norm_num at this; linarith
-  have h2 : v < 1 := by have := hv.2; norm_num at this; linarith
-  nlinarith [mul_pos (sub_pos.2 h1) (sub_pos.2 h2)]
 
 theorem YoungInequality.claim1 : YoungInequality.Claim1 := by
   intro a ha b hb
@@ -79,12 +63,6 @@ theorem YoungInequality.claim1 : YoungInequality.Claim1 := by
   have := ha.1
   positivity
 
-theorem IsoperimetricInequality.claim1 : IsoperimetricInequality.Claim1 := by
-  intro w hw h hh
-  show (2 * (w + h)) ^ 2 - 4 * Real.pi * (w * h) > 0
-  have h1 : 0 < w := by have := hw.1; norm_num at this; linarith
-  have h2 : 0 < h := by have := hh.1; norm_num at this; linarith
-  nlinarith [Real.pi_lt_four, mul_pos h1 h2, sq_nonneg (w - h)]
 
 theorem ProjectileRange.claim1 : ProjectileRange.Claim1 := by
   intro speed _ angle _
@@ -141,7 +119,30 @@ theorem LogarithmTangent.claim1 : LogarithmTangent.Claim1 := by
   show x - Real.log (1 + x) ≥ 0
   linarith [Real.log_le_sub_one_of_pos h]
 
-/-- The powers are worked out by repeated squaring modulo the prime. -/
+/-- One step of repeated squaring: `a ^ n` modulo `m` from the binary digits of `n`, the highest first. -/
+def powerModulo (a m : ℕ) : List Bool → ℕ → ℕ
+  | [], r => r
+  | b :: rest, r => powerModulo a m rest (if b then r * r % m * a % m else r * r % m)
+
+theorem powerModulo_eq (a m : ℕ) (digits : List Bool) : ∀ (r e : ℕ), r % m = a ^ e % m →
+    powerModulo a m digits r % m = a ^ (digits.foldl (fun n b => 2 * n + b.toNat) e) % m := by
+  induction digits with
+  | nil => intro r e h; exact h
+  | cons b rest ih =>
+    intro r e h
+    simp only [powerModulo, List.foldl_cons]
+    apply ih
+    have q : r * r % m = a ^ (2 * e) % m := by
+      rw [two_mul, pow_add, Nat.mul_mod, h, ← Nat.mul_mod]
+    cases b with
+    | false => simpa using q
+    | true =>
+      simp only [ite_true, Bool.toNat_true, pow_succ, Nat.mod_mod]
+      rw [Nat.mul_mod, Nat.mod_mod, q, ← Nat.mul_mod]
+
+/-- `10³⁹ + 2` in binary. -/
+def digits : List Bool := (Nat.bits (10 ^ 39 + 2)).reverse
+
 theorem FermatLittleTheorem40Digits.claim1 : FermatLittleTheorem40Digits.Claim1 := by
   intro a ha
   show |modularPower (a : ℝ) (10 ^ 39 + 3 - 1) (10 ^ 39 + 3) - 1| ≤ 0
@@ -150,8 +151,11 @@ theorem FermatLittleTheorem40Digits.claim1 : FermatLittleTheorem40Digits.Claim1 
   unfold modularPower
   rw [e, m, Nat.floor_natCast, Nat.floor_natCast, Nat.floor_natCast]
   have k : a ^ (10 ^ 39 + 2) % (10 ^ 39 + 3) = 1 := by
-    obtain ⟨h1, h2⟩ := ha
-    interval_cases a <;> norm_num
+    have all : ∀ a ∈ Finset.Icc 2 60, powerModulo a (10 ^ 39 + 3) digits 1 % (10 ^ 39 + 3) = 1 := by decide +kernel
+    have h := powerModulo_eq a (10 ^ 39 + 3) digits 1 0 (by simp)
+    have d : digits.foldl (fun n b => 2 * n + b.toNat) 0 = 10 ^ 39 + 2 := by decide +kernel
+    rw [d, all a (Finset.mem_Icc.2 ha)] at h
+    exact h.symm
   rw [k]
   norm_num
 

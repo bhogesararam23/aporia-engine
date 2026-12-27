@@ -2,14 +2,11 @@
 Laws about sums, by induction over the number of rounds. The statements are those of the catalogue.
 -/
 import Laws.BernoulliInequality
-import Laws.CassiniIdentity
 import Laws.FermatLittleTheorem
-import Laws.GaussSum
 import Laws.GeometricSeries
 import Laws.LargestExactWholeNumber
 import Laws.LogisticGrowth
 import Laws.NewtonRaphsonSquareRoot
-import Laws.NicomachusTheorem
 
 namespace Aporia
 
@@ -20,24 +17,6 @@ theorem iterate_invariant {α : Type*} {g : α → α} {J : ℕ → α → Prop}
   | zero => exact h0
   | succ n ih => rw [Function.iterate_succ_apply']; exact h n _ ih
 
-theorem GaussSum.claim1 : GaussSum.Claim1 := by
-  intro n _
-  have key := iterate_invariant (g := fun s : ℝ × ℝ => (s.1 + 1, s.2 + (s.1 + 1)))
-    (J := fun n s => s.1 = (n : ℝ) ∧ s.2 = (n : ℝ) * ((n : ℝ) + 1) / 2) (a := (0, 0)) (by simp)
-    (by rintro m s ⟨h1, h2⟩; refine ⟨?_, ?_⟩ <;> simp only [h1, h2] <;> push_cast <;> ring) n
-  show |((fun s : ℝ × ℝ => (s.1 + 1, s.2 + (s.1 + 1)))^[n] (0, 0)).2 - (n : ℝ) * ((n : ℝ) + 1) / 2| ≤ 0
-  rw [key.2, sub_self, abs_zero]
-
-theorem NicomachusTheorem.claim1 : NicomachusTheorem.Claim1 := by
-  intro n _
-  have key := iterate_invariant (g := fun s : ℝ × ℝ => (s.1 + 1, s.2 + (s.1 + 1) * (s.1 + 1) * (s.1 + 1)))
-    (J := fun n s => s.1 = (n : ℝ) ∧ s.2 = ((n : ℝ) * ((n : ℝ) + 1) / 2) * ((n : ℝ) * ((n : ℝ) + 1) / 2))
-    (a := (0, 0)) (by simp)
-    (by rintro m s ⟨h1, h2⟩; refine ⟨?_, ?_⟩ <;> simp only [h1, h2] <;> push_cast <;> ring) n
-  show |((fun s : ℝ × ℝ => (s.1 + 1, s.2 + (s.1 + 1) * (s.1 + 1) * (s.1 + 1)))^[n] (0, 0)).2 -
-    ((n : ℝ) * ((n : ℝ) + 1) / 2) * ((n : ℝ) * ((n : ℝ) + 1) / 2)| ≤ 0
-  rw [key.2, sub_self, abs_zero]
-
 theorem GeometricSeries.claim1 : GeometricSeries.Claim1 := by
   intro r _ n _
   have key := iterate_invariant (g := fun s : ℝ × ℝ => (s.1 + s.2, s.2 * r))
@@ -47,20 +26,6 @@ theorem GeometricSeries.claim1 : GeometricSeries.Claim1 := by
     (1 - ((fun s : ℝ × ℝ => (s.1 + s.2, s.2 * r))^[n] (0, 1)).2)| ≤ 0.000000000001
   rw [key, abs_zero]
   norm_num
-
-theorem CassiniIdentity.claim1 : CassiniIdentity.Claim1 := by
-  intro n _
-  have key := iterate_invariant (g := fun s : ℝ × ℝ × ℝ => (s.2.1, s.1 + s.2.1, -s.2.2))
-    (J := fun _ s => s.2.1 * s.2.1 - s.2.1 * s.1 - s.1 * s.1 - s.2.2 = 0) (a := (0, 1, 1)) (by simp)
-    (by intro m s h; simp only; linear_combination -h) n
-  show |((fun s : ℝ × ℝ × ℝ => (s.2.1, s.1 + s.2.1, -s.2.2))^[n] (0, 1, 1)).2.1 *
-      ((fun s : ℝ × ℝ × ℝ => (s.2.1, s.1 + s.2.1, -s.2.2))^[n] (0, 1, 1)).2.1 -
-      ((fun s : ℝ × ℝ × ℝ => (s.2.1, s.1 + s.2.1, -s.2.2))^[n] (0, 1, 1)).2.1 *
-        ((fun s : ℝ × ℝ × ℝ => (s.2.1, s.1 + s.2.1, -s.2.2))^[n] (0, 1, 1)).1 -
-      ((fun s : ℝ × ℝ × ℝ => (s.2.1, s.1 + s.2.1, -s.2.2))^[n] (0, 1, 1)).1 *
-        ((fun s : ℝ × ℝ × ℝ => (s.2.1, s.1 + s.2.1, -s.2.2))^[n] (0, 1, 1)).1 -
-      ((fun s : ℝ × ℝ × ℝ => (s.2.1, s.1 + s.2.1, -s.2.2))^[n] (0, 1, 1)).2.2| ≤ 0
-  rw [key, abs_zero]
 
 theorem BernoulliInequality.claim1 : BernoulliInequality.Claim1 := by
   intro x hx n _
@@ -86,8 +51,8 @@ theorem LogisticGrowth.claim1 : LogisticGrowth.Claim1 := by
       have q : rate * (n * (1 - n)) ≤ 0.5 * (n * (1 - n)) := mul_le_mul_of_nonneg_right hr.2 p
       have r : 0 ≤ rate * (n * (1 - n)) := mul_nonneg hr.1 p
       constructor
-      · simp only; nlinarith
-      · simp only; norm_num at q; nlinarith [sq_nonneg (1 - n)]) 5
+      · nlinarith
+      · norm_num at q; nlinarith [sq_nonneg (1 - n)]) 5
   exact key.2
 
 /-- One step of Heron's iteration halves the distance to √2 at least, and from the second step on squares it. -/

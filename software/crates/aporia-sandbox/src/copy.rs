@@ -26,6 +26,8 @@ const ALWAYS_LEFT_OUT: &[&str] = &[
     ".mypy_cache",
     ".pytest_cache",
     ".ruff_cache",
+    // Lean: what Lake built and the packages it fetched.
+    ".lake",
     ".aporia",
     ".aporia-investigations",
     ".scratch",

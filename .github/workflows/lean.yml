@@ -9,9 +9,9 @@ name: lean
 on:
   push:
     branches: [main]
-    paths: ["software/lean/**", ".github/workflows/lean.yml"]
+    paths: ["software/lean/**", ".github/workflows/lean.yml", "software/crates/aporia-agent/src/tools/*lean*", "software/crates/aporia-agent/src/tools/check_proof.lean"]
   pull_request:
-    paths: ["software/lean/**", ".github/workflows/lean.yml"]
+    paths: ["software/lean/**", ".github/workflows/lean.yml", "software/crates/aporia-agent/src/tools/*lean*", "software/crates/aporia-agent/src/tools/check_proof.lean"]
   workflow_dispatch:
     inputs:
       text:
@@ -54,7 +54,7 @@ jobs:
         if: ${{ !cancelled() && steps.checker.outcome == 'success' }}
       - name: each law on its own
         if: ${{ !cancelled() && steps.checker.outcome == 'success' }}
-        run: bash laws.sh 60
+        run: bash speed.sh
       - name: compile the text that was given
         if: github.event_name == 'workflow_dispatch' && inputs.text != ''
         env:
@@ -62,3 +62,31 @@ jobs:
         run: |
           printf '%s\n' "$TEXT" > Try.lean
           lake env lean Try.lean
+  # The agent's tool that asks Lean what a proof rests on, with the real Lean in the box.
+  agent:
+    name: the agent checks proofs
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: leanprover/lean-action@v1
+        with:
+          auto-config: false
+          use-mathlib-cache: false
+          use-github-cache: false
+          lake-package-directory: software/lean
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: software
+      - name: allow unprivileged user namespaces
+        run: |
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+      - name: fetch the compiled Mathlib
+        run: lake exe cache get
+      - run: cargo test --release -p aporia-cli --test check_proof_tool --test find_theorem_tool -- --nocapture
+        working-directory: software
+        env:
+          APORIA_REQUIRE_LEAN: "1"
+          APORIA_REQUIRE_ISOLATION: "1"
+          APORIA_LEAN_PROJECT: ${{ github.workspace }}/software/lean

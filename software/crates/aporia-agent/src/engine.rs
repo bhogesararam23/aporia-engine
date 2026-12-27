@@ -1878,7 +1878,12 @@ impl Engine {
 pub(crate) fn is_program(name: &str) -> bool {
     matches!(
         name,
-        "run_command" | "instrument_run" | "prove_model" | crate::tools::inputs::NAME
+        "run_command"
+            | "instrument_run"
+            | "prove_model"
+            | crate::tools::lean::NAME
+            | crate::tools::library::NAME
+            | crate::tools::inputs::NAME
     )
 }
 

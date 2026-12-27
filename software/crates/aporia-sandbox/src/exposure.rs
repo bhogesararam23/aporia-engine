@@ -186,6 +186,8 @@ fn version_manager(entry: &Path) -> Option<(PathBuf, &'static str)> {
         ".nodenv" => "NODENV_ROOT",
         ".volta" => "VOLTA_HOME",
         ".asdf" => "ASDF_DATA_DIR",
+        // Lean's: `lake` and `lean` on `PATH` start the version a project names.
+        ".elan" => "ELAN_HOME",
         _ => return None,
     };
     Some((manager.to_path_buf(), variable))
