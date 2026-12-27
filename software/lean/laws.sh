@@ -1,18 +1,17 @@
 #!/usr/bin/env bash
-# Compile each law on its own, with a limit on time and memory, and print how long each took.
-# usage: laws.sh [SECONDS] [FILE...]      after `lake build Aporia`
+# Build each law on its own, one after the other, with a limit on its time, and print how long each took.
+# usage: laws.sh [SECONDS] [NAME...]       after `lake build Aporia`
 cd "$(dirname "$0")" || exit 2
 limit=${1:-300}
 shift
-one() {
+[ $# -gt 0 ] || set -- $(sed 's/import Laws\.//' Laws.lean)
+bad=0
+for name in "$@"; do
   start=$(date +%s.%N)
-  said=$(timeout "$1" lake env lean -M 6000 -DmaxRecDepth=20000 -Dweak.linter.all=false "$2" 2>&1)
+  said=$(timeout "$limit" lake build "Laws.$name" 2>&1)
   code=$?
-  printf '%-10s %6.1f s  %s\n' "$([ $code = 0 ] && echo ok || { [ $code = 124 ] && echo TOO-LONG || echo "FAILED-$code"; })" \
-    "$(echo "$(date +%s.%N) - $start" | bc)" "$2"
-  [ $code = 0 ] || printf '%s\n' "$said" | grep -A12 'error' | cut -c1-400 | head -60
-  return $code
-}
-export -f one
-if [ $# -gt 0 ]; then files=("$@"); else files=(Laws/*.lean); fi
-printf '%s\n' "${files[@]}" | xargs -P 3 -I{} bash -c "one $limit {}"
+  case $code in 0) word=ok ;; 124) word=TOO-LONG ;; *) word=FAILED ;; esac
+  printf '%-10s %6.1f s  %s\n' $word "$(echo "$(date +%s.%N) - $start" | bc)" "$name"
+  [ $code = 0 ] || { bad=1 && printf '%s\n' "$said" | grep -A12 'error' | cut -c1-400 | head -60; }
+done
+exit $bad
