@@ -581,3 +581,47 @@ fn a_quantity_written_as_a_number_adds_to_a_calculated_one() {
     );
     assert!(!msgs.is_empty());
 }
+
+#[test]
+fn an_equation_becomes_a_loop_and_says_what_it_is() {
+    let text = "model t \"\" {\n input a : m in [1, 2]\n let b = a\n \
+                solve x : m in [0, 3] : x + b = 2 * a has 1 solution\n}\n";
+    let compiled = compile("t.ap", text);
+    assert!(
+        !compiled.diagnostics.has_errors(),
+        "{}",
+        compiled.diagnostics
+    );
+    let m = compiled.model;
+    let [
+        aporia_ir::Meaning::Equation {
+            lo,
+            hi,
+            count,
+            constraint,
+            ..
+        },
+    ] = &m.meanings[..]
+    else {
+        panic!("{:?}", m.meanings)
+    };
+    assert_eq!((*lo, *hi, *count, *constraint), (0.0, 3.0, 1, 0));
+    assert_eq!(m.constraints[0].name, "1 solution for x in [0, 3]");
+    // Neither the unknown nor the counters are results of the model.
+    assert_eq!(m.outputs.len(), 1);
+    assert_eq!(
+        aporia_ir::from_text(&aporia_ir::to_text(&m)).as_ref(),
+        Ok(&m)
+    );
+    for (wrong, why) in [
+        ("solve a in [0, 1] : a = 0.5", "already defined"),
+        ("solve x in [1, 0] : x = 0.5", "empty"),
+        ("solve x in [0, 1] : x = a", "two sides of an equation"),
+        ("solve x in {0, 1} : x = 1", "range"),
+        ("solve x in [0, 1] : x = 1 has many solutions", "how many"),
+    ] {
+        let text = format!("model t \"\" {{\n input a : m in [1, 2]\n let b = a\n {wrong}\n}}\n");
+        let told = compile("t.ap", &text).diagnostics.to_string();
+        assert!(told.contains(why), "{wrong}: {told}");
+    }
+}

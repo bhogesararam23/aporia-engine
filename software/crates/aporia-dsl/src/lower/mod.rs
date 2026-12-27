@@ -20,6 +20,7 @@
 mod calls;
 mod constraints;
 mod declarations;
+mod equations;
 mod expressions;
 mod fold;
 mod passes;

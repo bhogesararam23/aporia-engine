@@ -22,8 +22,8 @@ mod verify;
 pub use dim::{AMOUNT, CURRENT, Dimension, LENGTH, LUMINOUS, MASS, NumType, TEMPERATURE, TIME, Ty};
 pub use ir::{
     Binop, Block, BlockId, Builtin, CmpOp, Constraint, ConstraintId, ConstraintKind, Direction,
-    Domain, Id, Instr, InstrKind, Lit, Model, Operand, Origin, Output, OutputId, Param, ParamId,
-    Relation, RelationId, RelationKind, Slot, SlotId, Trace, TraceId, Unop,
+    Domain, Id, Instr, InstrKind, Lit, Meaning, Model, Operand, Origin, Output, OutputId, Param,
+    ParamId, Relation, RelationId, RelationKind, Slot, SlotId, Trace, TraceId, Unop,
 };
 pub use text::{FORMAT, TextError, from_text, to_text};
 pub use verify::{Report, VerError, verify};

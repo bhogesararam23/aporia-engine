@@ -42,6 +42,10 @@ pub const MODELS: &[(&str, &str)] = &[
         include_str!("../../../../domains/algebra/motzkin-polynomial.ap"),
     ),
     (
+        "cubic-three-solutions",
+        include_str!("../../../../domains/algebra/cubic-three-solutions.ap"),
+    ),
+    (
         "sylvester-criterion",
         include_str!("../../../../domains/linear-algebra/sylvester-criterion.ap"),
     ),
@@ -340,6 +344,10 @@ pub const MODELS: &[(&str, &str)] = &[
     (
         "beer-lambert",
         include_str!("../../../../domains/chemistry/beer-lambert.ap"),
+    ),
+    (
+        "ostwald-dilution",
+        include_str!("../../../../domains/chemistry/ostwald-dilution.ap"),
     ),
     (
         "michaelis-menten",

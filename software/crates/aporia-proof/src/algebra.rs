@@ -233,6 +233,9 @@ impl<'a> Algebra<'a> {
         let model = self.model;
         let instruction = model.instrs.get(id as usize)?;
         let out = match &instruction.kind {
+            InstrKind::For { body, .. } if model.meaning(*body).is_some() => {
+                return Some(Quotient::of(Form::zero()));
+            }
             InstrKind::For { trip, body } => {
                 let Some(trip) = self.operand(trip)?.as_number() else {
                     self.not_fixed = true;

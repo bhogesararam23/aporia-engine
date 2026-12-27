@@ -314,6 +314,21 @@ formulas), and what is checked is that the form is right for no rounds and goes 
 itself is assumed after k rounds and has to follow after k + 1, which is how Bernoulli proved his inequality. The loop must
 run `n` times for an input `n`, and may not use `n` inside. That nothing is found does not mean that there is an exception.
 
+**How many solutions an equation has.** An iteration that settles does not show that there is a solution, nor that it is the
+only one. `solve` asks for that:
+
+```
+solve anomaly : rad in [0, 6.283185307179586] : anomaly - eccentricity * sin(anomaly) = mean
+solve x in [-4, 4] : x ^ 3 + p * x + q = 0 has 3 solutions
+```
+
+Without a number it means exactly one, for every input of the model. `aporia run` tries 257 places in the range and counts
+the changes of sign, which can miss two solutions that lie close together. `aporia prove` cuts the range into stretches on
+which the two sides are never equal, or on which their difference only rises or only falls. In the second case there is at
+most one solution (Rolle's theorem), and there is one exactly if the signs at the ends differ (Bolzano's intermediate value
+theorem). Where two solutions meet, as at the border of the cubic's discriminant, it stays undecided. The solution itself has
+no name in the rest of the model.
+
 **Large whole numbers.** The real-number reading calculates with whole numbers of any size: `10^39 + 3` is a number of 40
 digits, and `mod_pow(a, n, m)` the remainder of `a^n` divided by `m`, by repeated squaring. `aporia run` executes the same
 model with 64-bit integers and reports the overflow.

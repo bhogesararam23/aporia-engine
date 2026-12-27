@@ -10,8 +10,8 @@ use crate::evaluate::{Follow, Judged, judge};
 use crate::exact::with_budget;
 use crate::induction::{Induction, for_every_number};
 use crate::interval::{Interval, Reading::Exact};
-use crate::{Reading, evaluate};
-use aporia_ir::{Domain, Model, NumType, Param};
+use crate::{Reading, evaluate, solutions};
+use aporia_ir::{Domain, Meaning, Model, NumType, Param};
 use std::collections::{BTreeSet, BinaryHeap};
 
 /// How much work one proof may do.
@@ -67,6 +67,9 @@ pub enum Method {
     SumOfSquares,
     /// Mathematical induction over the rounds of a loop.
     Induction,
+    /// The number of solutions of an equation, from the signs at the ends of every stretch on which the
+    /// slope has one sign.
+    Solutions,
 }
 
 impl Method {
@@ -80,6 +83,7 @@ impl Method {
             Self::Slope => "the sign of the derivative",
             Self::Bernstein => "Bernstein polynomials",
             Self::Square => "a squared factor that was taken out",
+            Self::Solutions => "the intermediate value theorem and Rolle's theorem",
             Self::Induction => "mathematical induction",
             Self::SumOfSquares => "a sum of squares (Putinar's Positivstellensatz)",
         }
@@ -304,6 +308,13 @@ fn first_boxes(model: &Model) -> Result<Vec<Sides>, String> {
     Ok(boxes)
 }
 
+/// Whether the question makes sense in this reading. How many solutions an equation has is a question
+/// about real numbers: among binary64 numbers it mostly has none.
+#[must_use]
+pub fn applies(model: &Model, rule: usize, reading: Reading) -> bool {
+    reading == Reading::Exact || model.equation(rule as u16).is_none()
+}
+
 /// Prove rule number `rule` of `model` on its whole domain, as far as the limits allow.
 ///
 /// # Errors
@@ -314,6 +325,9 @@ pub fn prove(
     reading: Reading,
     limits: Limits,
 ) -> Result<Proof, String> {
+    if !applies(model, rule, reading) {
+        return Err("the number of solutions is a question about real numbers only".to_string());
+    }
     let name = &model
         .constraints
         .get(rule)
@@ -345,7 +359,8 @@ pub fn prove(
         fix_whole: false,
     };
     let boxes = first_boxes(model)?;
-    if reading == Reading::Exact && search.by_induction() {
+    let about_values = model.equation(rule as u16).is_none();
+    if about_values && reading == Reading::Exact && search.by_induction() {
         for sides in boxes {
             search.settle(sides, Some(true));
         }
@@ -415,7 +430,8 @@ impl Search<'_> {
 
     fn finish(mut self) -> Proof {
         // What is still waiting was not decided. It is looked at once more for the reasons only.
-        if let Some(largest) = self.waiting.peek() {
+        let about_values = self.model.equation(self.rule as u16).is_none();
+        if let Some(largest) = self.waiting.peek().filter(|_| about_values) {
             let ranges = ranges(&largest.sides);
             let seen = self.evaluate(&ranges, self.reading, Follow::Values);
             self.proof.reasons.extend(seen.reasons);
@@ -463,6 +479,15 @@ impl Search<'_> {
         sides: &Sides,
     ) -> (Option<bool>, Option<Vec<Interval>>, BTreeSet<&'static str>) {
         let ranges = ranges(sides);
+        if let Some(equation) = self.model.equation(self.rule as u16) {
+            let Meaning::Equation { count: wanted, .. } = equation;
+            let found = solutions::count(self.model, equation, &ranges, &mut self.steps);
+            let verdict = found.map(|found| found == *wanted);
+            if verdict.is_some() {
+                self.proof.methods.insert(Method::Solutions);
+            }
+            return (verdict, None, BTreeSet::new());
+        }
         let plain = self.evaluate(&ranges, self.reading, Follow::Values);
         if plain.verdict.is_some() {
             self.proof.methods.insert(Method::Intervals);
@@ -666,6 +691,9 @@ pub fn largest_rounding_error(
 ) -> Result<Option<f64>, String> {
     if rule >= model.constraints.len() {
         return Err(format!("the model has no rule number {rule}"));
+    }
+    if model.equation(rule as u16).is_some() {
+        return Ok(None);
     }
     let off = |sides: &Sides| {
         let ranges = ranges(sides);

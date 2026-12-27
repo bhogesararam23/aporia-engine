@@ -594,6 +594,36 @@ pub enum ConstraintKind {
     Finite { value: Operand },
 }
 
+/// What a loop is about, where that is more than its rounds.
+///
+/// The interpreters carry out the loop and need nothing else. The note is for those who reason about the
+/// model: a proof is about the equation, and not about the points at which a loop tried it.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Meaning {
+    /// The loop over `body` puts numbers from `lo` to `hi` into `unknown` and counts how often
+    /// `residual` changes its sign. The rule `constraint` says that there are `count` numbers in that
+    /// range for which `residual` is zero.
+    Equation {
+        body: BlockId,
+        unknown: SlotId,
+        lo: f64,
+        hi: f64,
+        residual: Operand,
+        count: u32,
+        constraint: ConstraintId,
+    },
+}
+
+impl Meaning {
+    /// The body of the loop it is about.
+    #[must_use]
+    pub const fn body(&self) -> BlockId {
+        match self {
+            Self::Equation { body, .. } => *body,
+        }
+    }
+}
+
 /// A expected behaviour across the parameter space rather than at one point.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Relation {
@@ -666,6 +696,7 @@ pub struct Model {
     pub traces: Vec<Trace>,
     pub constraints: Vec<Constraint>,
     pub relations: Vec<Relation>,
+    pub meanings: Vec<Meaning>,
 }
 
 impl Model {
@@ -682,6 +713,7 @@ impl Model {
             traces: Vec::new(),
             constraints: Vec::new(),
             relations: Vec::new(),
+            meanings: Vec::new(),
         }
     }
 
@@ -706,6 +738,20 @@ impl Model {
         self.instrs.push(instr);
         self.blocks[block as usize].instrs.push(id);
         id
+    }
+
+    /// What the loop over `body` is about, if that was declared.
+    #[must_use]
+    pub fn meaning(&self, body: BlockId) -> Option<&Meaning> {
+        self.meanings.iter().find(|m| m.body() == body)
+    }
+
+    /// The equation a rule counts the solutions of, if it is a rule of that kind.
+    #[must_use]
+    pub fn equation(&self, rule: ConstraintId) -> Option<&Meaning> {
+        self.meanings
+            .iter()
+            .find(|m| matches!(m, Meaning::Equation { constraint, .. } if *constraint == rule))
     }
 
     /// Total number of distinct values reachable as parameters, in declaration order.

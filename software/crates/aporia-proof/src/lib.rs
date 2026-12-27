@@ -24,6 +24,7 @@ mod interval;
 mod polynomial;
 mod prove;
 mod rounding;
+mod solutions;
 mod squares;
 mod value;
 
@@ -31,5 +32,5 @@ pub use evaluate::{EXTERNAL, PASSES, SINGLE, STEPS, WHOLE};
 pub use induction::Induction;
 pub use interval::{Interval, LIBRARY_ULPS, Reading};
 pub use prove::{
-    Limits, Method, Part, Proof, Side, Sides, hopeless, largest_rounding_error, prove,
+    Limits, Method, Part, Proof, Side, Sides, applies, hopeless, largest_rounding_error, prove,
 };

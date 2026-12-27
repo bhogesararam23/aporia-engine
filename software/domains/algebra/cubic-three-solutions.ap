@@ -1,0 +1,6 @@
+model cubic_three_solutions "The number of real roots of a cubic: x³ + px + q = 0 has three different real solutions exactly when -4p³ - 27q² is positive" {
+  input p in [-3, 0]
+  input q in [-2, 2]
+  let discriminant = -4 * p ^ 3 - 27 * q ^ 2
+  solve x in [-4, 4] : x ^ 3 + p * x + q = 0 has 3 solutions
+}

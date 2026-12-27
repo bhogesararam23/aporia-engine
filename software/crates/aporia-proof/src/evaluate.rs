@@ -12,7 +12,8 @@ use crate::polynomial::Polynomial;
 use crate::rounding::{self, Rounded, Rounding};
 use crate::value::{Arithmetic, Defined, Value, is_finite};
 use aporia_ir::{
-    Binop, BlockId, CmpOp, ConstraintKind, Id, Instr, InstrKind, Lit, Model, NumType, Operand, Unop,
+    Binop, BlockId, CmpOp, ConstraintKind, Id, Instr, InstrKind, Lit, Meaning, Model, NumType,
+    Operand, Unop,
 };
 use std::collections::{BTreeSet, HashMap};
 use std::rc::Rc;
@@ -106,31 +107,55 @@ pub fn judge(
     most_steps: u64,
     follow: Follow,
 ) -> Judged {
-    let derivatives = follow != Follow::Values;
-    let mut machine = Machine {
-        model,
-        inputs,
-        directions: if derivatives { inputs.len() } else { 0 },
-        algebra: derivatives && reading == Reading::Exact,
-        environment: vec![None; model.instrs.len()],
-        slots: Vec::new(),
-        arithmetic: Arithmetic::new(reading),
-        rounding: (follow == Follow::Rounding).then(Rounding::new),
-        known: HashMap::new(),
-        steps: 0,
-        identities: 0,
-        origins: HashMap::new(),
-        variables: HashMap::new(),
-        most_steps,
-        lost: false,
-        reasons: BTreeSet::new(),
-    };
-    for slot in &model.slots {
-        let start = machine.operand(&slot.init);
-        machine.slots.push(start);
-    }
+    let mut machine = Machine::new(model, inputs, reading, most_steps, follow);
+    machine.start();
     machine.block(0);
     machine.conclude(rule)
+}
+
+/// The left side of an equation minus its right side, for the inputs of a box and an unknown in `x`:
+/// what it can be, and its derivatives, the last one with respect to the unknown.
+pub fn residual(
+    model: &Model,
+    equation: &Meaning,
+    inputs: &[Interval],
+    x: Interval,
+    steps: &mut u64,
+) -> Option<(Interval, Vec<Interval>)> {
+    let Meaning::Equation {
+        body,
+        unknown,
+        residual,
+        ..
+    } = equation;
+    let most = 1_000_000;
+    let mut machine = Machine::new(model, inputs, Reading::Exact, most, Follow::Derivatives);
+    machine.directions += 1;
+    // Thousands of these are looked at, and following the polynomials as well rarely pays.
+    machine.algebra = false;
+    machine.start();
+    // The program up to the equation, which may use what was calculated there.
+    for id in &model.blocks[0].instrs {
+        if matches!(model.instrs[*id as usize].kind, InstrKind::For { body: b, .. } if b == *body) {
+            break;
+        }
+        machine.instruction(*id);
+    }
+    let mut slopes = vec![Interval::ZERO; machine.directions];
+    *slopes.last_mut()? = Interval::ONE;
+    machine.slots[*unknown as usize] = Dual {
+        value: Value::of(x),
+        gradient: Some(slopes),
+        // The numbers below this are taken by the inputs.
+        identity: u64::MAX - inputs.len() as u64,
+        ..Dual::unknown()
+    };
+    let out = machine.operand(residual);
+    *steps += machine.steps;
+    if machine.lost || out.value.defined != Defined::Everywhere {
+        return None;
+    }
+    Some((out.value.range, out.gradient?))
 }
 
 struct Machine<'a> {
@@ -158,7 +183,43 @@ struct Machine<'a> {
     reasons: BTreeSet<&'static str>,
 }
 
-impl Machine<'_> {
+impl<'a> Machine<'a> {
+    fn new(
+        model: &'a Model,
+        inputs: &'a [Interval],
+        reading: Reading,
+        most_steps: u64,
+        follow: Follow,
+    ) -> Self {
+        let derivatives = follow != Follow::Values;
+        Self {
+            model,
+            inputs,
+            directions: if derivatives { inputs.len() } else { 0 },
+            algebra: derivatives && reading == Reading::Exact,
+            environment: vec![None; model.instrs.len()],
+            slots: Vec::new(),
+            arithmetic: Arithmetic::new(reading),
+            rounding: (follow == Follow::Rounding).then(Rounding::new),
+            known: HashMap::new(),
+            steps: 0,
+            identities: 0,
+            origins: HashMap::new(),
+            variables: HashMap::new(),
+            most_steps,
+            lost: false,
+            reasons: BTreeSet::new(),
+        }
+    }
+
+    /// Give every slot its first value.
+    fn start(&mut self) {
+        for slot in &self.model.slots {
+            let start = self.operand(&slot.init);
+            self.slots.push(start);
+        }
+    }
+
     fn conclude(mut self, rule: usize) -> Judged {
         let (verdict, difference) = if self.lost {
             (None, None)
@@ -262,6 +323,10 @@ impl Machine<'_> {
             return Dual::unknown();
         };
         let mut out = match &instruction.kind {
+            // A loop that only samples an equation has nothing for the rest of the program.
+            InstrKind::For { body, .. } if model.meaning(*body).is_some() => {
+                return Dual::unknown();
+            }
             InstrKind::For { trip, body } => {
                 self.repeat(trip, *body);
                 return Dual::unknown();

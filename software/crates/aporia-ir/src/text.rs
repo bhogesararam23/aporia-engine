@@ -9,7 +9,7 @@
 use crate::dim::{Dimension, NumType, Ty};
 use crate::ir::{
     Block, BlockId, Builtin, CmpOp, Constraint, ConstraintId, ConstraintKind, Direction, Domain,
-    Instr, InstrKind, Lit, Model, Operand, Origin, Output, Param, Relation, RelationId,
+    Instr, InstrKind, Lit, Meaning, Model, Operand, Origin, Output, Param, Relation, RelationId,
     RelationKind, Slot, Trace, Unop,
 };
 use std::fmt::Write as _;
@@ -373,7 +373,43 @@ pub fn to_text(model: &Model) -> String {
             }
         }
     }
+    for m in &model.meanings {
+        match m {
+            Meaning::Equation {
+                body,
+                unknown,
+                lo,
+                hi,
+                residual,
+                count,
+                constraint,
+            } => {
+                let _ = writeln!(
+                    s,
+                    "equation {body} s{unknown} {} {} {} {count} {constraint}",
+                    hexf(*lo),
+                    hexf(*hi),
+                    residual.to_canonical()
+                );
+            }
+        }
+    }
     s
+}
+
+fn parse_equation(fs: &[String]) -> Option<Meaning> {
+    let [_, body, unknown, lo, hi, residual, count, constraint] = fs else {
+        return None;
+    };
+    Some(Meaning::Equation {
+        body: body.parse().ok()?,
+        unknown: unknown.strip_prefix('s')?.parse().ok()?,
+        lo: unhexf(lo).ok()?,
+        hi: unhexf(hi).ok()?,
+        residual: parse_operand(residual).ok()?,
+        count: count.parse().ok()?,
+        constraint: constraint.parse().ok()?,
+    })
 }
 
 /// Parse canonical text back into a model.
@@ -707,6 +743,10 @@ pub fn from_text(text: &str) -> Result<Model, TextError> {
                     kind,
                     origin,
                 });
+            }
+            "equation" => {
+                let equation = parse_equation(&fs).ok_or_else(|| err(line, "bad equation"))?;
+                model.meanings.push(equation);
             }
             other => return Err(err(line, format!("unknown keyword `{other}`"))),
         }

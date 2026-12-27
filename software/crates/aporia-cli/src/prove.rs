@@ -8,7 +8,8 @@ use crate::refuse::unknown_flag;
 use crate::run::{Exit, Loaded, compile_model, load_model};
 use aporia_ir::Model;
 use aporia_proof::{
-    Interval, LIBRARY_ULPS, Limits, Method, Part, Proof, Reading, largest_rounding_error, prove,
+    Interval, LIBRARY_ULPS, Limits, Method, Part, Proof, Reading, applies, largest_rounding_error,
+    prove,
 };
 use aporia_store::Json;
 use std::fmt::Write as _;
@@ -102,7 +103,13 @@ pub fn command(flags: &[String], out: &mut dyn Write, err: &mut dyn Write) -> Ex
     let mut proofs = Vec::new();
     let mut errors = Vec::new();
     for rule in 0..loaded.model.constraints.len() {
-        for reading in &args.readings {
+        // The number of solutions is only asked about in the real numbers.
+        let readings: Vec<Reading> = if applies(&loaded.model, rule, Reading::Computed) {
+            args.readings.clone()
+        } else {
+            vec![Reading::Exact]
+        };
+        for reading in &readings {
             match prove(&loaded.model, rule, *reading, args.limits) {
                 Ok(proof) => {
                     proofs.push(proof);
@@ -223,7 +230,13 @@ fn one(out: &mut String, model: &Model, proof: &Proof) {
         .map(|m| m.name())
         .collect();
     if !named.is_empty() {
-        let _ = writeln!(out, "  {:<23} also by {}", "", named.join(", "));
+        let simple = [Method::Intervals, Method::MeanValue];
+        let also = if simple.iter().any(|m| proof.methods.contains(m)) {
+            "also "
+        } else {
+            ""
+        };
+        let _ = writeln!(out, "  {:<23} {also}by {}", "", named.join(", "));
     }
     for reason in &proof.reasons {
         let _ = writeln!(out, "  {:<23} not followed: {reason}", "");

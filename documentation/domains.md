@@ -23,7 +23,7 @@ law needs one file and one entry in [`software/domains/index.json`](../software/
 
 <!-- laws -->
 
-99 laws in 47 fields.
+101 laws in 47 fields.
 
 ## Mathematics
 
@@ -39,6 +39,7 @@ law needs one file and one entry in [`software/domains/index.json`](../software/
 | Algebra | [The discriminant of a quadratic equation](../software/domains/algebra/quadratic-discriminant.ap) | x² + bx + c = 0 has a real solution exactly when b² - 4c is not negative | 33.33% of the inputs: the area below c = b²/4 is 4/3 of the 4 square units |
 | Algebra | [Cardano's cubic and its discriminant](../software/domains/algebra/cubic-discriminant.ap) | x³ + px + q = 0 has three real solutions exactly when -4p³ - 27q² is not negative | 40.00% of the inputs: the area is 24/5 of the 12 square units |
 | Algebra | [Motzkin's polynomial](../software/domains/algebra/motzkin-polynomial.ap) | x⁴y² + x²y⁴ - 3x²y² + 1 is never negative, although it is no sum of squares of polynomials | every input |
+| Algebra | [The number of real roots of a cubic](../software/domains/algebra/cubic-three-solutions.ap) | x³ + px + q = 0 has three different real solutions exactly when -4p³ - 27q² is positive | 40.00% of the inputs: the same share as for the discriminant, counted on the equation itself |
 | Linear algebra | [Sylvester's criterion](../software/domains/linear-algebra/sylvester-criterion.ap) | a symmetric matrix with diagonal 2, d and side entry a is positive definite exactly when 2d - a² is positive | 66.67% of the inputs: the area above d = a²/2 |
 | Linear algebra | [Gershgorin's circle theorem](../software/domains/linear-algebra/gershgorin-circles.ap) | a matrix whose diagonal entries exceed the rest of their row is never singular | every input (for the symmetric matrix with diagonal d and side entries a, b and c) |
 | Linear algebra | [The spectral radius and Jacobi's iteration](../software/domains/linear-algebra/jacobi-iteration.ap) | Jacobi's method for the matrix with rows (1, a) and (b, 1), neither of them negative, converges exactly when ab is less than 1 | 59.66% of the inputs: the area below ab = 1 is 1 + ln 4 of 4 |
@@ -101,7 +102,7 @@ law needs one file and one entry in [`software/domains/index.json`](../software/
 | Classical mechanics | [Coulomb's law of friction](../software/domains/classical-mechanics/coulomb-friction.ap) | a block stays on a slope exactly while tan θ is at most the coefficient of friction | 38.64% of the inputs: arctan 0.5 = 0.4636 rad |
 | Classical mechanics | [Conservation of energy in an elastic collision](../software/domains/classical-mechanics/elastic-collision.ap) | two bodies that keep their momentum and their energy leave with the speeds of Huygens' formulas | every input (to within one part in 10¹², because the machine rounds) |
 | Gravitation | [The escape velocity](../software/domains/gravitation/escape-velocity.ap) | a body leaves the Earth for good exactly from √(2GM/r) on, 11.18 km/s at the surface | 54.57% of the inputs: 11 179.9 m/s |
-| Gravitation | [Kepler's equation](../software/domains/gravitation/kepler-equation.ap) | M = E - e·sin E has exactly one solution on every ellipse: its slope 1 - e·cos E is positive | every input |
+| Gravitation | [Kepler's equation](../software/domains/gravitation/kepler-equation.ap) | M = E - e·sin E has exactly one solution E for every mean anomaly M and every ellipse | every input |
 | Gravitation | [Kepler's third law](../software/domains/gravitation/kepler-third-law.ap) | an orbit takes less than a sidereal day exactly below the geostationary radius of 42 164 km | 81.78% of the inputs: r³ = GM·(T/2π)² |
 | Relativity | [Einstein's addition of velocities](../software/domains/relativity/velocity-addition.ap) | two speeds below that of light never add up to more than it | every input (speeds as shares of the speed of light) |
 | Relativity | [The Lorentz factor and Newton's kinetic energy](../software/domains/relativity/newtonian-kinetic-energy.ap) | ½mv² is within 1% of the relativistic value up to 11.5% of the speed of light | 33.94% of the inputs: 34.60 million m/s |
@@ -129,6 +130,7 @@ law needs one file and one entry in [`software/domains/index.json`](../software/
 | Chemistry | [The Henderson–Hasselbalch equation](../software/domains/chemistry/henderson-hasselbalch.ap) | an acetate buffer (pKa 4.76) stays between pH 3.76 and 5.76 while the ratio lies between 1/10 and 10 | 49.52% of the inputs: a ratio from 0.1 to 10 |
 | Chemistry | [The Nernst equation](../software/domains/chemistry/nernst-equation.ap) | a copper–zinc cell gives at least 1.08 V while the zinc is at most 4.74 times as concentrated as the copper | 61.27% of the inputs: exp(2F · 0.02 V/(RT)) = 4.74 |
 | Chemistry | [The Beer–Lambert law](../software/domains/chemistry/beer-lambert.ap) | a dye of 5000 m²/mol in 1 cm lets at least 10% of the light through up to 0.02 mol/m³ | 20.00% of the inputs: an absorbance of 1 |
+| Chemistry | [Ostwald's dilution law](../software/domains/chemistry/ostwald-dilution.ap) | a weak acid in water dissociates to one degree and to no other: K = cα²/(1 - α) has one solution α | every input |
 | Biochemistry | [The Michaelis–Menten equation](../software/domains/biochemistry/michaelis-menten.ap) | an enzyme works at 90% of its top speed from nine times the Michaelis constant on | 55.00% of the inputs: 9 Km |
 | Genetics | [The Hardy–Weinberg law](../software/domains/genetics/hardy-weinberg.ap) | never more than half of a population carries two different versions of a gene | every input |
 | Ecology | [Verhulst's logistic growth](../software/domains/ecology/logistic-growth.ap) | a population below what its habitat carries never grows past it in small steps | every input |

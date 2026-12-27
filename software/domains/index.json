@@ -164,6 +164,14 @@
       "why": "every input"
     },
     {
+      "id": "cubic-three-solutions",
+      "field": "Algebra",
+      "name": "The number of real roots of a cubic",
+      "says": "x³ + px + q = 0 has three different real solutions exactly when -4p³ - 27q² is positive",
+      "holds": 0.4,
+      "why": "the same share as for the discriminant, counted on the equation itself"
+    },
+    {
       "id": "sylvester-criterion",
       "field": "Linear algebra",
       "name": "Sylvester's criterion",
@@ -593,7 +601,7 @@
       "id": "kepler-equation",
       "field": "Gravitation",
       "name": "Kepler's equation",
-      "says": "M = E - e·sin E has exactly one solution on every ellipse: its slope 1 - e·cos E is positive",
+      "says": "M = E - e·sin E has exactly one solution E for every mean anomaly M and every ellipse",
       "holds": 1,
       "why": "every input"
     },
@@ -774,6 +782,14 @@
       "says": "a dye of 5000 m²/mol in 1 cm lets at least 10% of the light through up to 0.02 mol/m³",
       "holds": 0.2,
       "why": "an absorbance of 1"
+    },
+    {
+      "id": "ostwald-dilution",
+      "field": "Chemistry",
+      "name": "Ostwald's dilution law",
+      "says": "a weak acid in water dissociates to one degree and to no other: K = cα²/(1 - α) has one solution α",
+      "holds": 1,
+      "why": "every input"
     },
     {
       "id": "michaelis-menten",

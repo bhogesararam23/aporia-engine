@@ -1,6 +1,6 @@
-model kepler_equation "Kepler's equation: M = E - e·sin E has exactly one solution on every ellipse: its slope 1 - e·cos E is positive" {
-  input anomaly : rad in [0, 6.283185307179586]
+model kepler_equation "Kepler's equation: M = E - e·sin E has exactly one solution E for every mean anomaly M and every ellipse" {
+  input mean : rad in [0, 6.283185307179586]
   input eccentricity in [0, 0.99]
-  let slope = 1 - eccentricity * cos(anomaly)
-  require slope > 0
+  let closest = 1 - eccentricity
+  solve anomaly : rad in [0, 6.283185307179586] : anomaly - eccentricity * sin(anomaly) = mean
 }

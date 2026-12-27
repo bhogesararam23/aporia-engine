@@ -57,8 +57,9 @@ and milestone 5 goes on beside the first four because people use the agent now. 
       arithmetic checks. No law of the catalogue needs a margin for the real numbers any more.
 - [x] **What the machine calculates** (#237): [affine arithmetic](instrument.md#proofs-instead-of-samples), so that rounding
       errors that cancel do cancel, and the largest error of a calculation as a proven number.
-- [ ] **A solution exists, and is the only one** (#238): the interval Newton operator, Brouwer's fixed-point theorem, and the
-      Newton–Kantorovich theorem for equations that are only solved numerically.
+- [x] **A solution exists, and is the only one** (#238): [`solve`](instrument.md#proofs-instead-of-samples), with the
+      intermediate value theorem and Rolle's theorem. Kepler's equation has one solution for every ellipse, and a cubic three
+      where its discriminant says so.
 - [ ] **The equation and not the method** (#239): the solution of a differential equation enclosed, by the Picard–Lindelöf
       theorem, Taylor's theorem with Lagrange's remainder, and Lohner's method against the wrapping effect.
 - [x] **All whole numbers** (#240): [numbers of any size, modular exponentiation, and mathematical
