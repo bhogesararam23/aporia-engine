@@ -23,7 +23,7 @@ law needs one file and one entry in [`software/domains/index.json`](../software/
 
 <!-- laws -->
 
-92 laws in 47 fields.
+99 laws in 47 fields.
 
 ## Mathematics
 
@@ -34,16 +34,22 @@ law needs one file and one entry in [`software/domains/index.json`](../software/
 | Number theory | [Fermat's primality test and its liars](../software/domains/number-theory/fermat-pseudoprimes.ap) | that 2^(n - 1) leaves the remainder 1 does not prove that n is prime | 99.67% of the inputs: it is wrong for 341, 561 among the 598 numbers (3, 5, 7 … up to 600, against trial division up to 25) |
 | Number theory | [The Collatz conjecture, for the first hundred numbers](../software/domains/number-theory/collatz-conjecture.ap) | halving an even number, and tripling an odd one and adding 1, reaches 1 within 118 steps | every input |
 | Number theory | [Fermat's little theorem](../software/domains/number-theory/fermat-little-theorem.ap) | a^p leaves the same remainder as a when it is divided by a prime p | every input |
+| Number theory | [Fermat's little theorem for a prime of 40 digits](../software/domains/number-theory/fermat-little-theorem-40-digits.ap) | a^(p - 1) leaves the remainder 1 when it is divided by the prime p = 10³⁹ + 3, for a from 2 to 60 | every input (in the real numbers; binary64 cannot hold the prime) |
+| Number theory | [Nicomachus' theorem](../software/domains/number-theory/nicomachus-theorem.ap) | the first n cubes add up to the square of what the first n numbers add up to | every input |
 | Algebra | [The discriminant of a quadratic equation](../software/domains/algebra/quadratic-discriminant.ap) | x² + bx + c = 0 has a real solution exactly when b² - 4c is not negative | 33.33% of the inputs: the area below c = b²/4 is 4/3 of the 4 square units |
 | Algebra | [Cardano's cubic and its discriminant](../software/domains/algebra/cubic-discriminant.ap) | x³ + px + q = 0 has three real solutions exactly when -4p³ - 27q² is not negative | 40.00% of the inputs: the area is 24/5 of the 12 square units |
+| Algebra | [Motzkin's polynomial](../software/domains/algebra/motzkin-polynomial.ap) | x⁴y² + x²y⁴ - 3x²y² + 1 is never negative, although it is no sum of squares of polynomials | every input |
 | Linear algebra | [Sylvester's criterion](../software/domains/linear-algebra/sylvester-criterion.ap) | a symmetric matrix with diagonal 2, d and side entry a is positive definite exactly when 2d - a² is positive | 66.67% of the inputs: the area above d = a²/2 |
 | Linear algebra | [Gershgorin's circle theorem](../software/domains/linear-algebra/gershgorin-circles.ap) | a matrix whose diagonal entries exceed the rest of their row is never singular | every input (for the symmetric matrix with diagonal d and side entries a, b and c) |
 | Linear algebra | [The spectral radius and Jacobi's iteration](../software/domains/linear-algebra/jacobi-iteration.ap) | Jacobi's method for the matrix with rows (1, a) and (b, 1), neither of them negative, converges exactly when ab is less than 1 | 59.66% of the inputs: the area below ab = 1 is 1 + ln 4 of 4 |
 | Inequalities | [Bernoulli's inequality](../software/domains/inequalities/bernoulli-inequality.ap) | (1 + x)ⁿ is at least 1 + nx for every x of at least -1 and every whole n of at least 1 | every input |
 | Inequalities | [Jordan's inequality](../software/domains/inequalities/jordan-inequality.ap) | sin x lies between 2x/π and x for x between 0 and π/2 | every input |
 | Inequalities | [Young's inequality for products](../software/domains/inequalities/young-inequality.ap) | ab is at most a³/3 + b^(3/2)/(3/2) | every input |
+| Inequalities | [The inequality of the arithmetic and the geometric mean](../software/domains/inequalities/inequality-of-means.ap) | x³ + y³ + z³ is at least 3xyz | every input |
+| Inequalities | [The Cauchy–Schwarz inequality](../software/domains/inequalities/cauchy-schwarz-inequality.ap) | the square of a·c + b·d is at most (a² + b²)(c² + d²) | every input |
 | Real analysis | [Taylor's theorem with Lagrange's remainder](../software/domains/real-analysis/taylor-lagrange.ap) | x - x³/6 differs from sin x by at most x⁵/120 | every input |
 | Real analysis | [The tangent line of the logarithm](../software/domains/real-analysis/logarithm-tangent.ap) | ln(1 + x) is at most x | every input |
+| Real analysis | [The geometric series](../software/domains/real-analysis/geometric-series.ap) | 1 + r + r² + … + rⁿ⁻¹ is (1 - rⁿ)/(1 - r) | every input (to within 10⁻¹², because the machine rounds) |
 | Series | [Euler's sum of the inverse squares (the Basel problem)](../software/domains/series/basel-problem.ap) | 1 + 1/4 + 1/9 + … + 1/n² misses π²/6 by less than 1/n and by more than 1/(n + 1) | every input |
 | Series | [Leibniz's series for π and his test for alternating series](../software/domains/series/leibniz-series.ap) | the sum 1 - 1/3 + 1/5 - … after n terms misses π/4 by less than the next term | every input |
 | Series | [Euler's constant and the harmonic numbers](../software/domains/series/harmonic-numbers.ap) | 1 + 1/2 + … + 1/n - ln n lies between 0.5772 and 1 and never falls below Euler's constant | every input |
@@ -53,6 +59,7 @@ law needs one file and one entry in [`software/domains/index.json`](../software/
 | Geometry | [The five Platonic solids](../software/domains/geometry/platonic-solids.ap) | p-sided faces, q at a corner, close to a solid exactly when 1/p + 1/q is more than 1/2 | 13.89% of the inputs: five of the 36 pairs: {3,3}, {3,4}, {3,5}, {4,3} and {5,3} |
 | Combinatorics | [Stirling's formula with Robbins' bounds](../software/domains/combinatorics/stirling-robbins.ap) | ln n! lies between Stirling's value plus 1/(12n + 1) and plus 1/(12n) | every input |
 | Combinatorics | [The factorial](../software/domains/combinatorics/factorial-overflow.ap) | n! is finite for every n; in IEEE 754 binary64 it overflows from 171! on | every input; in binary64 85.07% |
+| Combinatorics | [Cassini's identity for the Fibonacci numbers](../software/domains/combinatorics/cassini-identity.ap) | F(n + 1)² - F(n + 1)·F(n) - F(n)² is 1 and -1 in turn | every input |
 | Graph theory | [Euler's formula for planar graphs](../software/domains/graph-theory/euler-planar-graphs.ap) | a complete graph with n corners can be drawn without crossings only when n(n - 1)/2 is at most 3n - 6 | 20.00% of the inputs: among 3 to 12 corners only 3 and 4 |
 | Probability | [The birthday problem](../software/domains/probability/birthday-problem.ap) | among 23 people it is more likely than not that two share a birthday | 56.00% of the inputs: from 23 on, which are 28 of the 50 numbers |
 | Probability | [Bayes' theorem and the base rate](../software/domains/probability/bayes-theorem.ap) | a positive result of a test that is right in 99% of the ill and 95% of the healthy means illness only when more than 4.8% are ill | 75.96% of the inputs: the change is at a prevalence of 5/104 |

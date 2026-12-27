@@ -208,7 +208,7 @@ fn the_command_lists_shows_and_proves() {
     assert!(out.starts_with("model kepler_equation"), "{out}");
     let (code, out, _) = run(&["prove", "number", "theory"]);
     assert_eq!(code, Some(0), "{out}");
-    assert!(out.contains("5 of 5 agree"), "{out}");
+    assert!(out.contains("7 of 7 agree"), "{out}");
     let (code, _, err) = run(&["show", "geometry"]);
     assert_eq!(code, Some(2));
     assert!(err.contains("platonic-solids"), "{err}");

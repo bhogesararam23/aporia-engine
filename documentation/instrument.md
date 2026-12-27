@@ -291,6 +291,24 @@ becomes a question about the sign of one polynomial. What decided it is named un
 | `sqrt(x)`, `sin(x)`, `abs(x)` in a formula | a variable of its own, with `sqrt(x)^2 = x` and `sin^2 + cos^2 = 1` |
 | `-p * log2(p) - (1 - p) * log2(1 - p) <= 1` at p = 1/2 | the derivative as a formula, in which terms cancel; if it has one sign, an end decides |
 
+**For every n, however large.** A loop is followed for the numbers of rounds in the domain. `aporia prove` also tries
+mathematical induction over it, and if that works the answer has a second line:
+
+```
+rule   error <= 0
+  in the real numbers     PROVEN for every input
+                          and for every whole number n from 0 on, by mathematical induction
+```
+
+There are two ways to it. If a round adds a polynomial in the number of rounds, the state has a closed form (Faulhaber's
+formulas), and what is checked is that the form is right for no rounds and goes from k rounds to k + 1. Otherwise the rule
+itself is assumed after k rounds and has to follow after k + 1, which is how Bernoulli proved his inequality. The loop must
+run `n` times for an input `n`, and may not use `n` inside. That nothing is found does not mean that there is an exception.
+
+**Large whole numbers.** The real-number reading calculates with whole numbers of any size: `10^39 + 3` is a number of 40
+digits, and `mod_pow(a, n, m)` the remainder of `a^n` divided by `m`, by repeated squaring. `aporia run` executes the same
+model with 64-bit integers and reports the overflow.
+
 **What it does not do.**
 
 - *Undecided is not a warning.* It means that the arithmetic was too coarse, as it mostly is for a long computation read

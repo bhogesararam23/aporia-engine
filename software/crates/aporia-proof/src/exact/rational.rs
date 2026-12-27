@@ -1,5 +1,6 @@
 //! Fractions: every number a proof by algebra calculates with is one, so nothing is ever rounded.
 
+use super::budget::spend;
 use super::natural::Natural;
 use crate::interval::Interval;
 use std::cmp::Ordering;
@@ -166,6 +167,21 @@ impl Rational {
             top: self.top.power(exponent),
             bottom: self.bottom.power(exponent),
         }
+    }
+
+    /// `self^exponent mod modulus` for whole numbers, or `None` where that does not exist or would take
+    /// more work than is allowed.
+    pub fn power_modulo(&self, exponent: &Self, modulus: &Self) -> Option<Self> {
+        let whole = self.is_whole() && exponent.is_whole() && modulus.is_whole();
+        if !whole || exponent.negative || !modulus.is_positive() {
+            return None;
+        }
+        // Each squaring is a product and a long division.
+        let digits = modulus.top.digits();
+        spend(4 * digits * digits * exponent.top.bits())?;
+        let base = self.remainder(modulus)?.top;
+        let rest = base.power_modulo(&exponent.top, &modulus.top);
+        Some(Self::make(false, rest, Natural::one()))
     }
 
     /// The largest whole number that is not above this one.

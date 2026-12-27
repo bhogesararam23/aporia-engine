@@ -1,6 +1,7 @@
 //! One value of a program over a whole box of inputs.
 
 use crate::elementary as f;
+use crate::exact::{Rational, with_budget};
 use crate::interval::{Interval, LIBRARY_ULPS, Reading};
 use aporia_ir::{Binop, Builtin, Unop};
 
@@ -394,6 +395,22 @@ impl Arithmetic {
                 let span = self.binary(Binop::Sub, *b, *a);
                 let part = self.binary(Binop::Mul, span, *t);
                 self.binary(Binop::Add, *a, part)
+            }
+            (Builtin::ModPow, [a, n, m]) => {
+                // Between 0 and the largest modulus. The exact number is found where numbers of any
+                // size are calculated with.
+                let all = a.defined.and(n.defined).and(m.defined);
+                let known = [a.range, n.range, m.range];
+                if all == Defined::Everywhere && known.iter().all(Interval::is_point) {
+                    let [a, n, m] =
+                        known.map(|r| Rational::of(r.lo).unwrap_or_else(Rational::zero));
+                    let rest = with_budget(100_000, || a.power_modulo(&n, &m)).0;
+                    if let Some(rest) = rest {
+                        return Value::of(rest.enclosed());
+                    }
+                }
+                let exists = n.range.lo >= 0.0 && m.range.lo >= 1.0 && m.range.is_bounded();
+                Value::with(Interval::new(0.0, m.range.magnitude()), all).unless(!exists)
             }
             _ => Value::ANY,
         }

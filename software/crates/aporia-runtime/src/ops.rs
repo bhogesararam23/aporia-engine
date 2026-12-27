@@ -208,9 +208,46 @@ pub fn call_f64(builtin: Builtin, args: &[f64], mode: FpMode) -> (f64, Flags) {
             },
         ),
         Builtin::Lerp => (args[0] + (args[1] - args[0]) * args[2], Flags::default()),
+        Builtin::ModPow => match modular_power(args[0], args[1], args[2]) {
+            Some(rest) => (rest, Flags::default()),
+            None => (
+                f64::NAN,
+                Flags {
+                    invalid_domain: true,
+                    ..Default::default()
+                },
+            ),
+        },
     };
     let r = round_mode(v, mode);
     (r, f.with_result(r))
+}
+
+/// `base^exponent mod modulus` by repeated squaring, for whole numbers binary64 holds exactly.
+///
+/// `None` for a number that is not whole, a negative exponent or a modulus below one: the remainder
+/// does not exist, or is not the one that was asked for.
+fn modular_power(base: f64, exponent: f64, modulus: f64) -> Option<f64> {
+    const LARGEST: f64 = 9_007_199_254_740_992.0;
+    let whole = |v: f64| v.fract() == 0.0 && v.abs() <= LARGEST;
+    if ![base, exponent, modulus].into_iter().all(whole) || exponent < 0.0 || modulus < 1.0 {
+        return None;
+    }
+    // Two factors below 2^53 have a product below 2^106.
+    let modulus = modulus as u128;
+    let mut square = (base as i128)
+        .rem_euclid(modulus.cast_signed())
+        .cast_unsigned();
+    let mut left = exponent as u64;
+    let mut rest = 1 % modulus;
+    while left > 0 {
+        if left % 2 == 1 {
+            rest = rest * square % modulus;
+        }
+        square = square * square % modulus;
+        left /= 2;
+    }
+    Some(rest as f64)
 }
 
 /// Convert between the representations A-IR names.
@@ -335,6 +372,26 @@ mod tests {
             b, c,
             "fma should not be identical to multiply-then-add here"
         );
+    }
+
+    #[test]
+    fn a_power_in_a_remainder_class() {
+        let of = |a, n, m| call_f64(Builtin::ModPow, &[a, n, m], FpMode::F64).0;
+        assert_eq!(of(3.0, 5.0, 7.0), 5.0);
+        assert_eq!(of(-3.0, 3.0, 7.0), 1.0, "-27 is 1 more than -28");
+        assert_eq!(of(5.0, 0.0, 1.0), 0.0);
+        // Fermat's little theorem for the largest prime below 2^53.
+        let p = 9_007_199_254_740_881.0;
+        assert_eq!(of(2.0, p - 1.0, p), 1.0);
+        for (a, n, m) in [
+            (2.0, -1.0, 7.0),
+            (2.0, 3.0, 0.0),
+            (2.5, 3.0, 7.0),
+            (2.0, 3.0, 1e17),
+        ] {
+            let (rest, flags) = call_f64(Builtin::ModPow, &[a, n, m], FpMode::F64);
+            assert!(rest.is_nan() && flags.invalid_domain);
+        }
     }
 
     #[test]

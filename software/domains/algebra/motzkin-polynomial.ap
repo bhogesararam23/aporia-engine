@@ -1,0 +1,6 @@
+model motzkin_polynomial "Motzkin's polynomial: x⁴y² + x²y⁴ - 3x²y² + 1 is never negative, although it is no sum of squares of polynomials" {
+  input x in [-2, 2]
+  input y in [-2, 2]
+  let value = x ^ 4 * y ^ 2 + x ^ 2 * y ^ 4 - 3 * x ^ 2 * y ^ 2 + 1
+  require value >= 0
+}

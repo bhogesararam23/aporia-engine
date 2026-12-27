@@ -86,7 +86,7 @@
       "name": "Gauss's sum of the first n whole numbers",
       "says": "1 + 2 + … + n is n(n + 1)/2",
       "holds": 1,
-      "why": "every input"
+      "why": "every input, and by induction every n"
     },
     {
       "id": "euler-prime-polynomial",
@@ -123,6 +123,23 @@
       "why": "every input"
     },
     {
+      "id": "fermat-little-theorem-40-digits",
+      "field": "Number theory",
+      "name": "Fermat's little theorem for a prime of 40 digits",
+      "says": "a^(p - 1) leaves the remainder 1 when it is divided by the prime p = 10³⁹ + 3, for a from 2 to 60",
+      "holds": 1,
+      "why": "every input",
+      "note": "in the real numbers; binary64 cannot hold the prime"
+    },
+    {
+      "id": "nicomachus-theorem",
+      "field": "Number theory",
+      "name": "Nicomachus' theorem",
+      "says": "the first n cubes add up to the square of what the first n numbers add up to",
+      "holds": 1,
+      "why": "every input, and by induction every n"
+    },
+    {
       "id": "quadratic-discriminant",
       "field": "Algebra",
       "name": "The discriminant of a quadratic equation",
@@ -137,6 +154,14 @@
       "says": "x³ + px + q = 0 has three real solutions exactly when -4p³ - 27q² is not negative",
       "holds": 0.4,
       "why": "the area is 24/5 of the 12 square units"
+    },
+    {
+      "id": "motzkin-polynomial",
+      "field": "Algebra",
+      "name": "Motzkin's polynomial",
+      "says": "x⁴y² + x²y⁴ - 3x²y² + 1 is never negative, although it is no sum of squares of polynomials",
+      "holds": 1,
+      "why": "every input"
     },
     {
       "id": "sylvester-criterion",
@@ -169,7 +194,7 @@
       "name": "Bernoulli's inequality",
       "says": "(1 + x)ⁿ is at least 1 + nx for every x of at least -1 and every whole n of at least 1",
       "holds": 1,
-      "why": "every input"
+      "why": "every input, and by induction every n"
     },
     {
       "id": "jordan-inequality",
@@ -188,6 +213,22 @@
       "why": "every input"
     },
     {
+      "id": "inequality-of-means",
+      "field": "Inequalities",
+      "name": "The inequality of the arithmetic and the geometric mean",
+      "says": "x³ + y³ + z³ is at least 3xyz",
+      "holds": 1,
+      "why": "every input, by a sum of squares"
+    },
+    {
+      "id": "cauchy-schwarz-inequality",
+      "field": "Inequalities",
+      "name": "The Cauchy–Schwarz inequality",
+      "says": "the square of a·c + b·d is at most (a² + b²)(c² + d²)",
+      "holds": 1,
+      "why": "every input: the difference is (ad - bc)²"
+    },
+    {
       "id": "taylor-lagrange",
       "field": "Real analysis",
       "name": "Taylor's theorem with Lagrange's remainder",
@@ -202,6 +243,15 @@
       "says": "ln(1 + x) is at most x",
       "holds": 1,
       "why": "every input"
+    },
+    {
+      "id": "geometric-series",
+      "field": "Real analysis",
+      "name": "The geometric series",
+      "says": "1 + r + r² + … + rⁿ⁻¹ is (1 - rⁿ)/(1 - r)",
+      "holds": 1,
+      "why": "every input, and by induction every n",
+      "note": "to within 10⁻¹², because the machine rounds"
     },
     {
       "id": "basel-problem",
@@ -275,6 +325,14 @@
       "holds": 1,
       "why": "every input",
       "binary64": 0.8507462686567164
+    },
+    {
+      "id": "cassini-identity",
+      "field": "Combinatorics",
+      "name": "Cassini's identity for the Fibonacci numbers",
+      "says": "F(n + 1)² - F(n + 1)·F(n) - F(n)² is 1 and -1 in turn",
+      "holds": 1,
+      "why": "every input, and by induction every n"
     },
     {
       "id": "euler-planar-graphs",

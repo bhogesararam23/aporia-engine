@@ -347,6 +347,9 @@ pub enum Builtin {
     Clamp,
     /// `lerp(a, b, t)` with dimensionless `t`.
     Lerp,
+    /// `mod_pow(a, n, m)`: the remainder of `a^n` when it is divided by `m`, for whole numbers. The
+    /// power itself is never written out, so `n` can be large.
+    ModPow,
 }
 
 impl Builtin {
@@ -358,6 +361,7 @@ impl Builtin {
             Self::Fma => "fma",
             Self::Clamp => "clamp",
             Self::Lerp => "lerp",
+            Self::ModPow => "mod_pow",
         }
     }
 
@@ -370,12 +374,18 @@ impl Builtin {
     pub const fn arity(&self) -> usize {
         match self {
             Self::Atan2 | Self::Hypot => 2,
-            Self::Fma | Self::Clamp | Self::Lerp => 3,
+            Self::Fma | Self::Clamp | Self::Lerp | Self::ModPow => 3,
         }
     }
 
-    pub const ALL: &'static [Self] =
-        &[Self::Atan2, Self::Hypot, Self::Fma, Self::Clamp, Self::Lerp];
+    pub const ALL: &'static [Self] = &[
+        Self::Atan2,
+        Self::Hypot,
+        Self::Fma,
+        Self::Clamp,
+        Self::Lerp,
+        Self::ModPow,
+    ];
 }
 
 /// A computed value.

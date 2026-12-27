@@ -61,7 +61,9 @@ and milestone 5 goes on beside the first four because people use the agent now. 
       Newton–Kantorovich theorem for equations that are only solved numerically.
 - [ ] **The equation and not the method** (#239): the solution of a differential equation enclosed, by the Picard–Lindelöf
       theorem, Taylor's theorem with Lagrange's remainder, and Lohner's method against the wrapping effect.
-- [ ] **All whole numbers** (#240): numbers of any size, modular exponentiation, and mathematical induction over a loop.
+- [x] **All whole numbers** (#240): [numbers of any size, modular exponentiation, and mathematical
+      induction](instrument.md#proofs-instead-of-samples) over a loop. Gauss's sum holds for every n, and Fermat's little
+      theorem was checked for a prime of 40 digits.
 
 **Finished when** Bernoulli's inequality is proven without a margin, the solution of Kepler's equation is proven to be unique,
 1 + 2 + … + n = n(n + 1)/2 is proven for every n, and Simpson's rule is decided for binary64.

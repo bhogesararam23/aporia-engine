@@ -1,0 +1,6 @@
+model fermat_little_theorem_40_digits "Fermat's little theorem for a prime of 40 digits: a^(p - 1) leaves the remainder 1 when it is divided by the prime p = 10³⁹ + 3, for a from 2 to 60" {
+  input a : count in [2, 60]
+  let p = 10 ^ 39 + 3
+  let difference = abs(mod_pow(a, p - 1, p) - 1)
+  require difference <= 0
+}

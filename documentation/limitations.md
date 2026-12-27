@@ -105,6 +105,8 @@ every labelled region, a minimised case re-executed at its own witnesses, and ho
   It depends on this code being right. An inequality whose two sides are equal somewhere is decided in the real numbers if it
   comes down to a polynomial of up to four variables and degree six, or if a derivative says at which end to look. Otherwise
   it stays undecided there. As binary64 calculates it stays undecided in any case, and is often false for single numbers.
+- **Induction is tried and not searched for.** It finds closed forms that are polynomials, and rules that carry themselves
+  from one round to the next. It does not look for a stronger rule, and says nothing when it fails.
 - **The catalogue shows what the instrument can follow, not what a field needs.** 22 of the 47 fields have one law. No law of
   topology, group theory or complex analysis is in it, and none is about a differential equation itself.
 - **Dropping a parameter in a minimised case is a sampling claim.** "The failure survived samples

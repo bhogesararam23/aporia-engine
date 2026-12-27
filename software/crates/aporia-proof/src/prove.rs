@@ -8,6 +8,7 @@
 use crate::algebra::{self, Attempt};
 use crate::evaluate::{Judged, judge};
 use crate::exact::with_budget;
+use crate::induction::{Induction, for_every_number};
 use crate::interval::{Interval, Reading::Exact};
 use crate::{Reading, evaluate};
 use aporia_ir::{Domain, Model, NumType, Param};
@@ -62,6 +63,8 @@ pub enum Method {
     Square,
     /// A sum of squares, by Putinar's Positivstellensatz.
     SumOfSquares,
+    /// Mathematical induction over the rounds of a loop.
+    Induction,
 }
 
 impl Method {
@@ -74,6 +77,7 @@ impl Method {
             Self::Slope => "the sign of the derivative",
             Self::Bernstein => "Bernstein polynomials",
             Self::Square => "a squared factor that was taken out",
+            Self::Induction => "mathematical induction",
             Self::SumOfSquares => "a sum of squares (Putinar's Positivstellensatz)",
         }
     }
@@ -193,6 +197,8 @@ pub struct Proof {
     pub judged: usize,
     /// Why undecided boxes could not be judged, beyond being too wide.
     pub reasons: BTreeSet<&'static str>,
+    /// The rule holds beyond the domain as well: for every whole number in the place of this input.
+    pub induction: Option<Induction>,
     /// What the parts were decided with.
     pub methods: BTreeSet<Method>,
     /// The verdict leans on [`crate::LIBRARY_ULPS`].
@@ -328,14 +334,22 @@ pub fn prove(
             judged: 0,
             reasons: BTreeSet::new(),
             methods: BTreeSet::new(),
+            induction: None,
             assumed_library: false,
         },
         tries: ALGEBRA_TRIES,
         budget: ALGEBRA_PER_RULE,
         fix_whole: false,
     };
-    for sides in first_boxes(model)? {
-        search.wait(sides);
+    let boxes = first_boxes(model)?;
+    if reading == Reading::Exact && search.by_induction() {
+        for sides in boxes {
+            search.settle(sides, Some(true));
+        }
+    } else {
+        for sides in boxes {
+            search.wait(sides);
+        }
     }
     search.run(limits);
     Ok(search.finish())
@@ -468,6 +482,27 @@ impl Search<'_> {
             verdict = self.by_algebra(&ranges);
         }
         (verdict, slopes, plain.reasons)
+    }
+
+    /// Every value of a counted input at once, those above its domain included.
+    fn by_induction(&mut self) -> bool {
+        let hull = |input: &Param| match &input.domain {
+            Domain::Interval { lo, hi } => Interval::new(*lo, *hi),
+            Domain::Choices(values) => values
+                .iter()
+                .map(|v| Interval::point(*v))
+                .reduce(|a, b| a.hull(&b))
+                .unwrap_or(Interval::WHOLE),
+        };
+        let inputs: Vec<Interval> = self.model.params.iter().map(hull).collect();
+        let attempt = || for_every_number(self.model, self.rule, &inputs);
+        let (found, used) = with_budget(ALGEBRA_PER_BOX, attempt);
+        self.budget -= used;
+        if found.is_some() {
+            self.proof.methods.insert(Method::Induction);
+        }
+        self.proof.induction = found;
+        self.proof.induction.is_some()
     }
 
     fn by_algebra(&mut self, ranges: &[Interval]) -> Option<bool> {

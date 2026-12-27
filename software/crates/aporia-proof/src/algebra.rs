@@ -21,7 +21,7 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 /// Parts of the box that are looked at for the sign of a polynomial: of a divisor, and of the rule.
-const PARTS_ON_THE_WAY: usize = 32;
+pub const PARTS_ON_THE_WAY: usize = 32;
 const PARTS_AT_THE_END: usize = 400;
 /// Instructions one run may take. Formulas are slower than numbers.
 const MOST_STEPS: u64 = 100_000;
@@ -48,7 +48,7 @@ pub struct Quotient {
     pub top: Rc<Form>,
     pub bottom: Rc<Form>,
     /// The interpreter holds this one as an integer.
-    whole: bool,
+    pub whole: bool,
 }
 
 impl Quotient {
@@ -96,14 +96,13 @@ pub fn decide(model: &Model, rule: usize, inputs: &[Interval]) -> Attempt {
 /// Where the left side minus the right side only rises, or only falls, with an input, the rule is
 /// decided by one end of it.
 fn at_an_end(run: &mut Algebra<'_>, rule: usize, inputs: &[Interval]) -> Option<Attempt> {
-    let ConstraintKind::Cmp { lhs, cmp, rhs, .. } = &run.model.constraints[rule].kind else {
+    let ConstraintKind::Cmp { cmp, .. } = &run.model.constraints[rule].kind else {
         return None;
     };
     if !run.absolute.is_empty() {
         return None;
     }
-    let (lhs, rhs) = (run.operand(lhs)?, run.operand(rhs)?);
-    let gap = run.add(&lhs, &Algebra::neg(&rhs))?;
+    let gap = run.gap(rule)?;
     for (at, range) in inputs.iter().enumerate() {
         if range.is_point() {
             continue;
@@ -149,6 +148,12 @@ pub struct Algebra<'a> {
     /// Which function of what a variable stands for, so that it can be differentiated.
     functions: HashMap<Variable, (Unop, Quotient)>,
     not_fixed: bool,
+    /// The variables without a largest value: they start at the lower end of their side.
+    unbounded: Vec<Variable>,
+    /// Instructions whose value belongs to a round of a loop that was not carried out one by one.
+    pub gone: Vec<Id>,
+    /// What one input is taken for: another formula, or nothing at all, so that whatever needs it fails.
+    pub instead: Option<(usize, Option<Form>)>,
     steps: u64,
 }
 
@@ -166,6 +171,9 @@ impl<'a> Algebra<'a> {
             absolute: Vec::new(),
             functions: HashMap::new(),
             not_fixed: false,
+            unbounded: Vec::new(),
+            gone: Vec::new(),
+            instead: None,
             steps: 0,
         };
         for range in inputs {
@@ -186,6 +194,19 @@ impl<'a> Algebra<'a> {
         Some(self.ranges.len() - 1)
     }
 
+    /// A new variable for a number that is at least `lo` and as large as you like, or for any number.
+    pub fn unlimited(&mut self, lo: Option<&Rational>) -> Variable {
+        let start = lo.cloned().unwrap_or_else(Rational::zero);
+        let low = lo.map_or(f64::NEG_INFINITY, |lo| lo.enclosed().lo);
+        self.ranges.push(Interval::new(low, f64::INFINITY));
+        self.sides.push((start.clone(), start));
+        let which = self.ranges.len() - 1;
+        if lo.is_some() {
+            self.unbounded.push(which);
+        }
+        which
+    }
+
     /// Every step of a loop's body, or of the program. `None` when something cannot be followed.
     pub fn block(&mut self, id: BlockId) -> Option<()> {
         let model = self.model;
@@ -196,7 +217,7 @@ impl<'a> Algebra<'a> {
     }
 
     /// Follow one instruction. What has no value of its own, such as a loop, gives zero.
-    fn instruction(&mut self, id: Id) -> Option<Quotient> {
+    pub fn instruction(&mut self, id: Id) -> Option<Quotient> {
         self.steps += 1;
         if self.steps > MOST_STEPS {
             return None;
@@ -270,7 +291,10 @@ impl<'a> Algebra<'a> {
             Operand::Param(i) => {
                 let i = *i as usize;
                 let range = self.ranges.get(i).filter(|_| i < self.inputs)?;
-                let out = Quotient::of(if range.is_point() {
+                let instead = self.instead.as_ref().filter(|(which, _)| *which == i);
+                let out = Quotient::of(if let Some((_, formula)) = instead {
+                    formula.clone()?
+                } else if range.is_point() {
                     Form::number(&self.sides[i].0)
                 } else {
                     Form::variable(i)
@@ -279,6 +303,7 @@ impl<'a> Algebra<'a> {
                 Some(if whole { out.whole() } else { out })
             }
             Operand::Slot(i) => self.slots.get(*i as usize).cloned(),
+            Operand::Node(id) if self.gone.contains(id) => None,
             Operand::Node(id) => match self.environment.get(*id as usize) {
                 Some(Some(known)) => Some(known.clone()),
                 _ => self.instruction(*id),
@@ -315,7 +340,18 @@ impl<'a> Algebra<'a> {
         Some(out)
     }
 
-    fn sign(&self, form: &Form, parts: usize) -> Option<Sign> {
+    fn sign_without_squares(&self, form: &Form, parts: usize) -> Option<Sign> {
+        let (square, rest) = form.without_squares()?;
+        if square.as_number().is_some() {
+            return None;
+        }
+        Some(match self.sign_on_sides(&rest, parts)? {
+            Sign::Positive | Sign::NotNegative => Sign::NotNegative,
+            Sign::Negative | Sign::NotPositive => Sign::NotPositive,
+        })
+    }
+
+    pub fn sign(&self, form: &Form, parts: usize) -> Option<Sign> {
         let form = self.reduced(form)?;
         let range = form.enclosed(&self.ranges);
         if range.lo > 0.0 {
@@ -324,7 +360,46 @@ impl<'a> Algebra<'a> {
         if range.hi < 0.0 {
             return Some(Sign::Negative);
         }
-        sign(&form, &self.sides, parts)
+        self.sign_on_sides(&form, parts)
+    }
+
+    /// The sign from Bernstein coefficients. For a variable without an upper end the polynomial is written
+    /// around its lower one: if no coefficient of a power is negative, neither is the polynomial.
+    fn sign_on_sides(&self, form: &Form, parts: usize) -> Option<Sign> {
+        let endless = |v: &Variable| !self.ranges[*v].is_bounded();
+        let Some(which) = form.variables().into_iter().find(endless) else {
+            return sign(form, &self.sides, parts);
+        };
+        if !self.unbounded.contains(&which) {
+            return None;
+        }
+        let from = Form::number(&self.sides[which].0);
+        let moved = form.with(which, &Form::variable(which).plus(&from))?;
+        let mut found: Option<Sign> = None;
+        for (power, part) in moved.along(which).iter().enumerate() {
+            if part.is_zero() {
+                continue;
+            }
+            // At the lower end only the constant part is left, so a higher one cannot make it positive.
+            let here = self.sign_on_sides(part, parts);
+            let here = match (
+                here.or_else(|| self.sign_without_squares(part, parts))?,
+                power,
+            ) {
+                (Sign::Positive, 1..) => Sign::NotNegative,
+                (Sign::Negative, 1..) => Sign::NotPositive,
+                (s, _) => s,
+            };
+            found = Some(match (found, here) {
+                (None, s) => s,
+                (Some(Sign::Positive), Sign::Positive | Sign::NotNegative) => Sign::Positive,
+                (Some(Sign::Negative), Sign::Negative | Sign::NotPositive) => Sign::Negative,
+                (Some(Sign::NotNegative), Sign::Positive | Sign::NotNegative) => Sign::NotNegative,
+                (Some(Sign::NotPositive), Sign::Negative | Sign::NotPositive) => Sign::NotPositive,
+                _ => return None,
+            });
+        }
+        found
     }
 
     fn enclosed(&self, q: &Quotient) -> Option<Interval> {
@@ -333,7 +408,7 @@ impl<'a> Algebra<'a> {
         top.div(&bottom, Reading::Exact)
     }
 
-    fn add(&self, a: &Quotient, b: &Quotient) -> Option<Quotient> {
+    pub fn add(&self, a: &Quotient, b: &Quotient) -> Option<Quotient> {
         if a.bottom == b.bottom {
             let top = Rc::new(self.reduced(&a.top.plus(&b.top))?);
             return Some(Quotient {
@@ -378,7 +453,45 @@ impl<'a> Algebra<'a> {
         })
     }
 
-    fn neg(a: &Quotient) -> Quotient {
+    /// Forget what these instructions gave, so that they are carried out again when they are needed.
+    pub fn forget(&mut self, instructions: &[Id]) {
+        for id in instructions {
+            self.environment[*id as usize] = None;
+        }
+    }
+
+    pub fn known(&self, id: Id) -> bool {
+        self.environment[id as usize].is_some()
+    }
+
+    /// If the form is an absolute value minus a tolerance that is not negative: what it is the absolute
+    /// value of, and the tolerance. "At most zero" then follows if that is zero.
+    pub fn inside(&self, form: &Form) -> Option<(Form, Rational)> {
+        let [which] = form.variables()[..] else {
+            return None;
+        };
+        let known = self.absolute.iter().find(|(own, _)| *own == which);
+        let is = known.map(|(_, is)| is.clone())?;
+        match &form.along(which)[..] {
+            [rest, factor] if factor.as_number()? == Rational::one() => {
+                let tolerance = rest.as_number()?.neg();
+                (!tolerance.is_negative()).then_some((is, tolerance))
+            }
+            _ => None,
+        }
+    }
+
+    /// The left side minus the right side of a rule that compares.
+    pub fn gap(&mut self, rule: usize) -> Option<Quotient> {
+        let model = self.model;
+        let ConstraintKind::Cmp { lhs, rhs, .. } = &model.constraints.get(rule)?.kind else {
+            return None;
+        };
+        let (lhs, rhs) = (self.operand(lhs)?, self.operand(rhs)?);
+        self.add(&lhs, &Self::neg(&rhs))
+    }
+
+    pub fn neg(a: &Quotient) -> Quotient {
         Quotient {
             top: Rc::new(a.top.neg()),
             bottom: a.bottom.clone(),
@@ -496,7 +609,11 @@ impl<'a> Algebra<'a> {
                 return None;
             }
             let range = self.reduced(&top)?.enclosed(&self.ranges).abs();
-            let which = self.quantity(range)?;
+            let which = if range.is_bounded() {
+                self.quantity(range)?
+            } else {
+                self.unlimited(Some(&Rational::zero()))
+            };
             self.absolute.push((which, top.clone()));
             self.relations.push((which, 2, top.power(2)?));
             self.atoms.insert(("abs", top), which);
@@ -756,6 +873,10 @@ impl<'a> Algebra<'a> {
                 let low = self.binary(Binop::Max, x, lo)?;
                 self.binary(Binop::Min, &low, hi)
             }
+            (Builtin::ModPow, [a, n, m]) => {
+                let (a, n, m) = (a.as_number()?, n.as_number()?, m.as_number()?);
+                Some(Quotient::number(&a.power_modulo(&n, &m)?).whole())
+            }
             (Builtin::Atan2, [y, x]) => {
                 let both = [y, x];
                 self.known_range("atan2", &both, |f, v| f.call(Builtin::Atan2, v))
@@ -764,19 +885,17 @@ impl<'a> Algebra<'a> {
         }
     }
 
-    fn conclude(&mut self, rule: usize) -> Option<Attempt> {
+    pub fn conclude(&mut self, rule: usize) -> Option<Attempt> {
         let model = self.model;
-        let (lhs, cmp, rhs) = match &model.constraints.get(rule)?.kind {
+        let cmp = match &model.constraints.get(rule)?.kind {
             // Everything that was followed has a real value.
             ConstraintKind::Finite { value } => {
                 self.operand(value)?;
                 return Some(Attempt::Decided(true, Method::Algebra));
             }
-            ConstraintKind::Cmp { lhs, cmp, rhs, .. } => {
-                (self.operand(lhs)?, *cmp, self.operand(rhs)?)
-            }
+            ConstraintKind::Cmp { cmp, .. } => *cmp,
         };
-        let gap = self.add(&lhs, &Self::neg(&rhs))?;
+        let gap = self.gap(rule)?;
         // The divisor is positive, so the sign is that of the dividend, with each absolute value as
         // the formula and as its opposite: it is one of the two.
         let mut cases = vec![(*gap.top).clone()];
@@ -819,7 +938,7 @@ impl<'a> Algebra<'a> {
             CmpOp::EqApprox => return None,
         };
         let judge = |s: Option<Sign>| compared(op, false, s);
-        if let Some(truth) = judge(sign(form, &self.sides, PARTS_ON_THE_WAY)) {
+        if let Some(truth) = judge(self.sign_on_sides(form, PARTS_ON_THE_WAY)) {
             return Some((truth, Method::Bernstein));
         }
         // The square may be zero, so what is left says "not negative" at best.
@@ -830,7 +949,7 @@ impl<'a> Algebra<'a> {
             (false, Method::Bernstein)
         };
         let of_rest = |parts| {
-            judge(sign(&rest, &self.sides, parts).map(|s| match s {
+            judge(self.sign_on_sides(&rest, parts).map(|s| match s {
                 Sign::Positive if weaker => Sign::NotNegative,
                 Sign::Negative if weaker => Sign::NotPositive,
                 s => s,
@@ -844,7 +963,12 @@ impl<'a> Algebra<'a> {
             (Sign::NotNegative, rest.clone()),
             (Sign::NotPositive, rest.neg()),
         ] {
+            let bounded = form
+                .variables()
+                .iter()
+                .all(|v| self.ranges[*v].is_bounded());
             if let Some(truth) = judge(Some(wanted))
+                && bounded
                 && squares::never_negative(&form, &self.sides)
             {
                 return Some((truth, Method::SumOfSquares));

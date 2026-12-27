@@ -184,10 +184,17 @@ fn one(out: &mut String, model: &Model, proof: &Proof) {
     } else if let Some(part) = proof.largest_broken() {
         let _ = writeln!(out, "  {:<23} broken     {}", "", region(model, part));
     }
+    if let Some(all) = &proof.induction {
+        let _ = writeln!(
+            out,
+            "  {:<23} and for every whole number {} from {} on, by mathematical induction",
+            "", model.params[all.input].name, all.from
+        );
+    }
     let named: Vec<&str> = proof
         .methods
         .iter()
-        .filter(|m| **m > Method::MeanValue)
+        .filter(|m| **m > Method::MeanValue && **m != Method::Induction)
         .map(|m| m.name())
         .collect();
     if !named.is_empty() {
@@ -288,6 +295,15 @@ fn json(loaded: &Loaded, proofs: &[Proof]) -> Json {
             (
                 "assumes_library_accuracy",
                 Json::Bool(proof.assumed_library),
+            ),
+            (
+                "for_every_whole_number",
+                proof.induction.as_ref().map_or(Json::Null, |all| {
+                    Json::object(vec![
+                        ("input", Json::text(&model.params[all.input].name)),
+                        ("from", Json::Num(all.from)),
+                    ])
+                }),
             ),
             (
                 "methods",

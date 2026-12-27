@@ -9,6 +9,11 @@ those are read later, possibly by another build.
 
 ### Changed behaviour you can see
 
+- **Proofs for every n, however large** (#240). `aporia prove` tries mathematical induction over a loop that runs `n` times:
+  Gauss's sum, Nicomachus' theorem, Cassini's identity and Bernoulli's inequality are proven for all whole numbers and not
+  only for those of the domain. Whole numbers of any size are calculated exactly in the real-number reading, and the new
+  function `mod_pow(a, n, m)` is modular exponentiation: Fermat's little theorem is checked for a prime of 40 digits.
+- **Seven more laws** in the [catalogue](documentation/domains.md): 99 in all.
 - **A long whole number is an error and no other number** (#260). `100000000000000000000` in a model was silently read as
   9223372036854775807, and `9007199254740993` as its neighbour. The message says how to write it.
 - **Inequalities whose two sides meet are proven** (#236). Bernoulli's, Young's and Samuelson's inequality, the entropy of a

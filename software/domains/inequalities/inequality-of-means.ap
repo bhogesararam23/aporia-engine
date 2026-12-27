@@ -1,0 +1,7 @@
+model inequality_of_means "The inequality of the arithmetic and the geometric mean: x³ + y³ + z³ is at least 3xyz" {
+  input x in [0, 2]
+  input y in [0, 3]
+  input z in [0, 5]
+  let gap = x ^ 3 + y ^ 3 + z ^ 3 - 3 * x * y * z
+  require gap >= 0
+}

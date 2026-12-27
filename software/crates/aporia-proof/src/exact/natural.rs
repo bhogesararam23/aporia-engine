@@ -242,6 +242,20 @@ impl Natural {
         out
     }
 
+    /// `self^exponent mod modulus`, by repeated squaring, so that a 40-digit exponent takes about 130
+    /// squarings and no number ever has more digits than the square of the modulus.
+    pub fn power_modulo(&self, exponent: &Self, modulus: &Self) -> Self {
+        let mut out = Self::one().divided_by(modulus).1;
+        let mut square = self.divided_by(modulus).1;
+        for bit in 0..exponent.bits() {
+            if exponent.0[bit / BITS] >> (bit % BITS) & 1 == 1 {
+                out = out.mul(&square).divided_by(modulus).1;
+            }
+            square = square.mul(&square).divided_by(modulus).1;
+        }
+        out
+    }
+
     /// Read a number written in decimal digits.
     #[cfg(test)]
     fn parse(text: &str) -> Option<Self> {
@@ -335,5 +349,17 @@ mod tests {
         assert_eq!(n("462").common_divisor(&n("1071")), n("21"));
         assert_eq!(n("12").shifted_left(70).shifted_right(71), n("6"));
         assert_eq!(n("12").shifted_left(70).trailing_zeros(), 72);
+    }
+
+    #[test]
+    fn a_power_in_a_remainder_class() {
+        // 2^127 - 1 is prime (Lucas, 1876), and 2^128 + 1 is not (its factor is 59649589127497217).
+        let mersenne = n("2").power(127).sub(&Natural::one());
+        let less = mersenne.sub(&Natural::one());
+        assert!(n("3").power_modulo(&less, &mersenne).is_one());
+        let fermat = n("2").power(128).add(&Natural::one());
+        let less = fermat.sub(&Natural::one());
+        assert!(!n("3").power_modulo(&less, &fermat).is_one());
+        assert!(fermat.divided_by(&n("59649589127497217")).1.is_zero());
     }
 }
