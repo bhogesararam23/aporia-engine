@@ -38,8 +38,7 @@ theorem Times.known_sound {box : List Iv} {v : ℕ → ℝ} (hv : Inside box v) 
         simp only [Option.some.injEq] at h
         have hs := one_pos
         have k := (e.bound_sound hv ha).2
-        rw [← h1] at k
-        have eq : e.eval v * one = a.lo := le_antisymm k.2 k.1
+        have eq : e.eval v * one = a.lo := le_antisymm (by rw [h1]; exact k.2) k.1
         have hq : a.lo / one * one = a.lo := Int.ediv_mul_cancel (Int.dvd_of_emod_eq_zero h3)
         have hn : (0 : ℤ) ≤ a.lo / one := Int.ediv_nonneg h2 one_pos'.le
         have hw : e.eval v = ((a.lo / one : ℤ) : ℝ) := by
@@ -121,13 +120,13 @@ theorem run_sound (s : Step) :
     rw [List.getElem?_set] at hc
     by_cases hij : i = j
     · subst hij
-      simp only [if_true] at hc
+      simp only [ite_true] at hc
       split at hc
       · simp only [Option.some.injEq] at hc
         subst hc
         simpa [exec] using k.2
       · cases hc
-    · rw [if_neg hij] at hc
+    · rw [ite_eq_right hij] at hc
       simpa [exec, Ne.symm hij] using hv j c hc
   | seq p q ihp ihq =>
     intro box b v hv h
