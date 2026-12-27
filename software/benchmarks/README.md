@@ -33,13 +33,13 @@ rates), requires the arm to be named rather than guessed, and writes the protoco
 results document. A protocol file with no `primary_metric` is refused outright: without a written
 decider it is a plan, not a pre-registration.
 
-`protocols/e1-geometry.json` is E1.1/E1.2/E1.3 — whether E2's finding that one channel suffices
+`protocols/e1-geometry.json` is the geometry experiment — whether the channel ablation's finding that one channel suffices
 transfers to corpus entries whose geometry does not match the atlas's axis-aligned partition. It was
 committed on 2026-10-08, and the entries its `entries` list names did not exist when it was written
-and are authored against it, not the other way round. Its arms, budgets, seeds and rates are E2's,
+and are authored against it, not the other way round. Its arms, budgets, seeds and rates are the channel ablation's,
 unchanged on purpose: the only variable is the shape of the truth.
 
-`protocols/e1-3b-trust-resolution.json` is E1.3b — whether a truth-blind tightening of the trust rule
+`protocols/e1-3b-trust-resolution.json` is the trust-rule experiment — whether a truth-blind tightening of the trust rule
 stops `TRUSTED` covering a violated region, and what that costs in UNKNOWN area and in localisation. Its
 schema is `aporia.protocol/draft-1`, deliberately, and its `entries.run` is empty: the rule variants the
 arms name need an instrument dimension that does not exist yet, and the resolvable corpus the metric
@@ -50,10 +50,10 @@ protocol with its eight arms and its frozen plan intact. A freeze that could be 
 that can be quietly amended by the first run; this one becomes runnable only in a commit that fills the
 list, and that commit is not allowed to contain a measurement.
 
-`protocols/e1-4-resolution-demand.json` is E1.4 — whether the fault is the *scale* at which certification is
+`protocols/e1-4-resolution-demand.json` is the certification-scale experiment — whether the fault is the *scale* at which certification is
 granted rather than the requirements a quiet leaf meets, and whether a fourth label carries information UNKNOWN
 does not. It is the first `aporia.protocol/3`, which is what its schema number is for: a /3 file must register
-its control entries inside `entries.run` (E1.3b's freeze named none, so its fourth quantity was unmeasurable and
+its control entries inside `entries.run` (the trust-rule experiment's freeze named none, so its fourth quantity was unmeasurable and
 this one is not), must state the certification bar it measures against, must keep every result-affecting rule out
 of the plan's shape so the identity covers it, and must give its primary metric a denominator and an aggregation
 rather than a name. That schema is also why this file could be committed before `granular/fit_band` existed: the
@@ -62,17 +62,17 @@ above describes `e1-3b-trust-resolution.json` as it was at its freeze — its sc
 filled in `d89142b`, and eight arms were measured under digest `ea5b9d7140131dc9`, so the file now cited as
 unreadable is the one `results/README.md` reports.
 
-`protocols/e1-5-spatial-uncertainty-cost.json` is E1.5 — whether unsupported regional certification is a
+`protocols/e1-5-spatial-uncertainty-cost.json` is the spatial-uncertainty experiment — whether unsupported regional certification is a
 phenomenon of spatial scale at all, and if so whether the scale that matters is a leaf's size or the density
 of evidence inside it. It is the first `aporia.protocol/4`, and the one thing that schema adds is a frozen
-`pilot`: E1.4's stopping rule described a pilot of one entry and two budgets, its runner refuses every flag
+`pilot`: the certification-scale experiment's stopping rule described a pilot of one entry and two budgets, its runner refuses every flag
 that shapes a measurement beside `--plan`, and so the pilot had no way to be smaller than the experiment and
 ran it whole. A `/4` file states the scope and `--pilot` reads it from the file, which can only narrow the
 plan in the four dimensions the plan already declares. Its primary metric divides by the entry's own declared
 region rather than by the domain, because the survey in `analysis/e1-5-region-column-survey.json` measured
 the whole certified over-claim of the committed corpus at 0.000171 of a domain whose regions cover 0.1609 of
 it; its two cost rules are a break-even exchange rate and a withdrawal bound rather than the absolute area
-ceiling E1.4 had; and its ten outcomes include the one E1.4's seven left unwritten — an arm that cuts the
+ceiling the certification-scale experiment had; and its ten outcomes include the one the certification-scale experiment's seven left unwritten — an arm that cuts the
 metric to zero, holds every other guard and pays more in blindness than it removes. It was committed naming
 four entries that did not exist yet; they are authored now, and `tests/e15_protocol.rs` checks that every
 name the freeze carries is answered by the corpus and classified the way the freeze claims it is.

@@ -94,7 +94,7 @@ calibrated signals rather than as error analysis. Second: Monniaux is the primar
 [already documented here](portability.md): a run's bit pattern is not promised to reproduce across
 compilers and platforms, so APORIA's replay is scoped to a pinned toolchain and says so. Zou et al. is
 the published objection to APORIA's Differential channel, and the channel stood or fell on being
-*one calibrated signal among five*, not on being an oracle. **E2 has now measured what that standing
+*one calibrated signal among five*, not on being an oracle. **The channel ablation has now measured what that standing
 is worth on this corpus, and it is small:** a Differential-only arm localises nothing anywhere, and
 removing the channel costs one outcome in the whole experiment — one detection on
 `electromagnetics/rlc_resonance` seed 3, which also requires Numerical to survive, so the two
@@ -145,14 +145,14 @@ intermediate representation rather than re-running the tool that produced it.
 ## What APORIA can say about itself, given the above
 
 Not "novel", "first", or "unique". What survives is specific and mostly about the artefact; the
-evidence model is now measured as well, and E2 narrowed what can be said about it:
+evidence model is now measured as well, and the channel ablation narrowed what can be said about it:
 
 - A single instrument in which **five heterogeneous signal kinds** — a declared rule with exact SI
   dimension checking, precision disagreement, disagreement with an independent double-double
   evaluator, metamorphic relations, and probe-measured local sensitivity — are treated as one
   calibrated score whose correlation is estimated from the same run, and that score is what the search
   optimises. Each signal exists elsewhere; among the systems checked here, no single one of them is
-  the report's whole measure of distrust — a description of the instrument, and after E2 not a claim
+  the report's whole measure of distrust — a description of the instrument, and after the channel ablation not a claim
   that all five earn their cost: on this corpus four of them do not change what is localised.
 - **Every labelled region carries its own proof**: the observations its evidence names, the archived
   A-IR, and a replay that distinguishes "the archive was edited" from "the numbers moved".
@@ -178,7 +178,7 @@ evidence model is now measured as well, and E2 narrowed what can be said about i
 - That bit-exact replay holds across platforms.
 - That the search beats random or stratified sampling in general. It beats them on one measured entry
   out of 21, and that is recorded as one entry.
-- That the five evidence channels are each load-bearing. E2 removed them one at a time at equal charged
+- That the five evidence channels are each load-bearing. The channel ablation removed them one at a time at equal charged
   cost: four of the five change no localisation anywhere on this corpus, and an arm kept to the Physical
   channel alone reproduces every localisation the full instrument reaches, at the same budget, with the
   same boundary tolerance. What the other four demonstrably buy is one detection event, jointly, on one

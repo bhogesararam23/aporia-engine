@@ -354,7 +354,7 @@ counts exist so that three situations which read identically as "zero" stay thre
 channel that never ran, one that ran and had nothing to say, and one that was silenced *after* it had
 something to say. They are derived from the campaign's own records rather than from the requested
 mask — a census computed from the mask could not distinguish the third case from the second, and the
-difference is what E2's nulls are interpreted against. `aporia bench explain` prints the same table.
+difference is what the channel ablation's nulls are interpreted against. `aporia bench explain` prints the same table.
 
 One asymmetry to read deliberately: `findings` counts *findings that carry the channel*, not readings,
 and a relational reading names every observation it compared — so one Behavioral reading about one

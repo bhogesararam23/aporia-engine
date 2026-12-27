@@ -4,6 +4,19 @@ This directory holds the output of `aporia-bench run`, and this file explains wh
 including where they say the method does not work, and where an earlier version of this file said
 something the data does not support.
 
+The files, the protocols and parts of the text below use short codes. They are frozen, because the codes are part of what
+was registered before the runs. Elsewhere in the documentation the experiments have names:
+
+| name | code | protocol |
+|---|---|---|
+| the baseline comparison | E1 | before protocols were files |
+| the channel ablation | E2 | before protocols were files |
+| the geometry experiment | E1.1, E1.2, E1.3 | `e1-geometry` |
+| the trust-rule experiment | E1.3b | `e1-3b-trust-resolution` |
+| the certification-scale experiment | E1.4 | `e1-4-resolution-demand` |
+| the spatial-uncertainty experiment | E1.5 | `e1-5-spatial-uncertainty-cost` |
+| the evidence hypothesis, the artefact hypothesis | H1, H2 | |
+
 Every `results-*.json` in this directory is listed in the table below, and
 `cargo test --release -p aporia-bench --test results_index` fails when a file is missing from it or a
 row names a file that is not here. The E1 ladder below is retained as the strategy comparison, E2 as the

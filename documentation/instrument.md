@@ -203,8 +203,7 @@ model euler_decay "explicit Euler on exponential decay, one free step size" {
 }
 ```
 
-That is `software/benchmarks/ode/euler_decay/model.ap`, one of the twenty-one corpus entries E2 swept —
-the measurements above come from those twenty-one and from fifteen of the thirty-five that E1.x names —
+That is `software/benchmarks/ode/euler_decay/model.ap`, one of the entries of the benchmark corpus,
 so the syntax shown is the syntax that runs.
 
 Inputs carry units and declared domains, `state` and `advance` are integration, `watch` produces a
@@ -290,68 +289,37 @@ binary64. A number written in the model means the binary64 number nearest to it,
   and the right sign, and says so under every result that uses it.
 - A model whose values come from a program, or are in binary32, is not followed.
 - The proof depends on this code being right. It is tested by running the programs at points of the proven boxes: the
-  whole corpus, every operation, and hundreds of programs made at random. No proof assistant has checked it. That is
-  [on the roadmap](roadmap.md).
+  whole corpus, every operation, and hundreds of programs made at random. No proof assistant has checked it. Lean as the
+  judge is the [second milestone](roadmap.md#2-lean-as-the-judge).
 
 ## The research question
 
-Stated as a hypothesis to be measured, not a claim. It was rewritten on 2026-10-06 after a prior-work
-pass ([`documentation/prior-work.md`](prior-work.md)), which found that the question this
-README used to ask — whether a multi-evidence search localises distrust regions with fewer executions
-than simpler exploration — is already the published objective of the excursion-set and
-active-learning-reliability literature (AK-MCS; Azzimonti et al.; Raghavan & Johansson). Against that
-literature, comparing against random and stratified sampling measures a strawman. Two sharper
-questions replace it:
+Whether an adaptive search finds distrusted regions with fewer executions than simple exploration is an old question
+with a literature of its own (AK-MCS, excursion sets; see [prior work](prior-work.md)), and comparing with random points
+alone would be a strawman. So two other questions were asked, and written down before anything was measured:
 
-> **H1 — evidence.** Does fusing five heterogeneous signals with correlation-aware, run-fitted
-> calibration localise regions that no strict subset of them localises at the same budget?
+> **The evidence hypothesis.** Five different signals, calibrated on the run and discounted where they are correlated,
+> localise regions that no smaller set of them localises at the same budget.
 >
-> **H2 — artefact.** Does an atlas whose every region carries re-executable provenance change what a
-> downstream reader can *do* with a result — verify it, compare two runs, dispute a label — compared
-> with a score or a region list without provenance?
+> **The artefact hypothesis.** A map whose every region can be executed again changes what a reader can *do* with a
+> result: verify it, compare two runs, dispute a label.
 
-H1 is answerable with the ablation the harness supports (`aporia bench run --ablate …`, which drops
-a channel's *readings* while charging its evaluations, so the arms cost the same). H2 is a claim about
-this repository's own behaviour, checked by the replay, report and compare tests — and the honest risk
-is that H2 is engineering rather than research.
+| experiment | what was compared | what came out |
+|---|---|---|
+| **The baseline comparison** | the adaptive search with random points, stratified points and a level-set search, on 21 entries | not better than the level-set search: both reach 13 of 18 entries, and 15 of 18 are ties |
+| **The channel ablation** | the five signals with each one removed and each one alone, 11 arms | the rules a model declares do all of the localising: alone they find the same 59 cases as all five together. On one entry two other signals add a detection |
+| **The geometry experiment** | the same 11 arms where the true regions are diagonal, curved or discrete | the same answer; 17 of 45 cases could not be decided, because the regions are narrower than the map can draw |
+| **The trust-rule experiment** | eight stricter rules for the label `trusted` | none makes it safer at an acceptable price |
+| **The certification-scale experiment** | a leaf has to be small before it may be trusted | a third of the false labels is left, and 29 points more of the domain are unknown, which is more than was allowed |
+| **The spatial-uncertainty experiment** | where the false labels are, and what removing them costs | they can be located now; removing them costs over 200 times as much area as it corrects |
 
-H1 has now been measured in E2 across 11 ablation arms and is **partially supported on this corpus**;
-the measured answer to the older search-advantage question is **a negative** (E1), both detailed in
-[`software/benchmarks/results/README.md`](../software/benchmarks/results/README.md). E2's substance, in one
-line: removing Physical costs 39 of the 59 localisations the instrument reaches, but a **Physical-only
-arm matches the full five-channel instrument on every one of those 59, at the same charged cost** — so
-fusion did not localise anything no subset could. What it did buy is narrower and is recorded as such:
-on one entry (`rlc_resonance`) a detection that survives removing Physical and dies when either
-Numerical or Differential is removed, and that a Physical-only arm never achieves — real, joint, and
-about detection rather than the localisation the hypothesis named. In short: the
-three-arm ladder localises `electromagnetics/rlc_resonance`, a band 0.088% of the domain, where neither
-random nor stratified localises anything at any budget, and loses on two entries where plain coverage is
-the right tool — one entry wide. The comparison that could have changed that verdict has now been run.
-A fourth arm, `levelset` — a budgeted single-threshold bracket search in the shape the excursion-set
-literature uses, needing none of the evidence instrument — reaches as many entries as the five-channel
-search (13 of 18) and resolves more of them across seeds, and the two arms tie or fail together on 15 of
-18 entries. By the criterion fixed before the run, **the search is not separated from the baseline**, and
-by the criterion fixed before E2, **the five-channel evidence model is not separated from its Physical
-channel alone on localisation, on this corpus**. That result has since been re-measured where the corpus
-stops matching the atlas: **E1.1/E1.2/E1.3** ran the same eleven arms, ladder, rates and seeds over a
-diagonal half-plane, four curved regions and three discrete-choice entries, and the difference set the
-pre-registration decided on is empty again — of the 45 (entry, seed) pairs it names, the full instrument
-localises 28 and a Physical-only arm localises those same 28 at the same budgets. So the axis-aligned
-shape of E2's corpus is not what made Physical look dominant. That answer is family-wise, and the
-families differ: the 13 geometry pairs and the 15 discrete pairs were exercised and Physical matched,
-while the 10 edge pairs settled nothing at all, because no leaf the atlas is permitted to build can be
-half inside a region that thin. The same run found a limitation that
-belongs to the instrument rather than to the channels: three of the nine new region-bearing entries are
-localised by no arm at all, one of them detected by no arm at any budget, and the frozen safety
-condition on `TRUSTED` covering a truly-failing edge region **failed as written** — recorded as a failure
-rather than re-worded. What this repository can therefore defend is the
-artefact — a map whose every region carries re-executable provenance, plus the measurement machinery
-that produced these negatives — and not a demonstrated superiority of either its search or its
-evidence fusion; whether the artefact counts as research (H2) is still open. Numbers
-are recorded only from runs that actually happened, and `TRUSTED` never means *proven correct* — it means
-no current evidence of a problem under the tested assumptions and evidence model, where *which channels
-were allowed to speak* is recorded per row and, as E2 measured, a label can be won by silencing the
-channel that was withholding it.
+So **the evidence hypothesis** is recorded as *partially supported* for that one detection, and not for what it named, which is
+localising. No superiority of the search is claimed. What can be defended is the artefact and the machinery that produced these negatives; whether it counts
+as research is open. `Trusted` never means *proven correct*. It means that the signals this run was allowed to consult saw no
+problem. For a proof there is [`aporia prove`](#proofs-instead-of-samples).
+
+The numbers, the reasoning and the corrections are in the [results](../software/benchmarks/results/README.md), where each
+experiment also has the short code its frozen files carry.
 
 ## Status
 
@@ -377,11 +345,8 @@ advantage over compiler output; one was measured (`software/microbenchmarks/asm-
 so none is written; a CUDA backend, which cannot be compiled or
 measured on the machine this was built on because it has no NVIDIA device — stated rather than hidden,
 and the design is deferred with its trigger recorded; and Julia reference implementations.
-The evidence ablation that H1 asks for has now been run (E2, across 11 arms, showing Physical is
-essential while fusion does not improve on Physical alone on this corpus). The search comparison
-against an adaptive-learning baseline has also been run: `levelset` is implemented, measured across the
-corpus, and the result is that the multi-evidence search is not separated from it on this corpus (E1,
-above). The prior-work pass has been done and is written up in
+The comparisons above have been run, and neither the search nor the combination of signals was shown to be
+better than the simpler thing beside it. The prior-work pass has been done and is written up in
 [`documentation/prior-work.md`](prior-work.md); it narrowed the question rather than
 answering it.
 
