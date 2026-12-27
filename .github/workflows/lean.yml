@@ -18,6 +18,10 @@ on:
         description: A Lean text to compile, which may import Aporia and Mathlib
         required: false
         type: string
+      kernels:
+        description: Have every kernel that comes with Lean check the proofs, and not only Lean's own
+        required: false
+        type: boolean
 
 permissions:
   contents: read
@@ -60,6 +64,29 @@ jobs:
         run: |
           printf '%s\n' "$TEXT" > Try.lean
           lake env lean Try.lean
+
+  # Lean brings checkers of its proofs that were written by other people. This exports the proofs and has all of them
+  # look, without the network and in a sandbox. It is started by hand, because it takes long.
+  kernels:
+    name: every kernel accepts the proofs
+    if: github.event_name == 'workflow_dispatch' && inputs.kernels
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v7
+      - uses: leanprover/lean-action@v1
+        with:
+          auto-config: false
+          use-mathlib-cache: false
+          use-github-cache: false
+          lake-package-directory: software/lean
+      - name: the sandbox that lake check needs
+        run: |
+          sudo apt-get update -q && sudo apt-get install -y -q bubblewrap time
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+      - run: lake exe cache get
+      - run: lake build Aporia Proofs Laws
+      - run: free -g; df -h .; /usr/bin/time -v lake check --paranoid
 
   # The agent's tool that asks Lean what a proof rests on, with the real Lean in the box.
   agent:

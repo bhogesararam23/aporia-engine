@@ -11,7 +11,9 @@
 //! disagreement measured at them is an understatement, which the report must not present as a bound.
 
 use crate::dd::Dd;
-use aporia_ir::{Binop, BlockId, Builtin, Id, InstrKind, Lit, Model, NumType, Operand, Unop};
+use aporia_ir::{
+    Binop, BlockId, Builtin, Guard, Id, InstrKind, Lit, Model, NumType, Operand, Unop,
+};
 
 /// What happened while evaluating a model in reference precision.
 #[derive(Clone, Debug)]
@@ -47,6 +49,7 @@ pub fn evaluate(model: &Model, x: &[f64], max_steps: u64) -> Reference {
         budget_exceeded: false,
         non_finite: false,
         max_steps,
+        guards: model.guards(),
     };
     e.init_slots();
     e.block(0);
@@ -73,6 +76,8 @@ struct Evaluator<'a> {
     max_steps: u64,
     budget_exceeded: bool,
     non_finite: bool,
+    /// See [`Model::guards`].
+    guards: Vec<Option<Guard>>,
 }
 
 impl Evaluator<'_> {
@@ -159,13 +164,29 @@ impl Evaluator<'_> {
                 self.call(*builtin, &vals)
             }
         };
-        if !v.is_finite() {
+        if !v.is_finite() && self.counts(id) {
             self.non_finite = true;
         }
         self.env[id as usize] = v;
         if (id as usize) < self.visited.len() {
             self.visited[id as usize] = true;
         }
+    }
+
+    /// Is the instruction used for these inputs, or in a side of `if` that is not taken?
+    fn counts(&mut self, mut id: Id) -> bool {
+        while let Some(Some(guard)) = self.guards.get(id as usize).copied() {
+            let InstrKind::Call { args, .. } = &self.model.instrs[guard.choice as usize].kind
+            else {
+                return true;
+            };
+            let condition = args[0];
+            if (self.operand(&condition).to_f64() != 0.0) != guard.when {
+                return false;
+            }
+            id = guard.choice;
+        }
+        true
     }
 
     /// `self` is unused here, and the method shape is kept anyway so every operation in this
@@ -289,6 +310,8 @@ impl Evaluator<'_> {
                 Dd::from_f64(v)
             }
             Builtin::Lerp => args[0].add(args[1].sub(args[0]).mul(args[2])),
+            Builtin::Select if f[0] == 0.0 => args[2],
+            Builtin::Select => args[1],
             Builtin::ModPow => Dd::from_f64(modular_power(f[0], f[1], f[2])),
         }
     }

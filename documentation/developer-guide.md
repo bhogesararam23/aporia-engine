@@ -70,6 +70,10 @@ The crates:
                     a reference evaluator that shares no arithmetic with the runtime
   aporia-proof      interval arithmetic and branch and bound: does a rule hold for every input; its own
                     arithmetic and elementary functions, nothing shared with the runtime
+  aporia-kernel     the four operations that are rounded outward, and sums of products of intervals in assembly
+                    for x86-64 and AArch64 with the processor's own rounding; a reference in Rust gives the same
+                    bits. Allowed `unsafe`, because a block of assembly has to be called
+  (verification/)   those four operations in C, proven by CBMC and tried on every pair of a small format
   (checker/)        a second program that checks the proofs, in Python, without any of this code
   (lean/)           the same in Lean: a proven checker, the laws as theorems, and proofs by hand
   aporia-properties probes, constraints, divergence, declared relations, inferred patterns,
@@ -98,8 +102,8 @@ The crates:
                     degraded or refused, and the view fails closed where it cannot be built
   aporia-hardening  the platform calls the sandbox needs that have no safe wrapper: on Linux a seccomp
                     system-call filter (denylist, and a measured allowlist) and a Landlock ruleset, on
-                    Unix closing inherited descriptors, on Windows an AppContainer profile with per-path access grants and a job object. The one crate in the
-                    workspace allowed `unsafe` (each use has a safety argument), and it depends only on
+                    Unix closing inherited descriptors, on Windows an AppContainer profile with per-path access grants and a job object. It is allowed
+                    `unsafe` (each use has a safety argument), and it depends only on
                     `libc` and `windows-sys`; the rest of the workspace still forbids it
   aporia-agent      the application layer: the engine of `aporia agent`, its tools, scopes and approvals,
                     plan validation and evidence grounding, the provider boundary (scripted, HTTP,
@@ -201,8 +205,8 @@ which is why `scripts/test.sh` re-links rather than merely sleeping. None of tha
 machine-specific scaffolding around a machine-specific policy, and the portable gates are the four
 commands above.
 
-Lints live in `software/Cargo.toml` under `[workspace.lints]`: `unsafe_code = "forbid"` (with one exception: `aporia-hardening`, the Linux seccomp and Landlock crate, does
-not inherit the workspace table because a forbid cannot be relaxed per crate; it denies
+Lints live in `software/Cargo.toml` under `[workspace.lints]`: `unsafe_code = "forbid"` (with two exceptions: `aporia-hardening`, the Linux seccomp and Landlock crate, and `aporia-kernel`, which
+calls assembly, do not inherit the workspace table because a forbid cannot be relaxed per crate; they deny
 `unsafe_op_in_unsafe_fn` and `clippy::undocumented_unsafe_blocks` instead, so every `unsafe` block carries a
 safety argument), clippy
 `all` + `pedantic` at warn, with a short list of rules allowed, each with its reason beside it in that file:

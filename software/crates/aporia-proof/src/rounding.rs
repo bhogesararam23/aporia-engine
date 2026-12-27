@@ -12,7 +12,7 @@
 
 use crate::gradient::{self, Gradient};
 use crate::interval::{Interval, LIBRARY_ULPS, Reading::Exact};
-use crate::value::{Arithmetic, Defined, Value};
+use crate::value::{Arithmetic, Defined, Value, truth_of};
 use aporia_ir::{Binop, Builtin, Unop};
 
 /// More terms than this are added up, the smallest ones first.
@@ -321,6 +321,18 @@ impl Rounding {
         let computed = self.machine.call(builtin, &values);
         if builtin == Builtin::ModPow {
             return Self::step(computed, real);
+        }
+        if let (Builtin::Select, [condition, a, b]) = (builtin, args) {
+            // The machine and the real numbers have to take the same side.
+            let machine = truth_of(condition.1.value);
+            return match (truth_of(*condition.0), machine) {
+                (Some(true), Some(true)) => a.1.clone(),
+                (Some(false), Some(false)) => b.1.clone(),
+                _ => Rounded {
+                    value: computed,
+                    error: None,
+                },
+            };
         }
         if let (Builtin::Clamp, [x, lo, hi]) = (builtin, args) {
             let mut exact = Arithmetic::new(Exact);

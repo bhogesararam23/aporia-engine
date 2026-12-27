@@ -409,6 +409,8 @@ fn what_is_planned_is_in_its_milestone_on_the_roadmap() {
     for (milestone, issues) in features.chain(ideas.map(|(at, issue)| (at, vec![issue]))) {
         let start = roadmap
             .find(&format!("\n## {milestone}. "))
+            // The finished ones are one level down, under the ground that is there.
+            .or_else(|| roadmap.find(&format!("\n### {milestone}. ")))
             .unwrap_or_else(|| panic!("the roadmap has no milestone {milestone}"));
         let rest = &roadmap[start + 1..];
         let section = &rest[..rest.find("\n## ").unwrap_or(rest.len())];

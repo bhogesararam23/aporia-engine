@@ -1,0 +1,5 @@
+model wien_displacement "Wien's displacement law: a star below 3864 K shines brightest in light that no eye sees" {
+  input temperature : K in [2000, 10000]
+  let brightest = 2897.771955e-6 m*K / temperature
+  require brightest <= 750 nm
+}

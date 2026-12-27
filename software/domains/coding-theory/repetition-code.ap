@@ -1,0 +1,6 @@
+model repetition_code "The repetition code: sending a bit three times and taking the majority helps exactly while fewer than half of the bits are flipped" {
+  input flipped in [0, 1]
+  let wrong = 3 * flipped^2 * (1 - flipped) + flipped^3
+  let gain = flipped - wrong
+  require gain >= 0
+}

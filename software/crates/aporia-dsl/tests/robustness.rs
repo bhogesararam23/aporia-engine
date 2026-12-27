@@ -161,7 +161,7 @@ fn the_front_end_answers_every_mangled_input_without_panicking() {
             let src = Source::new("fuzz.ap", input.clone());
             let mut d = Diagnostics::new();
             if let Some(ast) = lex(&src, &mut d).and_then(|t| parse(&t, &mut d)) {
-                let _ = aporia_dsl::lower::lower(&ast);
+                let _ = aporia_dsl::lower::lower(ast);
             }
         }));
         if r.is_err() {

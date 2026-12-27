@@ -1,0 +1,7 @@
+model dry_adiabatic_lapse "The dry adiabatic lapse rate: dry air that rises from 20 °C at the ground reaches the freezing point after 2050 m" {
+  input height : km in [0, 4]
+  const gravity = 9.80665 m/s^2
+  const heat = 1005 J/(kg*K)
+  let temperature = 293.15 K - (height to m) * gravity / heat
+  require temperature >= 273.15 K
+}

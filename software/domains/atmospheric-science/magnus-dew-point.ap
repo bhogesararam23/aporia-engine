@@ -1,0 +1,7 @@
+model magnus_dew_point "The Magnus formula and the dew point: air of 20 °C that is half full of vapour gives dew on anything colder than 9.3 °C" {
+  input temperature in [0, 20]
+  fn saturated(t) = 611.2 Pa * exp(17.62 * t / (243.12 + t))
+  let vapour = saturated(20) / 2
+  let room = saturated(temperature)
+  require room <= vapour
+}

@@ -140,6 +140,21 @@ impl Trial<'_> {
                 self.pay(2 * u64::from(*n));
                 power(self.bound(a, region)?, *n)
             }
+            Term::Of(name @ ("ifle" | "iflt"), parts) => {
+                let (a, b) = (
+                    self.bound(&parts[0], region)?,
+                    self.bound(&parts[1], region)?,
+                );
+                let strict = *name == "iflt";
+                if a.hi < b.lo || (!strict && a.hi <= b.lo) {
+                    self.bound(&parts[2], region)?
+                } else if b.hi < a.lo || (strict && b.hi <= a.lo) {
+                    self.bound(&parts[3], region)?
+                } else {
+                    self.bound(&parts[2], region)?
+                        .hull(&self.bound(&parts[3], region)?)
+                }
+            }
             Term::Of(name, parts) => {
                 let a = self.bound(&parts[0], region)?;
                 let b = match parts.get(1) {
@@ -236,7 +251,7 @@ impl Trial<'_> {
                         None
                     };
                 }
-                if ["rem", "rpow", "round", "min", "max"].contains(name) {
+                if ["rem", "rpow", "round", "min", "max", "ifle", "iflt"].contains(name) {
                     return None;
                 }
                 let da = self.slope(a, i, region)?;

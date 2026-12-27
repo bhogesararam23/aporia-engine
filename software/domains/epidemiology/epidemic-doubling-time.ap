@@ -1,0 +1,5 @@
+model epidemic_doubling_time "The doubling time of an epidemic: cases that grow by a rate of at least 9.9% a day double within a week" {
+  input rate : 1/day in [0.01, 0.3]
+  let time = ln(2) / rate
+  require time <= 7 day
+}

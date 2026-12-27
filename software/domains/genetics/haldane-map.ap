@@ -1,0 +1,5 @@
+model haldane_map "Haldane's map function: two genes on one chromosome are separated in fewer than half of the offspring, however far apart they are" {
+  input distance in [0, 5]
+  let separated = (1 - exp(-2 * distance)) / 2
+  require separated < 0.5
+}

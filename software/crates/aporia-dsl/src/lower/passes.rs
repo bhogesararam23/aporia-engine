@@ -1,11 +1,12 @@
 //! The binder's plumbing (errors, emission, lookup) and its two passes over a model.
 
+use super::nearest;
 use super::{Binder, Bound};
 use crate::ast::{AstModel, Member};
 use crate::builtins;
 use crate::span::{Diagnostic, Span};
 use crate::units::Unit;
-use aporia_ir::{Instr, InstrKind, Lit, NumType, Operand, Ty, Unop};
+use aporia_ir::{ConstraintKind, Instr, InstrKind, Lit, NumType, Operand, Ty, Unop};
 
 impl Binder {
     pub(super) fn error(&mut self, message: impl Into<String>, span: Span) {
@@ -16,9 +17,23 @@ impl Binder {
         self.diag.push(Diagnostic::warning(message, span));
     }
 
+    /// A name nobody declared, or one whose declaration was refused: about that one enough was said.
+    pub(super) fn unknown_name(&mut self, name: &str, span: Span) {
+        if self.refused.contains(name) {
+            return;
+        }
+        let mut names: Vec<&str> = self.scope.keys().map(String::as_str).collect();
+        names.extend(builtins::NAMED_CONSTANTS.iter().map(|c| c.0));
+        names.extend(builtins::PHYSICAL_CONSTANTS.iter().map(|c| c.0));
+        let mut found = Diagnostic::error(format!("`{name}` is not defined here"), span);
+        found.help = nearest(name, names).map(|near| format!("did you mean `{near}`?"));
+        self.diag.push(found);
+    }
+
     pub(super) fn emit(&mut self, ty: Ty, kind: InstrKind) -> Operand {
         let id = self.m.instrs.len() as u32;
         self.m.instrs.push(Instr { ty, kind });
+        self.places.push(self.here);
         self.m.blocks[self.block as usize].instrs.push(id);
         Operand::Node(id)
     }
@@ -68,6 +83,9 @@ impl Binder {
                 Member::Output(d) => self.output(d),
                 _ => {}
             }
+            if let Some(name) = member.declares() {
+                self.note_refused(name);
+            }
         }
         // A model either computes its outputs or declares them external. Both at once is refused,
         // and the reason is a lie waiting to happen: the analysis path executes a model as a whole,
@@ -115,13 +133,37 @@ impl Binder {
                 Member::Input(_) | Member::State(_) | Member::Output(_) => {}
                 other => self.statement(other),
             }
+            if let Member::Let(d) = member {
+                self.note_refused(&d.name);
+            }
+        }
+        // Rules about the inputs alone are a model too. What they compare is its result.
+        if self.m.outputs.is_empty() && !self.m.constraints.is_empty() {
+            for (i, rule) in self.m.constraints.clone().iter().enumerate() {
+                let (ConstraintKind::Cmp { lhs: value, .. } | ConstraintKind::Finite { value }) =
+                    rule.kind;
+                let ty = match value {
+                    Operand::Param(p) => self.m.params[p as usize].ty,
+                    Operand::Node(n) => self.m.instrs[n as usize].ty,
+                    Operand::Slot(_) | Operand::Lit(_) => continue,
+                };
+                self.push_output(&format!("rule_{}", i + 1), ty, value, ast.name_span);
+            }
         }
         // A model with nothing observed is a model APORIA cannot analyse.
-        if self.m.outputs.is_empty() {
+        if self.m.outputs.is_empty() && !self.diag.has_errors() {
             self.error(
-                "this model observes nothing: add a `let` or a `state`",
+                "this model observes nothing: add a `let`, a `state` or a `require`",
                 ast.name_span,
             );
+        }
+    }
+
+    /// After a declaration: when it did not bind its name, an error has been reported, and the lines that
+    /// use the name are not to blame.
+    pub(super) fn note_refused(&mut self, name: &str) {
+        if !self.scope.contains_key(name) {
+            self.refused.insert(name.to_string());
         }
     }
 
@@ -135,7 +177,11 @@ impl Binder {
             Member::Solve(s) => self.solve(s),
             Member::Flow(f) => self.flow(f),
             Member::Check(c) => self.check(c),
-            Member::Input(_) | Member::State(_) | Member::Output(_) => {
+            Member::Input(_)
+            | Member::State(_)
+            | Member::Output(_)
+            | Member::Const(_)
+            | Member::Fn(_) => {
                 self.error(
                     "a declaration appeared where a statement was expected",
                     member.span(),

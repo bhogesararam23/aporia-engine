@@ -1,0 +1,6 @@
+model hill_equation "Hill's equation: haemoglobin is at least 90% full of oxygen from a pressure of 60.5 mmHg on" {
+  input pressure in [10, 110]
+  let part = (pressure / 26.8)^2.7
+  let filled = part / (1 + part)
+  require filled >= 0.9
+}

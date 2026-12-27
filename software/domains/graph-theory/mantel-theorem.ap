@@ -1,0 +1,7 @@
+model mantel_theorem "Mantel's theorem: a graph without a triangle has at most n²/4 edges, which the one with two halves of a and b corners never passes" {
+  input a : count in [1, 60]
+  input b : count in [1, 60]
+  let edges = a * b
+  let corners = a + b
+  require 4 * edges <= corners^2
+}

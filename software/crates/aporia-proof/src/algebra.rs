@@ -14,8 +14,8 @@ use crate::prove::Method;
 use crate::squares::{self, Summand};
 use crate::value::{Arithmetic, Defined, Value};
 use aporia_ir::{
-    Binop, BlockId, Builtin, CmpOp, ConstraintKind, Id, InstrKind, Lit, Meaning, Model, NumType,
-    Operand, Unop,
+    Binop, BlockId, Builtin, CmpOp, ConstraintKind, Guard, Id, InstrKind, Lit, Meaning, Model,
+    NumType, Operand, Unop,
 };
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -159,6 +159,8 @@ pub struct Algebra<'a> {
     sides: Vec<Side>,
     inputs: usize,
     environment: Vec<Option<Quotient>>,
+    /// See [`Model::guards`].
+    guards: Vec<Option<Guard>>,
     pub slots: Vec<Quotient>,
     /// Which variable stands for a function of a formula.
     atoms: HashMap<(&'static str, Form), Variable>,
@@ -187,6 +189,7 @@ impl<'a> Algebra<'a> {
             sides: Vec::new(),
             inputs: inputs.len(),
             environment: vec![None; model.instrs.len()],
+            guards: model.guards(),
             slots: Vec::new(),
             atoms: HashMap::new(),
             relations: Vec::new(),
@@ -238,6 +241,15 @@ impl<'a> Algebra<'a> {
     pub fn block(&mut self, id: BlockId) -> Option<()> {
         let model = self.model;
         for &instruction in &model.blocks.get(id as usize)?.instrs {
+            // What only one side of `if` needs is looked at when that side is taken.
+            if self
+                .guards
+                .get(instruction as usize)
+                .is_some_and(Option::is_some)
+            {
+                self.environment[instruction as usize] = None;
+                continue;
+            }
             self.instruction(instruction)?;
         }
         Some(())
@@ -290,6 +302,13 @@ impl<'a> Algebra<'a> {
             InstrKind::Un { op, a } => {
                 let a = self.operand(a)?;
                 self.unary(*op, &a)?
+            }
+            InstrKind::Call {
+                builtin: Builtin::Select,
+                args,
+            } => {
+                let condition = self.operand(&args[0])?.as_number()?;
+                self.operand(&args[if condition.is_zero() { 2 } else { 1 }])?
             }
             InstrKind::Call { builtin, args } => {
                 let args: Option<Vec<Quotient>> = args.iter().map(|a| self.operand(a)).collect();

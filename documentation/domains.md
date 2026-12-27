@@ -23,7 +23,7 @@ law needs one file and one entry in [`software/domains/index.json`](../software/
 
 <!-- laws -->
 
-104 laws in 47 fields.
+144 laws in 54 fields.
 
 ## Mathematics
 
@@ -62,6 +62,8 @@ law needs one file and one entry in [`software/domains/index.json`](../software/
 | Combinatorics | [The factorial](../software/domains/combinatorics/factorial-overflow.ap) | n! is finite for every n; in IEEE 754 binary64 it overflows from 171! on | every input; in binary64 85.07% |
 | Combinatorics | [Cassini's identity for the Fibonacci numbers](../software/domains/combinatorics/cassini-identity.ap) | F(n + 1)² - F(n + 1)·F(n) - F(n)² is 1 and -1 in turn | every input |
 | Graph theory | [Euler's formula for planar graphs](../software/domains/graph-theory/euler-planar-graphs.ap) | a complete graph with n corners can be drawn without crossings only when n(n - 1)/2 is at most 3n - 6 | 20.00% of the inputs: among 3 to 12 corners only 3 and 4 |
+| Graph theory | [Mantel's theorem](../software/domains/graph-theory/mantel-theorem.ap) | a graph without a triangle has at most n²/4 edges, which the one with two halves of a and b corners never passes | every input |
+| Graph theory | [Erdős's lower bound of a Ramsey number](../software/domains/graph-theory/erdos-ramsey-bound.ap) | chance alone colours the edges between 100 people so that no 10 of them all know, or all do not know, each other, and says nothing for 101 | 47.64% of the inputs: C(100, 10) = 1.731·10¹³ is below 2⁴⁴ = 1.759·10¹³, and C(101, 10) is not |
 | Probability | [The birthday problem](../software/domains/probability/birthday-problem.ap) | among 23 people it is more likely than not that two share a birthday | 56.00% of the inputs: from 23 on, which are 28 of the 50 numbers |
 | Probability | [Bayes' theorem and the base rate](../software/domains/probability/bayes-theorem.ap) | a positive result of a test that is right in 99% of the ill and 95% of the healthy means illness only when more than 4.8% are ill | 75.96% of the inputs: the change is at a prevalence of 5/104 |
 | Statistics | [Hoeffding's inequality](../software/domains/statistics/hoeffding-inequality.ap) | n observations between 0 and 1 give a mean within ε in 95% of cases when 2·exp(-2nε²) is at most 0.05 | 69.21% of the inputs: n has to be at least ln 40/(2ε²) |
@@ -79,6 +81,8 @@ law needs one file and one entry in [`software/domains/index.json`](../software/
 | Numerical analysis | [Simpson's rule](../software/domains/numerical-analysis/simpson-rule.ap) | it integrates every cubic polynomial exactly | every input (ax³ + bx² + cx over [-1, 1], whose integral is 2b/3) |
 | Numerical analysis | [The global error of Euler's method](../software/domains/numerical-analysis/euler-method-error.ap) | after n steps of the length 1/n, Euler's method for u' = -u misses e⁻¹ by at most 1/(2n) | every input |
 | Game theory | [Cooperation in the repeated prisoner's dilemma](../software/domains/game-theory/repeated-prisoners-dilemma.ap) | the threat to stop cooperating works exactly when the future counts for at least (T - R)/(T - P) | 49.49% of the inputs: from (5 - 3)/(5 - 1) = 1/2 on |
+| Game theory | [Vickrey's auction](../software/domains/game-theory/vickrey-auction.ap) | who pays the second highest bid does best to bid what the thing is worth | every input (in whole numbers, so that every case is looked at) |
+| Game theory | [Cournot's duopoly](../software/domains/game-theory/cournot-duopoly.ap) | when two firms sell to a market that takes 3 at a price of 0 and both sell 1, neither earns more with another amount | every input |
 
 ## Computing and information
 
@@ -87,12 +91,25 @@ law needs one file and one entry in [`software/domains/index.json`](../software/
 | Computer arithmetic | [The rounding of IEEE 754 binary64](../software/domains/computer-arithmetic/sum-of-tenths.ap) | adding 0.1 again and again misses n/10 by less than one part in 10¹⁴ for a hundred steps | every input |
 | Computer arithmetic | [The whole numbers of IEEE 754 binary64](../software/domains/computer-arithmetic/largest-exact-whole-number.ap) | x + 1 differs from x for every number; in binary64 only up to 2⁵³ | every input; in binary64 54.17% |
 | Information theory | [Shannon's entropy of a coin](../software/domains/information-theory/binary-entropy.ap) | it is never more than one bit | every input |
+| Information theory | [The Shannon–Hartley theorem](../software/domains/information-theory/shannon-hartley.ap) | a line of 3 kHz carries more than 30 kbit/s only when the signal is over 1023 times stronger than the noise | 49.98% of the inputs: up to 2¹⁰ - 1 |
+| Information theory | [Kraft's inequality](../software/domains/information-theory/kraft-inequality.ap) | a code with words of a, b and c bits, none of which begins another, exists unless two of them have one bit | 92.59% of the inputs: 2⁻ᵃ + 2⁻ᵇ + 2⁻ᶜ exceeds 1 in 16 of 216 cases (the next larger sum is 1 + 1/64, so the limit has a margin for the powers of binary64) |
 | Coding theory | [The Hamming bound](../software/domains/coding-theory/hamming-bound.ap) | r check bits can correct one flipped bit in m bits only when 2ʳ is at least m + r + 1 | 62.50% of the inputs: 80 of the 128 pairs |
+| Coding theory | [The Singleton bound](../software/domains/coding-theory/singleton-bound.ap) | a code of 255 symbols corrects 16 of them only when at most 223 carry data, which the Reed–Solomon code reaches | 43.64% of the inputs: 255 - k ≥ 32 |
+| Coding theory | [The repetition code](../software/domains/coding-theory/repetition-code.ap) | sending a bit three times and taking the majority helps exactly while fewer than half of the bits are flipped | 50.00% of the inputs: p(1 - p)(1 - 2p) ≥ 0 |
 | Cryptography | [The correctness of RSA](../software/domains/cryptography/rsa-round-trip.ap) | decrypting an encrypted message gives the message back | every input (with the modulus 33 = 3 · 11 and the exponents 3 and 7) |
+| Cryptography | [The birthday attack](../software/domains/cryptography/birthday-attack.ap) | a hash of 64 bits has the same value for two of n messages with a chance of at most 1% up to 609 million messages | 60.85% of the inputs: n²/2⁶⁵ ≤ -ln 0.99 |
+| Cryptography | [Exhaustive key search](../software/domains/cryptography/exhaustive-key-search.ap) | a million million guesses a second need longer than the age of the universe from 100 bits on | 78.11% of the inputs: 2⁹⁹ ≥ 4.36·10²⁹ |
 | Signal processing | [The sampling theorem of Nyquist and Shannon](../software/domains/signal-processing/nyquist-shannon.ap) | a tone sampled 48 000 times a second keeps its frequency exactly up to 24 kHz | 60.00% of the inputs: half the sampling rate |
+| Signal processing | [The quantisation noise of Bennett](../software/domains/signal-processing/quantisation-noise.ap) | a full sine wave stands at least 96 dB above the rounding noise from 16 bits on | 52.94% of the inputs: 6.02·16 + 1.76 = 98.1 |
+| Signal processing | [The cut-off frequency of an RC filter](../software/domains/signal-processing/low-pass-cutoff.ap) | 1 kΩ and 100 nF let at least 1/√2 of a tone through up to 1592 Hz | 79.58% of the inputs: f = 1/(2πRC) |
 | Machine learning | [The overflow of the softmax function](../software/domains/machine-learning/softmax-overflow.ap) | e^x/(e^x + 1) is a number for every x; in binary64 the plain formula fails from 709.8 on | every input; in binary64 70.98% |
+| Machine learning | [The slope of the logistic function](../software/domains/machine-learning/logistic-slope.ap) | it is never more than 1/4, so each such layer makes a gradient at least four times smaller | every input |
 | Computer architecture | [Amdahl's law](../software/domains/computer-architecture/amdahl-law.ap) | a program of which 95% runs in parallel is never 20 times as fast | every input |
+| Computer architecture | [The average memory access time](../software/domains/computer-architecture/average-memory-access-time.ap) | a cache of 1 ns before a memory of 100 ns gives 3 ns or less while at most 2% of the accesses miss | 20.00% of the inputs: 1 + 100·0.02 = 3 |
+| Computer architecture | [Gustafson's law](../software/domains/computer-architecture/gustafson-law.ap) | 64 processors do 60 times the work in the same time while at most 6.35% of it stays serial | 63.49% of the inputs: 64 - 63s ≥ 60 |
 | Queueing theory | [The queue with one server (M/M/1)](../software/domains/queueing-theory/single-server-queue.ap) | on average at most nine wait or are served while the load is at most 90% | 90.91% of the inputs: ρ/(1 - ρ) = 9 |
+| Queueing theory | [Little's law](../software/domains/queueing-theory/little-law.ap) | a shop in which people stay five minutes has at most ten inside while at most two arrive per minute | 50.00% of the inputs: L = λW |
+| Queueing theory | [Erlang's loss formula](../software/domains/queueing-theory/erlang-b.ap) | ten telephone lines turn away at most 1% of the calls up to a load of 4.46 erlang | 38.46% of the inputs: B(4.4612, 10) = 0.01 |
 
 ## Physics
 
@@ -123,6 +140,10 @@ law needs one file and one entry in [`software/domains/index.json`](../software/
 | Optics | [Snell's law and total reflection](../software/domains/optics/total-internal-reflection.ap) | light in glass (n = 1.5) leaves into air only up to 41.8° from the vertical | 46.48% of the inputs: arcsin(1/1.5) |
 | Optics | [The Rayleigh criterion](../software/domains/optics/rayleigh-criterion.ap) | a telescope tells two stars one arcsecond apart in green light from 13.8 cm of aperture on | 87.03% of the inputs: 1.22 λ/θ |
 | Acoustics | [Equal temperament](../software/domains/acoustics/equal-temperament.ap) | only the fourth and the fifth of the twelve steps come within 2 cents of a simple ratio 4/3 or 3/2 | 18.18% of the inputs: the steps 5 and 7 of the 11 between unison and octave |
+| Acoustics | [The inverse distance law of sound](../software/domains/acoustics/sound-distance-law.ap) | a machine of 94 dB in one metre is below 60 dB from 50 m on | 50.39% of the inputs: r = 10^(34/20) |
+| Acoustics | [Sabine's formula](../software/domains/acoustics/sabine-formula.ap) | a room of 200 m³ echoes for at most one second with 32.2 m² of absorbing surface | 55.60% of the inputs: T = 0.161 V/A |
+| Acoustics | [Doppler's effect](../software/domains/acoustics/doppler-effect.ap) | an approaching siren sounds a semitone higher from 69 km/h on | 47.16% of the inputs: v = c(1 - 2^(-1/12)) |
+| Astrophysics | [Wien's displacement law](../software/domains/astrophysics/wien-displacement.ap) | a star below 3864 K shines brightest in light that no eye sees | 76.70% of the inputs: T = b/750 nm |
 
 ## Chemistry and life
 
@@ -134,30 +155,49 @@ law needs one file and one entry in [`software/domains/index.json`](../software/
 | Chemistry | [The Beer–Lambert law](../software/domains/chemistry/beer-lambert.ap) | a dye of 5000 m²/mol in 1 cm lets at least 10% of the light through up to 0.02 mol/m³ | 20.00% of the inputs: an absorbance of 1 |
 | Chemistry | [Ostwald's dilution law](../software/domains/chemistry/ostwald-dilution.ap) | a weak acid in water dissociates to one degree and to no other: K = cα²/(1 - α) has one solution α | every input |
 | Biochemistry | [The Michaelis–Menten equation](../software/domains/biochemistry/michaelis-menten.ap) | an enzyme works at 90% of its top speed from nine times the Michaelis constant on | 55.00% of the inputs: 9 Km |
+| Biochemistry | [Hill's equation](../software/domains/biochemistry/hill-equation.ap) | haemoglobin is at least 90% full of oxygen from a pressure of 60.5 mmHg on | 49.53% of the inputs: p = 26.8·9^(1/2.7) (half full at 26.8 mmHg, with the exponent 2.7) |
 | Genetics | [The Hardy–Weinberg law](../software/domains/genetics/hardy-weinberg.ap) | never more than half of a population carries two different versions of a gene | every input |
+| Genetics | [Haldane's map function](../software/domains/genetics/haldane-map.ap) | two genes on one chromosome are separated in fewer than half of the offspring, however far apart they are | every input |
 | Ecology | [Verhulst's logistic growth](../software/domains/ecology/logistic-growth.ap) | a population below what its habitat carries never grows past it in small steps | every input |
 | Ecology | [The cycles of Lotka and Volterra](../software/domains/ecology/lotka-volterra.ap) | x - ln x + y - ln y does not change while hunters y and prey x follow their equations | every input |
 | Epidemiology | [The threshold of Kermack and McKendrick](../software/domains/epidemiology/herd-immunity.ap) | an infection dies out exactly when a share of at least 1 - 1/R₀ is immune | 35.84% of the inputs: the area above 1 - 1/R₀ |
+| Epidemiology | [The doubling time of an epidemic](../software/domains/epidemiology/epidemic-doubling-time.ap) | cases that grow by a rate of at least 9.9% a day double within a week | 69.30% of the inputs: r = ln 2/7 |
+| Pharmacology | [The half-life of a drug](../software/domains/pharmacology/elimination-half-life.ap) | of coffee's caffeine, with a half-life of 5 hours, at most a quarter is left after 10 hours | 58.33% of the inputs: two halvings |
 
 ## Earth and climate
 
 | field | law | what it says | proven for |
 |---|---|---|---|
 | Atmospheric science | [The barometric formula](../software/domains/atmospheric-science/barometric-formula.ap) | air at 288.15 K keeps at least half of its pressure up to 5846 m | 58.46% of the inputs: ln 2 · RT/(Mg) |
+| Atmospheric science | [The Magnus formula and the dew point](../software/domains/atmospheric-science/magnus-dew-point.ap) | air of 20 °C that is half full of vapour gives dew on anything colder than 9.3 °C | 46.28% of the inputs: where the pressure has fallen to a half (temperatures in °C, as the formula has them) |
+| Atmospheric science | [The dry adiabatic lapse rate](../software/domains/atmospheric-science/dry-adiabatic-lapse.ap) | dry air that rises from 20 °C at the ground reaches the freezing point after 2050 m | 51.24% of the inputs: h = 20 K·c/g |
 | Climate science | [The equilibrium temperature of a planet](../software/domains/climate-science/planetary-equilibrium.ap) | without a greenhouse effect the Earth freezes for every albedo above 7.2% | 8.03% of the inputs: 4σT⁴ against 1361 W/m² |
+| Climate science | [Arrhenius's greenhouse law](../software/domains/climate-science/carbon-dioxide-forcing.ap) | carbon dioxide alone adds at most 2.5 W/m² up to 444 parts per million | 58.72% of the inputs: C = 278·exp(2.5/5.35) (with the factor 5.35 W/m² of Myhre and others (1998)) |
 | Seismology | [The moment magnitude of Hanks and Kanamori](../software/domains/seismology/moment-magnitude.ap) | one step of magnitude is about 32 times the energy, and two are exactly 1000 times | 75.00% of the inputs: from magnitude 6 on, against an earthquake of magnitude 4 |
+| Seismology | [Omori's formula](../software/domains/seismology/omori-distance.ap) | an earthquake is within 100 km when its two waves arrive at most 11.9 s apart | 39.68% of the inputs: d = t·v₁v₂/(v₁ - v₂) |
+| Seismology | [The Gutenberg–Richter law](../software/domains/seismology/gutenberg-richter.ap) | at most one earthquake a year is stronger than magnitude 8 | 33.33% of the inputs: 10^(8 - M) ≤ 1 |
 | Geodesy | [The distance to the horizon](../software/domains/geodesy/horizon-distance.ap) | the short formula √(2Rh) is within 0.01% of the true distance up to 2549 m of height | 25.48% of the inputs: 2548.8 m |
+| Geodesy | [The gravity formula of 1980](../software/domains/geodesy/somigliana-gravity.ap) | gravity reaches its standard value of 9.80665 m/s² at a latitude of 45.5° | 49.45% of the inputs: 9.780327(1 + 0.0053024 sin²φ - 0.0000058 sin²2φ) |
+| Oceanography | [The speed of a long wave](../software/domains/oceanography/tsunami-speed.ap) | a tsunami runs at 200 m/s or faster where the sea is deeper than 4079 m | 49.63% of the inputs: h = v²/g |
+| Hydrology | [Manning's formula](../software/domains/hydrology/manning-formula.ap) | water in a channel with a hydraulic radius of 1 m and a roughness of 0.03 flows at most 2 m/s up to a slope of 0.36% | 36.00% of the inputs: S = (0.03·2)² |
 
 ## Engineering and economics
 
 | field | law | what it says | proven for |
 |---|---|---|---|
 | Control theory | [The Routh–Hurwitz criterion](../software/domains/control-theory/routh-hurwitz.ap) | s³ + as² + 4s + K, with a positive K, has all its roots in the left half-plane exactly when K is below 4a | 50.00% of the inputs: half of the range lies below K = 4a |
+| Control theory | [The overshoot of a damped oscillator](../software/domains/control-theory/overshoot-damping.ap) | a loop goes at most 5% past its target from a damping ratio of 0.69 on | 26.24% of the inputs: ζ = ln 20/√(π² + ln² 20) |
 | Solid mechanics | [Euler's critical load](../software/domains/solid-mechanics/euler-buckling.ap) | a steel rod 1 cm thick and 1 m long buckles under 969 N | 48.45% of the inputs: π²EI/L² |
 | Solid mechanics | [The von Mises yield criterion](../software/domains/solid-mechanics/von-mises-criterion.ap) | steel of 250 MPa under tension and shear holds while √(σ² + 3τ²) stays below | 45.34% of the inputs: a quarter of an ellipse |
 | Transport | [The stopping distance](../software/domains/transport/stopping-distance.ap) | a car on a dry road (friction 0.7) that reacts in one second stops within 50 m up to 73 km/h | 49.28% of the inputs: 20.220 m/s |
+| Transport | [The limiting speed in a curve](../software/domains/transport/curve-speed.ap) | a car holds a dry curve of 50 m radius up to 67 km/h | 56.70% of the inputs: v = √(µgr) |
 | Finance | [Compound interest and the rule of 72](../software/domains/finance/rule-of-72.ap) | 72 divided by the interest rate in percent gives the doubling time to within 4% between 4% and 15% a year | every input |
+| Finance | [Kelly's criterion](../software/domains/finance/kelly-criterion.ap) | who wins 60% of even bets grows poorer all the same when more than 39% is staked each time | 42.63% of the inputs: 0.6 ln(1 + f) + 0.4 ln(1 - f) = 0 |
 | Economics | [The price elasticity of demand](../software/domains/economics/price-elasticity.ap) | with a demand of 100 - 2p a higher price brings in more money exactly up to 25 | 50.00% of the inputs: where the elasticity is -1 |
+| Economics | [The marginal tax rate](../software/domains/economics/marginal-tax-rate.ap) | with rates of 0, 20 and 40% on the parts of an income a raise never leaves less than before | every input |
+| Aerospace | [Tsiolkovsky's rocket equation](../software/domains/aerospace/tsiolkovsky-rocket.ap) | one stage that burns hydrogen reaches an orbit only when it starts 8.5 times as heavy as it arrives | 64.06% of the inputs: exp(9.4/4.4) |
+| Electrical engineering | [Joule's law on a power line](../software/domains/electrical-engineering/transmission-loss.ap) | 10 MW through 5 Ω lose at most 1% from 70.7 kV on | 68.05% of the inputs: U² = P·R/0.01 |
+| Materials science | [Bragg's law](../software/domains/materials-science/bragg-law.ap) | copper's X-rays of 0.154 nm are reflected by layers only when these lie at least 0.077 nm apart | 89.20% of the inputs: sin θ = λ/2d ≤ 1 |
 
 <!-- end -->
 

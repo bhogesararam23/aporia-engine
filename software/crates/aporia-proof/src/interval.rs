@@ -15,6 +15,8 @@
 //! result lies above or below the exact one, so an end point moves by one step only when it has to,
 //! and `2 * 3 <= 6` stays provable.
 
+use aporia_kernel::{product_up, quotient_up, root_down, root_up, sum_up};
+
 /// How the arithmetic of a program is read.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Reading {
@@ -37,9 +39,6 @@ pub struct Interval {
     pub lo: f64,
     pub hi: f64,
 }
-
-/// The largest magnitude below which the product's error term could itself be rounded.
-const TINY: f64 = 1e-290;
 
 impl Interval {
     pub const WHOLE: Self = Self {
@@ -161,23 +160,41 @@ impl Interval {
         self.add(&other.neg(), reading)
     }
 
+    /// The product. Rounding never changes which of two numbers is larger, so the ends of the product are
+    /// those of two factors that the signs name, and only where both ranges go across zero there are four
+    /// to look at.
     #[must_use]
     pub fn mul(&self, other: &Self, reading: Reading) -> Self {
-        let pairs = [
-            (self.lo, other.lo),
-            (self.lo, other.hi),
-            (self.hi, other.lo),
-            (self.hi, other.hi),
-        ];
-        let mut out = Self {
-            lo: f64::INFINITY,
-            hi: f64::NEG_INFINITY,
+        let (a, b) = (self, other);
+        let down = |x: f64, y: f64| product(x, y, reading, Side::Down);
+        let up = |x: f64, y: f64| product(x, y, reading, Side::Up);
+        let (lo, hi) = if a.lo >= 0.0 {
+            if b.lo >= 0.0 {
+                (down(a.lo, b.lo), up(a.hi, b.hi))
+            } else if b.hi <= 0.0 {
+                (down(a.hi, b.lo), up(a.lo, b.hi))
+            } else {
+                (down(a.hi, b.lo), up(a.hi, b.hi))
+            }
+        } else if a.hi <= 0.0 {
+            if b.lo >= 0.0 {
+                (down(a.lo, b.hi), up(a.hi, b.lo))
+            } else if b.hi <= 0.0 {
+                (down(a.hi, b.hi), up(a.lo, b.lo))
+            } else {
+                (down(a.lo, b.hi), up(a.lo, b.lo))
+            }
+        } else if b.lo >= 0.0 {
+            (down(a.lo, b.hi), up(a.hi, b.hi))
+        } else if b.hi <= 0.0 {
+            (down(a.hi, b.lo), up(a.lo, b.lo))
+        } else {
+            (
+                down(a.lo, b.hi).min(down(a.hi, b.lo)),
+                up(a.lo, b.lo).max(up(a.hi, b.hi)),
+            )
         };
-        for (a, b) in pairs {
-            out.lo = out.lo.min(product(a, b, reading, Side::Down));
-            out.hi = out.hi.max(product(a, b, reading, Side::Up));
-        }
-        out
+        Self { lo, hi }
     }
 
     /// The square, which knows that both factors are the same number and is never negative.
@@ -238,100 +255,47 @@ enum Side {
     Up,
 }
 
-/// Move a rounded result to the side it is needed on, given the sign of `exact - rounded`.
-fn directed(rounded: f64, error: f64, side: Side) -> f64 {
-    match side {
-        Side::Down if error < 0.0 || error.is_nan() => rounded.next_down(),
-        Side::Up if error > 0.0 || error.is_nan() => rounded.next_up(),
-        _ => rounded,
-    }
-}
-
-/// An exact result too large for binary64 is a real number all the same: larger than the largest
-/// finite one, and not infinite.
-fn overflowed(rounded: f64, side: Side) -> f64 {
-    match side {
-        Side::Down if rounded == f64::INFINITY => f64::MAX,
-        Side::Up if rounded == f64::NEG_INFINITY => f64::MIN,
-        _ => rounded,
-    }
-}
+// In the reading of the real numbers the ends are rounded outwards by the four functions of
+// `aporia_kernel`, which are proven and tried in `software/verification`. In that of the machine they are what
+// the machine calculates, and rounding never changes which of two numbers is larger.
 
 fn sum(a: f64, b: f64, reading: Reading, side: Side) -> f64 {
     let s = a + b;
-    if s.is_nan() {
-        // An infinity against its opposite. Nothing is known on this side.
-        return match side {
-            Side::Down => f64::NEG_INFINITY,
-            Side::Up => f64::INFINITY,
-        };
+    match (reading, side) {
+        (Reading::Computed, _) if !s.is_nan() => s,
+        (_, Side::Up) => sum_up(a, b),
+        // Taken from zero, so that there is no minus zero.
+        (_, Side::Down) => 0.0 - sum_up(-a, -b),
     }
-    if reading == Reading::Computed || a.is_infinite() || b.is_infinite() {
-        return s;
-    }
-    if s.is_infinite() {
-        return overflowed(s, side);
-    }
-    // Knuth's TwoSum: the rounding error of an addition is itself a binary64 number.
-    let bb = s - a;
-    let error = (a - (s - bb)) + (b - bb);
-    directed(s, error, side)
 }
 
 fn product(a: f64, b: f64, reading: Reading, side: Side) -> f64 {
-    if a == 0.0 || b == 0.0 {
-        // Also when the other end is infinite: an unbounded end stands for arbitrarily large
-        // numbers, and zero times any of them is zero.
-        return 0.0;
+    match (reading, side) {
+        // Also when the other end is infinite: an unbounded end stands for arbitrarily large numbers, and zero
+        // times any of them is zero.
+        _ if a == 0.0 || b == 0.0 => 0.0,
+        (Reading::Computed, _) => a * b,
+        (_, Side::Up) => product_up(a, b),
+        (_, Side::Down) => 0.0 - product_up(-a, b),
     }
-    let p = a * b;
-    if reading == Reading::Computed || a.is_infinite() || b.is_infinite() {
-        return p;
-    }
-    if p.is_infinite() {
-        return overflowed(p, side);
-    }
-    if p.abs() < TINY {
-        // The error term may underflow, so nothing is known about its sign.
-        return directed(p, f64::NAN, side);
-    }
-    directed(p, a.mul_add(b, -p), side)
 }
 
 /// `a / b` for a divisor that is not zero.
 fn quotient(a: f64, b: f64, reading: Reading, side: Side) -> f64 {
     let q = a / b;
-    if q.is_nan() {
-        // Both are infinite, so every ratio of that sign is possible.
-        let positive = (a > 0.0) == (b > 0.0);
-        return match (side, positive) {
-            (Side::Down, true) | (Side::Up, false) => 0.0,
-            (Side::Up, true) => f64::INFINITY,
-            (Side::Down, false) => f64::NEG_INFINITY,
-        };
+    match (reading, side) {
+        (Reading::Computed, _) if !q.is_nan() => q,
+        (_, Side::Up) => quotient_up(a, b),
+        (_, Side::Down) => 0.0 - quotient_up(-a, b),
     }
-    if reading == Reading::Computed || a.is_infinite() || b.is_infinite() || a == 0.0 {
-        return q;
-    }
-    if q.is_infinite() {
-        return overflowed(q, side);
-    }
-    if q.abs() < TINY || a.abs() < TINY {
-        return directed(q, f64::NAN, side);
-    }
-    let remainder = (-q).mul_add(b, a);
-    directed(q, if b > 0.0 { remainder } else { -remainder }, side)
 }
 
 fn root(x: f64, reading: Reading, side: Side) -> f64 {
-    let r = x.sqrt();
-    if reading == Reading::Computed || x == 0.0 || x.is_infinite() {
-        return r;
+    match (reading, side) {
+        (Reading::Computed, _) => x.sqrt(),
+        (_, Side::Up) => root_up(x),
+        (_, Side::Down) => root_down(x),
     }
-    if x < TINY {
-        return directed(r, f64::NAN, side);
-    }
-    directed(r, (-r).mul_add(r, x), side)
 }
 
 #[cfg(test)]

@@ -1,0 +1,5 @@
+model tsiolkovsky_rocket "Tsiolkovsky's rocket equation: one stage that burns hydrogen reaches an orbit only when it starts 8.5 times as heavy as it arrives" {
+  input ratio in [2, 20]
+  let gained = 4.4 km/s * ln(ratio)
+  require gained >= 9.4 km/s
+}

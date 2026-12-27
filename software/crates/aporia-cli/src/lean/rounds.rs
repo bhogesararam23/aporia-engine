@@ -112,7 +112,8 @@ impl<'a> Script<'a> {
         let (_, ways) = self.term(value)?;
         let old = self.facts();
         for way in &ways {
-            let shown = format!("simpa only [Ex.eval, {old}] using f{way}");
+            let way = way.replace('@', "f");
+            let shown = format!("simpa only [Ex.eval, {old}] using {way}");
             if let Some(left) = conditions {
                 *left -= 1;
                 if *left == 0 {

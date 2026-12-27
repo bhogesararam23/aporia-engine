@@ -23,17 +23,23 @@ evidence, so that it can be checked against the code in the same commit. What co
 - **A second program checks the proofs** (#241): `software/checker/aporia_check.py`, in Python, without a line of APORIA's code. CI
   runs it on the proofs of all laws and of 42 corpus models, and on 200 damaged certificates, which it has to refuse.
 - **Lean confirms it** (#242, #243). `aporia prove --lean` writes a model as statements in Lean 4.37 with Mathlib. A checker that is
-  written and proven in Lean decides 80 of the 104 laws in Lean's kernel, 21 more have a proof by hand, and three are stated and
+  written and proven in Lean decides 118 of the 144 laws in Lean's kernel, 23 more have a proof by hand, and three are stated and
   not proven. CI builds all of it and refuses any axiom that is not Lean's own ([`software/lean`](../software/lean/README.md)).
 - **The agent and Lean** (#244, #246): `check_proof` says what a theorem rests on and whether its statement was changed, and
   `find_theorem` whether Mathlib has it already.
 - **Is it the statement that was meant?** (#245) `aporia examine` says a statement back with its units and shows where it stops
   being true. It brings the slips that nobody notices in laws without exception from 29% to 9%.
-- **[104 laws in 47 fields](domains.md)**, 15 of the fields in mathematics. The share of the inputs for which each holds was
+- **[144 laws in 54 fields](domains.md)**, 15 of the fields in mathematics. The share of the inputs for which each holds was
   worked out by hand, and `crates/aporia-cli/tests/domains.rs` proves all of them again and compares.
 - **The units of the SI**: seven base units, 22 with special names, and eleven constants that are exact by definition.
 - **The agent can prove** a model's rules in the sandbox, with `prove_model`; an undecided proof does not count as passed.
-- Open: no proof assistant has checked any of it. [Milestones 1 and 2](roadmap.md#1-proofs-that-reach-further) are about that.
+- **[A language one can write in](language.md)** (#266–#273): units that cannot be mixed by accident, numbers with units, conversions,
+  constants, functions, sums, numbered loops, formulas with cases, and messages that say what to write instead. Forty models of a
+  newcomer are a test.
+- **The arithmetic under it** (#282, #288): the four rounded operations are [proven or tried](../software/verification/README.md) outside of Rust, and
+  sums of products of intervals run in assembly on Intel and ARM, with the same bits as the reference.
+- Open: what [a verdict rests on](trust.md) and nobody else has checked, first of all the C library's `exp` and `sin`;
+  and what [cannot be written](language.md#what-cannot-be-written) in the language.
 
 ## The agent
 

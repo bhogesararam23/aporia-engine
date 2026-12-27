@@ -95,29 +95,159 @@ fn a_unit_mismatch_is_an_error() {
     let msgs = expect_errors(
         "model u \"\" {\n input a : m in [0, 1]\n input b : s in [0, 1]\n let c = a + b\n}\n",
     );
-    assert!(msgs.iter().any(|m| m.contains("mixes m and s")), "{msgs:?}");
+    assert!(msgs.iter().any(|m| m.contains("mix m and s")), "{msgs:?}");
+}
+
+/// `(input, lines)` as a model with the output `y`.
+fn small(lines: &str) -> String {
+    format!("model m \"\" {{\n{lines}\n}}\n")
+}
+
+/// The value of the output `y` where every input is in the middle of its range.
+fn value_of_y(lines: &str) -> f64 {
+    let m = ok(&small(lines));
+    let y = m.output("y").expect("there is a y") as usize;
+    calculated(&m, m.outputs[y].value)
+}
+
+/// Models of these tests are straight lines, so an instruction needs no more than its operands.
+fn calculated(m: &Model, at: aporia_ir::Operand) -> f64 {
+    use aporia_ir::{Binop, Operand, Unop};
+    match at {
+        Operand::Lit(lit) => lit.as_f64().unwrap(),
+        Operand::Param(p) => match &m.params[p as usize].domain {
+            Domain::Interval { lo, hi } => f64::midpoint(*lo, *hi),
+            Domain::Choices(all) => all[0],
+        },
+        Operand::Node(i) => match &m.instrs[i as usize].kind {
+            InstrKind::Bin { op, a, b } => {
+                let (a, b) = (calculated(m, *a), calculated(m, *b));
+                match op {
+                    Binop::Add => a + b,
+                    Binop::Sub => a - b,
+                    Binop::Mul => a * b,
+                    Binop::Div => a / b,
+                    Binop::Pow => a.powf(b),
+                    other => panic!("{other:?} is not needed here"),
+                }
+            }
+            InstrKind::Un { op, a } => match op {
+                Unop::Cast(_) => calculated(m, *a),
+                Unop::Neg => -calculated(m, *a),
+                other => panic!("{other:?} is not needed here"),
+            },
+            other => panic!("{other:?} is not needed here"),
+        },
+        Operand::Slot(_) => panic!("there is no state here"),
+    }
 }
 
 #[test]
-fn a_scale_mismatch_is_a_warning_not_an_error() {
-    let c = compile(
+fn two_scales_of_one_dimension_do_not_mix() {
+    // #266: the first of these was proven, with the wrong number.
+    for lines in [
+        "input a : km in [1, 3]\ninput b : m in [1, 3]\nlet y = a + b",
+        "input a : km in [1, 3]\nlet y : m = a",
+        "input a : km in [1, 3]\ninput b : m in [1, 3]\nlet y = a * 2\nrequire a <= b",
+        "input a : km in [1, 3]\ninput b : m in [1, 3]\nlet y = max(a, b)",
+        "input a : km in [1, 3]\nstate y : m = 1\nloop 3 {\nadvance y = a\n}",
+        "input a : h in [1, 3]\nstate y : s = 1\nloop 3 {\nadvance y = y + a\n}",
+    ] {
+        let found = expect_errors(&small(lines));
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert!(found[0].contains("a factor of"), "{found:?}");
+        let before = compile_as_before("t.ap", &small(lines));
+        assert!(!before.diagnostics.has_errors());
+        assert_eq!(before.diagnostics.warning_count(), 1);
+    }
+}
+
+#[test]
+fn a_state_keeps_the_unit_it_was_declared_with() {
+    let m = compile(
         "t.ap",
-        "model u \"\" {\n input d : km in [0, 10]\n let e = d : m\n}\n",
+        &small("state y : km = 1\nloop 3 {\nadvance y = y + 2 km\n}"),
     );
-    assert!(!c.diagnostics.has_errors(), "{:?}", c.diagnostics.items);
+    assert!(m.diagnostics.is_empty(), "{:?}", m.diagnostics);
+}
+
+#[test]
+fn a_conversion_is_written_and_carried_out() {
+    for (lines, expected) in [
+        ("input a : km in [1, 3]\nlet y = a to m", 2000.0),
+        (
+            "input a : km in [1, 3]\ninput b : m in [1, 3]\nlet y = (a to m) + b",
+            2002.0,
+        ),
+        ("input v : km/h in [35, 37]\nlet y = v to m/s", 10.0),
+        ("input v : m/s in [9, 11]\nlet y : km/h = v to km/h", 36.0),
+        ("input a : mm in [1999, 2001]\nlet y = a * a to m^2", 4.0),
+        (
+            "input t : h in [1, 3]\ninput v : km/h in [9, 11]\nlet y = t * v to m",
+            20000.0,
+        ),
+        ("input n : count in [1, 3]\nlet y = n / 4 to percent", 50.0),
+    ] {
+        let y = value_of_y(lines);
+        assert!((y - expected).abs() <= 1e-12 * expected, "{lines}: {y}");
+    }
+    let found = expect_errors(&small(
+        "input a : km in [1, 3]\nlet y = a to s\nlet z = 2 * y",
+    ));
+    assert_eq!(found, ["km cannot be converted to s"]);
+}
+
+#[test]
+fn a_number_is_written_with_its_unit() {
+    for (lines, expected) in [
+        ("input m : kg in [1, 3]\nlet y : N = m * 9.81 m/s^2", 19.62),
+        ("input x : m in [1, 3]\nlet y = x + 2 km", 2002.0),
+        ("input x : m in [1, 3]\nlet y : m = 5 km", 5000.0),
+        (
+            "input x : K in [1, 3]\nlet y : J/mol = 8.5 J/(mol*K) * x",
+            17.0,
+        ),
+        ("input x : s in [1, 3]\nlet y = x * 50 1/s", 100.0),
+        ("input x in [1, 3]\nlet y = x * 2^65 / 2^60", 64.0),
+        ("input x : km in [2 m, 4 m]\nlet y = x to m", 3.0),
+        ("input x : m/s in [1, 3]\nlet y = x * 2 h to km", 14.4),
+        // A quantity of the model that is close to a slash, and no unit.
+        ("input q in [1, 3]\nlet y = 8 m/q", 4.0),
+        ("input q in [1, 3]\nlet y = 8 m / q", 4.0),
+    ] {
+        let y = value_of_y(lines);
+        assert!((y - expected).abs() <= 1e-12 * expected, "{lines}: {y}");
+    }
+    // A rule may be written in another unit than the quantity has.
+    let m = ok(&small(
+        "input x : m in [1, 3]\nlet y = x\nrequire y <= 5 km\nrequire y in [0, 1 km]",
+    ));
+    let ends: Vec<f64> = m
+        .constraints
+        .iter()
+        .filter_map(|c| match &c.kind {
+            ConstraintKind::Cmp { rhs, .. } => Some(calculated(&m, *rhs)),
+            ConstraintKind::Finite { .. } => None,
+        })
+        .collect();
+    assert_eq!(ends, [5000.0, 0.0, 1000.0]);
+}
+
+#[test]
+fn a_name_that_is_a_unit_and_a_quantity_is_refused_and_not_guessed() {
+    let found = expect_errors(&small("input s in [1, 3]\nlet y = 2 m/s"));
     assert_eq!(
-        c.diagnostics.warning_count(),
-        1,
-        "{:?}",
-        c.diagnostics.items
+        found,
+        ["`s` is a unit here, and it is a quantity of this model"]
     );
-    let w = &c.diagnostics.items[0];
-    // `km` prints as its reduced form with the factor attached, which is the thing that actually
-    // tells the reader what went wrong.
+    let y = value_of_y("input s in [1, 3]\nlet y = 8 m / s");
+    assert_eq!(y.to_bits(), 4f64.to_bits());
+    let found = expect_errors(&small("input x in [1, 3]\nlet y = 2 x"));
+    assert_eq!(found, ["`x` is not a unit"]);
+    let found = expect_errors(&small("input x : m in [1 s, 3 s]\nlet y = x"));
     assert!(
-        w.message.contains("x1000") && w.message.contains("factor"),
-        "{}",
-        w.message
+        found[0].contains("this is in s, and a domain bound is in m"),
+        "{found:?}"
     );
 }
 
@@ -540,9 +670,15 @@ fn a_constant_of_nature_brings_its_unit() {
         "model m \"\" {\n input v : m/s in [1, 2]\n let y = v + planck_constant\n}\n",
     );
     assert!(!msgs.is_empty());
+    // It can be the end of a range of its own kind.
+    let m = ok("model m \"\" {\n input v : km/s in [0, speed_of_light]\n let y = v\n}\n");
+    let Domain::Interval { hi, .. } = m.params[0].domain else {
+        panic!("a range")
+    };
+    assert!((hi - 299_792.458).abs() < 1e-9, "{hi}");
     let msgs =
-        expect_errors("model m \"\" {\n input v : m/s in [0, speed_of_light]\n let y = v\n}\n");
-    assert!(msgs.iter().any(|m| m.contains("has a unit")), "{msgs:?}");
+        expect_errors("model m \"\" {\n input v : kg in [0, speed_of_light]\n let y = v\n}\n");
+    assert_eq!(msgs, ["this is in m/s, and a domain bound is in kg"]);
 }
 
 #[test]
@@ -700,4 +836,18 @@ fn a_value_that_names_a_state_is_kept_from_before_the_loop() {
     let without =
         ok("model t \"\" {\n input a in [1, 2]\n state x = a\n let y = x\n require y > 0\n}\n");
     assert!(without.instrs.is_empty());
+}
+
+#[test]
+fn a_mistake_is_reported_once_and_with_the_name_that_was_meant() {
+    let c = compile(
+        "t.ap",
+        &small("input speed in [0, 1]\nlet z = sped * 2\nlet w = z + 1\nrequire w <= 2"),
+    );
+    assert_eq!(c.diagnostics.items.len(), 1, "{}", c.diagnostics);
+    assert_eq!(c.diagnostics.items[0].message, "`sped` is not defined here");
+    let help = c.diagnostics.items[0].help.as_deref();
+    assert_eq!(help, Some("did you mean `speed`?"));
+    let c = compile("t.ap", &small("let y = qwerty"));
+    assert_eq!(c.diagnostics.items[0].help, None);
 }

@@ -1,6 +1,6 @@
 //! One formula of a model in Lean, and what it needs so that it has a value.
 
-use aporia_dsl::ast::{BinOp, Expr, LitValue, UnOp};
+use aporia_dsl::ast::{BinOp, CmpSyntax, Expr, LitValue, UnOp};
 use std::collections::HashSet;
 use std::fmt::Write as _;
 
@@ -151,6 +151,78 @@ impl Writer {
             Expr::Binary { op, lhs, rhs, .. } => self.binary(*op, lhs, rhs, needs),
             Expr::Compare { .. } => Err("a comparison in the middle of a formula".to_string()),
             Expr::Call { func, args, .. } => self.call(func, args, needs),
+            Expr::If {
+                condition,
+                then,
+                other,
+                ..
+            } => self.cases(condition, then, other, needs),
+            // The tree that is read here has its units worked out.
+            Expr::Quantity { .. }
+            | Expr::Convert { .. }
+            | Expr::In { .. }
+            | Expr::Inlined { .. }
+            | Expr::Series { .. } => {
+                Err("a unit or a function in the middle of a formula".to_string())
+            }
+        }
+    }
+
+    /// `if a < b then x else y`. What a side needs is needed only where that side is taken.
+    fn cases(
+        &self,
+        condition: &Expr,
+        then: &Expr,
+        other: &Expr,
+        needs: &mut Vec<String>,
+    ) -> Result<Text, String> {
+        let truth = self.truth(condition, needs)?;
+        let mut both = Vec::new();
+        for (side, sign) in [(then, ""), (other, "¬")] {
+            let mut own = Vec::new();
+            both.push(self.formula(side, &mut own)?);
+            needs.extend(
+                own.into_iter()
+                    .map(|need| format!("({sign}({truth}) → {need})")),
+            );
+        }
+        let text = format!("if {truth} then {} else {}", both[0].text, both[1].text);
+        Ok(Text::new(text, 1))
+    }
+
+    /// A condition as a proposition.
+    fn truth(&self, e: &Expr, needs: &mut Vec<String>) -> Result<String, String> {
+        match e {
+            Expr::Compare { cmp, lhs, rhs, .. } => {
+                let sign = match cmp {
+                    CmpSyntax::Lt => "<",
+                    CmpSyntax::Le => "≤",
+                    CmpSyntax::Gt => ">",
+                    CmpSyntax::Ge => "≥",
+                    CmpSyntax::Eq => "=",
+                    CmpSyntax::Ne => "≠",
+                    CmpSyntax::Approx => return Err("`~` in a condition".to_string()),
+                };
+                let a = self.formula(lhs, needs)?;
+                let b = self.formula(rhs, needs)?;
+                Ok(self.condition(&format!("{} {sign} ", a.at(SUM)), &b, e, ""))
+            }
+            Expr::Binary {
+                op: op @ (BinOp::And | BinOp::Or),
+                lhs,
+                rhs,
+                ..
+            } => {
+                let sign = if *op == BinOp::And { "∧" } else { "∨" };
+                let (a, b) = (self.truth(lhs, needs)?, self.truth(rhs, needs)?);
+                Ok(format!("({a}) {sign} ({b})"))
+            }
+            Expr::Unary {
+                op: UnOp::Not,
+                expr,
+                ..
+            } => Ok(format!("¬({})", self.truth(expr, needs)?)),
+            _ => Err("a condition that is not a comparison".to_string()),
         }
     }
 
@@ -358,15 +430,28 @@ pub fn escaped(name: &str) -> String {
 /// Every name that a formula uses.
 pub fn names(e: &Expr, into: &mut HashSet<String>) {
     match e {
-        Expr::Lit { .. } => {}
+        Expr::Lit { .. } | Expr::Quantity { .. } | Expr::Series { .. } => {}
         Expr::Ident { name, .. } => {
             into.insert(name.clone());
         }
-        Expr::Unary { expr, .. } => names(expr, into),
+        Expr::Unary { expr, .. }
+        | Expr::Convert { expr, .. }
+        | Expr::In { expr, .. }
+        | Expr::Inlined { expr, .. } => names(expr, into),
         Expr::Binary { lhs, rhs, .. } | Expr::Compare { lhs, rhs, .. } => {
             names(lhs, into);
             names(rhs, into);
         }
         Expr::Call { args, .. } => args.iter().for_each(|a| names(a, into)),
+        Expr::If {
+            condition,
+            then,
+            other,
+            ..
+        } => {
+            for e in [condition, then, other] {
+                names(e, into);
+            }
+        }
     }
 }

@@ -108,6 +108,8 @@ pub struct Loaded {
     /// stop the model from existing, and a run that hides them is a run whose numbers a reader cannot
     /// audit.
     pub notices: Vec<String>,
+    /// What the two sides of each rule are counted in.
+    pub rule_units: Vec<aporia_dsl::units::Unit>,
 }
 
 /// Read a `.ap` file and lower it, refusing anything that does not survive both the checker and the
@@ -138,6 +140,7 @@ pub fn compile_model(path: &str, text: String) -> Result<Loaded, String> {
     if !compiled.diagnostics.is_empty() {
         notices.push(compiled.diagnostics.render_all(&source));
     }
+    let rule_units = compiled.rule_units.clone();
     let model = compiled
         .into_model()
         .ok_or_else(|| format!("{path} produced no model"))?;
@@ -153,14 +156,12 @@ pub fn compile_model(path: &str, text: String) -> Result<Loaded, String> {
                 .join("\n")
         ));
     }
-    for w in &report.warnings {
-        notices.push(format!("warning: {w}"));
-    }
     Ok(Loaded {
         text: text_for_archive,
         name: model.name.clone(),
         model,
         notices,
+        rule_units,
     })
 }
 

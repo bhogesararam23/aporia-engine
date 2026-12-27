@@ -134,6 +134,14 @@ pub const MODELS: &[(&str, &str)] = &[
         include_str!("../../../../domains/graph-theory/euler-planar-graphs.ap"),
     ),
     (
+        "mantel-theorem",
+        include_str!("../../../../domains/graph-theory/mantel-theorem.ap"),
+    ),
+    (
+        "erdos-ramsey-bound",
+        include_str!("../../../../domains/graph-theory/erdos-ramsey-bound.ap"),
+    ),
+    (
         "birthday-problem",
         include_str!("../../../../domains/probability/birthday-problem.ap"),
     ),
@@ -202,6 +210,14 @@ pub const MODELS: &[(&str, &str)] = &[
         include_str!("../../../../domains/game-theory/repeated-prisoners-dilemma.ap"),
     ),
     (
+        "vickrey-auction",
+        include_str!("../../../../domains/game-theory/vickrey-auction.ap"),
+    ),
+    (
+        "cournot-duopoly",
+        include_str!("../../../../domains/game-theory/cournot-duopoly.ap"),
+    ),
+    (
         "sum-of-tenths",
         include_str!("../../../../domains/computer-arithmetic/sum-of-tenths.ap"),
     ),
@@ -214,28 +230,80 @@ pub const MODELS: &[(&str, &str)] = &[
         include_str!("../../../../domains/information-theory/binary-entropy.ap"),
     ),
     (
+        "shannon-hartley",
+        include_str!("../../../../domains/information-theory/shannon-hartley.ap"),
+    ),
+    (
+        "kraft-inequality",
+        include_str!("../../../../domains/information-theory/kraft-inequality.ap"),
+    ),
+    (
         "hamming-bound",
         include_str!("../../../../domains/coding-theory/hamming-bound.ap"),
+    ),
+    (
+        "singleton-bound",
+        include_str!("../../../../domains/coding-theory/singleton-bound.ap"),
+    ),
+    (
+        "repetition-code",
+        include_str!("../../../../domains/coding-theory/repetition-code.ap"),
     ),
     (
         "rsa-round-trip",
         include_str!("../../../../domains/cryptography/rsa-round-trip.ap"),
     ),
     (
+        "birthday-attack",
+        include_str!("../../../../domains/cryptography/birthday-attack.ap"),
+    ),
+    (
+        "exhaustive-key-search",
+        include_str!("../../../../domains/cryptography/exhaustive-key-search.ap"),
+    ),
+    (
         "nyquist-shannon",
         include_str!("../../../../domains/signal-processing/nyquist-shannon.ap"),
+    ),
+    (
+        "quantisation-noise",
+        include_str!("../../../../domains/signal-processing/quantisation-noise.ap"),
+    ),
+    (
+        "low-pass-cutoff",
+        include_str!("../../../../domains/signal-processing/low-pass-cutoff.ap"),
     ),
     (
         "softmax-overflow",
         include_str!("../../../../domains/machine-learning/softmax-overflow.ap"),
     ),
     (
+        "logistic-slope",
+        include_str!("../../../../domains/machine-learning/logistic-slope.ap"),
+    ),
+    (
         "amdahl-law",
         include_str!("../../../../domains/computer-architecture/amdahl-law.ap"),
     ),
     (
+        "average-memory-access-time",
+        include_str!("../../../../domains/computer-architecture/average-memory-access-time.ap"),
+    ),
+    (
+        "gustafson-law",
+        include_str!("../../../../domains/computer-architecture/gustafson-law.ap"),
+    ),
+    (
         "single-server-queue",
         include_str!("../../../../domains/queueing-theory/single-server-queue.ap"),
+    ),
+    (
+        "little-law",
+        include_str!("../../../../domains/queueing-theory/little-law.ap"),
+    ),
+    (
+        "erlang-b",
+        include_str!("../../../../domains/queueing-theory/erlang-b.ap"),
     ),
     (
         "small-angle-pendulum",
@@ -338,6 +406,22 @@ pub const MODELS: &[(&str, &str)] = &[
         include_str!("../../../../domains/acoustics/equal-temperament.ap"),
     ),
     (
+        "sound-distance-law",
+        include_str!("../../../../domains/acoustics/sound-distance-law.ap"),
+    ),
+    (
+        "sabine-formula",
+        include_str!("../../../../domains/acoustics/sabine-formula.ap"),
+    ),
+    (
+        "doppler-effect",
+        include_str!("../../../../domains/acoustics/doppler-effect.ap"),
+    ),
+    (
+        "wien-displacement",
+        include_str!("../../../../domains/astrophysics/wien-displacement.ap"),
+    ),
+    (
         "arrhenius-equation",
         include_str!("../../../../domains/chemistry/arrhenius-equation.ap"),
     ),
@@ -362,8 +446,16 @@ pub const MODELS: &[(&str, &str)] = &[
         include_str!("../../../../domains/biochemistry/michaelis-menten.ap"),
     ),
     (
+        "hill-equation",
+        include_str!("../../../../domains/biochemistry/hill-equation.ap"),
+    ),
+    (
         "hardy-weinberg",
         include_str!("../../../../domains/genetics/hardy-weinberg.ap"),
+    ),
+    (
+        "haldane-map",
+        include_str!("../../../../domains/genetics/haldane-map.ap"),
     ),
     (
         "logistic-growth",
@@ -378,24 +470,68 @@ pub const MODELS: &[(&str, &str)] = &[
         include_str!("../../../../domains/epidemiology/herd-immunity.ap"),
     ),
     (
+        "epidemic-doubling-time",
+        include_str!("../../../../domains/epidemiology/epidemic-doubling-time.ap"),
+    ),
+    (
+        "elimination-half-life",
+        include_str!("../../../../domains/pharmacology/elimination-half-life.ap"),
+    ),
+    (
         "barometric-formula",
         include_str!("../../../../domains/atmospheric-science/barometric-formula.ap"),
+    ),
+    (
+        "magnus-dew-point",
+        include_str!("../../../../domains/atmospheric-science/magnus-dew-point.ap"),
+    ),
+    (
+        "dry-adiabatic-lapse",
+        include_str!("../../../../domains/atmospheric-science/dry-adiabatic-lapse.ap"),
     ),
     (
         "planetary-equilibrium",
         include_str!("../../../../domains/climate-science/planetary-equilibrium.ap"),
     ),
     (
+        "carbon-dioxide-forcing",
+        include_str!("../../../../domains/climate-science/carbon-dioxide-forcing.ap"),
+    ),
+    (
         "moment-magnitude",
         include_str!("../../../../domains/seismology/moment-magnitude.ap"),
+    ),
+    (
+        "omori-distance",
+        include_str!("../../../../domains/seismology/omori-distance.ap"),
+    ),
+    (
+        "gutenberg-richter",
+        include_str!("../../../../domains/seismology/gutenberg-richter.ap"),
     ),
     (
         "horizon-distance",
         include_str!("../../../../domains/geodesy/horizon-distance.ap"),
     ),
     (
+        "somigliana-gravity",
+        include_str!("../../../../domains/geodesy/somigliana-gravity.ap"),
+    ),
+    (
+        "tsunami-speed",
+        include_str!("../../../../domains/oceanography/tsunami-speed.ap"),
+    ),
+    (
+        "manning-formula",
+        include_str!("../../../../domains/hydrology/manning-formula.ap"),
+    ),
+    (
         "routh-hurwitz",
         include_str!("../../../../domains/control-theory/routh-hurwitz.ap"),
+    ),
+    (
+        "overshoot-damping",
+        include_str!("../../../../domains/control-theory/overshoot-damping.ap"),
     ),
     (
         "euler-buckling",
@@ -410,11 +546,35 @@ pub const MODELS: &[(&str, &str)] = &[
         include_str!("../../../../domains/transport/stopping-distance.ap"),
     ),
     (
+        "curve-speed",
+        include_str!("../../../../domains/transport/curve-speed.ap"),
+    ),
+    (
         "rule-of-72",
         include_str!("../../../../domains/finance/rule-of-72.ap"),
     ),
     (
+        "kelly-criterion",
+        include_str!("../../../../domains/finance/kelly-criterion.ap"),
+    ),
+    (
         "price-elasticity",
         include_str!("../../../../domains/economics/price-elasticity.ap"),
+    ),
+    (
+        "marginal-tax-rate",
+        include_str!("../../../../domains/economics/marginal-tax-rate.ap"),
+    ),
+    (
+        "tsiolkovsky-rocket",
+        include_str!("../../../../domains/aerospace/tsiolkovsky-rocket.ap"),
+    ),
+    (
+        "transmission-loss",
+        include_str!("../../../../domains/electrical-engineering/transmission-loss.ap"),
+    ),
+    (
+        "bragg-law",
+        include_str!("../../../../domains/materials-science/bragg-law.ap"),
     ),
 ];

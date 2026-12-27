@@ -139,6 +139,17 @@ jobs:
       - run: python3 checker/test_checker.py
       - run: python3 scripts/check-proofs.py 200
 
+  # The four rounded operations that every verdict rests on, in C: tried on every pair of numbers of a small format,
+  # proven for every sum of binary32 by CBMC, and broken on purpose to see that it would be noticed.
+  arithmetic:
+    name: the arithmetic, proven and tried
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - run: sudo apt-get update -q && sudo apt-get install -y -q cbmc cadical
+      - run: verification/check.sh
+
   # Targets nobody runs on yet, type-checked so that a change cannot quietly break them. This is a
   # check, not a test: nothing here is claimed to *work* on these targets (see documentation/status.md).
   # The two crates with an HTTPS provider (`aporia-agent`, `aporia-cli`) need the target's OpenSSL through

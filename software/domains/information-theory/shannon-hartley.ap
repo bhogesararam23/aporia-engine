@@ -1,0 +1,6 @@
+model shannon_hartley "The Shannon–Hartley theorem: a line of 3 kHz carries more than 30 kbit/s only when the signal is over 1023 times stronger than the noise" {
+  input signal_to_noise in [1, 2046]
+  const bandwidth = 3 kHz
+  let capacity = bandwidth * log2(1 + signal_to_noise)
+  require capacity <= 30 kHz
+}

@@ -1,0 +1,5 @@
+model average_memory_access_time "The average memory access time: a cache of 1 ns before a memory of 100 ns gives 3 ns or less while at most 2% of the accesses miss" {
+  input missed in [0, 0.1]
+  let time = 1 ns + missed * 100 ns
+  require time <= 3 ns
+}

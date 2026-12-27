@@ -1,0 +1,6 @@
+model doppler_effect "Doppler's effect: an approaching siren sounds a semitone higher from 69 km/h on" {
+  input speed : km/h in [0, 130]
+  const sound = 340 m/s
+  let heard = 1 / (1 - (speed to m/s) / sound)
+  require heard >= 2^(1/12)
+}

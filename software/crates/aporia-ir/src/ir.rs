@@ -350,6 +350,9 @@ pub enum Builtin {
     /// `mod_pow(a, n, m)`: the remainder of `a^n` when it is divided by `m`, for whole numbers. The
     /// power itself is never written out, so `n` can be large.
     ModPow,
+    /// `if c then a else b`: the second operand where the first is true, and the third where it is not.
+    /// Only the one that is chosen has to exist.
+    Select,
 }
 
 impl Builtin {
@@ -362,6 +365,7 @@ impl Builtin {
             Self::Clamp => "clamp",
             Self::Lerp => "lerp",
             Self::ModPow => "mod_pow",
+            Self::Select => "select",
         }
     }
 
@@ -374,7 +378,7 @@ impl Builtin {
     pub const fn arity(&self) -> usize {
         match self {
             Self::Atan2 | Self::Hypot => 2,
-            Self::Fma | Self::Clamp | Self::Lerp | Self::ModPow => 3,
+            Self::Fma | Self::Clamp | Self::Lerp | Self::ModPow | Self::Select => 3,
         }
     }
 
@@ -385,6 +389,7 @@ impl Builtin {
         Self::Clamp,
         Self::Lerp,
         Self::ModPow,
+        Self::Select,
     ];
 }
 

@@ -2,7 +2,7 @@
 
 use super::{Binder, Bound};
 use crate::ast::{DomainSyntax, InputDecl, LetDecl, OutputDecl, StateDecl};
-use crate::span::Span;
+use crate::span::{Diagnostic, Span};
 use aporia_ir::{
     Dimension, Domain, InstrKind, Lit, NumType, Operand, Output, OutputId, Param, ParamId, Slot,
     SlotId, Ty,
@@ -27,11 +27,24 @@ impl Binder {
         let domain = match &d.domain {
             DomainSyntax::Interval { lo, hi } => {
                 let (Some(l), Some(h)) = (
-                    self.constant(lo, "a domain bound"),
-                    self.constant(hi, "a domain bound"),
+                    self.constant_in(lo, "a domain bound", unit),
+                    self.constant_in(hi, "a domain bound", unit),
                 ) else {
                     return;
                 };
+                if l.to_bits() == h.to_bits() {
+                    self.diag.push(
+                        Diagnostic::error(
+                            format!("the domain of `{}` is one number, {l}", d.name),
+                            d.span,
+                        )
+                        .with_help(format!(
+                            "a number that does not vary is `const {} = {l}`",
+                            d.name
+                        )),
+                    );
+                    return;
+                }
                 if l >= h {
                     self.error(
                         format!("the domain of `{}` is empty: {l} to {h}", d.name),
@@ -44,7 +57,7 @@ impl Binder {
             DomainSyntax::Choices(items) => {
                 let mut vals = Vec::with_capacity(items.len());
                 for item in items {
-                    let Some(v) = self.constant(item, "a choice") else {
+                    let Some(v) = self.constant_in(item, "a choice", unit) else {
                         return;
                     };
                     vals.push(v);
@@ -124,8 +137,9 @@ impl Binder {
                 unit,
             },
         );
-        let value = Operand::Slot(id);
-        self.push_output(&d.name, ty, value, d.span);
+        if !d.hidden {
+            self.push_output(&d.name, ty, Operand::Slot(id), d.span);
+        }
     }
 
     /// `output deflection : mm` — a value an external program supplies.

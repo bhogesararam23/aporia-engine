@@ -1,0 +1,5 @@
+model little_law "Little's law: a shop in which people stay five minutes has at most ten inside while at most two arrive per minute" {
+  input arrivals : 1/min in [0, 4]
+  let inside = arrivals * 5 min
+  require inside <= 10
+}

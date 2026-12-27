@@ -9,7 +9,7 @@ use super::formula::{constant, decimal, escaped, literal};
 use super::rounds::{Followed, follow};
 use super::statement::{Needed, applied, input, quantified};
 use super::trial::Trial;
-use aporia_dsl::ast::{AstModel, BinOp, DomainSyntax, Expr, LitValue, Member, UnOp};
+use aporia_dsl::ast::{AstModel, BinOp, CmpSyntax, DomainSyntax, Expr, LitValue, Member, UnOp};
 use aporia_proof::{Interval, Method, Part, Proof};
 use std::collections::HashMap;
 use std::fmt::Write as _;
@@ -58,19 +58,32 @@ impl Term {
         }
     }
 
-    /// Where in `Ex.Exists` of this term the condition of `of` stands.
+    /// Where in `Ex.Exists` of this term the condition of `of` stands, with `@` for the proof of all of it.
+    /// What a side of a choice needs is a function of the condition of that side.
     pub fn way(self: &Rc<Self>, of: &Rc<Self>) -> Option<String> {
         if Rc::ptr_eq(self, of) {
             return Some(
                 match &**self {
-                    Self::Of("div" | "rpow" | "rem", _) => ".2.2",
-                    _ => ".2",
+                    Self::Of("div" | "rpow" | "rem", _) => "@.2.2",
+                    _ => "@.2",
                 }
                 .to_string(),
             );
         }
         match &**self {
             Self::Power(a, _) => a.way(of),
+            Self::Of("ifle" | "iflt", parts) => {
+                let sides = ["@.1", "@.2.1", "(@.2.2.1 #)", "(@.2.2.2 #)"];
+                parts.iter().zip(sides).find_map(|(p, step)| {
+                    let way = p.way(of)?;
+                    if !step.contains('#') {
+                        return Some(way.replace('@', step));
+                    }
+                    let given = format!("c{}", way.matches("fun ").count());
+                    let way = way.replace('@', &step.replace('#', &given));
+                    Some(format!("fun {given} => {way}"))
+                })
+            }
             Self::Of(name, parts) => {
                 let steps: &[&str] = match *name {
                     "sqrt" | "log" | "tan" => &[".1"],
@@ -78,10 +91,10 @@ impl Term {
                     _ if parts.len() == 2 => &[".1", ".2"],
                     _ => &[""],
                 };
-                parts
-                    .iter()
-                    .zip(steps)
-                    .find_map(|(p, step)| p.way(of).map(|way| format!("{step}{way}")))
+                parts.iter().zip(steps).find_map(|(p, step)| {
+                    let way = p.way(of)?;
+                    Some(way.replace('@', &format!("@{step}")))
+                })
             }
             _ => None,
         }
@@ -125,8 +138,30 @@ impl Reader<'_> {
             } => of("neg", vec![self.term(expr)?]),
             Expr::Binary { op, lhs, rhs, .. } => self.binary(*op, lhs, rhs)?,
             Expr::Call { func, args, .. } => self.call(func, args)?,
+            Expr::If {
+                condition,
+                then,
+                other,
+                ..
+            } => self.cases(condition, then, other)?,
             _ => return None,
         })
+    }
+
+    /// `if a < b then x else y`. Lean's checker has it for one comparison and none that is joined.
+    fn cases(&mut self, condition: &Expr, then: &Expr, other: &Expr) -> Option<Rc<Term>> {
+        let Expr::Compare { cmp, lhs, rhs, .. } = condition else {
+            return None;
+        };
+        let (a, b) = (self.term(lhs)?, self.term(rhs)?);
+        let (name, a, b) = match cmp {
+            CmpSyntax::Lt => ("iflt", a, b),
+            CmpSyntax::Le => ("ifle", a, b),
+            CmpSyntax::Gt => ("iflt", b, a),
+            CmpSyntax::Ge => ("ifle", b, a),
+            CmpSyntax::Eq | CmpSyntax::Ne | CmpSyntax::Approx => return None,
+        };
+        Some(of(name, vec![a, b, self.term(then)?, self.term(other)?]))
     }
 
     fn binary(&mut self, op: BinOp, lhs: &Expr, rhs: &Expr) -> Option<Rc<Term>> {
@@ -493,7 +528,7 @@ impl Told<'_> {
         let Some(followed) = &self.followed else {
             let proof = if holds {
                 let last = if self.finite { "trivial" } else { "h.2.2" };
-                let mut ways: Vec<String> = self.ways.iter().map(|w| format!("h{w}")).collect();
+                let mut ways: Vec<String> = self.ways.iter().map(|w| w.replace('@', "h")).collect();
                 ways.push(last.to_string());
                 if ways.len() == 1 {
                     ways.remove(0)
@@ -548,7 +583,8 @@ impl Told<'_> {
         for way in &self.ways {
             let _ = writeln!(
                 out,
-                "  refine ⟨by simpa only [Ex.eval, Step.exec, {facts}] using r{way}, ?_⟩"
+                "  refine ⟨by simpa only [Ex.eval, Step.exec, {facts}] using {}, ?_⟩",
+                way.replace('@', "r")
             );
         }
         if self.finite {
@@ -810,9 +846,9 @@ fn all(
     };
     let mut ways = Vec::new();
     for need in &reader.needs {
-        let way = sides.0.way(need).map(|w| format!(".1{w}"));
+        let way = sides.0.way(need).map(|w| w.replace('@', "@.1"));
         let way = if told.finite { sides.0.way(need) } else { way };
-        ways.push(way.or_else(|| sides.1.way(need).map(|w| format!(".2.1{w}")))?);
+        ways.push(way.or_else(|| sides.1.way(need).map(|w| w.replace('@', "@.2.1")))?);
     }
     (told.sides, told.strict, told.ways) = (sides, strict, ways);
     let theorems = about(&told, proof, &domain)?;

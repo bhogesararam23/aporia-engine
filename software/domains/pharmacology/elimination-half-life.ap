@@ -1,0 +1,5 @@
+model elimination_half_life "The half-life of a drug: of coffee's caffeine, with a half-life of 5 hours, at most a quarter is left after 10 hours" {
+  input time : h in [0, 24]
+  let left = exp(-ln(2) * time / 5 h)
+  require left <= 0.25
+}

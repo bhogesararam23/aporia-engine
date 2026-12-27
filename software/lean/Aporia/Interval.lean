@@ -272,6 +272,15 @@ theorem Has.min' {a b : Iv} {x y : ℝ} (hx : a.Has x) (hy : b.Has y) : (a.min' 
   push_cast
   exact ⟨min_le_min hx.1 hy.1, min_le_min hx.2 hy.2⟩
 
+/-- Whatever is in one of the two. -/
+def hull (a b : Iv) : Iv := ⟨min a.lo b.lo, max a.hi b.hi⟩
+
+theorem Has.hull_left {a b : Iv} {x : ℝ} (h : a.Has x) : (a.hull b).Has x :=
+  ⟨le_trans (Int.cast_le.2 (min_le_left _ _)) h.1, h.2.trans (Int.cast_le.2 (le_max_left _ _))⟩
+
+theorem Has.hull_right {a b : Iv} {x : ℝ} (h : b.Has x) : (a.hull b).Has x :=
+  ⟨le_trans (Int.cast_le.2 (min_le_right _ _)) h.1, h.2.trans (Int.cast_le.2 (le_max_right _ _))⟩
+
 def max' (a b : Iv) : Iv := ⟨max a.lo b.lo, max a.hi b.hi⟩
 
 theorem Has.max' {a b : Iv} {x y : ℝ} (hx : a.Has x) (hy : b.Has y) : (a.max' b).Has (max x y) := by

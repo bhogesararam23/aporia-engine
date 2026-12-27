@@ -46,7 +46,8 @@
         "Fluid dynamics",
         "Electromagnetism",
         "Optics",
-        "Acoustics"
+        "Acoustics",
+        "Astrophysics"
       ]
     },
     {
@@ -56,7 +57,8 @@
         "Biochemistry",
         "Genetics",
         "Ecology",
-        "Epidemiology"
+        "Epidemiology",
+        "Pharmacology"
       ]
     },
     {
@@ -65,7 +67,9 @@
         "Atmospheric science",
         "Climate science",
         "Seismology",
-        "Geodesy"
+        "Geodesy",
+        "Oceanography",
+        "Hydrology"
       ]
     },
     {
@@ -75,7 +79,10 @@
         "Solid mechanics",
         "Transport",
         "Finance",
-        "Economics"
+        "Economics",
+        "Aerospace",
+        "Electrical engineering",
+        "Materials science"
       ]
     }
   ],
@@ -351,6 +358,22 @@
       "why": "among 3 to 12 corners only 3 and 4"
     },
     {
+      "id": "mantel-theorem",
+      "field": "Graph theory",
+      "name": "Mantel's theorem",
+      "says": "a graph without a triangle has at most n²/4 edges, which the one with two halves of a and b corners never passes",
+      "holds": 1,
+      "why": "4ab = (a + b)² - (a - b)²"
+    },
+    {
+      "id": "erdos-ramsey-bound",
+      "field": "Graph theory",
+      "name": "Erdős's lower bound of a Ramsey number",
+      "says": "chance alone colours the edges between 100 people so that no 10 of them all know, or all do not know, each other, and says nothing for 101",
+      "holds": 0.476439791,
+      "why": "C(100, 10) = 1.731·10¹³ is below 2⁴⁴ = 1.759·10¹³, and C(101, 10) is not"
+    },
+    {
       "id": "birthday-problem",
       "field": "Probability",
       "name": "The birthday problem",
@@ -490,6 +513,23 @@
       "why": "from (5 - 3)/(5 - 1) = 1/2 on"
     },
     {
+      "id": "vickrey-auction",
+      "field": "Game theory",
+      "name": "Vickrey's auction",
+      "says": "who pays the second highest bid does best to bid what the thing is worth",
+      "holds": 1,
+      "why": "every input",
+      "note": "in whole numbers, so that every case is looked at"
+    },
+    {
+      "id": "cournot-duopoly",
+      "field": "Game theory",
+      "name": "Cournot's duopoly",
+      "says": "when two firms sell to a market that takes 3 at a price of 0 and both sell 1, neither earns more with another amount",
+      "holds": 1,
+      "why": "(q - 1)² ≥ 0"
+    },
+    {
       "id": "sum-of-tenths",
       "field": "Computer arithmetic",
       "name": "The rounding of IEEE 754 binary64",
@@ -515,12 +555,45 @@
       "why": "every input"
     },
     {
+      "id": "shannon-hartley",
+      "field": "Information theory",
+      "name": "The Shannon–Hartley theorem",
+      "says": "a line of 3 kHz carries more than 30 kbit/s only when the signal is over 1023 times stronger than the noise",
+      "holds": 0.499755501,
+      "why": "up to 2¹⁰ - 1"
+    },
+    {
+      "id": "kraft-inequality",
+      "field": "Information theory",
+      "name": "Kraft's inequality",
+      "says": "a code with words of a, b and c bits, none of which begins another, exists unless two of them have one bit",
+      "holds": 0.925925926,
+      "why": "2⁻ᵃ + 2⁻ᵇ + 2⁻ᶜ exceeds 1 in 16 of 216 cases",
+      "note": "the next larger sum is 1 + 1/64, so the limit has a margin for the powers of binary64"
+    },
+    {
       "id": "hamming-bound",
       "field": "Coding theory",
       "name": "The Hamming bound",
       "says": "r check bits can correct one flipped bit in m bits only when 2ʳ is at least m + r + 1",
       "holds": 0.625,
       "why": "80 of the 128 pairs"
+    },
+    {
+      "id": "singleton-bound",
+      "field": "Coding theory",
+      "name": "The Singleton bound",
+      "says": "a code of 255 symbols corrects 16 of them only when at most 223 carry data, which the Reed–Solomon code reaches",
+      "holds": 0.436363636,
+      "why": "255 - k ≥ 32"
+    },
+    {
+      "id": "repetition-code",
+      "field": "Coding theory",
+      "name": "The repetition code",
+      "says": "sending a bit three times and taking the majority helps exactly while fewer than half of the bits are flipped",
+      "holds": 0.5,
+      "why": "p(1 - p)(1 - 2p) ≥ 0"
     },
     {
       "id": "rsa-round-trip",
@@ -532,12 +605,44 @@
       "note": "with the modulus 33 = 3 · 11 and the exponents 3 and 7"
     },
     {
+      "id": "birthday-attack",
+      "field": "Cryptography",
+      "name": "The birthday attack",
+      "says": "a hash of 64 bits has the same value for two of n messages with a chance of at most 1% up to 609 million messages",
+      "holds": 0.608535417,
+      "why": "n²/2⁶⁵ ≤ -ln 0.99"
+    },
+    {
+      "id": "exhaustive-key-search",
+      "field": "Cryptography",
+      "name": "Exhaustive key search",
+      "says": "a million million guesses a second need longer than the age of the universe from 100 bits on",
+      "holds": 0.781094527,
+      "why": "2⁹⁹ ≥ 4.36·10²⁹"
+    },
+    {
       "id": "nyquist-shannon",
       "field": "Signal processing",
       "name": "The sampling theorem of Nyquist and Shannon",
       "says": "a tone sampled 48 000 times a second keeps its frequency exactly up to 24 kHz",
       "holds": 0.6,
       "why": "half the sampling rate"
+    },
+    {
+      "id": "quantisation-noise",
+      "field": "Signal processing",
+      "name": "The quantisation noise of Bennett",
+      "says": "a full sine wave stands at least 96 dB above the rounding noise from 16 bits on",
+      "holds": 0.529411765,
+      "why": "6.02·16 + 1.76 = 98.1"
+    },
+    {
+      "id": "low-pass-cutoff",
+      "field": "Signal processing",
+      "name": "The cut-off frequency of an RC filter",
+      "says": "1 kΩ and 100 nF let at least 1/√2 of a tone through up to 1592 Hz",
+      "holds": 0.795774715,
+      "why": "f = 1/(2πRC)"
     },
     {
       "id": "softmax-overflow",
@@ -549,6 +654,14 @@
       "binary64": 0.7097827128933841
     },
     {
+      "id": "logistic-slope",
+      "field": "Machine learning",
+      "name": "The slope of the logistic function",
+      "says": "it is never more than 1/4, so each such layer makes a gradient at least four times smaller",
+      "holds": 1,
+      "why": "(1 - e)² ≥ 0 for e = exp(-x)"
+    },
+    {
       "id": "amdahl-law",
       "field": "Computer architecture",
       "name": "Amdahl's law",
@@ -557,12 +670,44 @@
       "why": "every input"
     },
     {
+      "id": "average-memory-access-time",
+      "field": "Computer architecture",
+      "name": "The average memory access time",
+      "says": "a cache of 1 ns before a memory of 100 ns gives 3 ns or less while at most 2% of the accesses miss",
+      "holds": 0.2,
+      "why": "1 + 100·0.02 = 3"
+    },
+    {
+      "id": "gustafson-law",
+      "field": "Computer architecture",
+      "name": "Gustafson's law",
+      "says": "64 processors do 60 times the work in the same time while at most 6.35% of it stays serial",
+      "holds": 0.634920635,
+      "why": "64 - 63s ≥ 60"
+    },
+    {
       "id": "single-server-queue",
       "field": "Queueing theory",
       "name": "The queue with one server (M/M/1)",
       "says": "on average at most nine wait or are served while the load is at most 90%",
       "holds": 0.9090909090909092,
       "why": "ρ/(1 - ρ) = 9"
+    },
+    {
+      "id": "little-law",
+      "field": "Queueing theory",
+      "name": "Little's law",
+      "says": "a shop in which people stay five minutes has at most ten inside while at most two arrive per minute",
+      "holds": 0.5,
+      "why": "L = λW"
+    },
+    {
+      "id": "erlang-b",
+      "field": "Queueing theory",
+      "name": "Erlang's loss formula",
+      "says": "ten telephone lines turn away at most 1% of the calls up to a load of 4.46 erlang",
+      "holds": 0.384575206,
+      "why": "B(4.4612, 10) = 0.01"
     },
     {
       "id": "small-angle-pendulum",
@@ -769,6 +914,38 @@
       "why": "the steps 5 and 7 of the 11 between unison and octave"
     },
     {
+      "id": "sound-distance-law",
+      "field": "Acoustics",
+      "name": "The inverse distance law of sound",
+      "says": "a machine of 94 dB in one metre is below 60 dB from 50 m on",
+      "holds": 0.503851279,
+      "why": "r = 10^(34/20)"
+    },
+    {
+      "id": "sabine-formula",
+      "field": "Acoustics",
+      "name": "Sabine's formula",
+      "says": "a room of 200 m³ echoes for at most one second with 32.2 m² of absorbing surface",
+      "holds": 0.556,
+      "why": "T = 0.161 V/A"
+    },
+    {
+      "id": "doppler-effect",
+      "field": "Acoustics",
+      "name": "Doppler's effect",
+      "says": "an approaching siren sounds a semitone higher from 69 km/h on",
+      "holds": 0.471555067,
+      "why": "v = c(1 - 2^(-1/12))"
+    },
+    {
+      "id": "wien-displacement",
+      "field": "Astrophysics",
+      "name": "Wien's displacement law",
+      "says": "a star below 3864 K shines brightest in light that no eye sees",
+      "holds": 0.767038008,
+      "why": "T = b/750 nm"
+    },
+    {
       "id": "arrhenius-equation",
       "field": "Chemistry",
       "name": "The Arrhenius equation",
@@ -817,12 +994,29 @@
       "why": "9 Km"
     },
     {
+      "id": "hill-equation",
+      "field": "Biochemistry",
+      "name": "Hill's equation",
+      "says": "haemoglobin is at least 90% full of oxygen from a pressure of 60.5 mmHg on",
+      "holds": 0.495274969,
+      "why": "p = 26.8·9^(1/2.7)",
+      "note": "half full at 26.8 mmHg, with the exponent 2.7"
+    },
+    {
       "id": "hardy-weinberg",
       "field": "Genetics",
       "name": "The Hardy–Weinberg law",
       "says": "never more than half of a population carries two different versions of a gene",
       "holds": 1,
       "why": "every input"
+    },
+    {
+      "id": "haldane-map",
+      "field": "Genetics",
+      "name": "Haldane's map function",
+      "says": "two genes on one chromosome are separated in fewer than half of the offspring, however far apart they are",
+      "holds": 1,
+      "why": "exp(-2d) > 0"
     },
     {
       "id": "logistic-growth",
@@ -850,12 +1044,45 @@
       "known_to": 2e-06
     },
     {
+      "id": "epidemic-doubling-time",
+      "field": "Epidemiology",
+      "name": "The doubling time of an epidemic",
+      "says": "cases that grow by a rate of at least 9.9% a day double within a week",
+      "holds": 0.693030946,
+      "why": "r = ln 2/7"
+    },
+    {
+      "id": "elimination-half-life",
+      "field": "Pharmacology",
+      "name": "The half-life of a drug",
+      "says": "of coffee's caffeine, with a half-life of 5 hours, at most a quarter is left after 10 hours",
+      "holds": 0.583333333,
+      "why": "two halvings"
+    },
+    {
       "id": "barometric-formula",
       "field": "Atmospheric science",
       "name": "The barometric formula",
       "says": "air at 288.15 K keeps at least half of its pressure up to 5846 m",
       "holds": 0.5846461013317384,
       "why": "ln 2 · RT/(Mg)"
+    },
+    {
+      "id": "magnus-dew-point",
+      "field": "Atmospheric science",
+      "name": "The Magnus formula and the dew point",
+      "says": "air of 20 °C that is half full of vapour gives dew on anything colder than 9.3 °C",
+      "holds": 0.46275873,
+      "why": "where the pressure has fallen to a half",
+      "note": "temperatures in °C, as the formula has them"
+    },
+    {
+      "id": "dry-adiabatic-lapse",
+      "field": "Atmospheric science",
+      "name": "The dry adiabatic lapse rate",
+      "says": "dry air that rises from 20 °C at the ground reaches the freezing point after 2050 m",
+      "holds": 0.512407397,
+      "why": "h = 20 K·c/g"
     },
     {
       "id": "planetary-equilibrium",
@@ -866,12 +1093,37 @@
       "why": "4σT⁴ against 1361 W/m²"
     },
     {
+      "id": "carbon-dioxide-forcing",
+      "field": "Climate science",
+      "name": "Arrhenius's greenhouse law",
+      "says": "carbon dioxide alone adds at most 2.5 W/m² up to 444 parts per million",
+      "holds": 0.587214502,
+      "why": "C = 278·exp(2.5/5.35)",
+      "note": "with the factor 5.35 W/m² of Myhre and others (1998)"
+    },
+    {
       "id": "moment-magnitude",
       "field": "Seismology",
       "name": "The moment magnitude of Hanks and Kanamori",
       "says": "one step of magnitude is about 32 times the energy, and two are exactly 1000 times",
       "holds": 0.75,
       "why": "from magnitude 6 on, against an earthquake of magnitude 4"
+    },
+    {
+      "id": "omori-distance",
+      "field": "Seismology",
+      "name": "Omori's formula",
+      "says": "an earthquake is within 100 km when its two waves arrive at most 11.9 s apart",
+      "holds": 0.396825397,
+      "why": "d = t·v₁v₂/(v₁ - v₂)"
+    },
+    {
+      "id": "gutenberg-richter",
+      "field": "Seismology",
+      "name": "The Gutenberg–Richter law",
+      "says": "at most one earthquake a year is stronger than magnitude 8",
+      "holds": 0.333333333,
+      "why": "10^(8 - M) ≤ 1"
     },
     {
       "id": "horizon-distance",
@@ -882,12 +1134,44 @@
       "why": "2548.8 m"
     },
     {
+      "id": "somigliana-gravity",
+      "field": "Geodesy",
+      "name": "The gravity formula of 1980",
+      "says": "gravity reaches its standard value of 9.80665 m/s² at a latitude of 45.5°",
+      "holds": 0.494474256,
+      "why": "9.780327(1 + 0.0053024 sin²φ - 0.0000058 sin²2φ)"
+    },
+    {
+      "id": "tsunami-speed",
+      "field": "Oceanography",
+      "name": "The speed of a long wave",
+      "says": "a tsunami runs at 200 m/s or faster where the sea is deeper than 4079 m",
+      "holds": 0.496346221,
+      "why": "h = v²/g"
+    },
+    {
+      "id": "manning-formula",
+      "field": "Hydrology",
+      "name": "Manning's formula",
+      "says": "water in a channel with a hydraulic radius of 1 m and a roughness of 0.03 flows at most 2 m/s up to a slope of 0.36%",
+      "holds": 0.36,
+      "why": "S = (0.03·2)²"
+    },
+    {
       "id": "routh-hurwitz",
       "field": "Control theory",
       "name": "The Routh–Hurwitz criterion",
       "says": "s³ + as² + 4s + K, with a positive K, has all its roots in the left half-plane exactly when K is below 4a",
       "holds": 0.5,
       "why": "half of the range lies below K = 4a"
+    },
+    {
+      "id": "overshoot-damping",
+      "field": "Control theory",
+      "name": "The overshoot of a damped oscillator",
+      "says": "a loop goes at most 5% past its target from a damping ratio of 0.69 on",
+      "holds": 0.262366587,
+      "why": "ζ = ln 20/√(π² + ln² 20)"
     },
     {
       "id": "euler-buckling",
@@ -914,6 +1198,14 @@
       "why": "20.220 m/s"
     },
     {
+      "id": "curve-speed",
+      "field": "Transport",
+      "name": "The limiting speed in a curve",
+      "says": "a car holds a dry curve of 50 m radius up to 67 km/h",
+      "holds": 0.566955504,
+      "why": "v = √(µgr)"
+    },
+    {
       "id": "rule-of-72",
       "field": "Finance",
       "name": "Compound interest and the rule of 72",
@@ -922,12 +1214,52 @@
       "why": "every input"
     },
     {
+      "id": "kelly-criterion",
+      "field": "Finance",
+      "name": "Kelly's criterion",
+      "says": "who wins 60% of even bets grows poorer all the same when more than 39% is staked each time",
+      "holds": 0.426281667,
+      "why": "0.6 ln(1 + f) + 0.4 ln(1 - f) = 0"
+    },
+    {
       "id": "price-elasticity",
       "field": "Economics",
       "name": "The price elasticity of demand",
       "says": "with a demand of 100 - 2p a higher price brings in more money exactly up to 25",
       "holds": 0.5,
       "why": "where the elasticity is -1"
+    },
+    {
+      "id": "marginal-tax-rate",
+      "field": "Economics",
+      "name": "The marginal tax rate",
+      "says": "with rates of 0, 20 and 40% on the parts of an income a raise never leaves less than before",
+      "holds": 1,
+      "why": "every part of a raise keeps at least 60%"
+    },
+    {
+      "id": "tsiolkovsky-rocket",
+      "field": "Aerospace",
+      "name": "Tsiolkovsky's rocket equation",
+      "says": "one stage that burns hydrogen reaches an orbit only when it starts 8.5 times as heavy as it arrives",
+      "holds": 0.640634072,
+      "why": "exp(9.4/4.4)"
+    },
+    {
+      "id": "transmission-loss",
+      "field": "Electrical engineering",
+      "name": "Joule's law on a power line",
+      "says": "10 MW through 5 Ω lose at most 1% from 70.7 kV on",
+      "holds": 0.680470115,
+      "why": "U² = P·R/0.01"
+    },
+    {
+      "id": "bragg-law",
+      "field": "Materials science",
+      "name": "Bragg's law",
+      "says": "copper's X-rays of 0.154 nm are reflected by layers only when these lie at least 0.077 nm apart",
+      "holds": 0.892,
+      "why": "sin θ = λ/2d ≤ 1"
     }
   ]
 }

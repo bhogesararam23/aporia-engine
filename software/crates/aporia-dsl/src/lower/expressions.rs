@@ -1,11 +1,12 @@
 //! Expressions: operators, widening and comparison.
 
+use super::fold::Known;
 use super::util::{int_value, literal, op_name};
 use super::{Binder, Bound};
 use crate::ast::{BinOp, CmpSyntax, Expr, LitValue, UnOp};
-use crate::span::Span;
+use crate::span::{Label, Span};
 use crate::units::Unit;
-use aporia_ir::{Binop, InstrKind, Lit, NumType, Operand, Ty, Unop};
+use aporia_ir::{Binop, Builtin, InstrKind, Lit, NumType, Operand, Ty, Unop};
 
 impl Binder {
     pub(super) fn expr(&mut self, e: &Expr) -> Option<Bound> {
@@ -15,6 +16,7 @@ impl Binder {
     /// `expected` lets a bare literal adopt the unit of the quantity it is being bound to, which is
     /// what makes `state x : m = 1.0` mean a metre and not one of nothing.
     pub(super) fn expr_in(&mut self, e: &Expr, expected: Option<Unit>) -> Option<Bound> {
+        self.here = e.span();
         match e {
             Expr::Lit { value, .. } => {
                 let b = literal(*value);
@@ -33,7 +35,7 @@ impl Binder {
                 if let Some(b) = self.lookup(name) {
                     Some(b)
                 } else {
-                    self.error(format!("`{name}` is not defined here"), *span);
+                    self.unknown_name(name, *span);
                     None
                 }
             }
@@ -95,6 +97,111 @@ impl Binder {
             Expr::Call {
                 func, args, span, ..
             } => self.call(func, args, *span),
+            Expr::Quantity {
+                id, value, unit, ..
+            } => self.quantity(*id, *value, unit, expected),
+            Expr::Convert { .. } => self.conversion(e),
+            Expr::If {
+                condition,
+                then,
+                other,
+                span,
+            } => self.cases([condition, then, other], *span, expected),
+            Expr::In { .. } | Expr::Inlined { .. } | Expr::Series { .. } => {
+                self.put_in_place(e, expected)
+            }
+        }
+    }
+
+    /// `5 km`. Where a unit is declared, the number is worked out in it here and now.
+    fn quantity(
+        &mut self,
+        id: u32,
+        value: f64,
+        unit: &Expr,
+        expected: Option<Unit>,
+    ) -> Option<Bound> {
+        let own = self.unit_of_a_number(unit)?;
+        let known = Known {
+            value,
+            whole: false,
+            unit: Some(own),
+        };
+        let unit = expected.filter(|u| u.dim == own.dim).unwrap_or(own);
+        self.written.numbers.insert(id, known.number_in(&unit));
+        Some(known.bound(unit))
+    }
+
+    /// `if condition then a else b`
+    fn cases(&mut self, parts: [&Expr; 3], span: Span, expected: Option<Unit>) -> Option<Bound> {
+        let [condition, then, other] = parts;
+        let truth = self.expr(condition)?;
+        if truth.num != NumType::Bool {
+            self.error("`if` needs a condition, such as `x > 0`", condition.span());
+            return None;
+        }
+        let mut a = self.expr_in(then, expected)?;
+        let mut b = self.expr_in(other, expected)?;
+        if (a.num == NumType::Bool) != (b.num == NumType::Bool) {
+            self.error("one side is true or false, and the other a number", span);
+            return None;
+        }
+        self.adopt_units(then, &mut a, other, &mut b);
+        self.compare_units(a.unit, b.unit, span, "the two cases");
+        if a.unit.dim != b.unit.dim {
+            return None;
+        }
+        let (x, y, num) = if a.num == b.num {
+            (a.value, b.value, a.num)
+        } else {
+            let (x, y, num) = self.widen(BinOp::Mul, a, b, span);
+            (x?, y?, num)
+        };
+        let mut unit = a.unit;
+        unit.integral &= b.unit.integral;
+        let args = vec![truth.value, x, y];
+        let kind = InstrKind::Call {
+            builtin: Builtin::Select,
+            args,
+        };
+        Some(Bound {
+            value: self.emit(Ty { num, dim: unit.dim }, kind),
+            num,
+            unit,
+        })
+    }
+
+    /// What [`crate::expand`] put in the place of a call.
+    fn put_in_place(&mut self, e: &Expr, expected: Option<Unit>) -> Option<Bound> {
+        match e {
+            Expr::In {
+                expr,
+                unit,
+                what,
+                span,
+            } => {
+                let unit = self.resolve_unit(unit).ok()?;
+                let value = self.expr_in(expr, Some(unit))?;
+                self.compare_units(unit, value.unit, *span, what);
+                (unit.dim == value.unit.dim || value.unit.dim.is_unknown()).then_some(value)
+            }
+            Expr::Inlined { expr, name, span } => {
+                let before = self.diag.items.len();
+                let value = self.expr_in(expr, expected);
+                for found in &mut self.diag.items[before..] {
+                    if !found.labels.iter().any(|l| l.span == *span) {
+                        found.labels.push(Label {
+                            span: *span,
+                            message: format!("in this call of `{name}`"),
+                        });
+                    }
+                }
+                value
+            }
+            other => {
+                self.error("a sum cannot stand here", other.span());
+                None
+            }
         }
     }
 
@@ -207,11 +314,7 @@ impl Binder {
                     ),
                     span,
                 );
-                    Unit {
-                        dim: aporia_ir::Dimension::unknown(),
-                        scale: 1.0,
-                        integral: false,
-                    }
+                    Unit::unknown()
                 }
             }
             BinOp::And | BinOp::Or => unreachable!("handled above"),
@@ -226,6 +329,7 @@ impl Binder {
             BinOp::Pow => Binop::Pow,
             BinOp::And | BinOp::Or => unreachable!("handled above"),
         };
+        self.here = span;
         let (a, b, num) = self.widen(op, l, r, span);
         a?;
         Some(Bound {
@@ -285,6 +389,12 @@ impl Binder {
         if v.num == target {
             return Some(v.value);
         }
+        if target == NumType::F64
+            && v.num == NumType::I64
+            && let Some(real) = self.large_power(v)
+        {
+            return Some(real.value);
+        }
         if target == NumType::I64 {
             self.error(
                 format!("this {} needs whole numbers on both sides", op_name(op)),
@@ -304,6 +414,66 @@ impl Binder {
         ))
     }
 
+    /// `2^65` next to a real number. As a whole number it would overflow before it is made a real one, so it is
+    /// calculated as a real one from the start.
+    fn large_power(&mut self, b: Bound) -> Option<Bound> {
+        const LARGEST_WHOLE: f64 = 9_007_199_254_740_992.0;
+        let Operand::Node(id) = b.value else {
+            return None;
+        };
+        let InstrKind::Bin {
+            op: Binop::Pow,
+            a: Operand::Lit(Lit::I64(base)),
+            b: Operand::Lit(Lit::I64(exponent)),
+        } = self.m.instrs[id as usize].kind
+        else {
+            return None;
+        };
+        let (base, exponent) = (base as f64, exponent as f64);
+        let last = self.m.blocks[self.block as usize].instrs.last() == Some(&id);
+        if base.powf(exponent).abs() <= LARGEST_WHOLE
+            || !last
+            || id as usize + 1 != self.m.instrs.len()
+        {
+            return None;
+        }
+        self.m.blocks[self.block as usize].instrs.pop();
+        self.m.instrs.pop();
+        self.places.pop();
+        let kind = InstrKind::Bin {
+            op: Binop::Pow,
+            a: Operand::Lit(Lit::F64(base)),
+            b: Operand::Lit(Lit::F64(exponent)),
+        };
+        Some(Bound {
+            value: self.emit(Ty::float(b.unit.dim), kind),
+            num: NumType::F64,
+            ..b
+        })
+    }
+
+    /// The same number, held as a real one. A whole number in the text is simply written that way.
+    pub(super) fn as_a_real(&mut self, b: Bound) -> Bound {
+        if b.num != NumType::I64 {
+            return b;
+        }
+        if let Some(real) = self.large_power(b) {
+            return real;
+        }
+        let value = match b.value {
+            Operand::Lit(Lit::I64(v)) => Operand::Lit(Lit::F64(v as f64)),
+            a => {
+                let op = Unop::Cast(NumType::F64);
+                self.emit(Ty::float(b.unit.dim), InstrKind::Un { op, a })
+            }
+        };
+        Bound {
+            value,
+            num: NumType::F64,
+            ..b
+        }
+    }
+
     pub(super) fn compare(
         &mut self,
         cmp: CmpSyntax,
@@ -320,6 +490,10 @@ impl Binder {
         {
             self.error("ordering a boolean is meaningless", span);
             return None;
+        }
+        if l.num != r.num && l.num != NumType::Bool && r.num != NumType::Bool {
+            l = self.as_a_real(l);
+            r = self.as_a_real(r);
         }
         if cmp == CmpSyntax::Approx {
             // `a ~ b` becomes `abs(a-b) <= tol*max(abs(b),1)` in the IR, which is what the runtime

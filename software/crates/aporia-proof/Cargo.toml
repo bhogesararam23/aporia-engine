@@ -10,6 +10,7 @@ description = "Interval arithmetic for APORIA: prove a declared rule over a whol
 
 [dependencies]
 aporia-ir = { path = "../aporia-ir" }
+aporia-kernel = { path = "../aporia-kernel" }
 
 [dev-dependencies]
 aporia-dsl = { path = "../aporia-dsl" }

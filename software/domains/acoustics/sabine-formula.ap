@@ -1,0 +1,5 @@
+model sabine_formula "Sabine's formula: a room of 200 m³ echoes for at most one second with 32.2 m² of absorbing surface" {
+  input absorbing : m^2 in [10, 60]
+  let echo : s = 0.161 s/m * 200 m^3 / absorbing
+  require echo <= 1 s
+}

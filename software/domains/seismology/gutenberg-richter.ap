@@ -1,0 +1,5 @@
+model gutenberg_richter "The Gutenberg–Richter law: at most one earthquake a year is stronger than magnitude 8" {
+  input magnitude in [4, 10]
+  let yearly = 10^(8 - magnitude)
+  require yearly <= 1
+}

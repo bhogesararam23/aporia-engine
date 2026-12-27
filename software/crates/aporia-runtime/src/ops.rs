@@ -208,6 +208,10 @@ pub fn call_f64(builtin: Builtin, args: &[f64], mode: FpMode) -> (f64, Flags) {
             },
         ),
         Builtin::Lerp => (args[0] + (args[1] - args[0]) * args[2], Flags::default()),
+        Builtin::Select => (
+            if args[0] == 0.0 { args[2] } else { args[1] },
+            Flags::default(),
+        ),
         Builtin::ModPow => match modular_power(args[0], args[1], args[2]) {
             Some(rest) => (rest, Flags::default()),
             None => (

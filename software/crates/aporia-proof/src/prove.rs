@@ -413,6 +413,8 @@ struct Search<'a> {
     fix_whole: bool,
     /// The model has a differential equation.
     flows: bool,
+    /// Where a condition of an `if` changes: an input, and a number.
+    edges: Vec<(usize, f64)>,
 }
 
 impl<'a> Search<'a> {
@@ -450,6 +452,7 @@ impl<'a> Search<'a> {
                 .meanings
                 .iter()
                 .any(|m| matches!(m, Meaning::Flow { .. })),
+            edges: crate::evaluate::edges(model, &domain(model)),
         }
     }
 
@@ -491,7 +494,9 @@ impl<'a> Search<'a> {
                 self.settle(node, sides, found);
                 continue;
             }
-            if let Some((input, a, b)) = halve(&sides, slopes.as_deref(), self.fix_whole) {
+            let cut = at_an_edge(&sides, &self.edges)
+                .or_else(|| halve(&sides, slopes.as_deref(), self.fix_whole));
+            if let Some((input, a, b)) = cut {
                 let halves = [self.node(), self.node()];
                 let at = a[input].range.hi;
                 self.proof.tree[node] = Node::Cut { input, at, halves };
@@ -726,6 +731,41 @@ impl<'a> Search<'a> {
         }
         if out.lo <= out.hi { out } else { range }
     }
+}
+
+/// The whole domain as one box, with all choices of an input in it.
+fn domain(model: &Model) -> Vec<Interval> {
+    let hull = |input: &Param| {
+        let all = starts(input).into_iter().map(|s| s.range);
+        all.reduce(|a, b| a.hull(&b)).unwrap_or(Interval::WHOLE)
+    };
+    model.params.iter().map(hull).collect()
+}
+
+/// Cut where a condition of the model changes, so that a box needs only one side of an `if`.
+fn at_an_edge(sides: &Sides, edges: &[(usize, f64)]) -> Option<(usize, Sides, Sides)> {
+    edges.iter().find_map(|(i, at)| {
+        let side = &sides[*i];
+        let Interval { lo, hi } = side.range;
+        let (end, next, count) = if side.whole {
+            (at.floor(), at.floor() + 1.0, hi - lo + 1.0)
+        } else {
+            (*at, *at, hi - lo)
+        };
+        let inside = if side.whole {
+            lo <= end && next <= hi
+        } else {
+            lo < end && next < hi
+        };
+        inside.then(|| {
+            let left = (next - lo) / count;
+            let mut a = sides.clone();
+            let mut b = sides.clone();
+            a[*i] = side.part(lo, end, left);
+            b[*i] = side.part(next, hi, 1.0 - left);
+            (*i, a, b)
+        })
+    })
 }
 
 /// Halve the side that matters most: with the derivatives, the one along which the difference can

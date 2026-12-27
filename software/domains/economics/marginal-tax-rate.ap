@@ -1,0 +1,8 @@
+model marginal_tax_rate "The marginal tax rate: with rates of 0, 20 and 40% on the parts of an income a raise never leaves less than before" {
+  input income in [0, 100000]
+  input raise in [1000, 20000]
+  fn tax(all) = if all <= 10000 then 0 else if all <= 50000 then 0.2 * (all - 10000) else 8000 + 0.4 * (all - 50000)
+  let before = income - tax(income)
+  let after = income + raise - tax(income + raise)
+  require after > before
+}

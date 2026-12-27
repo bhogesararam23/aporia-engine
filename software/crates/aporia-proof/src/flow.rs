@@ -153,11 +153,7 @@ impl Set {
             values
                 .iter()
                 .enumerate()
-                .map(|(i, v)| {
-                    let mut out = Number::constant(*v, n);
-                    out.slopes[i] = Interval::ONE;
-                    out
-                })
+                .map(|(i, v)| Number::input(*v, i, n))
                 .collect()
         };
         let states = system.rates.len();
@@ -179,7 +175,7 @@ impl Set {
             // Lagrange's remainder: the last coefficient, somewhere in the box, times h^ORDER.
             let remainder: Vector = last
                 .iter()
-                .map(|c| c[ORDER].value.mul(&power, Exact))
+                .map(|c| c[ORDER].value().mul(&power, Exact))
                 .collect();
             let excess = remainder
                 .iter()
@@ -207,11 +203,11 @@ impl Set {
                                     Interval::ZERO
                                 };
                             }
-                            let own = &last[i][ORDER].slopes;
-                            let spread = own.iter().fold(Interval::ZERO, |sum, s| {
+                            let own = &last[i][ORDER];
+                            let spread = own.slopes().fold(Interval::ZERO, |sum, s| {
                                 sum.add(&s.mul(&growth, Exact), Exact)
                             });
-                            own[j].add(&spread, Exact).mul(&power, Exact)
+                            own.slope(j).add(&spread, Exact).mul(&power, Exact)
                         })
                         .collect()
                 })
@@ -226,7 +222,7 @@ impl Set {
             let whole = system.solution(&units(&wide), ORDER - 1)?;
             for (row, coefficients) in jacobian.iter_mut().zip(&whole) {
                 for (j, entry) in row.iter_mut().enumerate() {
-                    *entry = entry.add(&horner(coefficients, &h, |c| c.slopes[j]), Exact);
+                    *entry = entry.add(&horner(coefficients, &h, |c| c.slope(j)), Exact);
                 }
             }
             let centre: Vec<Number> = self
@@ -237,7 +233,7 @@ impl Set {
             let centre = system.solution(&centre, ORDER - 1)?;
             let mut middle: Vector = self.centre.iter().map(|c| point(*c)).collect();
             for (i, coefficients) in centre.iter().enumerate() {
-                middle[i] = horner(coefficients, &h, |c| c.value).add(&remainder[i], Exact);
+                middle[i] = horner(coefficients, &h, Number::value).add(&remainder[i], Exact);
             }
             self.moved(&middle, &jacobian, &inside)?;
             return Some((length, length * change.clamp(0.8, 2.0)));
@@ -252,7 +248,7 @@ impl Set {
             let rates = system.solution(&given, 1)?;
             let mut out = self.all.clone();
             for (o, rate) in out.iter_mut().zip(&rates) {
-                *o = o.add(&time.mul(&rate[1].value, Exact), Exact);
+                *o = o.add(&time.mul(&rate[1].value(), Exact), Exact);
             }
             Some(out)
         };
@@ -337,7 +333,7 @@ fn horner(coefficients: &[Number], h: &Interval, of: impl Fn(&Number) -> Interva
 fn growth(last: &[Vec<Number>], states: usize, h: &Interval) -> Option<Interval> {
     let mut most = Interval::ZERO;
     for state in last.iter().take(states) {
-        let row = state[1].slopes.iter().fold(Interval::ZERO, |sum, s| {
+        let row = state[1].slopes().fold(Interval::ZERO, |sum, s| {
             sum.add(&point(s.magnitude()), Exact)
         });
         most.hi = most.hi.max(row.hi);

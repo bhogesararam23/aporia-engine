@@ -236,6 +236,9 @@ fn describe(model: &Model, proofs: &[Proof], errors: &[Option<f64>]) -> String {
             let _ = writeln!(out, "  {:<23} {line}", "");
         }
     }
+    if let Some(step) = next_step(model, proofs) {
+        let _ = writeln!(out, "\nnext   {step}");
+    }
     if proofs.iter().any(|p| p.assumed_library) {
         let _ = writeln!(
             out,
@@ -248,6 +251,56 @@ fn describe(model: &Model, proofs: &[Proof], errors: &[Option<f64>]) -> String {
          writes\n       it for one. Whether the rule is the right one is another question: `aporia examine`.\n",
     );
     out
+}
+
+/// What to do about the first rule that is not proven, in one or two lines.
+fn next_step(model: &Model, proofs: &[Proof]) -> Option<String> {
+    let proof = proofs.iter().find(|p| !p.everywhere())?;
+    let Some(part) = proof.largest_broken() else {
+        let boxes = proof.judged.max(1) * 10;
+        return Some(match proof.undecided {
+            open if open < 0.001 => {
+                "what is undecided is a sliver at the border, which no number of boxes settles"
+                    .to_string()
+            }
+            _ => format!(
+                "undecided is not false. `--boxes {boxes}` looks closer, and a narrower range of the inputs \
+                 helps most"
+            ),
+        });
+    };
+    let at = model.params.iter().zip(&part.sides).map(|(input, side)| {
+        // In the middle of a range there is no doubt about rounding at its border.
+        let v = if side.whole {
+            side.range.midpoint().floor()
+        } else {
+            side.range.midpoint()
+        };
+        format!("{} = {}", input.name, short(v))
+    });
+    let at: Vec<String> = at.collect();
+    if at.is_empty() {
+        return Some("the rule has no input, and is false".to_string());
+    }
+    Some(format!(
+        "it is false for example at {}. Narrow the range to where it holds, or change the rule",
+        at.join(", ")
+    ))
+}
+
+/// Four digits are enough to try it.
+fn short(v: f64) -> String {
+    if v == 0.0 || (1e-3..1e7).contains(&v.abs()) {
+        let digits = (3 - v.abs().max(1e-3).log10().floor() as i32).clamp(0, 6);
+        let text = format!("{v:.*}", usize::try_from(digits).unwrap_or(0));
+        if text.contains('.') {
+            text.trim_end_matches('0').trim_end_matches('.').to_string()
+        } else {
+            text
+        }
+    } else {
+        format!("{v:.3e}")
+    }
 }
 
 fn reading_name(reading: Reading) -> &'static str {

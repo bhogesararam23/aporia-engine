@@ -1,0 +1,365 @@
+# The model language
+
+A `.ap` file says three things: which quantities there are, how they are calculated, and what should be true. This page is
+the whole language. Every example on it is run by [a test](../software/crates/aporia-cli/tests/language.rs), and the lists
+of functions, units and constants are compared with those in the program, so the page cannot be out of date.
+
+- [A model in five minutes](#a-model-in-five-minutes)
+- [Quantities](#quantities) · [Units](#units) · [Formulas](#formulas) · [Functions](#functions)
+- [Steps](#steps) · [Rules](#rules) · [Relations between runs](#relations-between-runs)
+- [Equations and differential equations](#equations-and-differential-equations)
+- [A program of yours instead of formulas](#a-program-of-yours-instead-of-formulas)
+- [What a number means](#what-a-number-means)
+- [What cannot be written](#what-cannot-be-written)
+- [Grammar](#grammar)
+
+## A model in five minutes
+
+How fast may a car drive so that it stops within 50 m? Write `stop.ap`:
+
+```aporia broken
+model stop "a car that reacts in one second stops within 50 m" {
+  const gravity = 9.81 m/s^2
+
+  input speed : km/h in [10, 120]
+  input grip in [0.6, 0.8]            # 0.7 is a dry road
+
+  let v = speed to m/s
+  let distance = v * 1 s + v^2 / (2 * grip * gravity)
+
+  require distance <= 50 m
+}
+```
+
+- `const` is a number that does not vary, with its unit.
+- `input` is a quantity that does, with the range you want to know about.
+- `let` calculates something. Every `let` is a result, and is reported.
+- `require` says what should be true.
+
+`aporia prove stop.ap` answers for **every** speed and grip in these ranges, and not for samples. The rule is false for part of
+them, and the answer says for which: that border is what one wanted to know. `aporia examine stop.ap` says the statement
+back in words, with its units. `aporia run stop.ap` samples it, and works for models that cannot be proven.
+
+Change the range to `[10, 60]` and it is proven:
+
+```aporia proven
+model stop "a car that reacts in one second stops within 50 m" {
+  const gravity = 9.81 m/s^2
+  input speed : km/h in [10, 60]
+  input grip in [0.6, 0.8]
+  let v = speed to m/s
+  let distance = v * 1 s + v^2 / (2 * grip * gravity)
+  require distance <= 50 m
+}
+```
+
+**Something was not accepted?** The message says what to write instead. More models to start from: `aporia domains` lists
+[144 laws](domains.md), and `aporia domains show NAME` prints one.
+
+## Quantities
+
+| line | what it is |
+|---|---|
+| `const g = 9.81 m/s^2` | a number that is known when the model is read. It is made of numbers and constants above it |
+| `input x : m in [0, 5]` | varies between two ends, which both belong to the range |
+| `input n : count in [1, 40]` | varies over the whole numbers |
+| `input r in {0.5, 1, 2}` | takes one of a few values, at least two |
+| `let y : m = 2 * x` | is calculated. The unit is optional, and is compared with the one that comes out |
+| `state e = 1.0` | has a first value and is moved on by [steps](#steps) |
+
+A text in quotes behind a line describes it. A comment begins with `#` or `//` and ends with the line; `/* … */` can be longer.
+One statement per line, or several with `;` between them. Inside `(` and `[` a line may be broken anywhere.
+
+**Names** are made of letters, digits and `_`. A Greek letter *is* the word for it: `θ` and `theta` are the same name, `Δt` is `Delta_t`,
+`π` is `pi`. Letters of other scripts are refused, because some look like Latin ones.
+
+```aporia proven
+input θ : rad in [0, π/2]
+let Δ = sin(theta)² + cos(θ)²
+require 0.99 ≤ Delta ≤ 1.01
+```
+
+A name of the model wins over a constant of the language: with `input e in [0, 1]`, `e` is that input and not Euler's number.
+
+## Units
+
+A quantity has its unit behind a colon, and a number has it behind itself: `9.81 m/s^2`, `4 J/(mol*K)`, `50 1/s`, `-5 km`. **Such a unit has
+no space in it.** `2 m/s` is a speed, and `2 m / t` is a length divided by the quantity `t`. When a name behind the slash is a
+unit and a quantity of the model at once, the line is refused.
+
+Without a unit a quantity is a plain number. A plain number next to a quantity takes its unit: with `x : m`, `x + 3` adds three
+metres.
+
+**Different units do not mix.** `m + s` is refused, and so is `km + m`, which is the mistake one does not see. A conversion is
+written with `to`, which binds less tightly than every operator:
+
+```aporia proven
+input a : km in [1, 2]
+input b : m in [1, 2]
+let sum = (a to m) + b
+require sum >= 1001
+```
+
+```aporia refused mix km and m, a factor of 1000
+input a : km in [1, 2]
+input b : m in [1, 2]
+let sum = a + b
+```
+
+In `v to m/s` with `v` in km/h the number is multiplied by 5 and divided by 18, so nothing is lost in the real numbers. A
+*number* with a unit is counted in the unit of what it meets, so `require distance <= 5 km` is fine for a distance in metres.
+
+`sin`, `exp`, `ln` and their like take a plain number or an angle in `rad`. For degrees write `sin(angle to rad)`; to take the
+logarithm of a length, divide it by one: `ln(d / 1 m)`.
+
+| | |
+|---|---|
+| base units | `m` `metre` `meter`, `kg` `kilogram`, `s` `second` `sec`, `A` `ampere` `amp`, `K` `kelvin`, `mol` `mole`, `cd` `candela` |
+| units with names | `rad` `radian`, `sr` `steradian`, `Hz` `hertz`, `N` `newton`, `Pa` `pascal`, `J` `joule`, `W` `watt`, `C` `coulomb`, `V` `volt`, `F` `farad`, `Ohm` `ohm`, `S` `siemens`, `Wb` `weber`, `T` `tesla`, `H` `henry`, `lm` `lumen`, `lx` `lux`, `Bq` `becquerel`, `Gy` `gray`, `Sv` `sievert`, `kat` `katal` |
+| length, volume | `km` `cm` `mm` `um` `nm` `au`, `L` `litre` `mL` |
+| time | `ms` `us` `ns` `min` `h` `hr` `hour` `day`, `kHz` `MHz` `GHz` |
+| mass, amount | `g` `gram` `mg` `ug` `t`, `mmol` `kmol` |
+| force, pressure | `kN` `MN`, `hPa` `kPa` `MPa` `GPa` `bar` |
+| energy, power | `kJ` `MJ` `GJ` `kWh` `eV` `keV` `MeV` `GeV`, `mW` `kW` `MW` `GW` |
+| electricity | `mV` `kV`, `mA` `uA` `kA`, `kOhm` `MOhm`, `uF` `nF` `pF`, `mT` |
+| plain numbers | `count`, `percent`, `deg` |
+
+These are the International System of Units ([SI Brochure](https://www.bipm.org/en/publications/si-brochure), 9th edition) and what is
+commonly used beside it. There are no degrees Celsius, because converting them needs an offset: work in kelvin.
+
+## Formulas
+
+From what binds most tightly to what binds least:
+
+| | |
+|---|---|
+| `x ^ n` | a power, also written `x ** n` and `x²`. `2^3^2` is `2^(3^2)`, and `-x^2` is `-(x^2)` |
+| `-x`, `not c` | |
+| `x * y`, `x / y`, `x % y` | `/` always gives a real number: `1/3` is a third. `%` is the remainder that is never negative |
+| `x + y`, `x - y` | |
+| `x < y`, `<=`, `>`, `>=`, `==`, `!=`, `~` | `a < b <= c` is `a < b and b <= c`. `~` is "nearly equal" |
+| `c and d`, then `c or d` | |
+| `x to unit` | a conversion |
+
+`if c then a else b` is a formula with cases. Its last part reaches as far as it can: put brackets around the whole. Only the case that
+applies has to have a value, so this is defined everywhere:
+
+```aporia proven
+input x in [-1, 2]
+let root = if x > 0 then sqrt(x) else 0
+require root <= 1.5
+```
+
+Cases can follow each other:
+
+```aporia proven
+input income in [0, 200000]
+let tax = if income <= 10000 then 0
+          else if income <= 50000 then 0.2 * (income - 10000)
+          else 8000 + 0.4 * (income - 50000)
+require tax <= 0.4 * income
+```
+
+`sum(k in 1..10 : 1 / k^2)` and `product(k in 1..5 : k)` add and multiply over whole numbers, both ends included. They are written
+out when the model is read, so their ends have to be known then, and a sum has at most 1000 terms.
+
+```aporia proven
+input r in [0, 0.5]
+let series = sum(k in 0..5 : r^k)
+let factorial = product(k in 1..5 : k)
+require series <= 2
+require 120 <= factorial <= 120
+```
+
+## Functions
+
+| | |
+|---|---|
+| roots, powers | `sqrt(x)` `cbrt(x)` `pow(x, y)` `exp(x)` `ln(x)` `log2(x)` `log10(x)` `hypot(x, y)` |
+| angles | `sin(x)` `cos(x)` `tan(x)` `asin(x)` `acos(x)` `atan(x)` `atan2(y, x)` `sinh(x)` `cosh(x)` `tanh(x)` |
+| whole numbers | `floor(x)` `ceil(x)` `round(x)` `trunc(x)`, and `mod_pow(b, e, m)` for `b^e % m` |
+| choosing | `abs(x)` `min(x, y)` `max(x, y)` `clamp(x, low, high)` |
+| two in one step | `fma(x, y, z)` is `x*y + z` rounded once; `lerp(a, b, t)` is `a + (b - a)*t` |
+| a condition | `finite(x)`: `x` is neither infinite nor "not a number" |
+
+**Functions of your own** have arguments, with a unit where you want it checked:
+
+```aporia proven
+fn kinetic(m : kg, v : m/s) : J = m * v^2 / 2
+input mass : kg in [800, 2000]
+input speed : km/h in [0, 50]
+let energy = kinetic(mass, speed to m/s)
+require energy <= 200 kJ
+```
+
+A function sees its arguments and the constants above it, and no other quantity of the model: give it what it needs. It cannot
+call itself. It is written out where it is called, so a proof is about the formula and never about a function that somebody
+else might read differently.
+
+**Constants** are `pi`, `tau`, `e`, `sqrt2` and `inf`. These bring their unit, and are exact by definition:
+
+| name | value | unit |
+|---|---|---|
+| `caesium_frequency` | 9 192 631 770 | Hz |
+| `speed_of_light` | 299 792 458 | m/s |
+| `planck_constant` | 6.626 070 15 × 10⁻³⁴ | J s |
+| `elementary_charge` | 1.602 176 634 × 10⁻¹⁹ | C |
+| `boltzmann_constant` | 1.380 649 × 10⁻²³ | J/K |
+| `avogadro_constant` | 6.022 140 76 × 10²³ | 1/mol |
+| `luminous_efficacy` | 683 | lm/W |
+| `reduced_planck_constant` | `planck_constant` / 2π | J s |
+| `molar_gas_constant` | `avogadro_constant` × `boltzmann_constant` | J/(mol K) |
+| `faraday_constant` | `avogadro_constant` × `elementary_charge` | C/mol |
+| `stefan_boltzmann_constant` | 2π⁵k⁴ / (15h³c²) | W/(m² K⁴) |
+
+Newton's constant of gravitation is measured and not exact, so a model writes the value it means.
+
+## Steps
+
+A simulation has a state, and a loop that moves it on:
+
+```aporia proven
+model bank "3% a year for 24 years doubles the money" {
+  state money = 1.0
+  loop year in 1..24 {
+    let interest = 0.03 * money
+    advance money = money + interest
+    watch money
+  }
+  let end = money
+  require end >= 2
+}
+```
+
+- `loop 41 { … }` runs 41 times. `loop k in 1..n { … }` counts as well, both ends included, and `k` is known only inside.
+- `advance` gives a state its next value. The lines run one after the other: a line below sees the new value.
+- `let` inside a loop belongs to one round. `watch` records a value in each round, for `aporia run`.
+- The number of rounds may be an input: with `input n : count in [1, 40]`, `loop n { … }`. A proof can then hold for every `n`, by
+  mathematical induction.
+
+There is no `while`. A loop whose length depends on what it calculates can run for ever, and no proof would follow it.
+
+## Rules
+
+| | |
+|---|---|
+| `require y <= 5 m` | one comparison with `<`, `<=`, `>`, `>=` |
+| `require 0 <= y <= 5` | two of them, reported separately, as with `and` |
+| `require y in [0, 5]` | the same |
+| `require y == 3` | equal up to one part in a thousand million, or as `within 1e-6` says. `~` is the same |
+| `require finite(y)` | `y` never becomes infinite or "not a number" |
+
+A text behind a rule is its name in the report. A `require` before a loop is about the state as it is there.
+
+## Relations between runs
+
+What should be true about two runs compared with each other is said with `check`. `aporia run` tests these; `aporia prove` does not
+decide them.
+
+```aporia
+input speed : m/s in [1, 30]
+input grip in [0.3, 0.9]
+let distance = speed^2 / (2 * grip * 9.81 m/s^2)
+check monotone_up(distance wrt speed)
+check monotone_down(distance wrt grip)
+check scales_as(distance wrt speed, 2)
+```
+
+| | |
+|---|---|
+| `monotone_up(y wrt x)`, `monotone_down(y wrt x)` | more of `x` never gives less, or more, of `y` |
+| `scales_as(y wrt x, 2)` | twice the `x` gives four times the `y` |
+| `symmetric(y wrt (a, b))` | exchanging the two inputs changes nothing |
+| `conserved(name, 1e-6)` | what a loop records with `watch name = …` stays the same, up to this share |
+| `lipschitz(y wrt x, 3)` | `y` never changes by more than three times as much as `x` |
+
+## Equations and differential equations
+
+`solve` asks how many numbers in a range solve an equation. It is a rule, and without `has` it asks for exactly one:
+
+```aporia proven
+input p in [-3, -2]
+solve x in [-3, 3] : x^3 + p * x = 0.1 has 3 solutions
+```
+
+`flow` lets states follow a differential equation for a time. A proof is about the solution of the equation itself, and not about the
+method that samples it:
+
+```aporia proven
+state height : m = 10
+state speed : m/s = 0
+flow 1 s in 200 steps {
+  let pull = -9.81 m/s^2
+  height' = speed
+  speed' = pull
+}
+let end = height
+require end in [5.09, 5.1]
+```
+
+## A program of yours instead of formulas
+
+`output` names a quantity that a program calculates. The rest of the model stays the same, and
+`aporia run model.ap --program "python3 beam.py"` asks the program ([protocol](adapter-protocol.md)):
+
+```aporia
+input load : N in [0, 1000]
+output deflection : mm
+require deflection <= 5
+check monotone_up(deflection wrt load)
+```
+
+A model has either `output` lines or formulas of its own, not both.
+
+## What a number means
+
+A number in the text means the binary64 number nearest to it, in both readings of `aporia prove`: `0.1` is
+0.1000000000000000055…. The first reading calculates with real numbers from there, the second as IEEE 754 binary64 does, and a
+rule can be true in one and false in the other ([more](instrument.md#proofs-instead-of-samples)).
+
+A number without a point is a whole number, and so is an input or a state of the unit `count`. `7 / 2` is 3.5 all the same. In a state
+that begins with `1` only whole numbers fit: begin with `1.0` for real ones, unless the state has a unit.
+
+## What cannot be written
+
+Each of these is refused with a message, and has an issue with a plan:
+
+- a condition between inputs, `assume a <= b` ([#274](https://github.com/bhogesararam23/aporia-engine/issues/274)). Meanwhile write one
+  with the other: `let b = a + d`;
+- `or` and `implies` in a rule, and ranges that are open or have no end ([#275](https://github.com/bhogesararam23/aporia-engine/issues/275));
+- vectors, matrices, lists and complex numbers ([#252](https://github.com/bhogesararam23/aporia-engine/issues/252));
+- a law or a file inside another one ([#276](https://github.com/bhogesararam23/aporia-engine/issues/276));
+- probabilities of an input ([#253](https://github.com/bhogesararam23/aporia-engine/issues/253)).
+
+## Grammar
+
+Words in capitals are parts of the grammar, the others are written as they stand. `{ x }*` is any number of them, and `[ x ]` one or none.
+
+```text
+MODEL     = model NAME [TEXT] "{" { LINE }* "}"
+LINE      = const NAME [: UNIT] = EXPR
+          | fn NAME ( [ NAME [: UNIT] { , NAME [: UNIT] }* ] ) [: UNIT] = EXPR
+          | input NAME [: UNIT] in RANGE [TEXT]
+          | output NAME [: UNIT]
+          | state NAME [: UNIT] = EXPR
+          | let NAME [: UNIT] = EXPR
+          | loop [ NAME in EXPR .. ] EXPR "{" { STEP }* "}"
+          | flow EXPR [ in NUMBER steps ] "{" { let NAME = EXPR | NAME ' = EXPR }* "}"
+          | require EXPR [ in "[" EXPR , EXPR "]" ] [ within EXPR ] [TEXT]
+          | solve NAME [: UNIT] in "[" EXPR , EXPR "]" : EXPR = EXPR [ has NUMBER solutions ] [TEXT]
+          | check NAME ( NAME [ wrt NAME | wrt "(" NAME , NAME ")" ] [ , EXPR ] ) [TEXT]
+STEP      = let NAME [: UNIT] = EXPR | advance NAME = EXPR | watch [ NAME = ] EXPR | loop ...
+RANGE     = "[" EXPR , EXPR "]" | "{" EXPR { , EXPR }* "}"
+EXPR      = OR [ to UNIT ]
+OR        = AND { or AND }*
+AND       = COMPARE { and COMPARE }*
+COMPARE   = SUM { ( < | <= | > | >= | == | != | ~ ) SUM }*
+SUM       = PRODUCT { ( + | - ) PRODUCT }*
+PRODUCT   = SIGNED { ( * | / | % ) SIGNED }*
+SIGNED    = - SIGNED | not SIGNED | POWER
+POWER     = ATOM [ ^ SIGNED ]
+ATOM      = NUMBER [ UNIT ] | true | false | NAME | NAME ( EXPR { , EXPR }* ) | ( EXPR )
+          | if OR then OR else OR
+          | ( sum | product ) ( NAME in SUM .. SUM : EXPR )
+UNIT      = a product of names of units with whole powers, such as kg*m/s^2 or J/(mol*K)
+```

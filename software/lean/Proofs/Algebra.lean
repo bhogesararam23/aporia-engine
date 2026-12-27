@@ -4,10 +4,12 @@ negative. The statements are those of the catalogue.
 -/
 import Laws.BinaryEntropy
 import Laws.CauchySchwarzInequality
+import Laws.CournotDuopoly
 import Laws.ElasticCollision
 import Laws.FermatLittleTheorem40Digits
 import Laws.InequalityOfMeans
 import Laws.LogarithmTangent
+import Laws.LogisticSlope
 import Laws.LyapunovDampedOscillator
 import Laws.MotzkinPolynomial
 import Laws.ProjectileRange
@@ -22,6 +24,21 @@ theorem CauchySchwarzInequality.claim1 : CauchySchwarzInequality.Claim1 := by
   show (a * c + b * d) ^ 2 ≤ (a ^ 2 + b ^ 2) * (c ^ 2 + d ^ 2)
   nlinarith [sq_nonneg (a * d - b * c)]
 
+
+theorem CournotDuopoly.claim1 : CournotDuopoly.Claim1 := by
+  intro q _
+  show 1 - q * (3 - 1 - q) ≥ 0
+  nlinarith [sq_nonneg (q - 1)]
+
+/-- With `e = exp(-x)`: `4 e ≤ (1 + e)²`, because `(1 - e)²` is not negative. -/
+theorem LogisticSlope.claim1 : LogisticSlope.Claim1 := by
+  intro x _
+  have he := Real.exp_pos (-x)
+  have h : 0 < (1 + Real.exp (-x)) ^ 2 := by positivity
+  show (1 + Real.exp (-x)) ^ 2 ≠ 0 ∧ Real.exp (-x) / (1 + Real.exp (-x)) ^ 2 ≤ 1 / 4
+  refine ⟨h.ne', ?_⟩
+  rw [div_le_div_iff₀ h (by norm_num)]
+  nlinarith [sq_nonneg (1 - Real.exp (-x))]
 
 theorem InequalityOfMeans.claim1 : InequalityOfMeans.Claim1 := by
   intro x hx y hy z hz

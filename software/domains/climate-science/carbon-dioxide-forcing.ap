@@ -1,0 +1,5 @@
+model carbon_dioxide_forcing "Arrhenius's greenhouse law: carbon dioxide alone adds at most 2.5 W/m² up to 444 parts per million" {
+  input parts in [278, 560]
+  let forcing = 5.35 W/m^2 * ln(parts / 278)
+  require forcing <= 2.5 W/m^2
+}

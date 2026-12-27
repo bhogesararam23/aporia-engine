@@ -1,0 +1,6 @@
+model singleton_bound "The Singleton bound: a code of 255 symbols corrects 16 of them only when at most 223 carry data, which the Reed–Solomon code reaches" {
+  input data : count in [200, 254]
+  const errors = 16
+  let spare = 255 - data
+  require 2 * errors <= spare
+}

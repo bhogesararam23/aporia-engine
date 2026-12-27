@@ -1,0 +1,7 @@
+model kraft_inequality "Kraft's inequality: a code with words of a, b and c bits, none of which begins another, exists unless two of them have one bit" {
+  input a : count in [1, 6]
+  input b : count in [1, 6]
+  input c : count in [1, 6]
+  let used = 1 / 2^a + 1 / 2^b + 1 / 2^c
+  require used <= 1.001
+}

@@ -209,35 +209,9 @@ so the syntax shown is the syntax that runs.
 Inputs carry units and declared domains, `state` and `advance` are integration, `watch` produces a
 trace, `require` is physical evidence against the author's own contract and `check` is behavioural —
 monotonicity, scaling as a power, symmetry, conservation within a tolerance, a Lipschitz bound. Units
-are checked as dimension *and* exact SI scale, so `km^2/h^2 / (m/s^2)` compared against a bare zero is
-rejected before anything executes.
+are checked as dimension *and* scale: a sum of kilometres and metres is refused before anything executes.
 
-**Units** are those of the International System of Units, by symbol or by name: the seven base units (`s`, `m`, `kg`,
-`A`, `K`, `mol`, `cd`) and the units with special names (`rad`, `sr`, `Hz`, `N`, `Pa`, `J`, `W`, `C`, `V`, `F`, `ohm`,
-`S`, `Wb`, `T`, `H`, `lm`, `lx`, `Bq`, `Gy`, `Sv`, `kat`). The degree Celsius is refused, because converting it needs an
-offset: work in kelvin. Common multiples (`km`, `mm`, `g`, `ms` and so on) and some units accepted beside the SI (`min`,
-`h`, `day`, `L`, `t`, `eV`, `au`, `deg`) are there too; other prefixes are written out, as `1000 * N`.
-
-**Constants** without a unit are `pi`, `tau`, `e` (Euler's number), `sqrt2` and `inf`. These constants of nature bring
-their unit, and their values are exact by definition ([SI Brochure](https://www.bipm.org/en/publications/si-brochure),
-9th edition):
-
-| name | value | unit |
-|---|---|---|
-| `caesium_frequency` | 9 192 631 770 | Hz |
-| `speed_of_light` | 299 792 458 | m/s |
-| `planck_constant` | 6.626 070 15 × 10⁻³⁴ | J s |
-| `elementary_charge` | 1.602 176 634 × 10⁻¹⁹ | C |
-| `boltzmann_constant` | 1.380 649 × 10⁻²³ | J/K |
-| `avogadro_constant` | 6.022 140 76 × 10²³ | 1/mol |
-| `luminous_efficacy` | 683 | lm/W |
-| `reduced_planck_constant` | `planck_constant` / 2π | J s |
-| `molar_gas_constant` | `avogadro_constant` × `boltzmann_constant` | J/(mol K) |
-| `faraday_constant` | `avogadro_constant` × `elementary_charge` | C/mol |
-| `stefan_boltzmann_constant` | 2π⁵k⁴ / (15h³c²) | W/(m² K⁴) |
-
-Newton's constant of gravitation is measured and not exact, so a model writes the value it means. A name that the model
-declares itself means what the model says, also when it is spelled like one of these.
+The whole language, with its units, functions and constants, is on [a page of its own](language.md).
 
 ## Proofs instead of samples
 
@@ -414,7 +388,7 @@ every claim again. It is a single file in Python, which uses nothing outside the
 APORIA: it reads the model from its text, calculates with 77 digits and with fractions, and has its own bounds of `exp`,
 `sin` and the others. With the model as the second file it also makes sure that the proof is about that model.
 
-On every push, it has to accept the proofs of all 104 laws and of 42 models of the benchmark corpus, and to refuse 200
+On every push, it has to accept the proofs of all 144 laws and of 42 models of the benchmark corpus, and to refuse 200
 certificates that were damaged so that each claims something false. What it covers is the reading in the real numbers. The
 binary64 half of `aporia prove` has no certificate, and the units are checked by APORIA alone.
 
@@ -459,7 +433,7 @@ The theorems are not APORIA's word. They call a checker that is [written in Lean
 Lean's kernel carries it out. Before a theorem is written, the same steps are tried in Rust, so that a file with theorems is one
 that builds. Where bounds are not enough, because the two sides meet, the statement stands alone and is not called a theorem.
 
-All 104 laws of the catalogue are stated that way, and [101 of them are proven](../software/lean/LAWS.md): 80 by the checker and 21 by
+All 144 laws of the catalogue are stated that way, and [141 of them are proven](../software/lean/LAWS.md): 118 by the checker and 23 by
 hand. CI builds them and makes sure that they rest on Lean's own three axioms and nothing else.
 
 ## The research question
