@@ -158,17 +158,11 @@ fn strength(e: &Expr) -> u8 {
         Expr::Binary { op, .. } => binds(*op),
         Expr::Compare { .. } => 3,
         // Between a product and a power: `-a*b` needs no brackets, and `(-a)^2` does.
-        Expr::Unary { .. } => 6,
+        Expr::Unary { .. } | Expr::Quantity { .. } => 6,
         Expr::Lit {
             value: LitValue::Number { value, .. },
             ..
-        }
-        | Expr::Quantity { value, .. }
-            if *value < 0.0 =>
-        {
-            6
-        }
-        Expr::Quantity { .. } => 6,
+        } if *value < 0.0 => 6,
         Expr::In { expr, .. } => strength(expr),
         _ => 9,
     }
@@ -202,7 +196,8 @@ pub(super) fn name_of(e: &Expr) -> String {
                 // `a - (-b)` and `2^(-a)` as well, which are hard to read without.
                 let bare =
                     (right > own || (op == BinOp::Pow && right == own)) && !text.starts_with('-');
-                name.push_str(&if bare { text } else { format!("({text})") });
+                let text = if bare { text } else { format!("({text})") };
+                name.push_str(&text);
                 before = own;
             }
             name
