@@ -1,0 +1,6 @@
+model second_order_convexity "The second-order condition for convexity: ln(1 + eˣ), the softplus function, is convex: its second derivative is positive" {
+  input x in [-30, 30]
+  let sigmoid = 1 / (1 + exp(-x))
+  let second_derivative = sigmoid * (1 - sigmoid)
+  require second_derivative > 0
+}

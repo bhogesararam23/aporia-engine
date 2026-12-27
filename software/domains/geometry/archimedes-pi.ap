@@ -1,0 +1,7 @@
+model archimedes_pi "Archimedes' bounds for π: π lies between half the circumferences of the regular n-gons inside and around the unit circle" {
+  input n : count in [3, 1000]
+  let inside = n * sin(pi / n)
+  let around = n * tan(pi / n)
+  require inside < pi
+  require around > pi
+}

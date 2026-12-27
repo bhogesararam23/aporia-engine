@@ -1,7 +1,7 @@
 //! `require`: constraints and their tolerances.
 
 use super::Binder;
-use super::util::{adopt_units, name_of, require_name, suggest_negation};
+use super::util::{name_of, require_name, suggest_negation};
 use crate::ast::{BinOp, CmpSyntax, Expr, RequireKind, RequireStmt, UnOp};
 use aporia_ir::{CmpOp, Constraint, ConstraintId, ConstraintKind, Lit, Operand, Origin};
 
@@ -77,7 +77,7 @@ impl Binder {
             Expr::Compare { cmp, lhs, rhs, .. } => {
                 let Some(mut l) = self.expr(lhs) else { return };
                 let Some(mut rr) = self.expr(rhs) else { return };
-                adopt_units(lhs, &mut l, rhs, &mut rr);
+                self.adopt_units(lhs, &mut l, rhs, &mut rr);
                 self.compare_units(
                     l.unit,
                     rr.unit,

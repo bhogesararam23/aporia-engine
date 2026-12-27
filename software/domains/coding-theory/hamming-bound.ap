@@ -1,0 +1,6 @@
+model hamming_bound "The Hamming bound: r check bits can correct one flipped bit in m bits only when 2ʳ is at least m + r + 1" {
+  input data_bits : count in [1, 16]
+  input check_bits : count in [1, 8]
+  let room = 2 ^ check_bits - (data_bits + check_bits + 1)
+  require room >= 0
+}

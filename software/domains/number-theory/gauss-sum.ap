@@ -1,0 +1,11 @@
+model gauss_sum "Gauss's sum of the first n whole numbers: 1 + 2 + … + n is n(n + 1)/2" {
+  input n : count in [0, 300]
+  state k = 0.0
+  state sum = 0.0
+  loop n {
+    advance k = k + 1
+    advance sum = sum + k
+  }
+  let error = abs(sum - n * (n + 1) / 2)
+  require error <= 0
+}

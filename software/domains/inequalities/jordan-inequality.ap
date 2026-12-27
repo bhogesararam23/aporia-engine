@@ -1,0 +1,7 @@
+model jordan_inequality "Jordan's inequality: sin x lies between 2x/π and x for x between 0 and π/2" {
+  input x in [0.001, 1.57]
+  let sine = sin(x)
+  let chord = 2 / pi * x
+  require sine <= x
+  require sine >= chord
+}

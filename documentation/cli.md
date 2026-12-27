@@ -12,6 +12,8 @@ the same in the terminal.
 | [`aporia agent PROJECT`](#aporia-agent) | investigates a project | **yes** |
 | [`aporia agent list, report, status, diff, export, resume`](#after-an-investigation) | works with the record | only `resume` |
 | [`aporia run MODEL`](#aporia-run) | maps where a computation can be trusted | no |
+| [`aporia prove MODEL`](#aporia-prove) | decides a model's rules for every input | no |
+| [`aporia domains`](#aporia-domains) | laws with a name, as models: list, print or prove them | no |
 | [`aporia replay, report, compare`](#archives) | works with the archive of a run | no |
 | [`aporia bench`](#aporia-bench) | the measurement harness of this repository | no |
 | [`aporia investigate`](#aporia-investigate) | the earlier, one-pass form of `agent` | **yes** |
@@ -168,6 +170,43 @@ Compiles a model, spends a budget of evaluations on it, and prints a map of wher
 | `--numerical-every N` | re-run every Nth point in 32-bit arithmetic; 0 turns it off | 11 |
 | `--differential-every N` | re-run every Nth point in higher precision; 0 turns it off | 11 |
 
+## `aporia prove`
+
+```sh
+aporia prove model.ap
+```
+
+Decides every `require` of a model for all inputs of its domain, not for samples: proven, proven to be broken, or
+undecided, and where. [Proofs](instrument.md#proofs-instead-of-samples) explains how. A `-` in place of the file reads
+the model from standard input.
+
+| flag | meaning | default |
+|---|---|---|
+| `--reading real` | read the model as mathematics, in the real numbers | |
+| `--reading binary64` | read it as the machine calculates it (IEEE 754, double precision) | |
+| `--reading both` | both, one after the other | `both` |
+| `--boxes N` | how many boxes of inputs to judge for one rule before the rest is called undecided | 20000 |
+| `--json` | the same as one JSON document, for a program | text |
+
+Status `0`: every rule is proven. `1`: a rule is proven to be broken somewhere. `9`: none is, and something is
+undecided.
+
+## `aporia domains`
+
+```sh
+aporia domains
+aporia domains show kepler-equation > my.ap
+aporia domains prove geometry
+```
+
+The [catalogue of laws](domains.md): textbook laws from number theory to economics, each as a small model.
+
+| command | what it does |
+|---|---|
+| `aporia domains [NAME]` | lists all of them, or those whose field or name matches |
+| `aporia domains show NAME` | prints one as a model |
+| `aporia domains prove [NAME]` | decides them for every input, and compares with what is known. Status `1` if one does not agree |
+
 ## Archives
 
 | command | what it does |
@@ -222,8 +261,9 @@ flags above `--objective`, `--allow-exec`, `--workdir`, the model flags but `--c
 
 | status | from | meaning |
 |---|---|---|
-| 0 | all | finished; nothing to report. For `compare`: identical |
+| 0 | all | finished; nothing to report. For `compare`: identical. For `prove`: every rule is proven |
 | 1 | `run` | suspicious regions were found |
+| | `prove` | a rule is proven to be broken for some inputs |
 | | `agent`, `demo` | finished with a critical or high finding, or with a change whose last check failed |
 | | `bench` | nothing was measured, because a declared region did not hold |
 | 2 | all | the command line was not understood |
@@ -234,6 +274,7 @@ flags above `--objective`, `--allow-exec`, `--workdir`, the model flags but `--c
 | 7 | `run` | the run finished and its archive could not be written |
 | 8 | `compare` | the archives differ |
 | 9 | `compare` | nothing differed in what could be compared, and something could not be |
+| | `prove` | no rule is proven to be broken, and something was left undecided |
 | 10 | `agent`, `investigate` | the plan was refused |
 | 11 | `agent`, `investigate` | the model's server failed |
 | 12 | `agent`, `investigate` | a budget ran out; the record says it is incomplete |

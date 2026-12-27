@@ -1,0 +1,20 @@
+[package]
+name = "aporia-proof"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "Interval arithmetic for APORIA: prove a declared rule over a whole region, or prove that it is broken there."
+
+[dependencies]
+aporia-ir = { path = "../aporia-ir" }
+
+[dev-dependencies]
+aporia-dsl = { path = "../aporia-dsl" }
+aporia-numerics = { path = "../aporia-numerics" }
+aporia-runtime = { path = "../aporia-runtime" }
+
+[lints]
+workspace = true

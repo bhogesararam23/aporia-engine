@@ -1,0 +1,13 @@
+model stirling_robbins "Stirling's formula with Robbins' bounds: ln n! lies between Stirling's value plus 1/(12n + 1) and plus 1/(12n)" {
+  input n : count in [1, 60]
+  state k = 0.0
+  state log_factorial = 0.0
+  loop n {
+    advance k = k + 1
+    advance log_factorial = log_factorial + ln(k)
+  }
+  let stirling = 0.5 * ln(2 * pi * n) + n * ln(n) - n
+  let rest = log_factorial - stirling
+  require rest < 1 / (12 * n)
+  require rest > 1 / (12 * n + 1)
+}

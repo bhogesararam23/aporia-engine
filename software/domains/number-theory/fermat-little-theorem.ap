@@ -1,0 +1,10 @@
+model fermat_little_theorem "Fermat's little theorem: a^p leaves the same remainder as a when it is divided by a prime p" {
+  input p : count in {2, 3, 5, 7, 11, 13, 17, 19, 23}
+  input a : count in [0, 25]
+  state power = 1.0
+  loop p {
+    advance power = power * a % p
+  }
+  let difference = abs(power - a % p)
+  require difference <= 0
+}

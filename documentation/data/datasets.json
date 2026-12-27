@@ -1,6 +1,6 @@
 {
   "about": "Datasets that could measure APORIA. Sizes and licences are those of the dataset's own card, or of the server that holds it, on the day given.",
-  "checked": "2026-12-26",
+  "checked": "2026-12-27",
   "datasets": [
     {
       "id": "humanevalpack",
@@ -110,6 +110,56 @@
       "what": "floating-point kernels in one format",
       "use": "numerical defects we did not write; the licence could not be read from here",
       "url": "https://fpbench.org/",
+      "state": "linked"
+    },
+    {
+      "id": "formal-conjectures",
+      "name": "Formal Conjectures",
+      "size": "7,559 statements, 1,642 of them open",
+      "licence": "not looked up",
+      "what": "conjectures and solved problems of research mathematics, in Lean 4",
+      "use": "open questions as the measure (#251)",
+      "url": "https://arxiv.org/abs/2605.13171",
+      "state": "candidate"
+    },
+    {
+      "id": "strd",
+      "name": "NIST Statistical Reference Datasets",
+      "size": "not counted",
+      "licence": "not looked up",
+      "what": "data with certified results for statistics, regression and analysis of variance",
+      "use": "a test of programs that calculate statistics (#256)",
+      "url": "https://www.itl.nist.gov/div898/strd/",
+      "state": "candidate"
+    },
+    {
+      "id": "codata",
+      "name": "CODATA values of the constants, 2022",
+      "size": "not counted",
+      "licence": "not looked up",
+      "what": "the recommended values of the constants of nature with their uncertainties",
+      "use": "constants that nobody types from memory (#256)",
+      "url": "https://physics.nist.gov/cuu/Constants/",
+      "state": "candidate"
+    },
+    {
+      "id": "dlmf",
+      "name": "NIST Digital Library of Mathematical Functions",
+      "size": "not counted",
+      "licence": "not looked up",
+      "what": "formulas for the special functions, the successor of Abramowitz and Stegun",
+      "use": "identities to be proven or refuted (#250)",
+      "url": "https://dlmf.nist.gov/about/",
+      "state": "linked"
+    },
+    {
+      "id": "oeis",
+      "name": "On-Line Encyclopedia of Integer Sequences",
+      "size": "not counted",
+      "licence": "its own licence agreement",
+      "what": "integer sequences with references",
+      "use": "to recognise a sequence; its terms have to be read first",
+      "url": "https://oeis.org/wiki/Welcome",
       "state": "linked"
     }
   ]

@@ -1,0 +1,8 @@
+model horizon_distance "The distance to the horizon: the short formula √(2Rh) is within 0.01% of the true distance up to 2549 m of height" {
+  input height : m in [1, 10000]
+  let radius : m = 6.371e6
+  let short_squared = 2 * radius * height
+  let true_squared = short_squared + height ^ 2
+  let ratio_squared = short_squared / true_squared
+  require ratio_squared >= 0.99980001
+}

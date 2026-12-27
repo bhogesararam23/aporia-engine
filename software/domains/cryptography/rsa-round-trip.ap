@@ -1,0 +1,13 @@
+model rsa_round_trip "The correctness of RSA: decrypting an encrypted message gives the message back" {
+  input message : count in [0, 32]
+  state cipher = 1.0
+  loop 3 {
+    advance cipher = cipher * message % 33
+  }
+  state plain = 1.0
+  loop 7 {
+    advance plain = plain * cipher % 33
+  }
+  let error = abs(plain - message)
+  require error <= 0
+}

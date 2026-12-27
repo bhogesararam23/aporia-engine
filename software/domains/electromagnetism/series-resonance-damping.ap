@@ -1,0 +1,7 @@
+model series_resonance_damping "The damping of a series circuit: a resistor, an inductor of 10 mH and a capacitor of 1 µF do not ring exactly from 200 Ω on" {
+  input resistance : ohm in [0, 1000]
+  let inductance : H = 0.01
+  let capacitance : F = 1e-6
+  let discriminant = resistance ^ 2 - 4 * inductance / capacitance
+  require discriminant >= 0
+}

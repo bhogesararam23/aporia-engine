@@ -1,0 +1,8 @@
+model reynolds_number "Reynolds' criterion for laminar flow in a pipe: water in a pipe 2 cm wide flows in layers up to 11.5 cm/s" {
+  input speed : m/s in [0, 0.5]
+  let density : kg/m^3 = 998.2
+  let viscosity : Pa*s = 1.002e-3
+  let diameter : m = 0.02
+  let reynolds = density * speed * diameter / viscosity
+  require reynolds <= 2300
+}

@@ -1,0 +1,17 @@
+model fermat_pseudoprimes "Fermat's primality test and its liars: that 2^(n - 1) leaves the remainder 1 does not prove that n is prime" {
+  input n : count in [3, 600]
+  state power = 1.0
+  loop n - 1 {
+    advance power = power * 2 % n
+  }
+  state divisor = 1.0
+  state smallest = 1.0
+  loop 24 {
+    advance divisor = divisor + 1
+    let proper = clamp(n - divisor, 0, 1)
+    advance smallest = min(smallest, max(n % divisor, 1 - proper))
+  }
+  let passes = 1 - min(abs(power - 1), 1)
+  let prime = min(smallest, 1)
+  require passes <= prime
+}

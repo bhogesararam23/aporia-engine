@@ -1,0 +1,8 @@
+model stopping_distance "The stopping distance: a car on a dry road (friction 0.7) that reacts in one second stops within 50 m up to 73 km/h" {
+  input speed : m/s in [1, 40]
+  let gravity : m/s^2 = 9.80665
+  let reaction : s = 1
+  let distance = speed * reaction + speed ^ 2 / (2 * 0.7 * gravity)
+  let available : m = 50
+  require distance <= available
+}

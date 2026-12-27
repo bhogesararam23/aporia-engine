@@ -4,6 +4,19 @@ This directory holds the output of `aporia-bench run`, and this file explains wh
 including where they say the method does not work, and where an earlier version of this file said
 something the data does not support.
 
+The files, the protocols and parts of the text below use short codes. They are frozen, because the codes are part of what
+was registered before the runs. Elsewhere in the documentation the experiments have names:
+
+| name | code | protocol |
+|---|---|---|
+| the baseline comparison | E1 | before protocols were files |
+| the channel ablation | E2 | before protocols were files |
+| the geometry experiment | E1.1, E1.2, E1.3 | `e1-geometry` |
+| the trust-rule experiment | E1.3b | `e1-3b-trust-resolution` |
+| the certification-scale experiment | E1.4 | `e1-4-resolution-demand` |
+| the spatial-uncertainty experiment | E1.5 | `e1-5-spatial-uncertainty-cost` |
+| the evidence hypothesis, the artefact hypothesis | H1, H2 | |
+
 Every `results-*.json` in this directory is listed in the table below, and
 `cargo test --release -p aporia-bench --test results_index` fails when a file is missing from it or a
 row names a file that is not here. The E1 ladder below is retained as the strategy comparison, E2 as the
@@ -493,6 +506,15 @@ lost or gained a within-tolerance boundary relative to full. Detection, census, 
 vacuity details remain in the machine-readable results and the CLI report; in particular, gains in
 trusted volume on controls are reported for inspection, not automatically treated as defects or
 successes. The control ledger shows those changes alongside suspicious and unknown volume.
+
+**A correction, added later** ([issue 233](https://github.com/bhogesararam23/aporia-engine/issues/233)). In this
+experiment the control `electromagnetics/coupled_coils` raised a false alarm in all 15 campaigns of the full arm, and in
+those of −Behavioral, −Physical and −Sensitivity; without Numerical or Differential it raised none. The cause was a
+defect of the instrument and not of the idea: its two inputs are whole numbers, the interpreter rounded a sampled value to
+one, and the higher-precision path did not, so the two were compared at different inputs. With the defect fixed, the model
+is clean at the same settings (`aporia run`, budgets 160 and 640). The files here are left as they were measured. The
+deciding metric is localisation, a control has no region to localise, and so the table above does not change. What the
+report of this experiment says about suspicious volume on that control is wrong.
 
 ### The one row where fusion did something no subset could
 

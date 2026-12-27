@@ -1,0 +1,8 @@
+model heat_equation_step "Von Neumann's stability condition for the heat equation: the explicit scheme is stable for the shortest wave exactly when D·Δt/Δx² is at most 1/2" {
+  input step : s in [0, 1]
+  let diffusivity : m^2/s = 0.0001
+  let spacing : m = 0.01
+  let ratio = diffusivity * step / spacing ^ 2
+  let growth = 1 - 4 * ratio
+  require growth >= -1
+}

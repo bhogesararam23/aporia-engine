@@ -25,6 +25,7 @@ aporia-bench = { path = "../aporia-bench" }
 aporia-dsl = { path = "../aporia-dsl" }
 aporia-evidence = { path = "../aporia-evidence" }
 aporia-ir = { path = "../aporia-ir" }
+aporia-proof = { path = "../aporia-proof" }
 aporia-runtime = { path = "../aporia-runtime" }
 aporia-sandbox = { path = "../aporia-sandbox" }
 aporia-search = { path = "../aporia-search" }

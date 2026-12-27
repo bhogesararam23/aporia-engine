@@ -1,0 +1,12 @@
+model harmonic_numbers "Euler's constant and the harmonic numbers: 1 + 1/2 + … + 1/n - ln n lies between 0.5772 and 1 and never falls below Euler's constant" {
+  input n : count in [1, 300]
+  state k = 0.0
+  state sum = 0.0
+  loop n {
+    advance k = k + 1
+    advance sum = sum + 1 / k
+  }
+  let gap = sum - ln(n)
+  require gap <= 1.000001
+  require gap >= 0.5772156649
+}

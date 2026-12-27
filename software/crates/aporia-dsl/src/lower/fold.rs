@@ -3,6 +3,7 @@
 use super::Binder;
 use crate::ast::{BinOp, Expr, LitValue, UnOp};
 use crate::builtins;
+use crate::span::Span;
 
 impl Binder {
     pub(super) fn constant(&mut self, e: &Expr, what: &str) -> Option<f64> {
@@ -23,18 +24,7 @@ pub(super) fn fold(b: &mut Binder, e: &Expr, what: &str) -> Option<f64> {
                 None
             }
         },
-        Expr::Ident { name, span } => {
-            if let Some(v) = builtins::named_constant(name) {
-                return Some(v);
-            }
-            b.error(
-                format!(
-                    "`{name}` is not a constant, so {what} cannot be worked out at compile time"
-                ),
-                *span,
-            );
-            None
-        }
+        Expr::Ident { name, span } => name_of_a_number(b, name, *span, what),
         Expr::Unary { op, expr, .. } => {
             let v = fold(b, expr, what)?;
             match op {
@@ -109,4 +99,24 @@ pub(super) fn fold(b: &mut Binder, e: &Expr, what: &str) -> Option<f64> {
             None
         }
     }
+}
+
+/// A name can stand here only when it is a constant without a unit.
+fn name_of_a_number(b: &mut Binder, name: &str, span: Span, what: &str) -> Option<f64> {
+    // What the model declares wins, as it does in an expression. Reading the constant here would
+    // check a rule against 2.718 where its author wrote their own `e`.
+    let why = if b.scope.contains_key(name) {
+        format!(
+            "`{name}` is a value of this model and not a constant, so {what} cannot be worked out at \
+             compile time"
+        )
+    } else if let Some(v) = builtins::named_constant(name) {
+        return Some(v);
+    } else if builtins::physical_constant(name).is_some() {
+        format!("`{name}` has a unit, and {what} is a plain number; write the number")
+    } else {
+        format!("`{name}` is not a constant, so {what} cannot be worked out at compile time")
+    };
+    b.error(why, span);
+    None
 }

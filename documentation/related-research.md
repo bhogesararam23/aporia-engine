@@ -1,7 +1,8 @@
 # Related research, and data that could measure APORIA
 
 What has been published near the *agent* half of APORIA, and what follows from it. The tools are on
-[their own page](landscape.md); the literature nearest to the *instrument* is in [prior work](prior-work.md).
+[their own page](landscape.md); the literature nearest to the *instrument* is in [prior work](prior-work.md), and what was read
+about proofs, Lean and mathematics is in [mathematics and proofs](mathematics.md#the-papers).
 
 **How it was made.** The papers were found by searching the web and arXiv in December 2026. Title, authors and date are
 from arXiv's records. The last column says how much was read: of most papers the abstract, of a few a part of the text.
@@ -342,6 +343,11 @@ with it.
 | [CORE-Bench](https://huggingface.co/datasets/siegelz/core-bench) | 270 tasks | MIT | repeat the result of a paper from its code | near the use we aim at; large environments | candidate |
 | [QuixBugs](https://huggingface.co/datasets/Muennighoff/quixbugs) | 40 rows in this copy | not stated on the card | classic algorithms with a defect in one line | ask the licence first | linked |
 | [FPBench](https://fpbench.org/) | not counted | not confirmed | floating-point kernels in one format | numerical defects we did not write; the licence could not be read from here | linked |
+| [Formal Conjectures](https://arxiv.org/abs/2605.13171) | 7,559 statements, 1,642 of them open | not looked up | conjectures and solved problems of research mathematics, in Lean 4 | open questions as the measure (#251) | candidate |
+| [NIST Statistical Reference Datasets](https://www.itl.nist.gov/div898/strd/) | not counted | not looked up | data with certified results for statistics, regression and analysis of variance | a test of programs that calculate statistics (#256) | candidate |
+| [CODATA values of the constants, 2022](https://physics.nist.gov/cuu/Constants/) | not counted | not looked up | the recommended values of the constants of nature with their uncertainties | constants that nobody types from memory (#256) | candidate |
+| [NIST Digital Library of Mathematical Functions](https://dlmf.nist.gov/about/) | not counted | not looked up | formulas for the special functions, the successor of Abramowitz and Stegun | identities to be proven or refuted (#250) | linked |
+| [On-Line Encyclopedia of Integer Sequences](https://oeis.org/wiki/Welcome) | not counted | its own licence agreement | integer sequences with references | to recognise a sequence; its terms have to be read first | linked |
 
 <!-- end of table -->
 

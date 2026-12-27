@@ -278,6 +278,35 @@ left out where they do not; [feature by feature](landscape.md#feature-by-feature
 copied, the model can read it, and its text goes to the model server (#179). It was the first item for that reason, and
 is done.
 
+## Mathematics first
+
+**The question.** The roadmap had six milestones about the agent. The owner asked for mathematics as the ground of everything
+else, with Lean, and for many more fields. Is that a detour?
+
+**Decision.** No, and it comes first. The instrument and all of its fields ask the same kind of question, for which values an
+inequality holds. A prover answers it for every field at once: 47 of them needed no code of their own. The six
+milestones about the agent follow, unchanged and in their old order, and the first of them goes on beside the mathematics,
+because people use the agent now.
+
+**What was decided about Lean.** It is the judge and not the language people have to write. The prover here finds the region
+and writes a certificate; Lean's kernel is what makes it a proof for others. A prover of our own for general mathematics
+would be decades behind.
+
+**What is a region good for?** The answer "true up to 1/2" repairs a false statement, and it tests a true one: a slip of the
+pen in a law with a known border passes in 8% of the cases, and in 35% if the law holds everywhere. This was measured before
+it was planned.
+
+**What was refused.** Text in Lean that nobody has compiled. Lean could not be installed where this was built, so there is no
+export, and the pages say so.
+
+## Names instead of codes
+
+**What was there.** Pages for readers spoke of `E1.3b`, `E2` and `H1`. They were exact, and nobody outside could read them.
+
+**Decision.** An experiment, a theorem, an algorithm and a unit are called by their names: the channel ablation, Brouwer's
+fixed-point theorem, the pascal. The codes stay where they are part of a frozen file, and
+[one table](../software/benchmarks/results/README.md) connects the two.
+
 ## Ideas nobody ships have to earn their place like any other
 
 **The question.** What could this do that no other tool does? The searches found eleven things worth planning that no

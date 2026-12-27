@@ -1,6 +1,6 @@
 {
   "about": "Ideas that no product was found to do as described ('new'), results that were shown to work long ago and are hardly used ('proven'), and two or three results put together that were found apart ('combined'), with the nearest thing that exists and the searches made. 'None found' means not found by these searches. The tables of documentation/frontier.md are made from this file.",
-  "checked": "2026-12-26",
+  "checked": "2026-12-27",
   "ideas": [
     {
       "id": "rule",
@@ -10,7 +10,7 @@
       "nearest": "none found in a product; research prototypes list the differing tests",
       "measured": "for about half of the changes that alter only some results, a rule of two conditions is at least 90% right and finds at least 90%",
       "plan": {
-        "milestone": 1,
+        "milestone": 5,
         "issue": 200
       },
       "searches": [
@@ -40,7 +40,7 @@
       "nearest": "rules people add to an agent themselves, by a hook that refuses edits before a failing reproduction (2026)",
       "measured": "no",
       "plan": {
-        "milestone": 1,
+        "milestone": 5,
         "issue": 202
       },
       "searches": [
@@ -73,7 +73,7 @@
       "nearest": "none found",
       "measured": "no",
       "plan": {
-        "milestone": 3,
+        "milestone": 7,
         "issue": 203
       },
       "searches": [
@@ -106,7 +106,7 @@
       "nearest": "none found",
       "measured": "no",
       "plan": {
-        "milestone": 3,
+        "milestone": 7,
         "issue": 204
       },
       "searches": [
@@ -134,7 +134,7 @@
       "nearest": "none found that shows the text",
       "measured": "no; to be measured before it is built",
       "plan": {
-        "milestone": 3,
+        "milestone": 7,
         "issue": 205
       },
       "searches": [
@@ -162,7 +162,7 @@
       "nearest": "a plugin for Claude Code that freezes a plan before the run (2026)",
       "measured": "no",
       "plan": {
-        "milestone": 4,
+        "milestone": 8,
         "issue": 206
       },
       "searches": [
@@ -196,7 +196,7 @@
       "nearest": "done by hand: a set of planted defects, scored once",
       "measured": "no; to be measured before it is built",
       "plan": {
-        "milestone": 4,
+        "milestone": 8,
         "issue": 207
       },
       "searches": [
@@ -218,7 +218,7 @@
       "nearest": "none found",
       "measured": "it can be drawn; random points and the nearest one are right on 94 to 99% of the area, and today's instrument leaves more than a quarter of it undecided in most runs",
       "plan": {
-        "milestone": 5,
+        "milestone": 9,
         "issue": 201
       },
       "searches": [
@@ -241,7 +241,7 @@
       "nearest": "PhaseProbe: finds a boundary along one parameter and keeps it as a test; it passes or fails, and does not say that a range has shrunk",
       "measured": "no",
       "plan": {
-        "milestone": 5,
+        "milestone": 9,
         "issue": 209
       },
       "searches": [
@@ -270,7 +270,7 @@
       "nearest": "the same plugin, for manuscripts; PhaseProbe replays its own findings",
       "measured": "no",
       "plan": {
-        "milestone": 5,
+        "milestone": 9,
         "issue": 208
       },
       "searches": [
@@ -309,7 +309,7 @@
       "nearest": "none found",
       "measured": "one candidate signal was tried and is weak, see below",
       "plan": {
-        "milestone": 5,
+        "milestone": 9,
         "issue": 210
       },
       "searches": [
@@ -390,7 +390,7 @@
       "nearest": "CrossHair has the command for Python; no agent was found that runs it on its own change",
       "measured": "finds 139 of 153 defects; with the sweep 53 or 54 of the 57 that one example does not show, where the sweep alone finds 43 or 44",
       "plan": {
-        "milestone": 1,
+        "milestone": 5,
         "issue": 218
       },
       "searches": [
@@ -423,7 +423,7 @@
       "nearest": "research on fuzzers; none found in an agent",
       "measured": "broken by 2 to 6 of about 860 changes, so it holds; it speaks of the inputs that were made and not of all, and 33 times a defect stayed silent to the end",
       "plan": {
-        "milestone": 1,
+        "milestone": 5,
         "issue": 212
       },
       "searches": [
@@ -456,7 +456,7 @@
       "nearest": "slopcut (MIT), a command for sessions of Claude Code and others",
       "measured": "no; the tool reports its own measurements",
       "plan": {
-        "milestone": 1,
+        "milestone": 5,
         "issue": 213
       },
       "searches": [
@@ -483,7 +483,7 @@
       "nearest": "research on ranking language models; none found for timing programs or in an agent",
       "measured": "looking after each of 100 pairs finds a difference that is not there in 24% of the sessions; with the bet in 3%",
       "plan": {
-        "milestone": 4,
+        "milestone": 8,
         "issue": 214
       },
       "searches": [
@@ -511,7 +511,7 @@
       "nearest": "benchmarks do it, and people by hand; none found that an agent offers for the person's own data",
       "measured": "when nothing can be found, 300 attempts reach 63% on the used data and 50% on sealed ones",
       "plan": {
-        "milestone": 4,
+        "milestone": 8,
         "issue": 215
       },
       "searches": [
@@ -551,7 +551,7 @@
       "nearest": "in the procedures of some simulation groups, and agents that write the test; none found where the host judges the result",
       "measured": "of 12 planted mistakes the order finds 12, one ordinary grid 6, \"it settles\" 3",
       "plan": {
-        "milestone": 4,
+        "milestone": 8,
         "issue": 216
       },
       "searches": [
@@ -583,7 +583,7 @@
       "nearest": "OpenTimestamps and time-stamping services, used by hand; none found in an agent",
       "measured": "no",
       "plan": {
-        "milestone": 5,
+        "milestone": 9,
         "issue": 217
       },
       "searches": [
@@ -786,7 +786,7 @@
       "nearest": "Verificarlo and PyTracer measure the rounding; none found that uses it to sort the differences a change made",
       "measured": "without a tolerance to choose: all of 12 mistakes found, and 2 of 13 harmless rewrites called different; with 1e-9 it is 9 and 2",
       "plan": {
-        "milestone": 1,
+        "milestone": 5,
         "issue": 223
       },
       "searches": [
@@ -816,7 +816,7 @@
       "nearest": "plans that a person reads and approves",
       "measured": "no; to be measured before it is built",
       "plan": {
-        "milestone": 3,
+        "milestone": 7,
         "issue": 229
       },
       "searches": [
@@ -849,7 +849,7 @@
       "nearest": "HESP, a controller for security alerts that accepts only verdicts backed by evidence",
       "measured": "no",
       "plan": {
-        "milestone": 4,
+        "milestone": 8,
         "issue": 227
       },
       "searches": [
@@ -888,7 +888,7 @@
       "nearest": "Branchpoint forks a running analysis; a value for how unusual a path is (2026)",
       "measured": "with nothing to find, the best of 24 ways to analyse finds something in 19% of the studies, one way in 5%",
       "plan": {
-        "milestone": 4,
+        "milestone": 8,
         "issue": 225
       },
       "searches": [
@@ -920,7 +920,7 @@
       "nearest": "TiCoder, for writing new functions",
       "measured": "one question is enough in 47 to 48% of the cases, and in 27 to 28% with any input that differs",
       "plan": {
-        "milestone": 4,
+        "milestone": 8,
         "issue": 224
       },
       "searches": [
@@ -954,7 +954,7 @@
       "nearest": "SciCheck chooses the parts to check after the commitment",
       "measured": "no",
       "plan": {
-        "milestone": 4,
+        "milestone": 8,
         "issue": 228
       },
       "searches": [
@@ -981,7 +981,7 @@
       "nearest": "projectmem warns before a file is edited; Copilot checks the lines a note cites",
       "measured": "no",
       "plan": {
-        "milestone": 5,
+        "milestone": 9,
         "issue": 226
       },
       "searches": [
@@ -1106,6 +1106,150 @@
           "url": "https://arxiv.org/abs/2603.14225",
           "read": "2026-12-26",
           "says": "abstract: engagement falls as the task goes on"
+        }
+      ]
+    },
+    {
+      "id": "border",
+      "kind": "combined",
+      "name": "A formal statement is checked by where it stops being true",
+      "on_paper": "defects put into a program show a weak specification (2025) + the border of a rule, proven",
+      "nearest": "ProofPatch asks Lean whether a hypothesis is needed or a counterexample exists; none found that widens the domain until the statement fails and compares that place with the source",
+      "measured": "of 1129 slips of the pen in 92 laws 35% pass where a law holds for every input, and 8% where its border is known",
+      "plan": {
+        "milestone": 2,
+        "issue": 245
+      },
+      "searches": [
+        "mutation testing of formal specifications or theorem statements detect weak or misformalized statement, \"mutate\" Lean statement still provable, specification strength 2026 arXiv",
+        "natural language physics or engineering formula autoformalization checked by dimensional analysis units and numerical counterexample before Lean proof 2026"
+      ],
+      "sources": [
+        {
+          "url": "https://arxiv.org/abs/2511.15403",
+          "read": "2026-12-27",
+          "says": "abstract: mutation of Dafny programs to find weak specifications"
+        },
+        {
+          "url": "https://arxiv.org/abs/2611.01357",
+          "read": "2026-12-27",
+          "says": "abstract: questions to the kernel about a statement; decisions pinned to it"
+        },
+        {
+          "url": "https://arxiv.org/abs/2610.20573",
+          "read": "2026-12-27",
+          "says": "abstract: numerical checks and checks for emptiness beside a language model"
+        }
+      ]
+    },
+    {
+      "id": "region",
+      "kind": "combined",
+      "name": "A false statement comes back with the region where it is true, as a hypothesis",
+      "on_paper": "lemma incorporation (Lakatos 1976) + interval proofs + units",
+      "nearest": "the Bernstein library for PVS approximates such regions for polynomials; PACE changes a conjecture by reasoning; none found that hands back the missing hypothesis, proven, for calculations with elementary functions and units",
+      "measured": "the region is there: 57 of the 92 laws have one, and it agrees with the textbook; the sentence is not",
+      "plan": {
+        "milestone": 3,
+        "issue": 247
+      },
+      "searches": [
+        "tool finds the exact parameter region where a conjectured inequality holds, \"sufficient condition\" synthesis quantifier elimination or interval branch and prune, repair false theorem by adding hypotheses",
+        "LLM agent conjecture generation counterexample search interval arithmetic proof valid parameter region theorem hypotheses weakest precondition discovery 2026 arXiv",
+        "interval arithmetic branch and bound certificate checked in Lean 4 nonlinear inequality counterexample region 2026 arXiv"
+      ],
+      "sources": [
+        {
+          "url": "https://shemesh.larc.nasa.gov/fm/pvs/Bernstein/",
+          "read": "2026-12-27",
+          "says": "boxes that under- and over-approximate a region"
+        },
+        {
+          "url": "https://arxiv.org/abs/2610.33690",
+          "read": "2026-12-27",
+          "says": "abstract: an agent that revises conjectures as it goes"
+        }
+      ]
+    },
+    {
+      "id": "readings",
+      "kind": "combined",
+      "name": "One statement, proven for the real numbers and for the machine, and where the two part",
+      "on_paper": "proofs over the real numbers + proofs of rounding errors",
+      "nearest": "tools that make a program notice an unstable branch, and Lean libraries with both kinds of theorem; none found that shows both regions of one rule side by side",
+      "measured": "built: `aporia prove` gives both. For 14 of the 92 laws the machine's half leaves more than 5% undecided",
+      "plan": {
+        "milestone": 1,
+        "issue": 237
+      },
+      "searches": [
+        "compare real-number proof and floating-point proof of same property region where rounding changes the decision verified tool \"robustness\" guard discrepancy real vs float control flow",
+        "proof-carrying numerical claim scientific paper code machine-checked error bound link real-number theorem to floating-point program end-to-end verified 2026 arXiv"
+      ],
+      "sources": [
+        {
+          "url": "https://arxiv.org/abs/2001.02981",
+          "read": "2026-12-27",
+          "says": "abstract: test-stable programs from a real-number specification"
+        },
+        {
+          "url": "https://arxiv.org/abs/2609.19352",
+          "read": "2026-12-27",
+          "says": "abstract: real inequalities and rounding errors in one library"
+        }
+      ]
+    },
+    {
+      "id": "groups",
+      "kind": "combined",
+      "name": "The border of a model in its dimensionless groups, proven from the units",
+      "on_paper": "the Buckingham Pi theorem (1914) + the region where a rule holds",
+      "nearest": "packages that list the groups for declared units; methods that find them in data; none found that draws where a model fails in them",
+      "measured": "no",
+      "plan": {
+        "milestone": 4,
+        "issue": 254
+      },
+      "searches": [
+        "automatically find dimensionless groups Buckingham Pi from units in simulation code sensitivity or failure boundary in dimensionless numbers tool Python package"
+      ],
+      "sources": [
+        {
+          "url": "https://pypi.org/project/pydasa/",
+          "read": "2026-12-27",
+          "says": "dimensional analysis with the theorem"
+        },
+        {
+          "url": "https://arxiv.org/abs/2202.04643",
+          "read": "2026-12-27",
+          "says": "abstract: groups from data with the theorem as a constraint"
+        },
+        {
+          "url": "https://arxiv.org/abs/2509.13142",
+          "read": "2026-12-27",
+          "says": "abstract: the theorem in Lean 4"
+        }
+      ]
+    },
+    {
+      "id": "certified",
+      "kind": "proven",
+      "name": "Certified reference values as a test of every program that calculates statistics",
+      "on_paper": "the Statistical Reference Datasets of NIST (1999)",
+      "nearest": "used by the authors of statistics packages; none found that tries them on code an agent wrote",
+      "measured": "no",
+      "plan": {
+        "milestone": 4,
+        "issue": 256
+      },
+      "searches": [
+        "NIST Statistical Reference Datasets StRD tested AI generated code or modern statistical packages accuracy 2025 2026"
+      ],
+      "sources": [
+        {
+          "url": "https://www.itl.nist.gov/div898/strd/",
+          "read": "2026-12-27",
+          "says": "reference datasets with certified computational results"
         }
       ]
     }

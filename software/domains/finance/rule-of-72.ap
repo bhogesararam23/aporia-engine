@@ -1,0 +1,7 @@
+model rule_of_72 "Compound interest and the rule of 72: 72 divided by the interest rate in percent gives the doubling time to within 4% between 4% and 15% a year" {
+  input percentage in [4, 15]
+  let years = ln(2) / ln(1 + percentage / 100)
+  let rule = 72 / percentage
+  let error = abs(rule - years) / years
+  require error <= 0.04
+}

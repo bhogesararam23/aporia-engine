@@ -1,0 +1,6 @@
+model radioactive_decay "The law of radioactive decay: at least a thousandth of the carbon-14 is left for 57 100 years, which is about the reach of radiocarbon dating" {
+  input age : day in [0, 29220000]
+  let half_life : day = 2092882.5
+  let left = exp(-ln(2) * age / half_life)
+  require left >= 0.001
+}

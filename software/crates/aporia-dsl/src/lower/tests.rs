@@ -497,3 +497,87 @@ fn an_external_model_writes_and_reads_back_as_canonical_air() {
     let back = aporia_ir::from_text(&text).unwrap_or_else(|e| panic!("{e}\n{text}"));
     assert_eq!(m, back);
 }
+
+#[test]
+fn a_declared_name_is_never_read_as_the_constant_of_that_name() {
+    let head = "model m \"\" {\n input x in [1, 2]\n input e in [0.1, 0.2]\n let y = 2 * x\n";
+    for rule in [
+        "require y in [0, e]",
+        "require y == 2 within e",
+        "check scales_as(y wrt x, e)",
+    ] {
+        let msgs = expect_errors(&format!("{head} {rule}\n}}\n"));
+        assert!(
+            msgs.iter().any(|m| m.contains("a value of this model")),
+            "{rule}: {msgs:?}"
+        );
+    }
+    // Nobody declared it here, so it is Euler's number.
+    let m = ok("model m \"\" {\n input x in [1, e]\n let y = x\n}\n");
+    assert!(
+        matches!(m.params[0].domain, aporia_ir::Domain::Interval { hi, .. }
+        if hi == std::f64::consts::E)
+    );
+}
+
+#[test]
+fn a_declared_name_does_not_adopt_a_unit_as_a_number_does() {
+    let ok_text = "model m \"\" {\n input a : m in [1, 2]\n let y = a\n require y <= pi\n}\n";
+    ok(ok_text);
+    let text = "model m \"\" {\n input a : m in [1, 2]\n input pi in [3, 4]\n let y = a\n \
+                require y <= pi\n}\n";
+    assert!(!expect_errors(text).is_empty());
+}
+
+#[test]
+fn a_constant_of_nature_brings_its_unit() {
+    ok(
+        "model photon \"\" {\n input frequency : Hz in [1e14, 1e15]\n let energy = planck_constant * frequency\n \
+         let mass = energy / speed_of_light ^ 2\n let limit : J = 1e-18\n require energy <= limit\n \
+         check monotone_up(mass wrt frequency)\n}\n",
+    );
+    let msgs = expect_errors(
+        "model m \"\" {\n input v : m/s in [1, 2]\n let y = v + planck_constant\n}\n",
+    );
+    assert!(!msgs.is_empty());
+    let msgs =
+        expect_errors("model m \"\" {\n input v : m/s in [0, speed_of_light]\n let y = v\n}\n");
+    assert!(msgs.iter().any(|m| m.contains("has a unit")), "{msgs:?}");
+}
+
+#[test]
+fn a_power_is_a_whole_number_only_when_that_is_certain() {
+    let num = |m: &Model| m.outputs.last().map(|o| o.ty.num);
+    let m = ok("model p \"\" {\n input n : count in [-3, 8]\n let y = 2 ^ n\n}\n");
+    assert_eq!(num(&m), Some(NumType::F64), "2 ^ -1 is a half");
+    let m = ok("model p \"\" {\n input n : count in [-3, 8]\n let y = n ^ 2\n}\n");
+    assert_eq!(num(&m), Some(NumType::I64));
+    let m = ok("model p \"\" {\n input n : count in [1, 8]\n let y = n ^ -2\n}\n");
+    assert_eq!(num(&m), Some(NumType::F64));
+}
+
+#[test]
+fn a_pure_number_to_any_power_has_no_unit_and_no_warning() {
+    let text = "model p \"\" {\n input n : count in [1, 8]\n let y = 2 ^ n\n require y <= 256\n}\n";
+    let compiled = compile("p.ap", text);
+    assert!(compiled.diagnostics.is_empty(), "{}", compiled.diagnostics);
+}
+
+#[test]
+fn a_quantity_written_as_a_number_adds_to_a_calculated_one() {
+    for line in [
+        "let y = a + x",
+        "let y = a - x",
+        "let y = x - a",
+        "let y = 2.5 - x",
+    ] {
+        ok(&format!(
+            "model t \"\" {{\n input x : m in [1, 2]\n let a : m = 2.5\n {line}\n require y >= -9\n}}\n"
+        ));
+    }
+    ok("model t \"\" {\n input v : m/s in [1, 2]\n let y = speed_of_light - v\n}\n");
+    let msgs = expect_errors(
+        "model t \"\" {\n input x : m in [1, 2]\n let a : s = 2.5\n let y = a + x\n}\n",
+    );
+    assert!(!msgs.is_empty());
+}

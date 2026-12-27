@@ -1,0 +1,9 @@
+model bernoulli_cavitation "Bernoulli's equation and cavitation: water at 20 °C that flows at 2 m/s and atmospheric pressure boils in a throat where it reaches 14.2 m/s" {
+  input throat_speed : m/s in [2, 30]
+  let density : kg/m^3 = 998.2
+  let pressure : Pa = 101325
+  let vapour_pressure : Pa = 2339
+  let speed : m/s = 2
+  let throat_pressure = pressure + 0.5 * density * (speed ^ 2 - throat_speed ^ 2)
+  require throat_pressure >= vapour_pressure
+}

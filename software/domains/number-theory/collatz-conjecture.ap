@@ -1,0 +1,11 @@
+model collatz_conjecture "The Collatz conjecture, for the first hundred numbers: halving an even number, and tripling an odd one and adding 1, reaches 1 within 118 steps" {
+  input n : count in [1, 100]
+  state x = n * 1.0
+  state lowest = n * 1.0
+  loop 118 {
+    let odd = x % 2
+    advance x = odd * (3 * x + 1) + (1 - odd) * x / 2
+    advance lowest = min(lowest, x)
+  }
+  require lowest <= 1
+}

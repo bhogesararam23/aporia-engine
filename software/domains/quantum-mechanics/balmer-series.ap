@@ -1,0 +1,9 @@
+model balmer_series "Rydberg's formula and the Balmer series: seven lines of hydrogen that end on the second level are visible" {
+  input n : count in [3, 20]
+  let rydberg : 1/m = 10973731.568157
+  let wavelength = 1 / (rydberg * (0.25 - 1 / (n * n)))
+  let shortest : m = 380e-9
+  let longest : m = 750e-9
+  require wavelength >= shortest
+  require wavelength <= longest
+}

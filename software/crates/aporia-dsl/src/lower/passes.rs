@@ -27,13 +27,16 @@ impl Binder {
         if let Some(b) = self.scope.get(name) {
             return Some(*b);
         }
-        // Named constants are always available and cannot be shadowed by a parameter, because a
-        // model that redefines `pi` is not a model anyone can reason about.
-        builtins::named_constant(name).map(|v| Bound {
-            value: Operand::Lit(Lit::F64(v)),
-            num: NumType::F64,
-            unit: Unit::dimensionless(),
-        })
+        // A named constant is what a name means when the model declares nothing of that name. `e` is
+        // too common a letter to take away from an author, so the declared one wins, everywhere.
+        builtins::named_constant(name)
+            .map(|v| (v, Unit::dimensionless()))
+            .or_else(|| builtins::physical_constant(name))
+            .map(|(v, unit)| Bound {
+                value: Operand::Lit(Lit::F64(v)),
+                num: NumType::F64,
+                unit,
+            })
     }
 
     // ------------------------------------------------------------------- passes

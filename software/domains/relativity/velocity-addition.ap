@@ -1,0 +1,6 @@
+model velocity_addition "Einstein's addition of velocities: two speeds below that of light never add up to more than it" {
+  input u in [0, 0.99]
+  input v in [0, 0.99]
+  let sum = (u + v) / (1 + u * v)
+  require sum < 1
+}

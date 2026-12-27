@@ -1,0 +1,5 @@
+model binary_entropy "Shannon's entropy of a coin: it is never more than one bit" {
+  input p in [0.001, 0.999]
+  let entropy = -p * log2(p) - (1 - p) * log2(1 - p)
+  require entropy <= 1.000001
+}

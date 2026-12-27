@@ -1,0 +1,8 @@
+model newtonian_kinetic_energy "The Lorentz factor and Newton's kinetic energy: ½mv² is within 1% of the relativistic value up to 11.5% of the speed of light" {
+  input speed : m/s in [1e6, 1e8]
+  let beta_squared = (speed / speed_of_light) ^ 2
+  let root = sqrt(1 - beta_squared)
+  let lorentz_minus_one = beta_squared / (root * (1 + root))
+  let ratio = 0.5 * beta_squared / lorentz_minus_one
+  require ratio >= 0.99
+}

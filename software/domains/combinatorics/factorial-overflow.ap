@@ -1,0 +1,10 @@
+model factorial_overflow "The factorial: n! is finite for every n; in IEEE 754 binary64 it overflows from 171! on" {
+  input n : count in [0, 200]
+  state k = 0.0
+  state factorial = 1.0
+  loop n {
+    advance k = k + 1
+    advance factorial = factorial * k
+  }
+  require finite(factorial)
+}

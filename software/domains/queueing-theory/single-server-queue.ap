@@ -1,0 +1,5 @@
+model single_server_queue "The queue with one server (M/M/1): on average at most nine wait or are served while the load is at most 90%" {
+  input load in [0, 0.99]
+  let present = load / (1 - load)
+  require present <= 9
+}

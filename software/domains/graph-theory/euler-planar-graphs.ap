@@ -1,0 +1,6 @@
+model euler_planar_graphs "Euler's formula for planar graphs: a complete graph with n corners can be drawn without crossings only when n(n - 1)/2 is at most 3n - 6" {
+  input corners : count in [3, 12]
+  let edges = corners * (corners - 1) / 2
+  let most = 3 * corners - 6
+  require edges <= most
+}

@@ -1,0 +1,5 @@
+model coulomb_friction "Coulomb's law of friction: a block stays on a slope exactly while tan θ is at most the coefficient of friction" {
+  input angle : rad in [0, 1.2]
+  let friction = 0.5
+  require tan(angle) <= friction
+}

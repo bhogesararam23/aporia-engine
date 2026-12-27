@@ -1,0 +1,6 @@
+model repeated_prisoners_dilemma "Cooperation in the repeated prisoner's dilemma: the threat to stop cooperating works exactly when the future counts for at least (T - R)/(T - P)" {
+  input discount in [0, 0.99]
+  let cooperate = 3 / (1 - discount)
+  let betray = 5 + discount * 1 / (1 - discount)
+  require cooperate >= betray
+}

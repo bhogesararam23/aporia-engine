@@ -1,0 +1,7 @@
+model kepler_third_law "Kepler's third law: an orbit takes less than a sidereal day exactly below the geostationary radius of 42 164 km" {
+  input radius : m in [7e6, 5e7]
+  let gravitational_parameter : m^3/s^2 = 3.986004418e14
+  let day : s = 86164.0905
+  let period = 2 * pi * sqrt(radius ^ 3 / gravitational_parameter)
+  require period <= day
+}

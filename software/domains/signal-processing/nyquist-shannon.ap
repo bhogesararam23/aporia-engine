@@ -1,0 +1,8 @@
+model nyquist_shannon "The sampling theorem of Nyquist and Shannon: a tone sampled 48 000 times a second keeps its frequency exactly up to 24 kHz" {
+  input frequency : Hz in [0, 40000]
+  let rate : Hz = 48000
+  let folded = abs(frequency - rate * round(frequency / rate))
+  let difference = abs(folded - frequency)
+  let nothing : Hz = 1e-6
+  require difference <= nothing
+}

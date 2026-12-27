@@ -16,7 +16,7 @@
 //! | command | writable | read-only | network |
 //! |---|---|---|---|
 //! | a project program (`run_command`) | the workspace | system, toolchain, session exposures | the session's grant |
-//! | the instrument (`instrument_run`) | the workspace | system, the `aporia` binary | never |
+//! | the instrument (`instrument_run`, `prove_model`) | the workspace | system, the `aporia` binary | never |
 //! | `git` on the source (`source_git`) | nothing | system, the source project | never |
 
 use crate::json;

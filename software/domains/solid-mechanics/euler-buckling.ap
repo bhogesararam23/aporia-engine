@@ -1,0 +1,9 @@
+model euler_buckling "Euler's critical load: a steel rod 1 cm thick and 1 m long buckles under 969 N" {
+  input load : N in [0, 2000]
+  let stiffness : Pa = 200e9
+  let diameter : m = 0.01
+  let length : m = 1
+  let second_moment = pi * diameter ^ 4 / 64
+  let critical = pi ^ 2 * stiffness * second_moment / length ^ 2
+  require load <= critical
+}

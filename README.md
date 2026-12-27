@@ -19,6 +19,9 @@ the sandbox, the measurements and the fix are real.</sub>
 - **The report is written by the program and not by the model.** Findings cite recorded results, numbers that
   appear in none of them are flagged, and a change is reported with what happened when it was run.
 
+- **What can be proven is proven.** For a formula with a range, `aporia prove` says for *every* input where a rule holds and
+  where it breaks. [92 laws](documentation/domains.md) from number theory to economics are ready to start from.
+
 You bring the model: a server that speaks the OpenAI chat API and supports tool calls, on your own machine
 (llama.cpp, Ollama, LM Studio) or hosted.
 
@@ -144,6 +147,23 @@ aporia replay run-1                    # the same run again, bit for bit
 
 The black curve is the exact boundary, worked out by hand and drawn on top; the instrument was not told. Grey is where
 640 evaluations were not enough to decide.
+
+Samples can miss something. Where the instrument can read the formulas, it can also *prove* the rule, for every input at
+once and without sampling:
+
+```console
+$ aporia domains show forward-euler-stability > step.ap
+$ aporia prove step.ap
+rule   growth <= 1
+  in the real numbers     proven for 49.9999%, broken for 50%, undecided for less than 0.0001%
+                          holds      step in [0, 0.039999923706054694]
+                          undecided  step in [0.039999923706054694, 0.04]
+                          broken     step in [0.04, 0.08]
+```
+
+That is the stability limit of Euler's method, 2/λ, found by a program that was not told. `aporia domains` lists the other
+laws. [Mathematics and proofs](documentation/mathematics.md) says how far this goes, and what
+[Lean](https://lean-lang.org/) is needed for.
 
 The computation can also be a program of yours, in any language, that answers one JSON line per question. The
 agent uses the instrument as one of its tools. Measured against simpler searches it is **not** better at finding

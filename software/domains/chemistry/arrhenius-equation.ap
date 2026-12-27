@@ -1,0 +1,7 @@
+model arrhenius_equation "The Arrhenius equation: a reaction with 50 kJ/mol runs at least twice as fast as at 298.15 K from 308.6 K on" {
+  input temperature : K in [280, 350]
+  let activation_energy : J/mol = 50000
+  let reference : K = 298.15
+  let faster = exp(activation_energy / molar_gas_constant * (1 / reference - 1 / temperature))
+  require faster >= 2
+}

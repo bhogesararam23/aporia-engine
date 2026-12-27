@@ -1,13 +1,14 @@
 {
   "about": "Tools near APORIA, as their own pages describe them on the day given. The tables of documentation/landscape.md are made from this file; software/crates/aporia-cli/tests/landscape.rs checks that they agree. 'not looked up' means what it says and never means 'no'.",
-  "checked": "2026-12-26",
+  "checked": "2026-12-27",
   "groups": {
     "agent": "Agents that change code for a person",
     "record": "Sandboxes, records and evaluation",
     "research": "Agents that do research",
     "numerics": "Floating-point tools",
     "reliability": "Boundaries under a budget",
-    "testing": "Finding inputs that matter"
+    "testing": "Finding inputs that matter",
+    "mathematics": "Proofs, algebra and certified numbers"
   },
   "tools": [
     {
@@ -1022,6 +1023,285 @@
           "says": "package data: 3.10.0, BSD-3-Clause"
         }
       ]
+    },
+    {
+      "id": "lean",
+      "name": "Lean 4 with Mathlib",
+      "group": "mathematics",
+      "licence": "not looked up",
+      "release": "4.37.1 is the version packages were built with in December 2026",
+      "cells": {
+        "what it does": "a programming language and proof assistant; Mathlib is its library of mathematics. A small kernel checks every proof",
+        "what it does not": "say whether a statement is the one that was meant, or that it is right as a machine calculates"
+      },
+      "sources": [
+        {
+          "url": "https://lean-lang.org/",
+          "read": "2026-12-27",
+          "says": "open-source programming language and proof assistant"
+        },
+        {
+          "url": "https://lean-lang.org/doc/reference/latest/ValidatingProofs/",
+          "read": "2026-12-27",
+          "says": "what a proof can rest on: axioms, sorry, native_decide; the comparator; several kernels"
+        },
+        {
+          "url": "https://reservoir.lean-lang.org/@leanprover/sos",
+          "read": "2026-12-27",
+          "says": "the package builds with v4.37.1"
+        }
+      ],
+      "worth_taking": "the kernel as the judge, and Mathlib as the place where results go (#242, #243)"
+    },
+    {
+      "id": "isabelle",
+      "name": "Isabelle",
+      "group": "mathematics",
+      "licence": "not looked up",
+      "release": "Isabelle2026, October 2026",
+      "cells": {
+        "what it does": "a proof assistant with strong automation and the refereed Archive of Formal Proofs",
+        "what it does not": "as Lean"
+      },
+      "sources": [
+        {
+          "url": "https://isabelle.in.tum.de/",
+          "read": "2026-12-27",
+          "says": "Isabelle2026 (October 2026)"
+        },
+        {
+          "url": "https://www.isa-afp.org/",
+          "read": "2026-12-27",
+          "says": "collection of proof libraries, refereed, mechanically checked"
+        }
+      ],
+      "worth_taking": "its verified arithmetic and its solver for differential equations, as things to learn from"
+    },
+    {
+      "id": "rocq",
+      "name": "Rocq, formerly Coq",
+      "group": "mathematics",
+      "licence": "not looked up",
+      "release": "9.3.0",
+      "cells": {
+        "what it does": "a proof assistant; Flocq, CoqInterval and Gappa made it the home of proofs about floating point",
+        "what it does not": "as Lean"
+      },
+      "sources": [
+        {
+          "url": "https://rocq-prover.org/",
+          "read": "2026-12-27",
+          "says": "Latest Rocq Prover release: 9.3.0"
+        }
+      ],
+      "worth_taking": "the separation of a certificate from its checker (#241)"
+    },
+    {
+      "id": "lean-sos",
+      "name": "sos for Lean",
+      "group": "mathematics",
+      "licence": "Apache-2.0",
+      "release": "0.1.0",
+      "cells": {
+        "what it does": "proves polynomial inequalities with sums of squares: a solver proposes, the kernel checks",
+        "what it does not": "help where a positive polynomial is no sum of squares"
+      },
+      "sources": [
+        {
+          "url": "https://reservoir.lean-lang.org/@leanprover/sos",
+          "read": "2026-12-27",
+          "says": "0.1.0, Apache 2.0, updated 24 December 2026; semidefinite programming"
+        }
+      ],
+      "worth_taking": "the second step past inequalities whose two sides meet (#236)"
+    },
+    {
+      "id": "pvs-bernstein",
+      "name": "Bernstein polynomials for PVS (NASA Langley)",
+      "group": "mathematics",
+      "licence": "not looked up",
+      "release": null,
+      "cells": {
+        "what it does": "verified bounds of a polynomial on a box, proofs of inequalities, and boxes that approximate the region where they hold",
+        "what it does not": "anything but polynomials; and it is called from inside PVS"
+      },
+      "sources": [
+        {
+          "url": "https://shemesh.larc.nasa.gov/fm/pvs/Bernstein/",
+          "read": "2026-12-27",
+          "says": "formally verified algorithms for bounds; checks quantified polynomial inequalities; boxes that under- and over-approximate"
+        }
+      ],
+      "worth_taking": "the nearest thing to our regions, and proven. Its method is #236"
+    },
+    {
+      "id": "dreal",
+      "name": "dReal",
+      "group": "mathematics",
+      "licence": "not looked up",
+      "release": {
+        "registry": "PyPI",
+        "package": "dreal",
+        "version": "4.21.6.2",
+        "date": "2023-05-09"
+      },
+      "cells": {
+        "what it does": "decides formulas over the real numbers with sine, exponential and others: unsatisfiable, or satisfiable up to a tolerance",
+        "what it does not": "draw the region, know units, or speak about binary64"
+      },
+      "sources": [
+        {
+          "url": "https://dreal.github.io/",
+          "read": "2026-12-27",
+          "says": "delta-complete decision procedures over the reals"
+        },
+        {
+          "url": "https://pypi.org/project/dreal/",
+          "read": "2026-12-27",
+          "says": "package data"
+        }
+      ],
+      "worth_taking": "the tolerance that makes the problem decidable, said openly"
+    },
+    {
+      "id": "smt",
+      "name": "Z3, cvc5",
+      "group": "mathematics",
+      "licence": "MIT; BSD",
+      "release": {
+        "registry": "PyPI",
+        "package": "z3-solver",
+        "version": "5.5.0.0",
+        "date": "2026-12-05"
+      },
+      "cells": {
+        "what it does": "decide formulas over whole and real numbers, bit vectors and floating point",
+        "what it does not": "much with sine and exponential"
+      },
+      "sources": [
+        {
+          "url": "https://pypi.org/project/z3-solver/",
+          "read": "2026-12-27",
+          "says": "package data: 5.5.0.0, MIT"
+        },
+        {
+          "url": "https://pypi.org/project/cvc5/",
+          "read": "2026-12-27",
+          "says": "package data: 1.5.0, 9 December 2026, BSD version"
+        }
+      ],
+      "worth_taking": "for whole numbers and finite questions (#248)"
+    },
+    {
+      "id": "flint",
+      "name": "FLINT, with Arb",
+      "group": "mathematics",
+      "licence": "LGPL-3.0-or-later",
+      "release": {
+        "registry": "PyPI",
+        "package": "python-flint",
+        "version": "0.9.0",
+        "date": "2026-07-03"
+      },
+      "cells": {
+        "what it does": "number theory, polynomials, and real and complex numbers with an error bound that is carried along",
+        "what it does not": "prove a statement for a range by itself"
+      },
+      "sources": [
+        {
+          "url": "https://flintlib.org/",
+          "read": "2026-12-27",
+          "says": "arithmetic in integers, rationals, real, complex and p-adic numbers, polynomials, special functions; LGPL v3 or later"
+        },
+        {
+          "url": "https://pypi.org/project/python-flint/",
+          "read": "2026-12-27",
+          "says": "package data"
+        }
+      ],
+      "worth_taking": "a second opinion on every enclosure of ours; integer relations (#249)"
+    },
+    {
+      "id": "cas",
+      "name": "SymPy, PARI/GP, SageMath",
+      "group": "mathematics",
+      "licence": "BSD; GPL-2.0-or-later; GPL-2.0-or-later",
+      "release": {
+        "registry": "PyPI",
+        "package": "sympy",
+        "version": "1.14.0",
+        "date": "2025-04-27"
+      },
+      "cells": {
+        "what it does": "computer algebra: integrals, factorisations, number theory",
+        "what it does not": "promise that a closed form is right on the whole range"
+      },
+      "sources": [
+        {
+          "url": "https://pypi.org/project/sympy/",
+          "read": "2026-12-27",
+          "says": "package data"
+        },
+        {
+          "url": "https://pypi.org/project/cypari2/",
+          "read": "2026-12-27",
+          "says": "package data: 2.2.9, GPL-2.0-or-later"
+        },
+        {
+          "url": "https://www.sagemath.org/",
+          "read": "2026-12-27",
+          "says": "open-source mathematical software system"
+        },
+        {
+          "url": "https://pypi.org/project/passagemath-standard/",
+          "read": "2026-12-27",
+          "says": "package data: 10.8.17, GPL-2.0-or-later"
+        }
+      ],
+      "worth_taking": "they may propose; an enclosure judges (#250)"
+    },
+    {
+      "id": "gappa",
+      "name": "Gappa",
+      "group": "mathematics",
+      "licence": "not looked up",
+      "release": null,
+      "cells": {
+        "what it does": "proves ranges and rounding errors of a short program, and writes the proof down for a proof assistant",
+        "what it does not": "loops, units, or the border of a rule"
+      },
+      "sources": [
+        {
+          "url": "https://arxiv.org/abs/0801.0523",
+          "read": "2026-12-27",
+          "says": "abstract: interval arithmetic for errors, input close to C"
+        }
+      ],
+      "worth_taking": "that a tool for engineers can hand over a proof (#241)"
+    },
+    {
+      "id": "pydasa",
+      "name": "PyDASA",
+      "group": "mathematics",
+      "licence": "GPL-3.0-or-later",
+      "release": {
+        "registry": "PyPI",
+        "package": "pydasa",
+        "version": "0.8.1",
+        "date": "2026-11-26"
+      },
+      "cells": {
+        "what it does": "dimensionless groups by the Buckingham Pi theorem, from declared units",
+        "what it does not": "run a model, or prove that it depends on the groups only"
+      },
+      "sources": [
+        {
+          "url": "https://pypi.org/project/pydasa/",
+          "read": "2026-12-27",
+          "says": "package data: dimensional analysis using the Buckingham Pi theorem"
+        }
+      ],
+      "worth_taking": "the list of named groups (#254)"
     }
   ]
 }

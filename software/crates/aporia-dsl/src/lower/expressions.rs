@@ -1,6 +1,6 @@
 //! Expressions: operators, widening and comparison.
 
-use super::util::{adopt_units, int_value, literal, op_name};
+use super::util::{int_value, literal, op_name};
 use super::{Binder, Bound};
 use crate::ast::{BinOp, CmpSyntax, Expr, LitValue, UnOp};
 use crate::span::Span;
@@ -173,7 +173,7 @@ impl Binder {
             (left, self.expr_in(rhs, right)?)
         };
         if matches!(op, BinOp::Add | BinOp::Sub | BinOp::Rem) {
-            adopt_units(lhs, &mut l, rhs, &mut r);
+            self.adopt_units(lhs, &mut l, rhs, &mut r);
         }
 
         let unit = match op {
@@ -195,6 +195,10 @@ impl Binder {
             BinOp::Pow => {
                 if let Some(k) = int_value(&r) {
                     l.unit.pow(k)
+                } else if l.unit.is_dimensionless() && l.unit.same_scale_as(&Unit::dimensionless())
+                {
+                    // A pure number to any power is a pure number.
+                    Unit::dimensionless()
                 } else {
                     self.warning(
                     format!(
@@ -254,7 +258,9 @@ impl Binder {
             );
             return (None, None, l.num);
         }
-        let target = if op == BinOp::Div {
+        // A power stays whole only when it is certain to be: `2 ^ n` is a half for n = -1.
+        let whole_power = int_value(&r).is_some_and(|k| k >= 0);
+        let target = if op == BinOp::Div || (op == BinOp::Pow && !whole_power) {
             NumType::F64
         } else if l.num == r.num {
             l.num
@@ -307,7 +313,7 @@ impl Binder {
     ) -> Option<Bound> {
         let mut l = self.expr(lhs)?;
         let mut r = self.expr(rhs)?;
-        adopt_units(lhs, &mut l, rhs, &mut r);
+        self.adopt_units(lhs, &mut l, rhs, &mut r);
         self.compare_units(l.unit, r.unit, span, "the two sides of a comparison");
         if (l.num == NumType::Bool || r.num == NumType::Bool)
             && !matches!(cmp, CmpSyntax::Eq | CmpSyntax::Ne)

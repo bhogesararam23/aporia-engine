@@ -1,0 +1,6 @@
+model mandelbrot_escape "The Mandelbrot set: for a c within 1/4 of zero the iteration z → z² + c never leaves the disc of radius 1/2" {
+  input radius in [0, 0.5]
+  input c in [0, 0.25]
+  let next = radius ^ 2 + c
+  require next <= 0.5
+}

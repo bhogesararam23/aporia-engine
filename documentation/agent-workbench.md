@@ -140,7 +140,7 @@ and every call passes host validation before anything runs.
 | change | `write_file`, `edit_file`, `delete_file`, `revert_file` — in the workspace copy only, and only when the approved scope allows writing |
 | execution | `run_command` — an approved program, by bare name, in the workspace, with a timeout, a minimal environment, bounded output and declared artefacts |
 | other inputs | `try_inputs` — the original and the changed version of a Python function on a thousand inputs made from an example, [below](#what-else-a-change-alters) |
-| instrument | `instrument_run` — the Trust Atlas, still a separate process with its archive contract |
+| instrument | `instrument_run` — the Trust Atlas, still a separate process with its archive contract; `prove_model` — [decides a model's rules for every input](instrument.md#proofs-instead-of-samples), and counts as passed only when all are proven |
 | results | `read_results`, `compare_results` — a result file, and the differences between two of them |
 | control | `propose_plan`, `revise_plan`, `record_finding`, `propose_experiment`, `update_experiment`, `update_task`, `finish` |
 | export | `export_changeset` — prepares the workspace's net changes as a unified diff inside the record and asks permission to write it to a destination outside the sandbox; the write happens only after the recorded approval |
@@ -370,7 +370,7 @@ never described as a sandbox: the whole report is described as `protections: N e
 
 ### What a program sees on Linux
 
-Every program the agent starts for the project (`run_command`, the `instrument_run` tool and the first
+Every program the agent starts for the project (`run_command`, the `instrument_run` and `prove_model` tools and the first
 slice's tasks) and the `git` commands the host runs on your source are started through the launcher (the
 `aporia` binary's own hidden `__sandbox-launch` mode), which builds a private view with unprivileged
 user, mount, PID, IPC, UTS and (unless granted) network namespaces, from `forbid(unsafe_code)` code

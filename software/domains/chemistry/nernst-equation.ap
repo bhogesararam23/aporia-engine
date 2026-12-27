@@ -1,0 +1,9 @@
+model nernst_equation "The Nernst equation: a copper–zinc cell gives at least 1.08 V while the zinc is at most 4.74 times as concentrated as the copper" {
+  input decades in [-3, 3]
+  let temperature : K = 298.15
+  let standard : V = 1.10
+  let ratio = 10 ^ decades
+  let voltage = standard - molar_gas_constant * temperature / (2 * faraday_constant) * ln(ratio)
+  let needed : V = 1.08
+  require voltage >= needed
+}

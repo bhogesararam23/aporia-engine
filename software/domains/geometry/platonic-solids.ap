@@ -1,0 +1,6 @@
+model platonic_solids "The five Platonic solids: p-sided faces, q at a corner, close to a solid exactly when 1/p + 1/q is more than 1/2" {
+  input p : count in [3, 8]
+  input q : count in [3, 8]
+  let excess = 2 * (p + q) - p * q
+  require excess > 0
+}

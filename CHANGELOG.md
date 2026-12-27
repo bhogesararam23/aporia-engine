@@ -9,6 +9,38 @@ those are read later, possibly by another build.
 
 ### Changed behaviour you can see
 
+- **A new [roadmap](documentation/roadmap.md)**, in ten milestones. Mathematics comes first: proofs that reach further, Lean as
+  the judge, from a guess to a theorem, and every field that calculates. Its 23 new items each have an issue with a design,
+  and [mathematics and proofs](documentation/mathematics.md) has the tools and the 53 papers behind them.
+- **Names instead of codes.** The documentation calls each experiment by what it did; the codes of the frozen files are in
+  one table.
+- **The agent can prove, too.** The new tool `prove_model` decides the rules of a model for every input, in the sandbox and
+  without a network. It counts as passed only when every rule is proven, so a change is not called checked because of a
+  proof that was left undecided.
+- **A catalogue of laws in 47 fields**, 15 of them in mathematics. The new command `aporia domains` lists
+  [92 laws with a proper name](documentation/domains.md), prints one as a model to start from, and proves them for every
+  input. Each has an answer that was worked out by hand, and a test compares the two.
+- **A quantity written as a number adds to a calculated one** (#235). `let a : m = 2.5` and then `a + x` was refused with
+  a message about mixed dimensions on line 1. Metres and seconds are still not added.
+- **Powers and remainders of whole numbers** (#234). `2 ^ n` with a whole-number `n` crashed the instrument; it is a real
+  number now, because it is a half for n = -1, while `n ^ 2` stays whole. `%` is never negative for whole numbers either,
+  as it already was for the others. A pure number raised to any power has no unit, and there is no warning about it.
+- **No more false differences on whole-number inputs** (#233). For an input declared `count` the higher-precision path used
+  the sampled value without rounding it, so `aporia run` compared two different inputs and reported what it found. One
+  small model went from 36 findings to none. One published experiment counted such false alarms on a control;
+  [the correction](software/benchmarks/results/README.md#e2-what-the-five-evidence-channels-bought) says which, and why its
+  conclusion stands.
+- **All units of the SI, and its constants.** The language knew 10 of the 22 units with special names and five of the seven
+  base units. All are there now (the degree Celsius is refused with the reason), with a test against the table of the SI
+  Brochure. Eleven constants of nature that are exact by definition, such as `speed_of_light` and `planck_constant`,
+  can be used by name and [bring their unit](documentation/instrument.md#a-model-looks-like-this).
+- **A name that a model declares is never read as a constant** (#232). In a range, a tolerance or a scaling exponent, a
+  model's own `e` was silently taken for 2.718281828459045, so its rule was checked against a number that nobody wrote.
+  That is an error now, which says why.
+- **A rule can be proven for every input.** The new command [`aporia prove`](documentation/instrument.md#proofs-instead-of-samples)
+  decides each `require` of a model over its whole domain, by interval arithmetic: proven, proven to be broken, or
+  undecided, and where. It reads the model twice, as mathematics and as IEEE 754 binary64 calculates, because a rule can
+  be true in one and false in the other. It needs no model server and no solver.
 - **What else does the change alter?** (#171, #222) The new tool `try_inputs` calls the original and the changed version of a
   Python function with a thousand inputs made from an example, and shows one input of [each kind of
   difference](documentation/agent-workbench.md#what-else-a-change-alters) to the model, on the screen and in the report. Both versions run

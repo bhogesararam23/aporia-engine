@@ -81,7 +81,7 @@ sequenceDiagram
 ## The crates
 
 An arrow means "depends on". A dependency that already follows from a longer path is not drawn. `aporia-cli` depends on
-most crates; only its three main ones are shown. A test compares this picture with the crates' `Cargo.toml` files.
+most crates; only its four main ones are shown. A test compares this picture with the crates' `Cargo.toml` files.
 
 ```mermaid
 flowchart TD
@@ -89,6 +89,7 @@ flowchart TD
     cli --> agent
     cli --> bench
     cli --> adapter
+    cli --> proof
 
     subgraph application [The agent]
         agent[aporia-agent: engine, tools, provider, journal, report]
@@ -106,6 +107,7 @@ flowchart TD
         boundary[aporia-boundary: the atlas]
         numerics[aporia-numerics: higher precision]
         runtime[aporia-runtime: interpreter]
+        proof[aporia-proof: rules proven for every input]
         dsl[aporia-dsl: the language]
         adapter[aporia-adapter: external programs]
         ir[aporia-ir: A-IR]
@@ -114,6 +116,7 @@ flowchart TD
         minimize --> properties
         properties --> evidence & numerics & runtime
         numerics --> ir
+        proof --> ir
         boundary --> ir
         runtime --> ir
         dsl --> ir
@@ -351,7 +354,7 @@ counts exist so that three situations which read identically as "zero" stay thre
 channel that never ran, one that ran and had nothing to say, and one that was silenced *after* it had
 something to say. They are derived from the campaign's own records rather than from the requested
 mask — a census computed from the mask could not distinguish the third case from the second, and the
-difference is what E2's nulls are interpreted against. `aporia bench explain` prints the same table.
+difference is what the channel ablation's nulls are interpreted against. `aporia bench explain` prints the same table.
 
 One asymmetry to read deliberately: `findings` counts *findings that carry the channel*, not readings,
 and a relational reading names every observation it compared — so one Behavioral reading about one

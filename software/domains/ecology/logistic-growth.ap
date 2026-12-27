@@ -1,0 +1,10 @@
+model logistic_growth "Verhulst's logistic growth: a population below what its habitat carries never grows past it in small steps" {
+  input start in [0.01, 1]
+  input rate in [0, 0.5]
+  state n = start
+  loop 5 {
+    advance n = n + rate * n * (1 - n)
+  }
+  let last = n
+  require last <= 1.000001
+}

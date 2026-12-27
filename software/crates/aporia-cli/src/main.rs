@@ -4,6 +4,8 @@
 //! aporia run <model.ap> [--budget N]            analyse one model with the scalar interpreter
 //!   [--numerical-every N] [--differential-every N]  sampling rates of the two costly channels
 //! aporia run <model.ap> --program "<prog args>" analyse a model whose outputs come from a program
+//! aporia prove <model.ap>                       prove its rules for every input, or prove them broken
+//! aporia domains [show|prove] [NAME]             the catalogue of laws: list, print or prove them
 //! aporia replay <archive-dir>                   check an archive, then reproduce its run
 //! aporia report <archive-dir>                   print a stored run without executing anything
 //! aporia compare <dir-a> <dir-b>                say what differs between two stored runs
@@ -26,14 +28,17 @@
 //! reported SUSPICIOUS regions, `2` bad usage, `3` the model could not be read, compiled or verified,
 //! `4` the program stopped answering and the map is incomplete, `5` archive integrity failure, `6`
 //! archive intact but the run did not reproduce, `7` the run finished and the archive could not be
-//! written, `8` the two archives differ, `9` the two archives agree on everything comparable. The
+//! written, `8` the two archives differ, `9` the two archives agree on everything comparable, or a proof
+//! left something undecided. The
 //! agent command adds `10` plan refused, `11` provider failure, `12` budget exhausted (record
 //! incomplete) and `13` the record could not be written.
 
 use aporia_bench::{out, outln};
 use aporia_cli::refuse::{did_you_mean, unknown_flag};
 use aporia_cli::run::Exit;
-use aporia_cli::{agent, bench, compare, demo, doctor, investigate, replay, report, run, sandbox};
+use aporia_cli::{
+    agent, bench, compare, demo, doctor, domains, investigate, prove, replay, report, run, sandbox,
+};
 use aporia_search::Config;
 use std::path::PathBuf;
 
@@ -62,13 +67,15 @@ const RUN_FLAGS: &str =
     "--budget --program --timeout --archive --numerical-every --differential-every";
 
 /// The words `aporia` answers to.
-const COMMANDS: [&str; 12] = [
+const COMMANDS: [&str; 14] = [
     "doctor",
     "demo",
     "sandbox",
     "agent",
     "investigate",
     "run",
+    "prove",
+    "domains",
     "replay",
     "report",
     "compare",
@@ -103,6 +110,17 @@ fn main() {
             Exit::Usage
         }
         Some("run") => run_command(&args[1..]),
+        Some("prove" | "domains") if help_requested(&args[1..]) => show_help(),
+        Some("domains") => domains::command(
+            &args[1..],
+            &mut std::io::stdout().lock(),
+            &mut std::io::stderr().lock(),
+        ),
+        Some("prove") => prove::command(
+            &args[1..],
+            &mut std::io::stdout().lock(),
+            &mut std::io::stderr().lock(),
+        ),
         Some("replay") => one_directory("replay", &args[1..], replay::command),
         Some("report") => one_directory("report", &args[1..], report::command),
         Some("compare") => {

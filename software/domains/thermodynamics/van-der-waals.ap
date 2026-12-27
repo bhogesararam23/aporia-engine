@@ -1,0 +1,6 @@
+model van_der_waals "Van der Waals' equation and the critical point: above the critical temperature the pressure always falls with the volume; below it there are unstable states" {
+  input temperature in [0.85, 1.15]
+  input volume in [0.6, 3]
+  let slope = 6 / volume ^ 3 - 24 * temperature / (3 * volume - 1) ^ 2
+  require slope <= 0
+}

@@ -1,0 +1,9 @@
+model newton_raphson_square_root "Heron's and Newton's iteration for a square root: six steps from any start between 1 and 3 give √2 to within a millionth" {
+  input start in [1, 3]
+  state x = start
+  loop 6 {
+    advance x = 0.5 * (x + 2 / x)
+  }
+  let error = abs(x - sqrt2)
+  require error <= 1e-6
+}

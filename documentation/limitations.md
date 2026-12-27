@@ -16,9 +16,9 @@ sampling is not the interesting comparison.
 The question has therefore been split in two. The search half has now been measured and came back
 unseparated, so what is left is the evidence and the artefact:
 
-- **H1 — evidence.** Does fusing five heterogeneous signals, calibrated and correlation-discounted
+- **The evidence hypothesis.** Does fusing five heterogeneous signals, calibrated and correlation-discounted
   against the same run, localise regions that no strict subset of them localises at the same budget?
-  Measured in **E2 (run across 11 arms, grid 41, 105 sweeps each, all 3,465 outcomes budget-charged
+  Measured in **the channel ablation (run across 11 arms, grid 41, 105 sweeps each, all 3,465 outcomes budget-charged
   and census-verified): partially supported on this corpus.** Removing Physical causes 39
   localisations to be missed, but Physical alone matches the full instrument on all 59 localised cases,
   while the other 4 single-channel arms miss all 59. Evidence fusion did not localise something no
@@ -27,16 +27,16 @@ unseparated, so what is left is the evidence and the artefact:
   nothing to say to test (across the whole full-instrument run it computed 18 readings and spoke on 3
   of the 18 fault entries, because exactly one fault entry declares a `check` relation at all while
   the other two declarations sit on controls, so its null is vacuous rather than empty), and it does
-  not say calibration or correlation-aware fusion are pointless — E2 ablated *channels*, not the
-  fusion machinery, which is the question E3 and E4 ask and neither has been run.
-- **H1, re-measured on geometry the atlas does not partition along (E1.1 / E1.2 / E1.3).** E2 left one
+  not say calibration or correlation-aware fusion are pointless — the channel ablation ablated *channels*, not the
+  fusion machinery, which is the question two further ablations ask, of the calibration and of the correlation discount, and neither has been run.
+- **The evidence hypothesis, re-measured on geometry the atlas does not partition along (the geometry experiment).** The channel ablation left one
   specific criticism unanswered: its corpus was boxes aligned with the axes the atlas splits, so
-  Physical's parity might describe the instrument or might describe the corpus. **E1.x tested that, and
+  Physical's parity might describe the instrument or might describe the corpus. **The geometry experiment tested that, and
   the answer is family-wise rather than one number.** The same eleven arms, ladder, rates and seeds ran
   over a diagonal half-plane, four curved regions and three discrete-choice entries. On the 20 geometry
   pairs and the 15 discrete pairs the full instrument localises 13 and 15, and a Physical-only arm
   localises those same pairs at those same budgets — both difference sets empty, which is the outcome the
-  pre-registration decided on. So the axis-aligned shape of E2's corpus is not what made Physical look
+  pre-registration decided on. So the axis-aligned shape of the channel ablation's corpus is not what made Physical look
   dominant, and on the discrete entries the result is the stronger form: the atlas partitions a
   `Choices` axis as a continuous span, and Physical alone still found every declared branch. The edge
   family did not test the question at all: its 10 pairs are localised by no arm because no leaf the
@@ -46,10 +46,10 @@ unseparated, so what is left is the evidence and the artefact:
   evidence that fusion is unnecessary, and they are not evidence that Physical suffices either. Fusion's
   necessity remains unestablished — and on the geometry this corpus could actually reach, it remains
   unestablished on evidence that now spans boxes, curves and choices.
-- **H2 — artefact.** Does an atlas whose every region carries re-executable provenance change what a
+- **The artefact hypothesis.** Does an atlas whose every region carries re-executable provenance change what a
   reader can do with a result? Parts of this are tested in this repository; whether it counts as
   research rather than engineering is open.
-- **E1 — search.** Adaptive versus a level-set baseline. **Run, and not separated** (see the list
+- **The baseline comparison.** Adaptive versus a level-set baseline. **Run, and not separated** (see the list
   below). The arm stays in the default plan whatever it measures.
 
 The measured answer to the *old* question is **a negative, and it has now been measured against the
@@ -60,7 +60,7 @@ baseline the literature actually uses**:
 - It *loses* on two entries where plain coverage is simply the right tool.
 - After the fixes that made the baselines better rather than worse, the advantage is **one entry wide**
   out of 21 swept entries, 189 sweeps, 945 campaigns.
-- **E1 (run):** a fourth arm, `levelset` — a budgeted single-threshold bracket search over the model's
+- **The baseline comparison (run):** a fourth arm, `levelset` — a budgeted single-threshold bracket search over the model's
   own declared rules, needing none of the evidence instrument — reaches the same number of entries as
   adaptive (13 of 18) and resolves *more* of them across seeds (65 seed-rows to 60). The two arms tie or
   fail together on 15 of 18 entries; adaptive is cheaper on three and never dearer. By the criterion
@@ -68,7 +68,7 @@ baseline the literature actually uses**:
   may claim a search contribution on this corpus. What the instrument buys is earlier localisation on
   three entries, not reach.
 
-- **E1.5 (run):** can the instrument say *where* its unsupported trust claims are, and can a truth-blind
+- **The spatial-uncertainty experiment (run):** can the instrument say *where* its unsupported trust claims are, and can a truth-blind
   spatial rule reduce them at an acceptable cost? Measured, and answered in two parts. The location is now
   recordable: four per-label overlap columns on union geometry, with the decomposition refused rather than
   estimated where a region is not a sum of boxes. The reduction is real and not worth having: on the entry
@@ -98,6 +98,14 @@ every labelled region, a minimised case re-executed at its own witnesses, and ho
 - **`TRUSTED` does not mean proven correct.** It means no current evidence of a problem under the
   tested assumptions and the evidence model that produced the map. A clean bill for a region is a
   statement about the samples and channels that region received.
+- **A proof is about the rule in the file, for the range in the file.** `aporia prove` does not know whether it is the right
+  rule. Of 1129 slips of the pen in the laws of the catalogue, 20% pass units and proof unnoticed, and 35% where a law
+  holds for every input ([measurement](../software/research/mathematics/README.md)).
+- **No proof assistant has checked a proof made here,** and there is no file that somebody else's checker could read (#241).
+  It depends on this code being right. An inequality whose two sides are equal somewhere stays undecided there, unless its
+  terms cancel; the catalogue gives such laws a margin and says so.
+- **The catalogue shows what the instrument can follow, not what a field needs.** 22 of the 47 fields have one law. No law of
+  topology, group theory or complex analysis is in it, and none is about a differential equation itself.
 - **Dropping a parameter in a minimised case is a sampling claim.** "The failure survived samples
   across its whole declared domain", not "the failure is independent of it". The witness points are
   listed by `Case::witnesses()` so the basis is visible; making it a proof needs symbolic reasoning
@@ -135,7 +143,7 @@ every labelled region, a minimised case re-executed at its own witnesses, and ho
   `NaN` for coverage.
 - **Correlation between channels is measured per run**, from that run's own records. A run with few
   samples has a weak estimate, and `correlation_samples` is archived so the reader can see how weak.
-- **A `TRUSTED` label can be earned by silencing the channel that was withholding it.** E2 measured
+- **A `TRUSTED` label can be earned by silencing the channel that was withholding it.** The channel ablation measured
   this directly: on `aerospace/projectile_clean` at seed 1 and budget 320 the full instrument marks
   **100% of the domain UNKNOWN and none of it suspicious**, while the arm blind to Sensitivity marks
   the same domain **100% TRUSTED** (and so do the arms that keep only one channel). The volume was
@@ -144,11 +152,11 @@ every labelled region, a minimised case re-executed at its own witnesses, and ho
   that channel is no longer held. So an arm with *less* evidence is not merely less cautious in this
   build; on those pairs it is more decisive. This is the documented cost of the three-label policy
   (a suspicious cell needs two channels; trust needs the channels that ran to stay quiet), not a
-  defect E2 fixed: changing the corroboration rule because one channel looks unhelpful would destroy
+  defect the channel ablation fixed: changing the corroboration rule because one channel looks unhelpful would destroy
   the comparison that measured it. What is now true is that `TRUSTED` means *quiet under the channels
   this run was allowed to consult*, and every results row records which those were.
 - **`TRUSTED` sitting on a region the model really violates is now measured, traced, and not a metric
-  defect.** E1.3 pre-registered a pass condition — on its two edge entries every arm must report
+  defect.** The geometry experiment pre-registered a pass condition — on its two edge entries every arm must report
   `trusted_over_true` (the fraction of the domain that is both labelled TRUSTED and inside a declared
   region) of exactly 0. It failed as written: 87 of 330 edge rows report a non-zero value, 81 of them at
   2.5·10⁻⁶ and 6 at 1.25·10⁻⁶ — and since each declared region *is* 10⁻⁵ wide on a domain of 4, which
@@ -169,13 +177,13 @@ every labelled region, a minimised case re-executed at its own witnesses, and ho
   the labelling rule behaves this way wherever a region is thinner than the cell that contains it. The
   condition was frozen precisely so that this would be a finding
   rather than a wording choice, so it stays recorded as a failed condition, and the labelling rule is
-  left for a new pre-registration (E1.3b) to change rather than being adjusted now.
+  left for a new pre-registration (the trust-rule experiment) to change rather than being adjusted now.
 - **Two pre-registrations have since tried to change what `TRUSTED` means, and neither produced a safer
-  instrument.** E1.3b (protocol digest `ea5b9d7140131dc9`, eight arms) asked whether requiring more
+  instrument.** The trust-rule experiment (protocol digest `ea5b9d7140131dc9`, eight arms) asked whether requiring more
   evidence before a leaf may be trusted reduces over-claim. On the full instrument the two-channel rule
   made it *larger* — 9 rows became 11 — the non-finite rule never had a reading to act on
   (`non_finite_readings` is 0 on all 1280 rows), and the only arm that reached zero over-claim reached it
-  by certifying nothing at all, with mean UNKNOWN +0.5221 per row against a frozen 0.05 ceiling. E1.4
+  by certifying nothing at all, with mean UNKNOWN +0.5221 per row against a frozen 0.05 ceiling. The certification-scale experiment
   (digest `3eb45a9ca9005e2d`, four arms) asked the same question about *scale*: a 2⁻⁸ share-of-domain bar
   before certification, plus a fourth label for a leaf that is quiet but too coarse to certify. It removed
   coarse certification entirely (mean `coarse_certified_volume` 0.54031 → 0), lowered measured over-claim
@@ -184,7 +192,7 @@ every labelled region, a minimised case re-executed at its own witnesses, and ho
   hypothesis is recorded as falsified and no arm is reported as an improvement. The reading that carries
   the information is a ratio the ceiling cannot express: the leaves the bar refuses cover 91.1% of what the
   instrument certifies while holding 67.5% of the over-claim, so scale is where the *certification* is, not
-  where the *error* is; the over-claim is diffuse, which makes E1.3b's account of it — a leaf trusted
+  where the *error* is; the over-claim is diffuse, which makes the trust-rule experiment's account of it — a leaf trusted
   because the sampled points missed the region — the likelier mechanism. `TRUSTED` therefore still means
   *quiet under the channels this run was allowed to consult, at whatever scale its leaves happened to
   reach*; that has now been measured twice, from two directions, and tightened neither way. What remains

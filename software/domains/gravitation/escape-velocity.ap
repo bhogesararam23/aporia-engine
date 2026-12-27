@@ -1,0 +1,7 @@
+model escape_velocity "The escape velocity: a body leaves the Earth for good exactly from √(2GM/r) on, 11.18 km/s at the surface" {
+  input speed : m/s in [8000, 15000]
+  let gravitational_parameter : m^3/s^2 = 3.986004418e14
+  let radius : m = 6.3781e6
+  let energy = speed ^ 2 / 2 - gravitational_parameter / radius
+  require energy >= 0
+}
