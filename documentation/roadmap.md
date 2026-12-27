@@ -40,17 +40,17 @@ and milestone 5 goes on beside the first four because people use the agent now. 
 
 - [x] **A rule is decided for every input**, by interval arithmetic, the mean value theorem, and branch and bound, for the real
       numbers and for what IEEE 754 binary64 calculates. The answer is a region ([how](instrument.md#proofs-instead-of-samples)).
-- [x] **[92 laws with their proper names](domains.md) in 47 fields**, 15 of the fields in mathematics, each with an answer worked
+- [x] **[104 laws with their proper names](domains.md) in 47 fields**, 15 of the fields in mathematics, each with an answer worked
       out by hand that a test compares.
 - [x] **The units of the SI**, all seven base units and 22 named ones, and the constants that are exact by definition, from the
       ninth SI Brochure.
 - [x] **The agent can prove**, with the tool `prove_model`, in the sandbox.
 - [x] **How a miswritten law is noticed** was [measured](../software/research/mathematics/README.md): if its border is known,
-      8% of the slips pass; if it holds everywhere, 35%.
+      9% of the slips pass; if it holds everywhere, 29%.
 
 ## 1. Proofs that reach further
 
-*Undecided is an answer, but no result.*
+*Undecided is an answer, but no result.* **Finished on 27 December 2026.**
 
 - [x] **Inequalities whose two sides meet** (#236), such as Bernoulli's at x = 0: [Bernstein polynomials, repeated factors,
       and sums of squares](instrument.md#proofs-instead-of-samples) by Putinar's Positivstellensatz. A solver proposes, exact
@@ -67,8 +67,9 @@ and milestone 5 goes on beside the first four because people use the agent now. 
       induction](instrument.md#proofs-instead-of-samples) over a loop. Gauss's sum holds for every n, and Fermat's little
       theorem was checked for a prime of 40 digits.
 
-**Finished when** Bernoulli's inequality is proven without a margin, the solution of Kepler's equation is proven to be unique,
-1 + 2 + … + n = n(n + 1)/2 is proven for every n, and Simpson's rule is decided for binary64.
+**It was to be finished when** Bernoulli's inequality is proven without a margin, the solution of Kepler's equation is proven to
+be unique, 1 + 2 + … + n = n(n + 1)/2 is proven for every n, and Simpson's rule is decided for binary64. All four are laws of the
+catalogue, and `aporia domains prove` shows it.
 
 ## 2. Lean as the judge
 
@@ -112,9 +113,11 @@ that Lean's kernel accepts; and when a run on fifty open problems is in the repo
 
 ## 4. Every field that calculates
 
-*22 of the 47 fields have one law. That shows that it can be written down, and not that the language is enough.*
+*21 of the 47 fields have one law. That shows that it can be written down, and not that the language is enough.*
 
 - [ ] **Vectors, matrices and complex numbers** (#252), for linear algebra, quantum mechanics, control and statistics.
+- [ ] **Systems of equations, and the solution as a value** (#261): several unknowns by the Krawczyk operator and Brouwer's
+      fixed-point theorem, for chemical equilibria and steady states.
 - [ ] **Probability distributions as inputs** (#253), with proven bounds of a probability, for statistics, epidemiology and
       reliability.
 - [ ] **The Buckingham Pi theorem** (#254): the dimensionless groups from the units, so that a border is a Reynolds number and not

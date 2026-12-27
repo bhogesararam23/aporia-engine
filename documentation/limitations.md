@@ -99,7 +99,7 @@ every labelled region, a minimised case re-executed at its own witnesses, and ho
   tested assumptions and the evidence model that produced the map. A clean bill for a region is a
   statement about the samples and channels that region received.
 - **A proof is about the rule in the file, for the range in the file.** `aporia prove` does not know whether it is the right
-  rule. Of 1129 slips of the pen in the laws of the catalogue, 20% pass units and proof unnoticed, and 35% where a law
+  rule. Of 1317 slips of the pen in the laws of the catalogue, 19% pass units and proof unnoticed, and 29% where a law
   holds for every input ([measurement](../software/research/mathematics/README.md)).
 - **No proof assistant has checked a proof made here,** and there is no file that somebody else's checker could read (#241).
   It depends on this code being right. An inequality whose two sides are equal somewhere is decided in the real numbers if it
@@ -107,8 +107,12 @@ every labelled region, a minimised case re-executed at its own witnesses, and ho
   it stays undecided there. As binary64 calculates it stays undecided in any case, and is often false for single numbers.
 - **Induction is tried and not searched for.** It finds closed forms that are polynomials, and rules that carry themselves
   from one round to the next. It does not look for a stronger rule, and says nothing when it fails.
-- **The catalogue shows what the instrument can follow, not what a field needs.** 22 of the 47 fields have one law. No law of
-  topology, group theory or complex analysis is in it, and none is about a differential equation itself.
+- **The catalogue shows what the instrument can follow, not what a field needs.** 21 of the 47 fields have one law. No law of
+  topology, group theory or complex analysis is in it, and none is about a partial differential equation.
+- **A differential equation is followed for a while and from a narrow box.** The enclosure of a wide range of starts grows until
+  it says nothing, and boxes are cut until the limit of work is reached. A right side with a corner (`abs`, `min`) where the
+  solution crosses it is not followed.
+- **`solve` has one unknown** (#261), and its answer is a number of solutions. The solution itself cannot be used in the model.
 - **Dropping a parameter in a minimised case is a sampling claim.** "The failure survived samples
   across its whole declared domain", not "the failure is independent of it". The witness points are
   listed by `Case::witnesses()` so the basis is visible; making it a proof needs symbolic reasoning

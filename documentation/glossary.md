@@ -49,3 +49,7 @@ Words that mean something particular in this project.
 | **law** | an entry of the [catalogue](domains.md): a statement with a name, as a model, with the share of its range for which it holds |
 | **border** | where a rule stops being true |
 | **interval arithmetic** | calculating with ranges that are rounded outwards, so that the true value cannot fall out |
+| **induction** | a rule about a loop that is proven for every number of rounds, and not only for those in the range |
+| **`solve`** | a rule of a model that says how many solutions an equation has |
+| **`flow`** | a part of a model in which the state follows a differential equation |
+| **meaning** | a note beside a loop that says which equation it is about; a proof is about the equation |

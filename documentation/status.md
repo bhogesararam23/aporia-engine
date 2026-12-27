@@ -9,7 +9,18 @@ evidence, so that it can be checked against the code in the same commit. What co
 - **`aporia prove`** decides every `require` of a model for all inputs of its domain, for the real numbers and for what
   IEEE 754 binary64 calculates: `crates/aporia-proof`, with tests that run hundreds of programs at points of the proven
   boxes, and with planted mistakes in the prover that these tests caught.
-- **[92 laws in 47 fields](domains.md)**, 15 of the fields in mathematics. The share of the inputs for which each holds was
+- **Proofs that reach further than intervals**, the first milestone of the roadmap (#236 to #240, 27 December 2026):
+  - an inequality whose two sides meet, by Bernstein polynomials, repeated factors and sums of squares, in fractions that
+    are never rounded (`tests/algebra.rs`);
+  - what binary64 calculates, by keeping the rounding errors apart, and a bound of them for every input
+    (`tests/rounding.rs`, a million samples);
+  - every whole number n, by induction over a loop, and whole numbers of any size (`tests/induction.rs`);
+  - how many solutions an equation has (`tests/solutions.rs`);
+  - the solution of a differential equation, and not what a method makes of it (`tests/flows.rs`).
+
+  Seventeen mistakes were planted in this code. The tests caught ten at once, and tests were added for six more. The last one
+  switches off a check of something that is right by construction.
+- **[104 laws in 47 fields](domains.md)**, 15 of the fields in mathematics. The share of the inputs for which each holds was
   worked out by hand, and `crates/aporia-cli/tests/domains.rs` proves all of them again and compares.
 - **The units of the SI**: seven base units, 22 with special names, and eleven constants that are exact by definition.
 - **The agent can prove** a model's rules in the sandbox, with `prove_model`; an undecided proof does not count as passed.

@@ -293,11 +293,32 @@ and writes a certificate; Lean's kernel is what makes it a proof for others. A p
 would be decades behind.
 
 **What is a region good for?** The answer "true up to 1/2" repairs a false statement, and it tests a true one: a slip of the
-pen in a law with a known border passes in 8% of the cases, and in 35% if the law holds everywhere. This was measured before
+pen in a law with a known border passes in 9% of the cases, and in 29% if the law holds everywhere. This was measured before
 it was planned.
 
 **What was refused.** Text in Lean that nobody has compiled. Lean could not be installed where this was built, so there is no
 export, and the pages say so.
+
+## A note beside the loop, and not a new instruction
+
+**The question.** Proofs about the solutions of an equation and about differential equations need to know the equation. The
+interpreters, the one that runs models and the one that is the reference, only need something they can carry out.
+
+**Decision.** `solve` and `flow` become ordinary loops: one counts changes of sign, the other is the Runge–Kutta method. A
+*meaning* is written beside the loop in the representation, and only the prover reads it. No interpreter was changed, archives
+of other models are the same to the byte, and `aporia run` measures the same model that `aporia prove` decides. The price is
+that the two answer different questions, about the method and about the equation, and the pages say which.
+
+**What was refused.** A step from "the solver settled" to "there is a solution", and a bound of the rounding errors for a
+model with a differential equation: the distance there is mostly the method's and not the machine's.
+
+## Exact numbers, written here
+
+**The question.** Inequalities that touch need fractions without rounding, and there are good libraries for those.
+
+**Decision.** Whole numbers, fractions and polynomials are some 1,200 lines in this repository, without their tests. The workspace has 17 packages of its
+own and hardly any from outside, and what a proof rests on should be short enough to read. How much of this arithmetic one
+attempt may do is counted in digits and not in seconds, so that the same proof comes out on a slow machine.
 
 ## Names instead of codes
 
