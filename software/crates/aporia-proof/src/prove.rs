@@ -981,7 +981,12 @@ fn at_an_edge(sides: &Sides, edges: &[(usize, f64)]) -> Option<(usize, Sides, Si
             lo < end && next < hi
         };
         inside.then(|| {
-            let left = (next - lo) / count;
+            // Of a range without an end, or one whose width is no number, each part is said to be a half.
+            let left = if count.is_finite() {
+                (next - lo) / count
+            } else {
+                0.5
+            };
             let mut a = sides.clone();
             let mut b = sides.clone();
             a[*i] = side.part(lo, end, left);
@@ -1005,7 +1010,12 @@ pub fn halve(
         let side = &sides[i];
         match slopes {
             _ if whole && side.whole => f64::MAX,
-            Some(s) if s.iter().all(Interval::is_bounded) => s[i].magnitude() * side.range.width(),
+            Some(s) if s.iter().all(Interval::is_bounded) => {
+                let change = s[i].magnitude() * side.range.width();
+                // An input without an end that changes nothing is `0 * inf`. That has a sign, which differs
+                // between processors, and the order would with it.
+                if change.is_nan() { 0.0 } else { change }
+            }
             _ => side.share,
         }
     };

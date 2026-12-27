@@ -125,6 +125,26 @@ fn an_assumption_nobody_meets_leaves_nothing_but_boxes_outside() {
     assert!(p.methods.contains(&Method::Given), "{:?}", p.methods);
 }
 
+/// Every processor has to cut the same boxes, and their shares have to add up, also of a range without an end.
+#[test]
+fn shares_are_numbers_and_the_same_on_every_processor() {
+    let mut cuts = Vec::new();
+    for body in [
+        "input x in (-inf, inf)\ninput y in [0, inf)\nassume x <= y\nrequire x >= 0 implies abs(atan(x - y)) < x - y",
+        "input x in (-inf, inf)\ninput y in [0, inf)\nrequire x >= 3 or atan(x) <= 1",
+        "input x in [0, inf)\ninput y in (0, 1)\nassume x > 2\nrequire y * exp(-x) <= 0.1",
+    ] {
+        for reading in [Reading::Exact, Reading::Computed] {
+            let p = proof(&model(body), reading, 60);
+            let total = p.holds + p.broken + p.undecided;
+            assert!((total - 1.0).abs() < 1e-9, "{body} {reading:?}: {total}");
+            cuts.push(p.parts.len());
+        }
+    }
+    // What x86-64 gives. AArch64 has to give the same.
+    assert_eq!(cuts, [56, 45, 51, 32, 39, 40]);
+}
+
 struct Truth {
     /// The rule holds, or the inputs are none of the model's.
     fine: bool,
