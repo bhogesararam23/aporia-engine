@@ -244,8 +244,8 @@ fn describe(model: &Model, proofs: &[Proof], errors: &[Option<f64>]) -> String {
         );
     }
     out.push_str(
-        "\nnote   Proven means for every input, and not for samples. No proof assistant has checked it, \
-         and it is\n       about the rule as written, not about whether it is the right rule.\n",
+        "\nnote   Proven means for every input, and not for samples. No proof assistant has checked it; `--lean` \
+         writes\n       it for one. Whether the rule is the right one is another question: `aporia examine`.\n",
     );
     out
 }

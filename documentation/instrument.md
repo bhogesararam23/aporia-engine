@@ -445,6 +445,16 @@ theorem holds1_1 : ∀ efficiency ∈ Set.Icc (0 : ℝ) 0.39999, Rule1 efficienc
 theorem broken1_2 : ∀ efficiency ∈ Set.Icc (0.40001 : ℝ) 0.6, ¬ Rule1 efficiency := by …
 ```
 
+To have Lean check your file, write it into `software/lean`, where Mathlib and the checker are:
+
+```sh
+aporia prove model.ap --reading real --lean software/lean/Model.lean
+cd software/lean && lake exe cache get && lake build Aporia
+lake env lean Model.lean
+```
+
+No answer is the good answer: Lean says something only when it does not accept a theorem.
+
 The theorems are not APORIA's word. They call a checker that is [written in Lean and proven there](../software/lean/README.md), and
 Lean's kernel carries it out. Before a theorem is written, the same steps are tried in Rust, so that a file with theorems is one
 that builds. Where bounds are not enough, because the two sides meet, the statement stands alone and is not called a theorem.

@@ -30,6 +30,17 @@ lake env lean Audit.lean
 The first command fetches the compiled Mathlib, which is several gigabytes. The second takes about ten minutes on four cores. Without Lean on your computer: the workflow `lean` does the same on
 every change, and started by hand on GitHub with a text, it compiles that text against these versions.
 
+## Your own model
+
+`aporia prove model.ap --reading real --lean software/lean/Model.lean` writes one here, and this checks it:
+
+```bash
+lake env lean Model.lean
+```
+
+Lean says something only when it does not accept a theorem. With `#print axioms Aporia.Name.claim1` at the end of the file it also
+says what the theorem rests on.
+
 ## How the checker works
 
 | file | what is in it |
