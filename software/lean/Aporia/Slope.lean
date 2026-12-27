@@ -53,7 +53,7 @@ theorem slope_sound {i : ℕ} {v : ℕ → ℝ} (e : Ex) :
     intro d t h _
     simp only [slope, Option.some.injEq] at h; subst h
     by_cases e : j = i
-    · simpa [Ex.eval, whole, with', e] using hasDerivAt_id t
+    · simpa [Ex.eval, whole, with', e] using hasDerivAt_id' t
     · simpa [Ex.eval, whole, with', e] using hasDerivAt_const t (v j)
   | add a b iha ihb =>
     intro d t h hd
