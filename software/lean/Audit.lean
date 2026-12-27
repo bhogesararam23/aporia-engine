@@ -30,7 +30,7 @@ run_cmd do
     if let some value := info.value? (allowOpaque := true) then
       waiting := waiting ++ value.getUsedConstants
     if let .inductInfo i := info then waiting := waiting ++ i.ctors.toArray
-  let foreign := axioms.filter fun a => ![``propext, ``Classical.choice, ``Quot.sound].contains a
+  let foreign := axioms.filter fun a => !(#[``propext, ``Classical.choice, ``Quot.sound].contains a)
   unless foreign.isEmpty do
     throwError "these are not Lean's own axioms: {foreign}"
   unless theorems > 500 do
