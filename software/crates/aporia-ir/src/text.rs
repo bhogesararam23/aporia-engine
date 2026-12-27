@@ -8,9 +8,9 @@
 
 use crate::dim::{Dimension, NumType, Ty};
 use crate::ir::{
-    Block, BlockId, Builtin, CmpOp, Constraint, ConstraintId, ConstraintKind, Direction, Domain,
-    Instr, InstrKind, Lit, Meaning, Model, Operand, Origin, Output, Param, Relation, RelationId,
-    RelationKind, Slot, Trace, Unop,
+    Assumption, Block, BlockId, Builtin, Claim, CmpOp, Constraint, ConstraintId, ConstraintKind,
+    Direction, Domain, Instr, InstrKind, Lit, Meaning, Model, Operand, Origin, Output, Param,
+    Relation, RelationId, RelationKind, Slot, Trace, Unop,
 };
 use std::fmt::Write as _;
 
@@ -219,6 +219,38 @@ fn origin_name(o: Origin) -> &'static str {
     }
 }
 
+/// One comparison, with a space before it.
+fn claim(c: &Claim) -> String {
+    format!(
+        " {} {} {} {} {}",
+        if c.negated { "not" } else { "yes" },
+        c.lhs.to_canonical(),
+        c.cmp.name(),
+        c.rhs.to_canonical(),
+        hexf(c.tolerance)
+    )
+}
+
+fn parse_claims(fields: &[String]) -> Result<Vec<Claim>, &'static str> {
+    if fields.is_empty() || !fields.len().is_multiple_of(5) {
+        return Err("each comparison takes yes or not, lhs, op, rhs, tolerance");
+    }
+    let one = |f: &[String]| {
+        Ok(Claim {
+            negated: match f[0].as_str() {
+                "yes" => false,
+                "not" => true,
+                _ => return Err("a comparison begins with yes or not"),
+            },
+            lhs: parse_operand(&f[1]).map_err(|()| "bad lhs")?,
+            cmp: CmpOp::from_name(&f[2]).ok_or("bad cmp")?,
+            rhs: parse_operand(&f[3]).map_err(|()| "bad rhs")?,
+            tolerance: unhexf(&f[4]).map_err(|_| "bad tolerance")?,
+        })
+    };
+    fields.chunks(5).map(one).collect()
+}
+
 fn parse_origin(s: &str) -> Result<Origin, ()> {
     Ok(match s {
         "declared" => Origin::Declared,
@@ -342,7 +374,14 @@ pub fn to_text(model: &Model) -> String {
             ConstraintKind::Finite { value } => {
                 let _ = writeln!(s, "{head} finite {}", value.to_canonical());
             }
+            ConstraintKind::Any { of } => {
+                let all: String = of.iter().map(claim).collect();
+                let _ = writeln!(s, "{head} any{all}");
+            }
         }
+    }
+    for a in &model.assumptions {
+        let _ = writeln!(s, "assume {}{}", quote(&a.name), claim(&a.claim));
     }
     for r in &model.relations {
         let head = format!(
@@ -701,6 +740,9 @@ pub fn from_text(text: &str) -> Result<Model, TextError> {
                             value: parse_operand(&fs[5]).map_err(|_| err(line, "bad value"))?,
                         }
                     }
+                    "any" => ConstraintKind::Any {
+                        of: parse_claims(&fs[5..]).map_err(|e| err(line, e))?,
+                    },
                     other => return Err(err(line, format!("unknown constraint kind `{other}`"))),
                 };
                 model.constraints.push(Constraint {
@@ -709,6 +751,17 @@ pub fn from_text(text: &str) -> Result<Model, TextError> {
                     kind,
                     origin,
                 });
+            }
+            "assume" => {
+                if fs.len() < 2 {
+                    return Err(err(line, "assume line is too short"));
+                }
+                let name = unquote(&fs[1]).map_err(|_| err(line, "bad assumption name"))?;
+                let claims = parse_claims(&fs[2..]).map_err(|e| err(line, e))?;
+                let [claim] = claims[..] else {
+                    return Err(err(line, "an assumption is one comparison"));
+                };
+                model.assumptions.push(Assumption { name, claim });
             }
             "relation" => {
                 if fs.len() < 6 {

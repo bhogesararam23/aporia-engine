@@ -1,7 +1,7 @@
 # The laws in Lean
 
-All 144 laws of the [catalogue](../../documentation/domains.md) are stated in Lean. 118 are proven by the checker of this
-project, 23 by hand, and 3 are stated and not proven. A law with a border is proven on both sides of it, up to a small
+All 151 laws of the [catalogue](../../documentation/domains.md) are stated in Lean. 118 are proven by the checker of this
+project, 30 by hand, and 3 are stated and not proven. A law with a border is proven on both sides of it, up to a small
 distance; with several inputs, on the largest box of each kind. Written by a test (`crates/aporia-cli/tests/lean.rs`).
 
 | law | what it says | what Lean has |
@@ -25,6 +25,7 @@ distance; with several inputs, on the largest box of each kind. Written by a tes
 | [`CarnotEfficiency`](Laws/CarnotEfficiency.lean) | Carnot's theorem: no engine between 500 K and 300 K turns more than 40% of the heat into work | holds on 1 range and is broken on 1 range, by the checker |
 | [`CassiniIdentity`](Laws/CassiniIdentity.lean) | Cassini's identity for the Fibonacci numbers: F(n + 1)² - F(n + 1)·F(n) - F(n)² is 1 and -1 in turn | for every input, by the checker |
 | [`CauchySchwarzInequality`](Laws/CauchySchwarzInequality.lean) | The Cauchy–Schwarz inequality: the square of a·c + b·d is at most (a² + b²)(c² + d²) | for every input, by hand |
+| [`ChebyshevSumInequality`](Laws/ChebyshevSumInequality.lean) | Chebyshev's sum inequality: where two lists rise together, the mean of the products is at least the product of the means | for every input, by hand |
 | [`CollatzConjecture`](Laws/CollatzConjecture.lean) | The Collatz conjecture, for the first hundred numbers: halving an even number, and tripling an odd one and adding 1, reaches 1 within 118 steps | for every input, by the checker |
 | [`CoulombFriction`](Laws/CoulombFriction.lean) | Coulomb's law of friction: a block stays on a slope exactly while tan θ is at most the coefficient of friction | holds on 1 range and is broken on 1 range, by the checker |
 | [`CourantFriedrichsLewy`](Laws/CourantFriedrichsLewy.lean) | The Courant–Friedrichs–Lewy condition: the upwind scheme for a wave amplifies no component exactly when the Courant number is at most 1 | holds on 1 range and is broken on 1 range, each a box, by the checker |
@@ -47,6 +48,7 @@ distance; with several inputs, on the largest box of each kind. Written by a tes
 | [`EulerPrimePolynomial`](Laws/EulerPrimePolynomial.lean) | Euler's polynomial for primes: n² + n + 41 is prime for every n below 40, and not for n = 40 | holds on 4 ranges and is broken on 3 ranges, by the checker |
 | [`ExhaustiveKeySearch`](Laws/ExhaustiveKeySearch.lean) | Exhaustive key search: a million million guesses a second need longer than the age of the universe from 100 bits on | holds on 1 range and is broken on 1 range, by the checker |
 | [`FactorialOverflow`](Laws/FactorialOverflow.lean) | The factorial: n! is finite for every n; in IEEE 754 binary64 it overflows from 171! on | for every input, by the checker |
+| [`FermatLastTheoremCubes`](Laws/FermatLastTheoremCubes.lean) | Fermat's last theorem for cubes: a³ + b³ is never c³ | for every input, by hand |
 | [`FermatLittleTheorem`](Laws/FermatLittleTheorem.lean) | Fermat's little theorem: a^p leaves the same remainder as a when it is divided by a prime p | for every input, by hand |
 | [`FermatLittleTheorem40Digits`](Laws/FermatLittleTheorem40Digits.lean) | Fermat's little theorem for a prime of 40 digits: a^(p - 1) leaves the remainder 1 when it is divided by the prime p = 10³⁹ + 3, for a from 2 to 60 | for every input, by hand |
 | [`FermatPseudoprimes`](Laws/FermatPseudoprimes.lean) | Fermat's primality test and its liars: that 2^(n - 1) leaves the remainder 1 does not prove that n is prime | holds on 1 range and is broken on 2 ranges, by the checker |
@@ -60,15 +62,18 @@ distance; with several inputs, on the largest box of each kind. Written by a tes
 | [`HaldaneMap`](Laws/HaldaneMap.lean) | Haldane's map function: two genes on one chromosome are separated in fewer than half of the offspring, however far apart they are | for every input, by the checker |
 | [`HammingBound`](Laws/HammingBound.lean) | The Hamming bound: r check bits can correct one flipped bit in m bits only when 2ʳ is at least m + r + 1 | holds on 1 range and is broken on 1 range, each a box, by the checker |
 | [`HardyWeinberg`](Laws/HardyWeinberg.lean) | The Hardy–Weinberg law: never more than half of a population carries two different versions of a gene | for every input, by the checker |
+| [`HarmonicMean`](Laws/HarmonicMean.lean) | The harmonic and the geometric mean: 2/(1/x + 1/y) is at most √(xy) | for every input, by hand |
 | [`HarmonicNumbers`](Laws/HarmonicNumbers.lean) | Euler's constant and the harmonic numbers: 1 + 1/2 + … + 1/n - ln n lies between 0.5772 and 1 and never falls below Euler's constant | for every input, by the checker |
 | [`HeatEquationStep`](Laws/HeatEquationStep.lean) | Von Neumann's stability condition for the heat equation: the explicit scheme is stable for the shortest wave exactly when D·Δt/Δx² is at most 1/2 | holds on 1 range and is broken on 1 range, by the checker |
 | [`HendersonHasselbalch`](Laws/HendersonHasselbalch.lean) | The Henderson–Hasselbalch equation: an acetate buffer (pKa 4.76) stays between pH 3.76 and 5.76 while the ratio lies between 1/10 and 10 | holds on 1 range and is broken on 2 ranges, by the checker |
 | [`HerdImmunity`](Laws/HerdImmunity.lean) | The threshold of Kermack and McKendrick: an infection dies out exactly when a share of at least 1 - 1/R₀ is immune | holds on 1 range and is broken on 1 range, each a box, by the checker |
+| [`HeronFormula`](Laws/HeronFormula.lean) | Heron's formula: what stands under its root is not negative for any three lengths of which none is longer than the other two together | for every input, by hand |
 | [`HillEquation`](Laws/HillEquation.lean) | Hill's equation: haemoglobin is at least 90% full of oxygen from a pressure of 60.5 mmHg on | holds on 1 range and is broken on 1 range, by the checker |
 | [`HoeffdingInequality`](Laws/HoeffdingInequality.lean) | Hoeffding's inequality: n observations between 0 and 1 give a mean within ε in 95% of cases when 2·exp(-2nε²) is at most 0.05 | holds on 1 range and is broken on 1 range, each a box, by the checker |
 | [`HorizonDistance`](Laws/HorizonDistance.lean) | The distance to the horizon: the short formula √(2Rh) is within 0.01% of the true distance up to 2549 m of height | holds on 1 range and is broken on 1 range, by the checker |
 | [`InequalityOfMeans`](Laws/InequalityOfMeans.lean) | The inequality of the arithmetic and the geometric mean: x³ + y³ + z³ is at least 3xyz | for every input, by hand |
 | [`InverseSquareDose`](Laws/InverseSquareDose.lean) | The inverse-square law of radiation dose: at 1 mSv per hour in 1 m, a limit of 20 µSv per hour is kept from 7.07 m on | holds on 1 range and is broken on 1 range, by the checker |
+| [`IrrationalityOfRootTwo`](Laws/IrrationalityOfRootTwo.lean) | The irrationality of √2: no fraction n/m has the square 2 | for every input, by hand |
 | [`IsoperimetricInequality`](Laws/IsoperimetricInequality.lean) | The isoperimetric inequality: of all shapes with one circumference the circle has the largest area: a rectangle always has less | for every input, by the checker |
 | [`JacobiIteration`](Laws/JacobiIteration.lean) | The spectral radius and Jacobi's iteration: Jacobi's method for the matrix with rows (1, a) and (b, 1), neither of them negative, converges exactly when ab is less than 1 | holds on 1 range and is broken on 1 range, each a box, by the checker |
 | [`JordanInequality`](Laws/JordanInequality.lean) | Jordan's inequality: sin x lies between 2x/π and x for x between 0 and π/2 | for every input, by the checker |
@@ -95,6 +100,7 @@ distance; with several inputs, on the largest box of each kind. Written by a tes
 | [`MomentMagnitude`](Laws/MomentMagnitude.lean) | The moment magnitude of Hanks and Kanamori: one step of magnitude is about 32 times the energy, and two are exactly 1000 times | holds on 1 range and is broken on 1 range, by the checker |
 | [`MotzkinPolynomial`](Laws/MotzkinPolynomial.lean) | Motzkin's polynomial: x⁴y² + x²y⁴ - 3x²y² + 1 is never negative, although it is no sum of squares of polynomials | for every input, by hand |
 | [`NernstEquation`](Laws/NernstEquation.lean) | The Nernst equation: a copper–zinc cell gives at least 1.08 V while the zinc is at most 4.74 times as concentrated as the copper | holds on 1 range and is broken on 1 range, by the checker |
+| [`NesbittInequality`](Laws/NesbittInequality.lean) | Nesbitt's inequality: a/(b + c) + b/(a + c) + c/(a + b) is at least 3/2 | for every input, by hand |
 | [`NewtonRaphsonSquareRoot`](Laws/NewtonRaphsonSquareRoot.lean) | Heron's and Newton's iteration for a square root: six steps from any start between 1 and 3 give √2 to within a millionth | for every input, by hand |
 | [`NewtonianKineticEnergy`](Laws/NewtonianKineticEnergy.lean) | The Lorentz factor and Newton's kinetic energy: ½mv² is within 1% of the relativistic value up to 11.5% of the speed of light | holds on 1 range and is broken on 1 range, by the checker |
 | [`NicomachusTheorem`](Laws/NicomachusTheorem.lean) | Nicomachus' theorem: the first n cubes add up to the square of what the first n numbers add up to | for every input, by the checker |
@@ -122,6 +128,7 @@ distance; with several inputs, on the largest box of each kind. Written by a tes
 | [`RungeKuttaStability`](Laws/RungeKuttaStability.lean) | The stability limit of the classical Runge–Kutta method: for u' = -λu the step may be at most 2.7853/λ | holds on 1 range and is broken on 1 range, by the checker |
 | [`SabineFormula`](Laws/SabineFormula.lean) | Sabine's formula: a room of 200 m³ echoes for at most one second with 32.2 m² of absorbing surface | holds on 1 range and is broken on 1 range, by the checker |
 | [`SamuelsonInequality`](Laws/SamuelsonInequality.lean) | Samuelson's inequality: no value lies more than √(n - 1) standard deviations from the mean, here for three values | for every input, by hand |
+| [`SchurInequality`](Laws/SchurInequality.lean) | Schur's inequality: a(a - b)(a - c) + b(b - a)(b - c) + c(c - a)(c - b) is not negative | for every input, by hand |
 | [`SecondOrderConvexity`](Laws/SecondOrderConvexity.lean) | The second-order condition for convexity: ln(1 + eˣ), the softplus function, is convex: its second derivative is positive | for every input, by the checker |
 | [`SeriesResonanceDamping`](Laws/SeriesResonanceDamping.lean) | The damping of a series circuit: a resistor, an inductor of 10 mH and a capacitor of 1 µF do not ring exactly from 200 Ω on | holds on 1 range and is broken on 1 range, by the checker |
 | [`ShannonHartley`](Laws/ShannonHartley.lean) | The Shannon–Hartley theorem: a line of 3 kHz carries more than 30 kbit/s only when the signal is over 1023 times stronger than the noise | holds on 1 range and is broken on 1 range, by the checker |

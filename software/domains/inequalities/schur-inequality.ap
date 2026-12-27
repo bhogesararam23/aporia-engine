@@ -1,0 +1,8 @@
+model schur_inequality "Schur's inequality: a(a - b)(a - c) + b(b - a)(b - c) + c(c - a)(c - b) is not negative" {
+  input a in [0, inf)
+  input b in [0, inf)
+  input c in [0, inf)
+  assume a >= b >= c
+  let total = a * (a - b) * (a - c) + b * (b - a) * (b - c) + c * (c - a) * (c - b)
+  require total >= 0
+}

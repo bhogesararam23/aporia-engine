@@ -23,7 +23,7 @@ law needs one file and one entry in [`software/domains/index.json`](../software/
 
 <!-- laws -->
 
-144 laws in 54 fields.
+151 laws in 54 fields.
 
 ## Mathematics
 
@@ -36,6 +36,8 @@ law needs one file and one entry in [`software/domains/index.json`](../software/
 | Number theory | [Fermat's little theorem](../software/domains/number-theory/fermat-little-theorem.ap) | a^p leaves the same remainder as a when it is divided by a prime p | every input |
 | Number theory | [Fermat's little theorem for a prime of 40 digits](../software/domains/number-theory/fermat-little-theorem-40-digits.ap) | a^(p - 1) leaves the remainder 1 when it is divided by the prime p = 10³⁹ + 3, for a from 2 to 60 | every input (in the real numbers; binary64 cannot hold the prime) |
 | Number theory | [Nicomachus' theorem](../software/domains/number-theory/nicomachus-theorem.ap) | the first n cubes add up to the square of what the first n numbers add up to | every input |
+| Number theory | [The irrationality of √2](../software/domains/number-theory/irrationality-of-root-two.ap) | no fraction n/m has the square 2 | every input (for n and m up to 200 by looking at all of them; Lean has it for every fraction) |
+| Number theory | [Fermat's last theorem for cubes](../software/domains/number-theory/fermat-last-theorem-cubes.ap) | a³ + b³ is never c³ | every input (for a and b up to 30 by looking at all of them; Lean has it for every number) |
 | Algebra | [The discriminant of a quadratic equation](../software/domains/algebra/quadratic-discriminant.ap) | x² + bx + c = 0 has a real solution exactly when b² - 4c is not negative | 33.33% of the inputs: the area below c = b²/4 is 4/3 of the 4 square units |
 | Algebra | [Cardano's cubic and its discriminant](../software/domains/algebra/cubic-discriminant.ap) | x³ + px + q = 0 has three real solutions exactly when -4p³ - 27q² is not negative | 40.00% of the inputs: the area is 24/5 of the 12 square units |
 | Algebra | [Motzkin's polynomial](../software/domains/algebra/motzkin-polynomial.ap) | x⁴y² + x²y⁴ - 3x²y² + 1 is never negative, although it is no sum of squares of polynomials | every input |
@@ -48,6 +50,10 @@ law needs one file and one entry in [`software/domains/index.json`](../software/
 | Inequalities | [Young's inequality for products](../software/domains/inequalities/young-inequality.ap) | ab is at most a³/3 + b^(3/2)/(3/2) | every input |
 | Inequalities | [The inequality of the arithmetic and the geometric mean](../software/domains/inequalities/inequality-of-means.ap) | x³ + y³ + z³ is at least 3xyz | every input |
 | Inequalities | [The Cauchy–Schwarz inequality](../software/domains/inequalities/cauchy-schwarz-inequality.ap) | the square of a·c + b·d is at most (a² + b²)(c² + d²) | every input |
+| Inequalities | [The harmonic and the geometric mean](../software/domains/inequalities/harmonic-mean.ap) | 2/(1/x + 1/y) is at most √(xy) | every input (for all positive numbers) |
+| Inequalities | [Chebyshev's sum inequality](../software/domains/inequalities/chebyshev-sum-inequality.ap) | where two lists rise together, the mean of the products is at least the product of the means | every input (for two entries each, and all numbers from zero on) |
+| Inequalities | [Nesbitt's inequality](../software/domains/inequalities/nesbitt-inequality.ap) | a/(b + c) + b/(a + c) + c/(a + b) is at least 3/2 | every input (for all positive numbers, the largest first) |
+| Inequalities | [Schur's inequality](../software/domains/inequalities/schur-inequality.ap) | a(a - b)(a - c) + b(b - a)(b - c) + c(c - a)(c - b) is not negative | every input (for all numbers from zero on, the largest first) |
 | Real analysis | [Taylor's theorem with Lagrange's remainder](../software/domains/real-analysis/taylor-lagrange.ap) | x - x³/6 differs from sin x by at most x⁵/120 | every input |
 | Real analysis | [The tangent line of the logarithm](../software/domains/real-analysis/logarithm-tangent.ap) | ln(1 + x) is at most x | every input |
 | Real analysis | [The geometric series](../software/domains/real-analysis/geometric-series.ap) | 1 + r + r² + … + rⁿ⁻¹ is (1 - rⁿ)/(1 - r) | every input (to within 10⁻¹², because the machine rounds) |
@@ -58,6 +64,7 @@ law needs one file and one entry in [`software/domains/index.json`](../software/
 | Geometry | [The isoperimetric inequality](../software/domains/geometry/isoperimetric-inequality.ap) | of all shapes with one circumference the circle has the largest area: a rectangle always has less | every input |
 | Geometry | [Archimedes' bounds for π](../software/domains/geometry/archimedes-pi.ap) | π lies between half the circumferences of the regular n-gons inside and around the unit circle | every input |
 | Geometry | [The five Platonic solids](../software/domains/geometry/platonic-solids.ap) | p-sided faces, q at a corner, close to a solid exactly when 1/p + 1/q is more than 1/2 | 13.89% of the inputs: five of the 36 pairs: {3,3}, {3,4}, {3,5}, {4,3} and {5,3} |
+| Geometry | [Heron's formula](../software/domains/geometry/heron-formula.ap) | what stands under its root is not negative for any three lengths of which none is longer than the other two together | every input (for every size: the sides have no upper bound) |
 | Combinatorics | [Stirling's formula with Robbins' bounds](../software/domains/combinatorics/stirling-robbins.ap) | ln n! lies between Stirling's value plus 1/(12n + 1) and plus 1/(12n) | every input |
 | Combinatorics | [The factorial](../software/domains/combinatorics/factorial-overflow.ap) | n! is finite for every n; in IEEE 754 binary64 it overflows from 171! on | every input; in binary64 85.07% |
 | Combinatorics | [Cassini's identity for the Fibonacci numbers](../software/domains/combinatorics/cassini-identity.ap) | F(n + 1)² - F(n + 1)·F(n) - F(n)² is 1 and -1 in turn | every input |

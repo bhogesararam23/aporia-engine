@@ -1,0 +1,7 @@
+model harmonic_mean "The harmonic and the geometric mean: 2/(1/x + 1/y) is at most √(xy)" {
+  input x in (0, inf)
+  input y in (0, inf)
+  let harmonic = 2 / (1 / x + 1 / y)
+  let geometric = sqrt(x * y)
+  require harmonic <= geometric
+}

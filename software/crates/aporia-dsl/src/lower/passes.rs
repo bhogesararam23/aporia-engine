@@ -6,7 +6,7 @@ use crate::ast::{AstModel, Member};
 use crate::builtins;
 use crate::span::{Diagnostic, Span};
 use crate::units::Unit;
-use aporia_ir::{ConstraintKind, Instr, InstrKind, Lit, NumType, Operand, Ty, Unop};
+use aporia_ir::{Instr, InstrKind, Lit, NumType, Operand, Ty, Unop};
 
 impl Binder {
     pub(super) fn error(&mut self, message: impl Into<String>, span: Span) {
@@ -140,8 +140,9 @@ impl Binder {
         // Rules about the inputs alone are a model too. What they compare is its result.
         if self.m.outputs.is_empty() && !self.m.constraints.is_empty() {
             for (i, rule) in self.m.constraints.clone().iter().enumerate() {
-                let (ConstraintKind::Cmp { lhs: value, .. } | ConstraintKind::Finite { value }) =
-                    rule.kind;
+                let Some(value) = rule.kind.operands().first().copied().copied() else {
+                    continue;
+                };
                 let ty = match value {
                     Operand::Param(p) => self.m.params[p as usize].ty,
                     Operand::Node(n) => self.m.instrs[n as usize].ty,
@@ -181,7 +182,8 @@ impl Binder {
             | Member::State(_)
             | Member::Output(_)
             | Member::Const(_)
-            | Member::Fn(_) => {
+            | Member::Fn(_)
+            | Member::Use(_) => {
                 self.error(
                     "a declaration appeared where a statement was expected",
                     member.span(),

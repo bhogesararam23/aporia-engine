@@ -577,6 +577,43 @@ impl CmpOp {
     }
 }
 
+/// One comparison among several, or the opposite of one.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Claim {
+    pub lhs: Operand,
+    pub cmp: CmpOp,
+    pub rhs: Operand,
+    /// Used only by [`CmpOp::EqApprox`].
+    pub tolerance: f64,
+    /// It is claimed that the comparison does *not* hold. That is not the comparison turned around: next to a
+    /// NaN neither `a < b` nor `a >= b` holds.
+    pub negated: bool,
+}
+
+impl Claim {
+    #[must_use]
+    pub fn holds(&self, lhs: f64, rhs: f64) -> bool {
+        let tolerance = if self.tolerance == 0.0 {
+            1e-9
+        } else {
+            self.tolerance
+        };
+        self.cmp.holds(lhs, rhs, tolerance) != self.negated
+    }
+
+    #[must_use]
+    pub fn operands(&self) -> [&Operand; 2] {
+        [&self.lhs, &self.rhs]
+    }
+}
+
+/// A condition between the inputs, `assume a <= b`. Every rule is about the inputs that meet all of them.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Assumption {
+    pub name: String,
+    pub claim: Claim,
+}
+
 /// A rule that must hold at every evaluation. Violating it is physical/mathematical evidence.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Constraint {
@@ -597,6 +634,20 @@ pub enum ConstraintKind {
     },
     /// The value must be neither NaN nor infinite.
     Finite { value: Operand },
+    /// At least one of these holds: `a > 0 or b > 0`, and `a > 0 implies b > 0` with the first one negated.
+    Any { of: Vec<Claim> },
+}
+
+impl ConstraintKind {
+    /// What the rule compares or looks at.
+    #[must_use]
+    pub fn operands(&self) -> Vec<&Operand> {
+        match self {
+            Self::Cmp { lhs, rhs, .. } => vec![lhs, rhs],
+            Self::Finite { value } => vec![value],
+            Self::Any { of } => of.iter().flat_map(Claim::operands).collect(),
+        }
+    }
 }
 
 /// What a loop is about, where that is more than its rounds.
@@ -708,6 +759,7 @@ pub struct Model {
     pub outputs: Vec<Output>,
     pub traces: Vec<Trace>,
     pub constraints: Vec<Constraint>,
+    pub assumptions: Vec<Assumption>,
     pub relations: Vec<Relation>,
     pub meanings: Vec<Meaning>,
 }
@@ -725,6 +777,7 @@ impl Model {
             outputs: Vec::new(),
             traces: Vec::new(),
             constraints: Vec::new(),
+            assumptions: Vec::new(),
             relations: Vec::new(),
             meanings: Vec::new(),
         }
@@ -800,6 +853,36 @@ impl Model {
             .map(|i| i as SlotId)
     }
 
+    /// An input whose range has no end. Nothing can be drawn from such a range, and no share of it be told.
+    #[must_use]
+    pub fn endless(&self) -> Option<&Param> {
+        self.params.iter().find(|p| p.domain.is_unbounded())
+    }
+
+    /// Whether an operand is calculated from the inputs alone, without a state, a loop or a program.
+    #[must_use]
+    pub fn of_inputs_only(&self, operand: &Operand) -> bool {
+        let mut waiting = vec![*operand];
+        let mut seen = std::collections::HashSet::new();
+        while let Some(operand) = waiting.pop() {
+            let id = match operand {
+                Operand::Lit(_) | Operand::Param(_) => continue,
+                Operand::Slot(_) => return false,
+                Operand::Node(id) => id,
+            };
+            if !seen.insert(id) {
+                continue;
+            }
+            match self.instrs.get(id as usize).map(|i| &i.kind) {
+                Some(InstrKind::Bin { a, b, .. }) => waiting.extend([*a, *b]),
+                Some(InstrKind::Un { a, .. }) => waiting.push(*a),
+                Some(InstrKind::Call { args, .. }) => waiting.extend(args),
+                _ => return false,
+            }
+        }
+        true
+    }
+
     /// Every instruction result that a declared rule reads, in first-mention order.
     ///
     /// A rule like `require abs(root - stable) < bound` compares two computed values. They are not
@@ -821,13 +904,10 @@ impl Model {
             }
         };
         for c in &self.constraints {
-            match &c.kind {
-                ConstraintKind::Cmp { lhs, rhs, .. } => {
-                    mention(lhs);
-                    mention(rhs);
-                }
-                ConstraintKind::Finite { value } => mention(value),
-            }
+            c.kind.operands().into_iter().for_each(&mut mention);
+        }
+        for a in &self.assumptions {
+            a.claim.operands().into_iter().for_each(&mut mention);
         }
         out
     }

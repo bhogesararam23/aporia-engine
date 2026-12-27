@@ -19,6 +19,7 @@ name = "aporia-test-program"
 path = "src/bin/test_program.rs"
 
 [dependencies]
+aporia-numerics = { path = "../aporia-numerics" }
 aporia-adapter = { path = "../aporia-adapter" }
 aporia-agent = { path = "../aporia-agent" }
 aporia-bench = { path = "../aporia-bench" }

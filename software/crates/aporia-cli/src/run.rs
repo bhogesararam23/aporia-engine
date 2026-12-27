@@ -110,6 +110,8 @@ pub struct Loaded {
     pub notices: Vec<String>,
     /// What the two sides of each rule are counted in.
     pub rule_units: Vec<aporia_dsl::units::Unit>,
+    /// The other models that the text uses, and where they came from. They are a part of `text`.
+    pub used: Vec<String>,
 }
 
 /// Read a `.ap` file and lower it, refusing anything that does not survive both the checker and the
@@ -117,11 +119,24 @@ pub struct Loaded {
 pub fn load_model(path: &Path) -> Result<Loaded, String> {
     let text = std::fs::read_to_string(path)
         .map_err(|e| format!("cannot read {}: {e}", path.display()))?;
-    compile_model(&path.display().to_string(), text)
+    let beside = path.parent().map_or(Path::new("."), |p| {
+        if p.as_os_str().is_empty() {
+            Path::new(".")
+        } else {
+            p
+        }
+    });
+    compile_with(&path.display().to_string(), text, Some(beside))
 }
 
 /// Lower the text of a model that came from `path`, or from somewhere else that has a name.
 pub fn compile_model(path: &str, text: String) -> Result<Loaded, String> {
+    compile_with(path, text, None)
+}
+
+/// `beside` is the folder in which `use "beam.ap"` may look.
+fn compile_with(path: &str, text: String, beside: Option<&Path>) -> Result<Loaded, String> {
+    let (text, used) = crate::uses::gather(path, text, beside)?;
     let named = Path::new(path)
         .file_name()
         .map_or_else(|| "model.ap".to_string(), |n| n.display().to_string());
@@ -162,6 +177,76 @@ pub fn compile_model(path: &str, text: String) -> Result<Loaded, String> {
         model,
         notices,
         rule_units,
+        used,
+    })
+}
+
+/// Whether points can be drawn from the domain of a model.
+///
+/// # Errors
+/// What stands against it: a range without an end, or assumptions that no point meets.
+pub fn can_be_sampled(model: &Model) -> Result<(), String> {
+    if let Some(input) = model.endless() {
+        return Err(format!(
+            "the range of `{}` has no end, and a map is made of samples, which cannot be drawn from it. \
+             `aporia prove` can be about such a range; for `run` write how far you want to look",
+            input.name
+        ));
+    }
+    if met_somewhere(model) {
+        Ok(())
+    } else {
+        Err(nobody_meets(model))
+    }
+}
+
+/// What to say when no input was found that a model is about.
+pub fn nobody_meets(model: &Model) -> String {
+    let all: Vec<&str> = model.assumptions.iter().map(|a| a.name.as_str()).collect();
+    format!(
+        "no input was found that meets what is assumed: {}. A rule about nothing is always true, so \
+         there is nothing to look at",
+        all.join(", ")
+    )
+}
+
+/// Whether some input meets the assumptions: the corners and the middle of the domain, and then points at random.
+#[must_use]
+pub fn met_somewhere(model: &Model) -> bool {
+    use aporia_ir::{Domain, NumType};
+    if model.assumptions.is_empty() {
+        return true;
+    }
+    let mut rng = aporia_numerics::Rng::seeded(274);
+    let n = model.params.len();
+    let corners = 3usize.pow(n.min(8) as u32);
+    (0..corners + 200_000).any(|i| {
+        let one = |(at, p): (usize, &aporia_ir::Param)| {
+            let share = if i < corners {
+                (i / 3usize.pow(at.min(8) as u32) % 3) as f64 / 2.0
+            } else {
+                rng.next_f64()
+            };
+            let v = match &p.domain {
+                // Where a range has no end, numbers of every size are tried.
+                Domain::Interval { lo, hi } => match (lo.is_finite(), hi.is_finite()) {
+                    (true, true) => lo + (hi - lo) * share,
+                    (true, false) => lo + (share * 40.0).exp_m1(),
+                    (false, true) => hi - (share * 40.0).exp_m1(),
+                    _ => ((share - 0.5) * 80.0).sinh(),
+                },
+                Domain::Choices(all) => {
+                    all[((share * all.len() as f64) as usize).min(all.len() - 1)]
+                }
+            };
+            if p.ty.num == NumType::I64 {
+                v.round()
+            } else {
+                v
+            }
+        };
+        let x: Vec<f64> = model.params.iter().enumerate().map(one).collect();
+        aporia_runtime::meets(model, &x)
     })
 }
 
@@ -180,6 +265,10 @@ pub fn run_and_report(
     archive: Option<&std::path::Path>,
     out: &mut impl Write,
 ) -> Exit {
+    if let Err(message) = can_be_sampled(&loaded.model) {
+        eprintln!("aporia: {message}");
+        return Exit::Input;
+    }
     let campaign = run_with(&loaded.model, config, engine);
     for notice in &loaded.notices {
         let _ = writeln!(out, "{notice}");
@@ -218,6 +307,23 @@ pub fn needs_adapter(model: &Model) -> bool {
     aporia_runtime::needs_adapter(model)
 }
 
+/// What the model is about, and how many points were none of its.
+fn assumed(out: &mut String, model: &Model, campaign: &Campaign) {
+    if !model.assumptions.is_empty() {
+        let _ = writeln!(
+            out,
+            "assumed  {}  ({} points were drawn again)",
+            model
+                .assumptions
+                .iter()
+                .map(|a| a.name.as_str())
+                .collect::<Vec<_>>()
+                .join(", "),
+            campaign.redrawn
+        );
+    }
+}
+
 /// The report: what ran, how the map came out, and one block per finding up to three.
 ///
 /// Deliberately not the `.apx` finding block from `aporia-store`, whose renderer ends with a
@@ -241,6 +347,7 @@ fn report(model: &Model, campaign: &Campaign, execution: &str) -> String {
         campaign.records.len(),
         campaign.decisions.len()
     );
+    assumed(&mut out, model, campaign);
     let _ = writeln!(
         out,
         "atlas {} cells ({} leaves)  trusted {:.4}  suspicious {:.4}  unknown {:.4}  resolved {:.4}",

@@ -37,6 +37,7 @@ fn sides(model: &Model, rule: usize, x: &[f64]) -> (f64, f64) {
     match &model.constraints[rule].kind {
         ConstraintKind::Cmp { lhs, rhs, .. } => (read(lhs), read(rhs)),
         ConstraintKind::Finite { value } => (read(value), 0.0),
+        ConstraintKind::Any { .. } => unreachable!("see conditions.rs"),
     }
 }
 
@@ -54,6 +55,7 @@ fn holds(model: &Model, rule: usize, x: &[f64]) -> (bool, f64) {
             (cmp.holds(l, r, tolerance), margin)
         }
         ConstraintKind::Finite { .. } => (l.is_finite(), 1.0),
+        ConstraintKind::Any { .. } => unreachable!("see conditions.rs"),
     }
 }
 

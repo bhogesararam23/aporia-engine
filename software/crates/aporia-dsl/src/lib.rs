@@ -14,8 +14,10 @@
 
 pub mod ast;
 pub mod builtins;
+pub mod clauses;
 pub mod expand;
 pub mod lexer;
+pub mod library;
 pub mod lower;
 pub mod parser;
 pub mod span;

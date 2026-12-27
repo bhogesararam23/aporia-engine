@@ -5,7 +5,7 @@
 
 use super::Says;
 use super::formula::{Text, Writer, escaped, literal, names};
-use aporia_dsl::ast::{AstModel, DomainSyntax, Expr, FlowLine, InputDecl, Member};
+use aporia_dsl::ast::{AstModel, DomainSyntax, Expr, FlowLine, InputDecl, Member, RequireKind};
 use std::collections::HashSet;
 
 /// What of the model a rule needs.
@@ -18,6 +18,8 @@ pub struct Needed {
     pub writer: Writer,
     /// For each of the lines, the names whose value is needed after it.
     pub live: Vec<HashSet<String>>,
+    /// What is assumed about the inputs, each as a proposition.
+    pub given: Vec<String>,
 }
 
 fn assigned(body: &[Member], into: &mut Vec<String>) {
@@ -134,7 +136,7 @@ fn declared(body: &[Member], known: &mut HashSet<String>) {
 }
 
 /// What the rule that stands after `lines` lines needs.
-pub fn needed(model: &AstModel, lines: usize, says: &Says) -> Needed {
+pub fn needed(model: &AstModel, lines: usize, says: &Says) -> Result<Needed, String> {
     let mut live = HashSet::new();
     match says {
         Says::Compare(_, a, b, _) => {
@@ -142,6 +144,12 @@ pub fn needed(model: &AstModel, lines: usize, says: &Says) -> Needed {
             names(b, &mut live);
         }
         Says::Finite(e) => names(e, &mut live),
+        Says::Any(all) => {
+            for (_, _, a, b) in all {
+                names(a, &mut live);
+                names(b, &mut live);
+            }
+        }
         Says::Solutions {
             unknown,
             left,
@@ -163,6 +171,11 @@ pub fn needed(model: &AstModel, lines: usize, says: &Says) -> Needed {
     }
     out.lines.reverse();
     out.live.reverse();
+    let assumed = assumptions(model);
+    for (lhs, _, rhs) in &assumed {
+        names(lhs, &mut live);
+        names(rhs, &mut live);
+    }
     for (i, input) in inputs(model).iter().enumerate() {
         out.writer.known.insert(input.name.clone());
         if is_whole(input) {
@@ -173,7 +186,77 @@ pub fn needed(model: &AstModel, lines: usize, says: &Says) -> Needed {
         }
     }
     declared(&model.members, &mut out.writer.known);
+    for (lhs, cmp, rhs) in &assumed {
+        out.given.push(comparison(&out.writer, lhs, cmp, rhs)?);
+    }
+    Ok(out)
+}
+
+/// `lhs cmp rhs`, and that both sides exist.
+fn comparison(writer: &Writer, lhs: &Expr, cmp: &str, rhs: &Expr) -> Result<String, String> {
+    let mut parts = Vec::new();
+    let (a, b) = (
+        writer.formula(lhs, &mut parts)?,
+        writer.formula(rhs, &mut parts)?,
+    );
+    parts.push(format!("{} {cmp} {}", a.at(51), b.at(51)));
+    Ok(parts.join(" ∧ "))
+}
+
+/// The assumptions of a model, with the lines above them put in, so that they are about the inputs alone.
+fn assumptions(model: &AstModel) -> Vec<(Expr, String, Expr)> {
+    let mut lets: Vec<(&str, Expr)> = Vec::new();
+    let mut out = Vec::new();
+    for member in &model.members {
+        let put_in = |e: &Expr| {
+            let mut e = e.clone();
+            for (name, value) in lets.iter().rev() {
+                aporia_dsl::expand::rename_in(&mut e, name, value);
+            }
+            e
+        };
+        match member {
+            Member::Let(d) => lets.push((&d.name, d.value.clone())),
+            Member::Require(r) if r.assumed => match &r.kind {
+                RequireKind::Predicate { value, .. } => {
+                    let all = aporia_dsl::clauses::clauses(value).unwrap_or_default();
+                    for atom in all.iter().flatten() {
+                        // The compiler takes only what is one comparison, or the opposite of one.
+                        let cmp = super::symbol(atom.cmp);
+                        let cmp = if atom.negated { turned(cmp) } else { cmp };
+                        out.push((put_in(atom.lhs), cmp.to_string(), put_in(atom.rhs)));
+                    }
+                }
+                RequireKind::InRange {
+                    value,
+                    lo,
+                    hi,
+                    open,
+                } => {
+                    let below = if open[0] { ">" } else { "≥" };
+                    let above = if open[1] { "<" } else { "≤" };
+                    for (cmp, end) in [(below, lo), (above, hi)] {
+                        if !super::endless(end) {
+                            out.push((put_in(value), cmp.to_string(), end.clone()));
+                        }
+                    }
+                }
+            },
+            _ => {}
+        }
+    }
     out
+}
+
+/// The opposite of a comparison of two numbers.
+fn turned(cmp: &str) -> &str {
+    match cmp {
+        "<" => "≥",
+        "≤" => ">",
+        ">" => "≤",
+        "≥" => "<",
+        other => other,
+    }
 }
 
 /// A line of the proposition: a definition for what follows, or something that has to be true as well.
@@ -489,14 +572,7 @@ pub fn rule(
             let a = writer.formula(a, &mut needs)?;
             let b = writer.formula(b, &mut needs)?;
             let (a, b) = (a.at(51), b.at(51));
-            let turned = match cmp.as_str() {
-                "<" => "≥",
-                "≤" => ">",
-                ">" => "≤",
-                "≥" => "<",
-                other => other,
-            };
-            match if opposite { turned } else { cmp.as_str() } {
+            match if opposite { turned(cmp) } else { cmp.as_str() } {
                 "=" => format!(
                     "|({a}) - ({b})| ≤ {} * max |{b}| 1",
                     super::formula::number(*tolerance)
@@ -508,6 +584,38 @@ pub fn rule(
         Says::Finite(e) => {
             writer.formula(e, &mut needs)?;
             "True".to_string()
+        }
+        Says::Any(all) => {
+            // What is denied stands in front, as what has to be true first.
+            let mut premises = Vec::new();
+            let mut claims = Vec::new();
+            for (negated, cmp, a, b) in all {
+                let text = comparison(writer, a, cmp, b)?;
+                if *negated {
+                    premises.push(text);
+                } else {
+                    claims.push(text);
+                }
+            }
+            let end = if claims.is_empty() {
+                "False".to_string()
+            } else {
+                claims
+                    .iter()
+                    .map(|c| {
+                        if claims.len() > 1 && c.contains('∧') {
+                            format!("({c})")
+                        } else {
+                            c.clone()
+                        }
+                    })
+                    .collect::<Vec<_>>()
+                    .join(" ∨ ")
+            };
+            premises
+                .iter()
+                .rev()
+                .fold(end, |text, p| format!("({p} → {text})"))
         }
         Says::Solutions {
             unknown,
@@ -580,12 +688,40 @@ pub fn quantified(
         };
         let set = match (&input.domain, other(*i)) {
             (_, Some((lo, hi))) => format!("Set.Icc ({lo} : {kind}) {hi}"),
-            (DomainSyntax::Interval { lo, hi }, None) => {
-                format!(
-                    "Set.Icc ({} : {kind}) {}",
-                    text(lo)?.text,
-                    text(hi)?.at(100)
-                )
+            (DomainSyntax::Interval { lo, hi, open }, None) => {
+                let ends = [lo, hi].map(|e| (!super::endless(e)).then(|| text(e)));
+                let [lo, hi] = ends.map(Option::transpose);
+                // Of whole numbers the ones between two ends that are left out would be other ends.
+                if is_whole(input)
+                    && open != &[false, false]
+                    && !super::endless(match &input.domain {
+                        DomainSyntax::Interval { hi, .. } => hi,
+                        DomainSyntax::Choices(_) => return Err("choices".to_string()),
+                    })
+                {
+                    return Err("a range of whole numbers with an end that is left out".to_string());
+                }
+                let round = |open: bool| if open { "o" } else { "c" };
+                match (lo?, hi?) {
+                    (Some(lo), Some(hi)) => format!(
+                        "Set.I{}{} ({} : {kind}) {}",
+                        round(open[0]),
+                        round(open[1]),
+                        lo.text,
+                        hi.at(100)
+                    ),
+                    (Some(lo), None) => {
+                        format!(
+                            "Set.I{}i ({} : {kind})",
+                            if open[0] { "o" } else { "c" },
+                            lo.text
+                        )
+                    }
+                    (None, Some(hi)) => {
+                        format!("Set.Ii{} ({} : {kind})", round(open[1]), hi.text)
+                    }
+                    (None, None) => format!("(Set.univ : Set {kind})"),
+                }
             }
             (DomainSyntax::Choices(values), None) => {
                 let mut each = Vec::new();
@@ -610,7 +746,13 @@ pub fn applied(model: &AstModel, wanted: &Needed, number: usize) -> String {
 }
 
 pub fn claim(model: &AstModel, wanted: &Needed, number: usize) -> Result<String, String> {
-    Ok(quantified(model, wanted, |_| None)? + &applied(model, wanted, number))
+    let mut out = quantified(model, wanted, |_| None)?;
+    for given in &wanted.given {
+        out.push('(');
+        out.push_str(given);
+        out.push_str(") → ");
+    }
+    Ok(out + &applied(model, wanted, number))
 }
 
 /// The declaration of an input.

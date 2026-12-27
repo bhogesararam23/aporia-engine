@@ -1,0 +1,8 @@
+model nesbitt_inequality "Nesbitt's inequality: a/(b + c) + b/(a + c) + c/(a + b) is at least 3/2" {
+  input a in (0, inf)
+  input b in (0, inf)
+  input c in (0, inf)
+  assume a >= b >= c
+  let total = a / (b + c) + b / (a + c) + c / (a + b)
+  require total >= 3 / 2
+}

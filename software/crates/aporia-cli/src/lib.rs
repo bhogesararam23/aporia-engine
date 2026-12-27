@@ -44,5 +44,6 @@ pub mod run;
 pub mod sandbox;
 mod session;
 mod terminal;
+mod uses;
 
 pub use run::Exit;

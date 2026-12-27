@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Tests of the checker on its own: python3 test_checker.py"""
 import decimal
+import itertools
 import json
 import math
 import pathlib
@@ -94,7 +95,7 @@ class Arithmetic(unittest.TestCase):
 class DifferentialEquations(unittest.TestCase):
     def end(self, text, name="x"):
         a = c.Bounds([], 0)
-        run = c.Run(c.Reader("model m {\n state x = 1.0\n state v = 0.0\n" + text + "\n}\n").model(), a)
+        run = c.Run(c.Reader("model m {\n state x = 1.0\n state v = 0.0\n" + text + "\n}\n").models(), a)
         run.steps(run.model["body"])
         return run.values[name].v
 
@@ -279,6 +280,153 @@ class FewDigits(unittest.TestCase):
                 self.holds(f.ln(at), Fraction(math.log(x)), 900, ("ln", x))
                 self.holds(f.log(at, 2), Fraction(math.log2(x)), 2000, ("log2", x))
                 self.holds(f.log(at, 10), Fraction(math.log10(x)), 2000, ("log10", x))
+
+
+SQUARE = "input x in [0, 10]\ninput y in [0, 10]\n"
+
+
+class Conditions(unittest.TestCase):
+    """Assumptions, rules with `or` and `implies`, and ranges with an end that is left out or missing (#274, #275)."""
+
+    # Each of these is false for some input that it is about.
+    FALSE = [
+        SQUARE + "require x <= y",
+        SQUARE + "assume x <= y\nrequire y <= x",
+        SQUARE + "assume x <= y\nrequire x < y",
+        SQUARE + "assume x < y\nrequire x + 0.001 <= y",
+        SQUARE + "assume x <= y\nrequire y^2 - x^2 > 0",
+        SQUARE + "require x <= 5 or x >= 6",
+        SQUARE + "require x < y or y < x",
+        SQUARE + "require x > 3 implies y > 3",
+        SQUARE + "require not (x > 3 and y > 3)",
+        "input x in (0, 1]\nrequire 1 / x <= 1e6",
+        "input x in (0, 1]\nrequire x >= 1e-9",
+        "input x in [0, 1]\nrequire 1 / x >= 1",
+        "input x in [0, 1]\nrequire x > 0",
+        "input x in [0, inf)\nrequire x <= 1e30",
+        "input x in [0, inf)\nrequire x^2 >= x",
+        "input x in (-inf, inf)\nrequire x^3 >= -1e40",
+        "input x in (-inf, 1]\nrequire x^2 <= 1e9",
+        "input x in [0, 1]\nrequire ln(x) <= 0",
+        "input x in (0, 1)\nrequire x^2 < x - 1e-9",
+        "input x in [0, 1)\nrequire x^2 < x",
+        "input x in [0, inf)\nrequire exp(-x) < 1",
+        "input x in [1, inf)\nrequire x / (x + 1) <= 0.999",
+        "input x in [0, inf)\ninput y in [0, inf)\nrequire (x + y) / 2 >= sqrt(x * y) + 1e-9",
+        "input x in [0, inf)\ninput y in [0, inf)\nrequire (x + y) / 2 > sqrt(x * y)",
+        SQUARE + "assume x <= y\nassume y <= x\nrequire x < 5",
+        "input a in [0, 3]\ninput b in [0, 3]\ninput d in [0, 3]\nassume a <= b + d\nassume b <= a + d\nrequire (a + b - d) * (b + d - a) * (d + a - b) >= 0",
+        "input x in [-1, 1]\nrequire x > 0 implies ln(x) <= x - 1.0001",
+    ]
+    TRUE = [
+        SQUARE + "assume x <= y\nrequire y^2 - x^2 >= 0",
+        SQUARE + "assume x < y\nrequire atan(x) < atan(y)",
+        SQUARE + "require x > y implies x^2 > y^2",
+        "input x in (0, 1]\nrequire 1 / x >= 1",
+        "input x in (0, 1)\nrequire x^2 < x",
+        "input x in [-1, 1]\nrequire x > 0 implies ln(x) <= x - 1",
+        "input x in [0, inf)\nrequire exp(-x) <= 1",
+        "input x in (-inf, 0]\nrequire x^3 <= x^2",
+        "input a in (0, inf)\ninput b in (0, inf)\ninput d in (0, inf)\nassume a < b + d and b < a + d and d < a + b\n"
+        "require (a + b - d) * (b + d - a) * (d + a - b) > 0",
+    ]
+
+    @staticmethod
+    def claim(body, holds, by):
+        return accepted(certificate("model m {\n" + body + "\n}\n", {"starts": [{"holds": holds, "by": by}]}))
+
+    def test_what_is_false_somewhere_is_refused(self):
+        for body in self.FALSE:
+            for by in ("formula", "bounds"):
+                self.assertFalse(self.claim(body, True, by), body)
+
+    def test_what_is_true_is_shown_and_not_its_opposite(self):
+        for body in self.TRUE:
+            self.assertTrue(self.claim(body, True, "formula"), body)
+            self.assertFalse(self.claim(body, False, "formula"), body)
+
+    def test_a_formula_as_clauses_says_the_same(self):
+        def plain(e, at):
+            if e[0] == "not":
+                return not plain(e[1], at)
+            if e[0] in ("and", "or"):
+                both = plain(e[1], at), plain(e[2], at)
+                return all(both) if e[0] == "and" else any(both)
+            return one(e[1], at[e[2][1]], at[e[3][1]])
+
+        def one(sign, a, b):
+            return {"<": a < b, "<=": a <= b, ">": a > b, ">=": a >= b, "==": a == b, "!=": a < b or a > b}[sign]
+
+        rng, names = random.Random(8), "abc"
+
+        def formula(depth):
+            if depth == 0:
+                signs = ["<", "<=", ">", ">=", "==", "!="]
+                return ("compare", rng.choice(signs), *(("name", rng.choice(names)) for _ in "ab"))
+            kind = rng.choice(["not", "and", "or", "or"])
+            return (kind, *(formula(depth - 1) for _ in range(1 if kind == "not" else 2)))
+
+        for _ in range(60):
+            e = formula(rng.choice([1, 2, 3]))
+            form = c.clauses(e, False)
+            for values in itertools.product((0, 1, math.nan), repeat=3):
+                at = dict(zip(names, values))
+                written = all(any(one(s, at[x[1]], at[y[1]]) != no for no, s, x, y in row) for row in form)
+                self.assertEqual(written, plain(e, at), (e, at))
+
+
+class LargeNumbers(unittest.TestCase):
+    def test_a_number_with_a_million_digits_is_not_written_out(self):
+        for x in (10**12, 200_000, -(10**12)):
+            low, high = c.exp((x * c.ONE, x * c.ONE))
+            self.assertLess(low, high)
+            self.assertTrue(low == 0 if x < 0 else high is c.FAR)
+        body = "input x in [0, inf)\nrequire exp(exp(x)) >= 1"
+        self.assertTrue(Conditions.claim(body, True, "bounds"))
+        self.assertFalse(Conditions.claim(body, False, "bounds"))
+        with self.assertRaises(c.Unknown):
+            c.whole_power((c.ONE << 4000, c.ONE << 4000), 10000)
+
+    def test_what_has_no_end_keeps_its_order(self):
+        some = [c.NEAR, -5, 0, 7, c.FAR]
+        for i, a in enumerate(some):
+            for j, b in enumerate(some):
+                self.assertEqual((a < b, a <= b, a > b, a >= b), (i < j, i <= j, i > j, i >= j), (i, j))
+        half = (c.ONE // 2, c.FAR)
+        self.assertEqual(c.div(c.UNIT, half), (0, 2 * c.ONE))
+        self.assertEqual(c.mul((0, c.ONE), half), (0, c.FAR))
+        self.assertEqual(c.div(half, half), (0, c.FAR))
+        self.assertEqual(c.add(half, c.neg(half)), (c.NEAR, c.FAR))
+
+
+class OtherModels(unittest.TestCase):
+    """`use beam`, where the text of `beam` is behind the model (#276)."""
+
+    BEAM = ("\nmodel beam {\n const k = 2\n input a : mm in [1, 2]\n input b : mm in [1, 2]\n let area = k * a * b\n"
+            " let half = area / 2\n fn twice(x) = k * x\n state s = a\n}\n")
+
+    def claim(self, body, behind=BEAM):
+        return accepted(certificate("model m {\n use \"parts/beam.ap\"\n" + body + "\n}\n" + behind, {"starts": [{"holds": True}]}))
+
+    def test_a_line_there_is_a_function_here(self):
+        self.assertTrue(self.claim("input x : mm in [1, 3]\nrequire beam.area(x, 2 mm) <= 12 mm^2"))
+        self.assertFalse(self.claim("input x : mm in [1, 3]\nrequire beam.area(x, 2 mm) <= 11.9 mm^2"))
+        self.assertTrue(self.claim("input x : mm in [1, 3]\nrequire beam.half(x, 1 mm) <= 3 mm^2"))
+        # `k` is one thing there and another here.
+        self.assertTrue(self.claim("const k = 5\ninput x in [1, 3]\nrequire beam.twice(x) + beam.k + k <= 13"))
+
+    def test_what_cannot_be_used_is_refused(self):
+        def fine(line, behind=self.BEAM):
+            try:
+                return self.claim("input x in [1, 3]\n" + line, behind)
+            except (ValueError, KeyError):
+                return False
+
+        self.assertTrue(fine("require beam.twice(x) <= 6"))
+        for line in ("require beam.s <= 9", "let z = 1 m\nrequire beam.area(z, z) <= 9e9 mm^2", "require beam.other(1) <= 9",
+                     "use other\nrequire x <= 3", "let a.b = 1\nrequire x <= 3", "require twice(x) <= 6"):
+            self.assertFalse(fine(line), line)
+        self.assertFalse(fine("require x <= 3", ""))
 
 
 class Induction(unittest.TestCase):

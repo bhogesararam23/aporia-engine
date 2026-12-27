@@ -9,7 +9,9 @@ use super::formula::{constant, decimal, escaped, literal};
 use super::rounds::{Followed, follow};
 use super::statement::{Needed, applied, input, quantified};
 use super::trial::Trial;
-use aporia_dsl::ast::{AstModel, BinOp, CmpSyntax, DomainSyntax, Expr, LitValue, Member, UnOp};
+use aporia_dsl::ast::{
+    AstModel, BinOp, CmpSyntax, DomainSyntax, Expr, InputDecl, LitValue, Member, UnOp,
+};
 use aporia_proof::{Interval, Method, Part, Proof};
 use std::collections::HashMap;
 use std::fmt::Write as _;
@@ -346,8 +348,21 @@ fn signed(v: f64) -> String {
     if v < 0.0 { format!("(-{text})") } else { text }
 }
 
+/// How "at most" follows from the two halves of `h : x ∈ Set.Ioc 0 1`.
+fn reached(decl: &InputDecl) -> [&'static str; 2] {
+    match &decl.domain {
+        DomainSyntax::Interval { open, .. } => open.map(|open| if open { ".le" } else { "" }),
+        DomainSyntax::Choices(_) => ["", ""],
+    }
+}
+
 /// One side of the box, and why the input is in it.
-fn side(range: (f64, f64), whole: bool, hypothesis: &str) -> (String, String) {
+fn side(
+    range: (f64, f64),
+    whole: bool,
+    hypothesis: &str,
+    [low, high]: [&str; 2],
+) -> (String, String) {
     let parts = |v: f64| {
         let (digits, behind) = decimal(v);
         (v < 0.0, digits, behind)
@@ -363,11 +378,14 @@ fn side(range: (f64, f64), whole: bool, hypothesis: &str) -> (String, String) {
     let text = format!("side {} {} {below}", scaled(a), scaled(b));
     let (low, high) = if whole {
         (
-            format!("Nat.cast_le.2 {hypothesis}.1"),
-            format!("Nat.cast_le.2 {hypothesis}.2"),
+            format!("Nat.cast_le.2 {hypothesis}.1{low}"),
+            format!("Nat.cast_le.2 {hypothesis}.2{high}"),
         )
     } else {
-        (format!("{hypothesis}.1"), format!("{hypothesis}.2"))
+        (
+            format!("{hypothesis}.1{low}"),
+            format!("{hypothesis}.2{high}"),
+        )
     };
     let why = format!(
         "(has_side (by norm_num) (le_trans (by norm_num) ({low})) (le_trans ({high}) (by norm_num)))"
@@ -404,7 +422,7 @@ pub struct Told<'a> {
 
 impl Told<'_> {
     /// Every input with its range, and 0 in the slots behind them.
-    fn placed(&self, ranges: &[(f64, f64)]) -> Placed {
+    fn placed(&self, ranges: &[(f64, f64)], own: bool) -> Placed {
         let more = self
             .followed
             .as_ref()
@@ -423,7 +441,8 @@ impl Told<'_> {
         for (at, i) in self.wanted.inputs.iter().enumerate().rev() {
             let (decl, is_whole) = input(self.model, *i);
             let (name, hypothesis) = (escaped(&decl.name), format!("h{}", at + 1));
-            let (text, why) = side(ranges[at], is_whole, &hypothesis);
+            let ends = if own { ["", ""] } else { reached(decl) };
+            let (text, why) = side(ranges[at], is_whole, &hypothesis, ends);
             out.intro.insert_str(0, &format!(" {name} {hypothesis}"));
             out.inside = format!("(inside_cons {why} {})", out.inside);
             out.boxes.insert(0, text);
@@ -508,7 +527,7 @@ impl Told<'_> {
 
     /// The inputs as `values` wants them, with 0 in the slots behind them.
     fn values(&self) -> String {
-        self.placed(&vec![(0.0, 0.0); self.wanted.inputs.len()])
+        self.placed(&vec![(0.0, 0.0); self.wanted.inputs.len()], true)
             .values
             .join(", ")
     }
@@ -659,14 +678,17 @@ impl Told<'_> {
         let input = escaped(&input(self.model, self.wanted.inputs[0]).0.name);
         let _ = write!(
             out,
-            "{} := by\n  intro {input} h0\n",
-            self.header(name, holds, &[range], own)?
+            "{} := by\n  intro {input} h0{}\n",
+            self.header(name, holds, &[range], own)?,
+            self.unused(own)
         );
-        let mut from = "h0.1".to_string();
+        let decl = self::input(self.model, self.wanted.inputs[0]).0;
+        let [low, high] = if own { ["", ""] } else { reached(decl) };
+        let mut from = format!("h0.1{low}");
         for (at, piece) in pieces.iter().enumerate() {
             let n = at + 1;
             if n == pieces.len() {
-                let _ = writeln!(out, "  exact {name}_part{n} {input} ⟨{from}, h0.2⟩");
+                let _ = writeln!(out, "  exact {name}_part{n} {input} ⟨{from}, h0.2{high}⟩");
             } else {
                 let _ = write!(
                     out,
@@ -685,10 +707,23 @@ impl Told<'_> {
             let at = self.wanted.inputs.iter().position(|w| *w == i)?;
             own.then(|| (signed(ranges[at].0), signed(ranges[at].1)))
         };
-        let given = quantified(self.model, self.wanted, other).ok()?;
+        let mut given = quantified(self.model, self.wanted, other).ok()?;
+        if !own {
+            for text in &self.wanted.given {
+                let _ = write!(given, "({text}) → ");
+            }
+        }
         let rule = applied(self.model, self.wanted, self.number);
         let not = if holds { "" } else { "¬ " };
         Some(format!("theorem {name} : {given}{not}{rule}"))
+    }
+
+    /// Names for the assumptions, which a rule that holds without them does not need.
+    fn unused(&self, own: bool) -> String {
+        if own {
+            return String::new();
+        }
+        " _".repeat(self.wanted.given.len())
     }
 
     fn piece(
@@ -699,12 +734,12 @@ impl Told<'_> {
         depth: u32,
         own: bool,
     ) -> Option<String> {
-        let placed = self.placed(ranges);
+        let placed = self.placed(ranges, own);
         let (checked, meaning) = self.names(holds);
         let mut out = format!(
             "{} := by\n  intro{}\n",
             self.header(name, holds, ranges, own)?,
-            placed.intro
+            placed.intro + &self.unused(own)
         );
         let numbers: Vec<String> = self
             .followed
@@ -781,7 +816,7 @@ fn all(
     let (cmp, left, right) = match says {
         Says::Compare(cmp, left, right, _) => (cmp.as_str(), left, right),
         Says::Finite(e) => ("finite", e, e),
-        Says::Solutions { .. } => return None,
+        Says::Solutions { .. } | Says::Any(_) => return None,
     };
     let mut reader = Reader {
         values: HashMap::new(),
@@ -792,7 +827,7 @@ fn all(
     let mut whole = Vec::new();
     for (at, i) in wanted.inputs.iter().enumerate() {
         let (decl, is_whole) = input(model, *i);
-        let DomainSyntax::Interval { lo, hi } = &decl.domain else {
+        let DomainSyntax::Interval { lo, hi, .. } = &decl.domain else {
             return None;
         };
         literal(lo).zip(literal(hi))?;

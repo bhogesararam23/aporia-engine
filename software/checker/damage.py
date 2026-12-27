@@ -96,6 +96,16 @@ def compared_the_other_way(c, rng):
     return n == 1
 
 
+def without_help(c):
+    c = copy.deepcopy(c)
+    for rule in c["rules"]:
+        for start in rule.get("starts", []):
+            for leaf in leaves(start):
+                leaf.pop("squares", None)
+                leaf.pop("sums", None)
+    return c
+
+
 def another_number(c, rng):
     """A number that the proof rests on is changed: in a square, a sum of squares, a closed form or a stretch."""
     places = []
@@ -132,7 +142,8 @@ def another_number(c, rng):
         holder.pop()
     else:
         holder[at] = str(Fraction(holder[at]) + 1)
-    return True
+    # Where the checker finds a proof without any help, a wrong one makes nothing wrong.
+    return not judged(without_help(c))
 
 
 def from_later_on(c, rng):

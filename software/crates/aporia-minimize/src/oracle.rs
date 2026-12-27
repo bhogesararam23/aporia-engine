@@ -102,6 +102,10 @@ impl<'a> FailureOracle<'a> {
         x: &[f64],
         engine: &mut dyn Executor,
     ) -> Vec<aporia_evidence::Evidence> {
+        if !aporia_runtime::meets(self.model, x) {
+            // Whatever happens there, the model does not claim anything about it.
+            return Vec::new();
+        }
         let outcome = engine.execute(self.model, x, self.cfg);
         let o = Observation::new(0, x.to_vec(), &outcome);
         let mut out = constraints(self.model, &o);

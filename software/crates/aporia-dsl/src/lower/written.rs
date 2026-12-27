@@ -33,11 +33,11 @@ impl Written {
     fn member(&self, member: &mut Member) {
         match member {
             Member::Input(d) => match &mut d.domain {
-                DomainSyntax::Interval { lo, hi } => self.each([lo, hi]),
+                DomainSyntax::Interval { lo, hi, .. } => self.each([lo, hi]),
                 DomainSyntax::Choices(all) => all.iter_mut().for_each(|e| self.expr(e)),
             },
             Member::State(d) => self.expr(&mut d.init),
-            Member::Output(_) | Member::Const(_) | Member::Fn(_) => {}
+            Member::Output(_) | Member::Const(_) | Member::Fn(_) | Member::Use(_) => {}
             Member::Let(d) => self.expr(&mut d.value),
             Member::Advance(s) => self.expr(&mut s.value),
             Member::Loop(l) => {
@@ -52,7 +52,7 @@ impl Written {
                         self.expr(e);
                     }
                 }
-                RequireKind::InRange { value, lo, hi } => self.each([value, lo, hi]),
+                RequireKind::InRange { value, lo, hi, .. } => self.each([value, lo, hi]),
             },
             Member::Solve(s) => self.each([&mut s.lo, &mut s.hi, &mut s.lhs, &mut s.rhs]),
             Member::Flow(f) => {

@@ -147,6 +147,24 @@
       "why": "every input, and by induction every n"
     },
     {
+      "id": "irrationality-of-root-two",
+      "field": "Number theory",
+      "name": "The irrationality of √2",
+      "says": "no fraction n/m has the square 2",
+      "holds": 1,
+      "why": "n² = 2m² would make both even, again and again",
+      "note": "for n and m up to 200 by looking at all of them; Lean has it for every fraction"
+    },
+    {
+      "id": "fermat-last-theorem-cubes",
+      "field": "Number theory",
+      "name": "Fermat's last theorem for cubes",
+      "says": "a³ + b³ is never c³",
+      "holds": 1,
+      "why": "Euler, 1770",
+      "note": "for a and b up to 30 by looking at all of them; Lean has it for every number"
+    },
+    {
       "id": "quadratic-discriminant",
       "field": "Algebra",
       "name": "The discriminant of a quadratic equation",
@@ -244,6 +262,42 @@
       "why": "every input: the difference is (ad - bc)²"
     },
     {
+      "id": "harmonic-mean",
+      "field": "Inequalities",
+      "name": "The harmonic and the geometric mean",
+      "says": "2/(1/x + 1/y) is at most √(xy)",
+      "holds": 1,
+      "why": "xy(x - y)² ≥ 0",
+      "note": "for all positive numbers"
+    },
+    {
+      "id": "chebyshev-sum-inequality",
+      "field": "Inequalities",
+      "name": "Chebyshev's sum inequality",
+      "says": "where two lists rise together, the mean of the products is at least the product of the means",
+      "holds": 1,
+      "why": "(y - x)(v - u)/4 ≥ 0",
+      "note": "for two entries each, and all numbers from zero on"
+    },
+    {
+      "id": "nesbitt-inequality",
+      "field": "Inequalities",
+      "name": "Nesbitt's inequality",
+      "says": "a/(b + c) + b/(a + c) + c/(a + b) is at least 3/2",
+      "holds": 1,
+      "why": "(a + b)(a - b)² + (b + c)(b - c)² + (a + c)(a - c)² ≥ 0",
+      "note": "for all positive numbers, the largest first"
+    },
+    {
+      "id": "schur-inequality",
+      "field": "Inequalities",
+      "name": "Schur's inequality",
+      "says": "a(a - b)(a - c) + b(b - a)(b - c) + c(c - a)(c - b) is not negative",
+      "holds": 1,
+      "why": "(a - b)²(a + b - c) + c(a - c)(b - c)",
+      "note": "for all numbers from zero on, the largest first"
+    },
+    {
       "id": "taylor-lagrange",
       "field": "Real analysis",
       "name": "Taylor's theorem with Lagrange's remainder",
@@ -323,6 +377,15 @@
       "says": "p-sided faces, q at a corner, close to a solid exactly when 1/p + 1/q is more than 1/2",
       "holds": 0.1388888888888889,
       "why": "five of the 36 pairs: {3,3}, {3,4}, {3,5}, {4,3} and {5,3}"
+    },
+    {
+      "id": "heron-formula",
+      "field": "Geometry",
+      "name": "Heron's formula",
+      "says": "what stands under its root is not negative for any three lengths of which none is longer than the other two together",
+      "holds": 1,
+      "why": "with a = y + z, b = x + z, c = x + y it is (x + y + z)xyz",
+      "note": "for every size: the sides have no upper bound"
     },
     {
       "id": "stirling-robbins",

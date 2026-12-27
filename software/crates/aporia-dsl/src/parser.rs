@@ -14,7 +14,7 @@
 use crate::ast::{
     AdvanceStmt, AstModel, BinOp, CheckStmt, CmpSyntax, DomainSyntax, Expr, FlowLine, FlowStmt,
     FnDecl, FnParam, InputDecl, LetDecl, LitValue, LoopIndex, LoopStmt, Member, MonotoneDir,
-    RelationSyntax, RequireKind, RequireStmt, SolveStmt, StateDecl, UnOp, WatchStmt,
+    RelationSyntax, RequireKind, RequireStmt, SolveStmt, StateDecl, UnOp, UseStmt, WatchStmt,
 };
 use crate::builtins;
 use crate::span::{Diagnostic, Diagnostics, Span};
@@ -60,7 +60,7 @@ pub fn parse(tokens: &[Token], out: &mut Diagnostics) -> Option<AstModel> {
         depth: 0,
         ids: 0,
     };
-    let model = p.model();
+    let model = p.models();
     out.items.append(&mut p.errors);
     match model {
         Ok(m) if !out.has_errors() => Some(m),
@@ -79,8 +79,8 @@ fn left_edge(e: &Expr) -> usize {
     count
 }
 
-const STATEMENTS: &str = "statements start with input, state, const, fn, let, advance, loop, watch, flow, \
-                          require, solve or check";
+const STATEMENTS: &str = "statements start with input, state, const, fn, use, let, assume, advance, loop, watch, \
+                          flow, require, solve or check";
 
 /// Which way a comparison goes, for those that can stand in a chain.
 fn direction(cmp: CmpSyntax) -> Option<std::cmp::Ordering> {
@@ -301,6 +301,23 @@ impl Parser<'_> {
 
     // ------------------------------------------------------------------- model
 
+    /// The first model of a text, with the ones behind it.
+    fn models(&mut self) -> Parsed<AstModel> {
+        let mut first = self.model()?;
+        loop {
+            self.eat_newlines();
+            if self.at_eof() {
+                return Ok(first);
+            }
+            if !self.at_keyword(Keyword::Model) {
+                let bail = self.unexpected("the end of the file, or another `model`");
+                self.advise("the model ends with the bracket before this");
+                return Err(bail);
+            }
+            first.others.push(self.model()?);
+        }
+    }
+
     fn model(&mut self) -> Parsed<AstModel> {
         self.eat_newlines();
         if !self.at_keyword(Keyword::Model) {
@@ -339,6 +356,7 @@ impl Parser<'_> {
             doc,
             span: start.merge(end),
             members,
+            others: Vec::new(),
         })
     }
 
@@ -368,7 +386,7 @@ impl Parser<'_> {
             Some(Keyword::Advance) => Member::Advance(self.advance()?),
             Some(Keyword::Loop) => Member::Loop(self.loop_stmt()?),
             Some(Keyword::Watch) => Member::Watch(self.watch()?),
-            Some(Keyword::Require) => Member::Require(self.require()?),
+            Some(Keyword::Require) => Member::Require(self.require(false)?),
             Some(Keyword::Check) => Member::Check(self.check()?),
             Some(k) => {
                 let found = k.text();
@@ -381,6 +399,8 @@ impl Parser<'_> {
             // Not a keyword, so that a model may still have a quantity of that name.
             None if self.at_word("const") => Member::Const(self.let_decl()?),
             None if self.at_word("fn") => Member::Fn(self.fn_decl()?),
+            None if self.at_word("use") => Member::Use(self.use_stmt()?),
+            None if self.at_word("assume") => Member::Require(self.require(true)?),
             None if self.at_word("solve") => Member::Solve(self.solve()?),
             None if self.at_word("flow") => Member::Flow(self.flow()?),
             None => {
@@ -467,18 +487,9 @@ impl Parser<'_> {
 
     /// `[lo, hi]` for a continuous range, `{a, b, c}` for a fixed set of settings.
     fn domain(&mut self) -> Parsed<DomainSyntax> {
-        if self.at_punct(Punct::LBracket) {
-            self.bump();
-            let lo = self.expr()?;
-            self.expect_punct(Punct::Comma)?;
-            let hi = self.expr()?;
-            if self.at_punct(Punct::RParen) {
-                let bail = self.unexpected("`]`");
-                self.advise("both ends belong to a range; end a little below the one to leave out");
-                return Err(bail);
-            }
-            self.expect_punct(Punct::RBracket)?;
-            return Ok(DomainSyntax::Interval { lo, hi });
+        if self.at_punct(Punct::LBracket) || self.at_punct(Punct::LParen) {
+            let (lo, hi, open) = self.range()?;
+            return Ok(DomainSyntax::Interval { lo, hi, open });
         }
         if self.at_punct(Punct::LBrace) {
             self.bump();
@@ -489,12 +500,23 @@ impl Parser<'_> {
             self.expect_punct(Punct::RBrace)?;
             return Ok(DomainSyntax::Choices(items));
         }
-        let half_open = self.at_punct(Punct::LParen);
-        let bail = self.unexpected("a domain: `[low, high]` or `{a, b, c}`");
-        if half_open {
-            self.advise("both ends belong to a range; begin a little above the one to leave out, `[1e-9, 1]`");
+        Err(self.unexpected("a domain: `[low, high]` or `{a, b, c}`"))
+    }
+
+    /// `[lo, hi]`, with a round bracket at an end that does not belong to it.
+    fn range(&mut self) -> Parsed<(Expr, Expr, [bool; 2])> {
+        let below = self.eat_punct(Punct::LParen);
+        if !below {
+            self.expect_punct(Punct::LBracket)?;
         }
-        Err(bail)
+        let lo = self.expr()?;
+        self.expect_punct(Punct::Comma)?;
+        let hi = self.expr()?;
+        let above = self.eat_punct(Punct::RParen);
+        if !above {
+            self.expect_punct(Punct::RBracket)?;
+        }
+        Ok((lo, hi, [below, above]))
     }
 
     fn state_decl(&mut self) -> Parsed<StateDecl> {
@@ -838,8 +860,13 @@ impl Parser<'_> {
             return Err(self.unexpected("`in` followed by the range to look in"));
         }
         self.bump();
-        let DomainSyntax::Interval { lo, hi } = self.domain()? else {
-            return Err(self.unexpected("a range `[low, high]` to look in"));
+        let DomainSyntax::Interval {
+            lo,
+            hi,
+            open: [false, false],
+        } = self.domain()?
+        else {
+            return Err(self.unexpected("a range `[low, high]` to look in, with both ends in it"));
         };
         self.expect_punct(Punct::Colon)?;
         let lhs = self.expr()?;
@@ -874,10 +901,60 @@ impl Parser<'_> {
         })
     }
 
-    /// `require <boolean expression> [within <number>] [\"doc\"]`, plus the `in [lo, hi]` form.
-    fn require(&mut self) -> Parsed<RequireStmt> {
+    /// `use heron_formula`, or `use "parts/beam.ap"` for the model `beam` in that file.
+    fn use_stmt(&mut self) -> Parsed<UseStmt> {
         let start = self.bump().span;
-        let value = self.expr()?;
+        let end = self.peek_span();
+        if let Some(path) = self.optional_string() {
+            let file = path.rsplit(['/', '\\']).next().unwrap_or_default();
+            let name = file.strip_suffix(".ap").unwrap_or(file).replace('-', "_");
+            return Ok(UseStmt {
+                name,
+                path: Some(path),
+                span: start.merge(end),
+            });
+        }
+        let (name, _) = self.expect_ident()?;
+        Ok(UseStmt {
+            name,
+            path: None,
+            span: start.merge(end),
+        })
+    }
+
+    /// What a rule says. `a implies b` is `not a or b`, and binds less than everything else.
+    fn rule(&mut self) -> Parsed<Expr> {
+        let mut all = vec![self.expr()?];
+        let mut steps = 0;
+        while self.at_word("implies") {
+            self.bump();
+            self.chain_step(&mut steps)?;
+            all.push(self.expr()?);
+        }
+        let mut out = all.pop().ok_or(Bail)?;
+        while let Some(premise) = all.pop() {
+            let span = premise.span();
+            let whole = span.merge(out.span());
+            let not = Expr::Unary {
+                op: UnOp::Not,
+                expr: Box::new(premise),
+                span,
+            };
+            out = Expr::Binary {
+                op: BinOp::Or,
+                lhs: Box::new(not),
+                rhs: Box::new(out),
+                span: whole,
+            };
+        }
+        Ok(out)
+    }
+
+    /// `require <rule> [within <number>] [\"doc\"]`, plus the `in [lo, hi]` form. And `assume`, which is
+    /// written the same way.
+    fn require(&mut self, assumed: bool) -> Parsed<RequireStmt> {
+        let start = self.bump().span;
+        let value = self.rule()?;
         if self.at_punct(Punct::Equals) {
             let bail = self.unexpected("a comparison");
             self.advise("`=` gives a name to a value; that two numbers are the same is `==`");
@@ -885,12 +962,13 @@ impl Parser<'_> {
         }
         let kind = if self.at_keyword(Keyword::In) {
             self.bump();
-            self.expect_punct(Punct::LBracket)?;
-            let lo = self.expr()?;
-            self.expect_punct(Punct::Comma)?;
-            let hi = self.expr()?;
-            self.expect_punct(Punct::RBracket)?;
-            RequireKind::InRange { value, lo, hi }
+            let (lo, hi, open) = self.range()?;
+            RequireKind::InRange {
+                value,
+                lo,
+                hi,
+                open,
+            }
         } else {
             let tolerance = if matches!(self.peek_kind(), TokenKind::Ident(n) if n == "within") {
                 self.bump();
@@ -934,7 +1012,12 @@ impl Parser<'_> {
         };
         let doc = self.optional_string();
         let span = start.merge(kind.span());
-        Ok(RequireStmt { kind, span, doc })
+        Ok(RequireStmt {
+            kind,
+            assumed,
+            span,
+            doc,
+        })
     }
 
     fn comparison_here(&self) -> Option<CmpSyntax> {
@@ -1532,7 +1615,8 @@ impl Parser<'_> {
             matches!(&w[0].kind, TokenKind::Ident(k) if k == "fn")
                 && matches!(&w[1].kind, TokenKind::Ident(n) if *n == func)
         });
-        if builtins::lookup(&func).is_none() && !own {
+        // Whether `beam.area` is one is known when the other models have been read.
+        if builtins::lookup(&func).is_none() && !own && !func.contains('.') {
             let mut found = Diagnostic::error(
                 format!("`{func}` is not a function APORIA knows"),
                 name_span,
@@ -1624,7 +1708,7 @@ mod tests {
         assert_eq!(d.name, "velocity");
         assert!(d.unit.is_some());
         match d.domain {
-            DomainSyntax::Interval { lo, hi } => {
+            DomainSyntax::Interval { lo, hi, .. } => {
                 assert!(
                     matches!(
                         lo,

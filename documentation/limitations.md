@@ -102,12 +102,18 @@ every labelled region, a minimised case re-executed at its own witnesses, and ho
   rule. Of 1317 slips of the pen in the laws of the catalogue, 19% pass units and proof unnoticed, and 29% where a law
   holds for every input ([measurement](../software/research/mathematics/README.md)).
 - **Lean confirms only the half about real numbers,** and of it what its checker can follow: no `solve`, no `flow`,
-  nothing where the two sides meet, except by hand, and an `if` only with one comparison and where both sides exist at its border. For a border it confirms both sides up to a small distance, and with
+  nothing where the two sides meet, except by hand, no rule with `or` or `implies`, nothing without an end, and an `if` only with one comparison and where both sides exist at its border. What is
+  assumed is in the statement, and its checker does not use it. For a border it confirms both sides up to a small distance, and with
   several inputs the largest box of each kind. A [second program](../software/checker/README.md) checks the ones about real
   numbers and shares no code with the first, but it comes from the same hands. The binary64 half depends on one program. An
   inequality whose two sides are equal somewhere is decided in the real numbers if it comes down to a polynomial of up to
   four variables and degree six, or if a derivative says at which end to look. Otherwise it stays undecided there. As
   binary64 calculates it stays undecided in any case, and is often false for single numbers.
+- **A condition helps where an input can be written out of it.** `assume a <= b + c` becomes `a = b + c - d`. One in which every input is
+  squared, or under a root, only leaves out the parts of the domain where it is false, and what lies along its border stays undecided.
+- **Of a range without an end no share can be told,** and nothing can be sampled from it. In binary64 such a range ends at the largest
+  number, 1.8·10³⁰⁸, and a square overflows long before.
+- **`use` takes over formulas and not proofs.** What was proven of the other model was about its ranges.
 - **Induction is tried and not searched for.** It finds closed forms that are polynomials, and rules that carry themselves
   from one round to the next. It does not look for a stronger rule, and says nothing when it fails.
 - **The catalogue shows what the instrument can follow, not what a field needs.** 7 of the 54 fields have one law. No law of

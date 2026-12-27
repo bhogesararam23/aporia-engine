@@ -63,6 +63,36 @@ pub(super) fn choose_point(
     }
 }
 
+/// The inputs of a point, and where in `[0, 1]^n` they come from.
+type Drawn = (Vec<f64>, Vec<f64>);
+
+/// Draws from the place that was asked for, and from the whole domain, before it is given up.
+const DRAWS_THERE: usize = 64;
+const DRAWS_ANYWHERE: usize = 100_000;
+
+/// A point that meets the model's assumptions. The one that was asked for first, and if there is none where it
+/// was looked for, one from anywhere. `refused` counts the others.
+pub(super) fn meeting(
+    model: &Model,
+    rng: &mut Rng,
+    refused: &mut u64,
+    draw: &mut dyn FnMut(&mut Rng) -> Drawn,
+) -> Option<Drawn> {
+    for attempt in 0..DRAWS_THERE + DRAWS_ANYWHERE {
+        let (x, unit) = if attempt < DRAWS_THERE {
+            draw(rng)
+        } else {
+            let unit: Vec<f64> = model.params.iter().map(|_| rng.next_f64()).collect();
+            (to_parameters(model, &unit), unit)
+        };
+        if aporia_runtime::meets(model, &x) {
+            return Some((x, unit));
+        }
+        *refused += 1;
+    }
+    None
+}
+
 /// A bracket this narrow, in unit coordinates, is settled: cutting it again would place a point the
 /// atlas cannot distinguish from one it already has.
 pub(super) const BRACKET_FLOOR: f64 = 1e-6;

@@ -379,6 +379,8 @@ fn hull((real, rounded): Both<'_>) -> Value {
     Value {
         range: real.range.hull(&rounded.value.range),
         defined: real.defined,
+        // The machine's number may be the end that the real one never reaches.
+        open: [false, false],
     }
 }
 

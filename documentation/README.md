@@ -21,7 +21,7 @@ so. New here? Read [getting started](getting-started.md); it has pictures.
 | [The agent workbench](agent-workbench.md) | the session, the tools, permissions, the sandbox, the record |
 | [The instrument](instrument.md) | `run`, `prove`, `replay`, `report`, `compare` and `bench`, the research question and its measured answer |
 | [Mathematics and proofs](mathematics.md) | why mathematics comes first, what can be proven here today, what Lean gives and leaves open, and 53 papers |
-| [Fields and laws](domains.md) | 144 laws with a proper name in 54 fields, mathematics first, each proven for every input of its range |
+| [Fields and laws](domains.md) | 151 laws with a proper name in 54 fields, mathematics first, each proven for every input of its range |
 | [The adapter protocol](adapter-protocol.md) | what a program of yours has to answer, one line of JSON each way, and what every failure means |
 | [Architecture](architecture.md) | how the agent, the instrument and the crates fit together, with diagrams |
 | [Archives and reproducibility](reproducibility.md) | what an archive holds, integrity versus reproduction, how a measurement is named |

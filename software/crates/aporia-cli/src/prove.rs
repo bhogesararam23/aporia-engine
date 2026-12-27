@@ -5,7 +5,7 @@
 //! reader who is told only one of them would not know.
 
 use crate::refuse::unknown_flag;
-use crate::run::{Exit, Loaded, compile_model, load_model};
+use crate::run::{Exit, Loaded, compile_model, load_model, met_somewhere, nobody_meets};
 use crate::{certificate, lean};
 use aporia_ir::Model;
 use aporia_proof::{
@@ -128,6 +128,10 @@ pub fn command(flags: &[String], out: &mut dyn Write, err: &mut dyn Write) -> Ex
         );
         return Exit::Input;
     }
+    if !met_somewhere(&loaded.model) {
+        let _ = writeln!(err, "aporia: {}", nobody_meets(&loaded.model));
+        return Exit::Input;
+    }
     let mut proofs = Vec::new();
     let mut errors = Vec::new();
     for rule in 0..loaded.model.constraints.len() {
@@ -187,7 +191,7 @@ pub fn command(flags: &[String], out: &mut dyn Write, err: &mut dyn Write) -> Ex
         for notice in &loaded.notices {
             let _ = writeln!(out, "{notice}");
         }
-        describe(&loaded.model, &proofs, &errors)
+        describe(&loaded, &proofs, &errors)
     };
     let _ = write!(out, "{text}");
     verdict(&proofs)
@@ -217,9 +221,17 @@ fn verdict(proofs: &[Proof]) -> Exit {
     }
 }
 
-fn describe(model: &Model, proofs: &[Proof], errors: &[Option<f64>]) -> String {
+fn describe(loaded: &Loaded, proofs: &[Proof], errors: &[Option<f64>]) -> String {
+    let (model, used) = (&loaded.model, &loaded.used);
     let mut out = String::new();
     let _ = writeln!(out, "model  {}  {}", model.name, model.doc);
+    if !used.is_empty() {
+        let _ = writeln!(out, "uses   {}", used.join(", "));
+    }
+    if !model.assumptions.is_empty() {
+        let all: Vec<&str> = model.assumptions.iter().map(|a| a.name.as_str()).collect();
+        let _ = writeln!(out, "given  {}", all.join(", "));
+    }
     let mut rule = "";
     for (proof, error) in proofs.iter().zip(errors) {
         if proof.rule != rule {
@@ -269,15 +281,8 @@ fn next_step(model: &Model, proofs: &[Proof]) -> Option<String> {
             ),
         });
     };
-    let at = model.params.iter().zip(&part.sides).map(|(input, side)| {
-        // In the middle of a range there is no doubt about rounding at its border.
-        let v = if side.whole {
-            side.range.midpoint().floor()
-        } else {
-            side.range.midpoint()
-        };
-        format!("{} = {}", input.name, short(v))
-    });
+    let at = model.params.iter().zip(&part.sides);
+    let at = at.map(|(input, side)| format!("{} = {}", input.name, short(inside(side))));
     let at: Vec<String> = at.collect();
     if at.is_empty() {
         return Some("the rule has no input, and is false".to_string());
@@ -286,6 +291,18 @@ fn next_step(model: &Model, proofs: &[Proof]) -> Option<String> {
         "it is false for example at {}. Narrow the range to where it holds, or change the rule",
         at.join(", ")
     ))
+}
+
+/// A number in the middle of a side, where there is no doubt about rounding at its border.
+pub fn inside(side: &aporia_proof::Side) -> f64 {
+    let Interval { lo, hi } = side.range;
+    match (lo > f64::MIN, hi < f64::MAX) {
+        (true, false) => lo + 1.0 + lo.abs(),
+        (false, true) => hi - 1.0 - hi.abs(),
+        (false, false) => 0.0,
+        _ if side.whole => side.range.midpoint().floor(),
+        _ => side.range.midpoint(),
+    }
 }
 
 /// Four digits are enough to try it.
@@ -313,7 +330,20 @@ fn reading_name(reading: Reading) -> &'static str {
 fn one(out: &mut String, model: &Model, proof: &Proof) {
     let whole = |wanted| proof.parts.iter().all(|p| p.verdict == wanted);
     let summary = if whole(Some(true)) {
-        "PROVEN for every input".to_string()
+        if proof.outside > 0.0 {
+            "PROVEN for every input that meets what is given".to_string()
+        } else {
+            "PROVEN for every input".to_string()
+        }
+    } else if model.endless().is_some() && !whole(Some(false)) {
+        // Half of the numbers from zero on is no share that means anything.
+        let parts = [
+            (proof.holds, "proven for a part"),
+            (proof.broken, "broken for a part"),
+            (proof.undecided, "undecided for a part"),
+        ];
+        let parts = parts.iter().filter(|p| p.0 > 0.0).map(|p| p.1);
+        parts.collect::<Vec<_>>().join(", ")
     } else if whole(Some(false)) {
         "BROKEN for every input".to_string()
     } else {
@@ -322,7 +352,14 @@ fn one(out: &mut String, model: &Model, proof: &Proof) {
             share(proof.holds),
             share(proof.broken),
             share(proof.undecided)
-        )
+        ) + &if proof.outside > 0.0 {
+            format!(
+                " (what is given is false for {} of these)",
+                share(proof.outside)
+            )
+        } else {
+            String::new()
+        }
     };
     let _ = writeln!(out, "  {:<23} {summary}", reading_name(proof.reading));
     let continuous = matches!(&model.params[..], [only]
@@ -400,7 +437,17 @@ fn span(range: Interval) -> String {
     if range.is_point() {
         format!("{{{}}}", range.lo)
     } else {
-        format!("[{}, {}]", range.lo, range.hi)
+        // Three hundred digits say less than an exponent.
+        let end = |v: f64| {
+            if v.is_finite() && v.abs() >= 1e16 {
+                format!("{v:e}")
+            } else {
+                v.to_string()
+            }
+        };
+        let below = if range.lo.is_finite() { "[" } else { "(" };
+        let above = if range.hi.is_finite() { "]" } else { ")" };
+        format!("{below}{}, {}{above}", end(range.lo), end(range.hi))
     }
 }
 
@@ -444,6 +491,7 @@ fn json(loaded: &Loaded, proofs: &[Proof], errors: &[Option<f64>]) -> Json {
             ("holds", Json::Num(proof.holds)),
             ("broken", Json::Num(proof.broken)),
             ("undecided", Json::Num(proof.undecided)),
+            ("assumption_false", Json::Num(proof.outside)),
             ("broken_region", broken),
             ("boxes", Json::count(proof.judged as u64)),
             (
@@ -476,6 +524,16 @@ fn json(loaded: &Loaded, proofs: &[Proof], errors: &[Option<f64>]) -> Json {
         (
             "notices",
             Json::Arr(loaded.notices.iter().map(Json::text).collect()),
+        ),
+        (
+            "given",
+            Json::Arr(
+                model
+                    .assumptions
+                    .iter()
+                    .map(|a| Json::text(&a.name))
+                    .collect(),
+            ),
         ),
         ("method", Json::text("interval branch and bound")),
         ("rules", Json::Arr(rules.collect())),

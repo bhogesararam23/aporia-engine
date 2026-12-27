@@ -209,6 +209,9 @@ the model from standard input.
 | `--lean FILE` | also write the model to a new file as [statements in Lean](instrument.md#in-lean), with theorems where Lean can confirm them | |
 | `--json` | the same as one JSON document, for a program | text |
 
+What a model [assumes](language.md#conditions) stands behind `given`, and what it [uses](language.md#another-model-in-this-one) behind `uses`. In the
+JSON document, `assumption_false` is the share of the domain that the model is not about; it is part of `holds`.
+
 Status `0`: every rule is proven. `1`: a rule is proven to be broken somewhere. `9`: none is, and something is
 undecided.
 

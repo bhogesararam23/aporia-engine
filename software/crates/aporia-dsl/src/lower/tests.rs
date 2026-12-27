@@ -227,7 +227,7 @@ fn a_number_is_written_with_its_unit() {
         .iter()
         .filter_map(|c| match &c.kind {
             ConstraintKind::Cmp { rhs, .. } => Some(calculated(&m, *rhs)),
-            ConstraintKind::Finite { .. } => None,
+            ConstraintKind::Finite { .. } | ConstraintKind::Any { .. } => None,
         })
         .collect();
     assert_eq!(ends, [5000.0, 0.0, 1000.0]);
@@ -432,15 +432,109 @@ fn finite_lowers_to_the_finiteness_predicate() {
 }
 
 #[test]
-fn not_in_a_requirement_is_explained_not_silently_dropped() {
-    let msgs = expect_errors(
-        "model r \"\" {\n input a : m in [0, 10]\n let y = a\n require not (a > 0)\n}\n",
+fn a_rule_with_several_comparisons_is_one_rule_or_says_that_it_is_more() {
+    let names = |rule: &str| -> Vec<String> {
+        let m = ok(&small(&format!(
+            "input a in [0, 9]\ninput b in [0, 9]\nrequire {rule}"
+        )));
+        m.constraints.iter().map(|c| c.name.clone()).collect()
+    };
+    assert_eq!(names("not (a > 5)"), ["not (a > 5)"]);
+    assert_eq!(names("a <= 5 or b >= 1"), ["a <= 5 or b >= 1"]);
+    assert_eq!(
+        names("a > 5 implies b > 1 or b < 0"),
+        ["a > 5 implies b > 1 or b < 0"]
     );
-    assert!(
-        msgs.iter()
-            .any(|m| m.contains("a <= 0") || m.contains("rewrite")),
-        "{msgs:?}"
+    assert_eq!(names("a != 3"), ["a != 3"]);
+    assert_eq!(
+        names("a < 1 or (b > 1 and b < 5)"),
+        ["a < 1 or b > 1", "a < 1 or b < 5"]
     );
+    assert_eq!(
+        names("a != 0 implies b > 1"),
+        ["a < 0 implies b > 1", "a > 0 implies b > 1"]
+    );
+    for (rule, message) in [
+        ("finite(a) or b > 1", "a rule of its own"),
+        ("a + b implies b > 1", "a requirement is a comparison"),
+    ] {
+        let found = expect_errors(&small(&format!(
+            "input a in [0, 9]\ninput b in [0, 9]\nrequire {rule}"
+        )));
+        assert!(found[0].contains(message), "{found:?}");
+    }
+}
+
+#[test]
+fn an_assumption_is_one_inequality_between_the_inputs() {
+    let with = |line: &str| {
+        small(&format!(
+            "input a in [0, 9]\ninput b in [0, 9]\nstate s = a\nlet both = a + b\n{line}\nrequire both <= 99"
+        ))
+    };
+    for line in [
+        "assume a <= b",
+        "assume both < 9 and a >= 1",
+        "assume not (a > b)",
+    ] {
+        assert!(!ok(&with(line)).assumptions.is_empty(), "{line}");
+    }
+    for (line, message) in [
+        (
+            "assume a <= b or a <= 1",
+            "one inequality, or several joined with `and`",
+        ),
+        ("assume a == b", "is an inequality"),
+        ("assume a ~ b", "is an inequality"),
+        ("assume s <= b", "about the inputs"),
+        (
+            "loop 3 {\nassume a <= b\nadvance s = s + 1\n}",
+            "outside of the loops",
+        ),
+    ] {
+        let found = expect_errors(&with(line));
+        assert!(
+            found.iter().any(|m| m.contains(message)),
+            "{line}: {found:?}"
+        );
+    }
+}
+
+#[test]
+fn a_range_may_leave_out_an_end_or_have_none() {
+    let domain = |range: &str| {
+        let m = ok(&small(&format!("input a : {range}\nrequire a >= -99")));
+        let names: Vec<String> = m.assumptions.iter().map(|a| a.name.clone()).collect();
+        (m.params[0].domain.clone(), names.join(" "))
+    };
+    let interval = Domain::interval;
+    let inf = f64::INFINITY;
+    assert_eq!(
+        domain("1 in (0, 1]"),
+        (interval(0.0, 1.0), "a > 0".to_string())
+    );
+    assert_eq!(
+        domain("m in [0, 1 km)"),
+        (interval(0.0, 1000.0), "a < 1000".to_string())
+    );
+    assert_eq!(domain("1 in [0, inf)"), (interval(0.0, inf), String::new()));
+    assert_eq!(
+        domain("1 in (-inf, inf)"),
+        (interval(-inf, inf), String::new())
+    );
+    // The next whole number.
+    assert_eq!(
+        domain("count in (0, 5)"),
+        (interval(1.0, 4.0), String::new())
+    );
+    for (range, message) in [
+        ("1 in [0, inf]", "belongs to no range"),
+        ("count in (1, 2)", "no whole number"),
+        ("1 in (1, 0)", "is empty"),
+    ] {
+        let found = expect_errors(&small(&format!("input a : {range}\nrequire a >= -99")));
+        assert!(found[0].contains(message), "{found:?}");
+    }
 }
 
 #[test]

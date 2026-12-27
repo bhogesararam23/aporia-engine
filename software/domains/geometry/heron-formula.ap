@@ -1,0 +1,8 @@
+model heron_formula "Heron's formula: what stands under its root is not negative for any three lengths of which none is longer than the other two together" {
+  input a : m in (0, inf)
+  input b : m in (0, inf)
+  input c : m in (0, inf)
+  assume a <= b + c and b <= a + c and c <= a + b
+  let s = (a + b + c) / 2
+  require s * (s - a) * (s - b) * (s - c) >= 0
+}

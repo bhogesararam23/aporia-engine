@@ -18,18 +18,23 @@ pub const MAX_WRITTEN: usize = 200_000;
 
 /// Write out what `ast` uses of this. Findings go to `out`.
 pub(crate) fn expand(ast: &mut AstModel, out: &mut Diagnostics) {
-    let mut pass = Pass {
-        constants: HashMap::new(),
-        functions: HashMap::new(),
-        taken: HashSet::new(),
-        counters: HashSet::new(),
-        counting: Vec::new(),
-        open: Vec::new(),
-        ids: 1 << 24,
-        written: 0,
-        full: false,
-        out,
-    };
+    let others = std::mem::take(&mut ast.others);
+    let mut models: HashMap<&str, &AstModel> = HashMap::new();
+    for other in &others {
+        if models.insert(&other.name, other).is_some() || other.name == ast.name {
+            let message = format!("there are two models called `{}`", other.name);
+            out.error(message, other.name_span);
+        }
+    }
+    let using = vec![ast.name.clone()];
+    let mut pass = Pass::new(&models, using, out);
+    for (name, span) in dotted(&ast.members) {
+        let message = format!("`{name}` cannot be the name of something here");
+        pass.out.push(
+            Diagnostic::error(message, span)
+                .with_help("a dot stands between a model that is used and a name of its own"),
+        );
+    }
     pass.taken.extend(names_of(&ast.members));
     counters_of(&ast.members, &mut pass.counters);
     pass.counters.retain(|name| !pass.taken.contains(name));
@@ -38,6 +43,7 @@ pub(crate) fn expand(ast: &mut AstModel, out: &mut Diagnostics) {
         match member {
             Member::Const(d) => pass.constant(d),
             Member::Fn(d) => pass.function(d),
+            Member::Use(u) => pass.borrow(&u),
             mut other => {
                 pass.member(&mut other, &mut members, false);
                 members.push(other);
@@ -47,22 +53,27 @@ pub(crate) fn expand(ast: &mut AstModel, out: &mut Diagnostics) {
     ast.members = members;
 }
 
-struct Pass<'a> {
-    constants: HashMap<String, Expr>,
-    functions: HashMap<String, FnDecl>,
+pub(crate) struct Pass<'a> {
+    /// The other models of the text, and the names of the ones that are being read, from the outside in.
+    pub(crate) models: &'a HashMap<&'a str, &'a AstModel>,
+    pub(crate) using: Vec<String>,
+    /// For each model that is used, what it has that cannot be used, because it is not made of its inputs alone.
+    pub(crate) withheld: HashMap<String, Vec<String>>,
+    pub(crate) constants: HashMap<String, Expr>,
+    pub(crate) functions: HashMap<String, FnDecl>,
     /// Every name of the model, so that the number of a step does not take one.
-    taken: HashSet<String>,
+    pub(crate) taken: HashSet<String>,
     /// The names that count the rounds of a loop and mean nothing outside it.
     counters: HashSet<String>,
     /// The ones of the loops around the current line.
     counting: Vec<String>,
     /// The functions that are being written out, from the outside in.
-    open: Vec<String>,
+    pub(crate) open: Vec<String>,
     ids: u32,
     written: usize,
     /// [`MAX_WRITTEN`] was passed, and it was said.
     full: bool,
-    out: &'a mut Diagnostics,
+    pub(crate) out: &'a mut Diagnostics,
 }
 
 /// The names that the lines of a model declare.
@@ -90,7 +101,29 @@ fn counters_of(members: &[Member], into: &mut HashSet<String>) {
     }
 }
 
-impl Pass<'_> {
+impl<'a> Pass<'a> {
+    pub(crate) fn new(
+        models: &'a HashMap<&'a str, &'a AstModel>,
+        using: Vec<String>,
+        out: &'a mut Diagnostics,
+    ) -> Self {
+        Self {
+            models,
+            using,
+            withheld: HashMap::new(),
+            constants: HashMap::new(),
+            functions: HashMap::new(),
+            taken: HashSet::new(),
+            counters: HashSet::new(),
+            counting: Vec::new(),
+            open: Vec::new(),
+            ids: 1 << 24,
+            written: 0,
+            full: false,
+            out,
+        }
+    }
+
     fn new_name(&mut self, name: &str, span: Span) -> bool {
         let twice = self.constants.contains_key(name)
             || self.functions.contains_key(name)
@@ -101,7 +134,7 @@ impl Pass<'_> {
         !twice
     }
 
-    fn constant(&mut self, mut d: LetDecl) {
+    pub(crate) fn constant(&mut self, mut d: LetDecl) {
         if !self.new_name(&d.name, d.span) {
             return;
         }
@@ -128,7 +161,7 @@ impl Pass<'_> {
         self.constants.insert(d.name, value);
     }
 
-    fn function(&mut self, d: FnDecl) {
+    pub(crate) fn function(&mut self, d: FnDecl) {
         if builtins::lookup(&d.name).is_some() {
             let message = format!("`{}` is a function of the language already", d.name);
             self.out.error(message, d.span);
@@ -164,7 +197,7 @@ impl Pass<'_> {
     fn member(&mut self, member: &mut Member, before: &mut Vec<Member>, inside: bool) {
         match member {
             Member::Input(d) => match &mut d.domain {
-                DomainSyntax::Interval { lo, hi } => self.each([lo, hi]),
+                DomainSyntax::Interval { lo, hi, .. } => self.each([lo, hi]),
                 DomainSyntax::Choices(all) => {
                     for e in all {
                         self.expr(e);
@@ -172,7 +205,7 @@ impl Pass<'_> {
                 }
             },
             Member::State(d) => self.expr(&mut d.init),
-            Member::Output(_) | Member::Const(_) | Member::Fn(_) => {}
+            Member::Output(_) | Member::Const(_) | Member::Fn(_) | Member::Use(_) => {}
             Member::Let(d) => self.expr(&mut d.value),
             Member::Advance(s) => {
                 if self.counters.contains(&s.name) {
@@ -190,7 +223,7 @@ impl Pass<'_> {
                         self.expr(e);
                     }
                 }
-                RequireKind::InRange { value, lo, hi } => self.each([value, lo, hi]),
+                RequireKind::InRange { value, lo, hi, .. } => self.each([value, lo, hi]),
             },
             Member::Solve(s) => self.each([&mut s.lo, &mut s.hi, &mut s.lhs, &mut s.rhs]),
             Member::Flow(f) => {
@@ -281,12 +314,12 @@ impl Pass<'_> {
         }
     }
 
-    fn id(&mut self) -> u32 {
+    pub(crate) fn id(&mut self) -> u32 {
         self.ids += 1;
         self.ids
     }
 
-    fn expr(&mut self, e: &mut Expr) {
+    pub(crate) fn expr(&mut self, e: &mut Expr) {
         // Down the left edge in a loop: a chain is as deep as it is long.
         let mut at = e;
         loop {
@@ -303,6 +336,10 @@ impl Pass<'_> {
                 Expr::Ident { name, span } => {
                     if let Some(value) = self.constants.get(name).cloned() {
                         *at = self.copied(value);
+                    } else if name.contains('.') {
+                        let (name, span) = (name.clone(), *span);
+                        self.not_borrowed(&name, span);
+                        *at = whole(0, span);
                     } else if self.counters.contains(name) && !self.counting.contains(name) {
                         let message = format!(
                             "`{name}` counts the rounds of a loop, and is only known there"
@@ -319,6 +356,10 @@ impl Pass<'_> {
                     }
                     if self.functions.contains_key(func) {
                         self.called(at);
+                    } else if func.contains('.') {
+                        let (name, span) = (func.clone(), at.span());
+                        self.not_borrowed(&name, span);
+                        *at = whole(0, span);
                     }
                     return;
                 }
@@ -443,7 +484,10 @@ impl Pass<'_> {
         }
         let mut given = HashMap::new();
         for (p, value) in f.params.iter().zip(args.iter_mut()) {
-            let what = format!("the argument `{}` of `{name}`", p.name);
+            let what = format!(
+                "the argument `{}` of `{name}`",
+                p.name.trim_end_matches('\'')
+            );
             let id = self.id();
             given.insert(
                 p.name.clone(),
@@ -578,7 +622,7 @@ impl Pass<'_> {
 /// `value` as an argument or a result with a declared unit.
 ///
 /// A plain number is one in that unit, and gets `id` for it.
-fn in_unit(value: Expr, unit: Option<Expr>, what: String, id: u32) -> Expr {
+pub(crate) fn in_unit(value: Expr, unit: Option<Expr>, what: String, id: u32) -> Expr {
     let span = value.span();
     if let Expr::Lit {
         value: LitValue::Number { value: v, .. },
@@ -747,6 +791,29 @@ fn first_unknown(e: &Expr, known: &HashSet<String>) -> Option<(String, Span)> {
     }
 }
 
+/// Declared names with a dot in them.
+fn dotted(members: &[Member]) -> Vec<(String, Span)> {
+    let mut out = Vec::new();
+    for member in members {
+        let name = match member {
+            Member::Input(d) => &d.name,
+            Member::State(d) => &d.name,
+            Member::Output(d) => &d.name,
+            Member::Let(d) | Member::Const(d) => &d.name,
+            Member::Fn(d) => &d.name,
+            Member::Loop(l) => {
+                out.extend(dotted(&l.body));
+                continue;
+            }
+            _ => continue,
+        };
+        if name.contains('.') {
+            out.push((name.clone(), member.span()));
+        }
+    }
+    out
+}
+
 /// Put the name of a loop's number into the lines of its body.
 fn rename(member: &mut Member, from: &str, to: &Expr) {
     let expr = |e: &mut Expr| rename_in(e, from, to);
@@ -775,7 +842,8 @@ fn rename(member: &mut Member, from: &str, to: &Expr) {
     }
 }
 
-pub(crate) fn rename_in(e: &mut Expr, from: &str, to: &Expr) {
+/// Put `to` in the place of a name.
+pub fn rename_in(e: &mut Expr, from: &str, to: &Expr) {
     let mut at = e;
     loop {
         match at {
@@ -808,12 +876,14 @@ pub(crate) fn rename_in(e: &mut Expr, from: &str, to: &Expr) {
                 at = body;
             }
             Expr::Ident { name, span } => {
-                if name == from
-                    && let Expr::Ident { name: new, .. } = to
-                {
-                    *at = Expr::Ident {
-                        name: new.clone(),
-                        span: *span,
+                if name == from {
+                    *at = match to {
+                        // A name stays where it was written.
+                        Expr::Ident { name, .. } => Expr::Ident {
+                            name: name.clone(),
+                            span: *span,
+                        },
+                        other => other.clone(),
                     };
                 }
                 return;

@@ -138,6 +138,8 @@ jobs:
       - run: cargo build --release -p aporia-cli
       - run: python3 checker/test_checker.py
       - run: python3 scripts/check-proofs.py 200
+      # Always the same models, so that a red run is about the change. Another first number tries others.
+      - run: python3 checker/random_models.py target/release/aporia 6000
 
   # The four rounded operations that every verdict rests on, in C: tried on every pair of numbers of a small format,
   # proven for every sum of binary32 by CBMC, and broken on purpose to see that it would be noticed.
