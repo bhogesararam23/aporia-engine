@@ -293,7 +293,8 @@ and writes a certificate; Lean's kernel is what makes it a proof for others. A p
 would be decades behind.
 
 **What is a region good for?** The answer "true up to 1/2" repairs a false statement, and it tests a true one: a slip of the
-pen in a law with a known border passes in 9% of the cases, and in 29% if the law holds everywhere. This was measured before
+pen in a law with a known border passes in 9% of the cases, and in 29% if the law holds everywhere, or 9% once the border is
+looked for. This was measured before
 it was planned.
 
 **What was refused.** Text in Lean that nobody has compiled. Lean could not be installed where this was built, so there is no

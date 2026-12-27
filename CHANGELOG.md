@@ -9,6 +9,9 @@ those are read later, possibly by another build.
 
 ### Changed behaviour you can see
 
+- **Is it the statement that was meant?** (#245) The new command `aporia examine` says a model's rule back in words and with its
+  unit, and shows what gives a slip away: a counterexample, an input that makes no difference, a bound that is never reached,
+  and where beyond its range the rule stops being true. After a proof, the agent is shown this without asking.
 - **A proof that somebody else can check** (#241). `aporia prove model.ap --certificate proof.json` writes the proof down, and
   [`aporia_check.py`](software/checker/README.md) shows every claim again: one file of Python that shares no code with
   APORIA. It accepts the proofs of all 104 laws and refuses certificates that were damaged.

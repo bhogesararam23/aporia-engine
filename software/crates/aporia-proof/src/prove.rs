@@ -306,7 +306,7 @@ fn starts(input: &Param) -> Vec<Side> {
     }
 }
 
-fn first_boxes(model: &Model) -> Result<Vec<Sides>, String> {
+pub fn first_boxes(model: &Model) -> Result<Vec<Sides>, String> {
     let mut boxes: Vec<Sides> = vec![Vec::new()];
     for input in &model.params {
         let sides = starts(input);
@@ -355,42 +355,10 @@ pub fn prove(
     if !applies(model, rule, reading) {
         return Err("the number of solutions is a question about real numbers only".to_string());
     }
-    let name = &model
-        .constraints
-        .get(rule)
-        .ok_or_else(|| format!("the model has no rule number {rule}"))?
-        .name;
-    let mut search = Search {
-        model,
-        rule,
-        reading,
-        steps: 0,
-        judged: 0,
-        order: 0,
-        waiting: BinaryHeap::new(),
-        proof: Proof {
-            rule: name.clone(),
-            reading,
-            parts: Vec::new(),
-            tree: Vec::new(),
-            starts: 0,
-            holds: 0.0,
-            broken: 0.0,
-            undecided: 0.0,
-            judged: 0,
-            reasons: BTreeSet::new(),
-            methods: BTreeSet::new(),
-            induction: None,
-            assumed_library: false,
-        },
-        tries: ALGEBRA_TRIES,
-        budget: ALGEBRA_PER_RULE,
-        fix_whole: false,
-        flows: model
-            .meanings
-            .iter()
-            .any(|m| matches!(m, Meaning::Flow { .. })),
-    };
+    if rule >= model.constraints.len() {
+        return Err(format!("the model has no rule number {rule}"));
+    }
+    let mut search = Search::new(model, rule, reading);
     let boxes = first_boxes(model)?;
     let about_values = model.equation(rule as u16).is_none();
     if about_values && reading == Reading::Exact && search.by_induction() {
@@ -447,7 +415,44 @@ struct Search<'a> {
     flows: bool,
 }
 
-impl Search<'_> {
+impl<'a> Search<'a> {
+    fn new(model: &'a Model, rule: usize, reading: Reading) -> Self {
+        Self {
+            model,
+            rule,
+            reading,
+            steps: 0,
+            judged: 0,
+            order: 0,
+            waiting: BinaryHeap::new(),
+            proof: Proof {
+                rule: model
+                    .constraints
+                    .get(rule)
+                    .map_or_else(String::new, |c| c.name.clone()),
+                reading,
+                parts: Vec::new(),
+                tree: Vec::new(),
+                starts: 0,
+                holds: 0.0,
+                broken: 0.0,
+                undecided: 0.0,
+                judged: 0,
+                reasons: BTreeSet::new(),
+                methods: BTreeSet::new(),
+                induction: None,
+                assumed_library: false,
+            },
+            tries: ALGEBRA_TRIES,
+            budget: ALGEBRA_PER_RULE,
+            fix_whole: false,
+            flows: model
+                .meanings
+                .iter()
+                .any(|m| matches!(m, Meaning::Flow { .. })),
+        }
+    }
+
     /// A new place in the tree. What it is becomes known later.
     fn node(&mut self) -> usize {
         self.proof.tree.push(Node::Part(usize::MAX));
@@ -728,7 +733,11 @@ impl Search<'_> {
 /// something waits for them to be fixed.
 ///
 /// With the halves comes the number of the input that was cut.
-fn halve(sides: &Sides, slopes: Option<&[Interval]>, whole: bool) -> Option<(usize, Sides, Sides)> {
+pub fn halve(
+    sides: &Sides,
+    slopes: Option<&[Interval]>,
+    whole: bool,
+) -> Option<(usize, Sides, Sides)> {
     let weight = |i: usize| -> f64 {
         let side = &sides[i];
         match slopes {
@@ -796,6 +805,18 @@ pub fn largest_rounding_error(
     }
     let largest = worst(&parts).map(|at| parts[at].0);
     Ok(largest.filter(|v| v.is_finite()))
+}
+
+/// Everything the left side minus the right side can be for the inputs of a box.
+pub fn enclosure(model: &Model, rule: usize, sides: &Sides) -> Option<Interval> {
+    let mut search = Search::new(model, rule, Exact);
+    let ranges = ranges(sides);
+    let (range, slopes) = search.derivatives(&ranges)?;
+    Some(if ranges.iter().all(Interval::is_point) {
+        range
+    } else {
+        search.tighter(&ranges, range, &slopes)
+    })
 }
 
 fn ranges(sides: &Sides) -> Vec<Interval> {

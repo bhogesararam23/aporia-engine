@@ -7,11 +7,14 @@ becomes a quotient, an exponent, a factor of two, a comparison, one name for ano
 
   refused    does the model no longer compile, and is it the units that say so?
   noticed    does the proof now give another share than the one known for the law, beyond what is undecided?
-  survived   neither. Some of these changes mean nothing (x + 0 and x - 0), so this is an upper limit.
+  shown      is it only seen by `aporia examine`: that the two sides do not meet any more (or do now), that there is
+             room between them everywhere, that an input makes no difference, or that the statement stops being true at
+             another place outside its range?
+  survived   none of them. Some of these changes mean nothing (x + 0 and x - 0), so this is an upper limit.
 
 usage: miswritten.py [ABOUT-HOW-MANY]      writes miswritten.json beside itself
 """
-import collections, concurrent.futures, json, os, pathlib, random, re, subprocess, sys, tempfile
+import collections, concurrent.futures, functools, json, os, pathlib, random, re, subprocess, sys, tempfile
 
 HERE = pathlib.Path(__file__).resolve().parent
 SOFTWARE = HERE.parents[1]
@@ -73,6 +76,34 @@ def prove(text, folder, name):
     return (min(r["holds"] for r in exact), min(1 - r["broken"] for r in exact)), ""
 
 
+@functools.lru_cache(None)
+def outside(path):
+    """What `aporia examine` shows and a source would say as well: whether the bound is reached, where the statement
+    stops being true, and what it does not depend on."""
+    out = subprocess.run([APORIA, "examine", path, "--json"], capture_output=True, text=True, timeout=300)
+    seen = []
+    for rule in json.loads(out.stdout)["rules"] if out.stdout.startswith("{") else []:
+        near = rule["closest"]
+        reached = near and near["at_most"] <= 1e-6 * near["farthest"]
+        # The command points out a distance of more than a twentieth of the larger side.
+        roomy = near and float(near["at_least"]) > 0.05 * max(abs(float(near["left"])), abs(float(near["right"])))
+        ends = [(b["input"], b["side"], b["broken_from"]) for b in rule["beyond"]]
+        seen.append(((reached, roomy), tuple(rule["without_effect"]), tuple(ends)))
+    return seen
+
+
+def same_outside(a, b):
+    if len(a) != len(b):
+        return False
+    for (reached, unused, ends), (reached_, unused_, ends_) in zip(a, b):
+        if reached != reached_ or unused != unused_ or len(ends) != len(ends_):
+            return False
+        for (*_, x), (*_, y) in zip(ends, ends_):
+            if (x is None) != (y is None) or (x is not None and abs(x - y) > 0.01 * max(abs(x), abs(y))):
+                return False
+    return True
+
+
 def judge(job):
     law, kind, text, folder, name = job
     share, said = prove(text, folder, name)
@@ -82,7 +113,11 @@ def judge(job):
         about = "units" if re.search(r"dimension| mix(es)? |needs a pure number", said) else "language"
         return law, kind, f"refused: {about}"
     known, near = law["holds"], max(law.get("known_to", 0), 1e-6)
-    return law, kind, "survived" if share[0] - near <= known <= share[1] + near else "noticed"
+    if not share[0] - near <= known <= share[1] + near:
+        return law, kind, "noticed"
+    right = SOFTWARE / "domains" / law["field"].lower().replace(" ", "-") / f"{law['id']}.ap"
+    changed = pathlib.Path(folder) / f"{name}.ap"
+    return law, kind, "survived" if same_outside(outside(right), outside(changed)) else "shown"
 
 
 def main():

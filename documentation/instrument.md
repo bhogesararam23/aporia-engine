@@ -367,6 +367,30 @@ model with 64-bit integers and reports the overflow.
   whole corpus, every operation, and hundreds of programs made at random. No proof assistant has checked it. Lean as the
   judge is the [second milestone](roadmap.md#2-lean-as-the-judge).
 
+## Is it the statement that was meant?
+
+```sh
+aporia examine model.ap
+```
+
+```
+rule   power >= line
+  says      for every x from -1 to 3 and every whole n from 1 to 12: power >= line
+  units     both sides are plain numbers
+  holds     for every input
+  closest   the two sides meet at x = -1, n = 1
+  beyond    x below -1: it stops being true at -2.338591
+  beyond    x above 3: still true at 403, and nobody looked further
+  beyond    n below 1: still true at 0, and nobody looked further
+  beyond    n above 12: still true at 1112, and nobody looked further
+```
+
+This is Bernoulli's inequality, and the first border is news to somebody who knows it from a book: for these n it holds a good
+way below -1. No program knows what was meant. This one shows what would look different if there were a slip: a bound with
+a factor too much is no longer reached, and a changed exponent moves the border. Of 668 slips in laws that hold for every
+input, a proof lets 29% pass, and 9% pass if somebody compares these lines with the source as well. When the agent proves a
+model, it is shown this without asking.
+
 ## A proof somebody else can check
 
 `aporia prove` has to be believed, unless there is a second program. So the proof can be written down:

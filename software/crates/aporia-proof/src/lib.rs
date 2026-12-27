@@ -28,6 +28,7 @@ mod rounding;
 mod series;
 mod solutions;
 mod squares;
+mod statement;
 mod value;
 
 pub use algebra::Help;
@@ -40,3 +41,4 @@ pub use prove::{
     prove,
 };
 pub use squares::Summand;
+pub use statement::{Beyond, Closest, beyond, closest, without_effect};

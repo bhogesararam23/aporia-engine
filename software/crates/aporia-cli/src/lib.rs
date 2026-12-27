@@ -29,6 +29,7 @@ pub mod compare;
 pub mod demo;
 pub mod doctor;
 pub mod domains;
+pub mod examine;
 pub mod flags;
 pub mod investigate;
 pub mod prove;

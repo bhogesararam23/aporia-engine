@@ -46,7 +46,7 @@ and milestone 5 goes on beside the first four because people use the agent now. 
       ninth SI Brochure.
 - [x] **The agent can prove**, with the tool `prove_model`, in the sandbox.
 - [x] **How a miswritten law is noticed** was [measured](../software/research/mathematics/README.md): if its border is known,
-      9% of the slips pass; if it holds everywhere, 29%.
+      9% of the slips pass a proof; if it holds everywhere, 29%, and 9% once its border is looked at.
 
 ## 1. Proofs that reach further
 
@@ -83,8 +83,9 @@ catalogue, and `aporia domains prove` shows it.
 - [ ] **Lean checks the certificate** (#243), in the kernel, with the three standard axioms and no other.
 - [ ] **A Lean tool for the agent** (#244) that says what a proof rests on: `sorry`, new axioms, `native_decide`, and whether the
       statement is still the one a person approved.
-- [ ] **A statement is checked before it is proven** (#245): units, a counterexample, whether it is about anything, and the
-      border where it stops being true.
+- [x] **A statement is checked before it is proven** (#245): [`aporia examine`](instrument.md#is-it-the-statement-that-was-meant)
+      says it back with its units, a counterexample, what it does not depend on, how close its sides come, and the border where
+      it stops being true.
 - [ ] **Is it known already?** (#246) Mathlib is searched before anything is proven, on this computer.
 
 **Finished when** the whole catalogue is a Lean project that builds in CI, each theorem with its axioms listed, and somebody who

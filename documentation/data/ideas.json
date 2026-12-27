@@ -1115,7 +1115,7 @@
       "name": "A formal statement is checked by where it stops being true",
       "on_paper": "defects put into a program show a weak specification (2025) + the border of a rule, proven",
       "nearest": "ProofPatch asks Lean whether a hypothesis is needed or a counterexample exists; none found that widens the domain until the statement fails and compares that place with the source",
-      "measured": "of 1317 slips of the pen in 104 laws 29% pass where a law holds for every input, and 9% where its border is known",
+      "measured": "built: `aporia examine`. Of 1317 slips of the pen in 104 laws 29% pass a proof where a law holds for every input, and 9% once its border and the nearest place are looked at",
       "plan": {
         "milestone": 2,
         "issue": 245

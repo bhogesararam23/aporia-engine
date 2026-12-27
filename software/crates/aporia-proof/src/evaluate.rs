@@ -180,6 +180,20 @@ impl Gather {
     }
 }
 
+/// Both sides of a comparison for the inputs of a box, or `None` where one may not exist.
+pub fn sides_at(model: &Model, rule: usize, inputs: &[Interval]) -> Option<(Interval, Interval)> {
+    let most = 20_000_000;
+    let mut machine = Machine::new(model, inputs, Reading::Exact, most, Follow::Values);
+    machine.start();
+    machine.block(0);
+    let ConstraintKind::Cmp { lhs, rhs, .. } = &model.constraints[rule].kind else {
+        return None;
+    };
+    let (lhs, rhs) = (machine.operand(lhs).value, machine.operand(rhs).value);
+    let exists = |v: &Value| v.defined == Defined::Everywhere && v.range.is_bounded();
+    (!machine.lost && exists(&lhs) && exists(&rhs)).then_some((lhs.range, rhs.range))
+}
+
 struct Machine<'a> {
     model: &'a Model,
     inputs: &'a [Interval],
