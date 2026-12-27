@@ -159,7 +159,7 @@
       "id": "jacobi-iteration",
       "field": "Linear algebra",
       "name": "The spectral radius and Jacobi's iteration",
-      "says": "Jacobi's method for the matrix with rows (1, a) and (b, 1) converges exactly when ab is less than 1",
+      "says": "Jacobi's method for the matrix with rows (1, a) and (b, 1), neither of them negative, converges exactly when ab is less than 1",
       "holds": 0.5965735902799727,
       "why": "the area below ab = 1 is 1 + ln 4 of 4"
     },
@@ -598,9 +598,9 @@
       "id": "radioactive-decay",
       "field": "Nuclear physics",
       "name": "The law of radioactive decay",
-      "says": "a gram of carbon loses its carbon-14 to below 0.1% after 57 000 years, the reach of radiocarbon dating",
+      "says": "at least a thousandth of the carbon-14 is left for 57 100 years, which is about the reach of radiocarbon dating",
       "holds": 0.7137992993889221,
-      "why": "ten half-lives of 5730 years, nearly"
+      "why": "5730 years · log₂ 1000 = 57 104 years"
     },
     {
       "id": "inverse-square-dose",
@@ -711,9 +711,9 @@
       "id": "nernst-equation",
       "field": "Chemistry",
       "name": "The Nernst equation",
-      "says": "a copper–zinc cell still gives 1.08 V while the zinc is at most 10 times as concentrated as the copper, nearly",
+      "says": "a copper–zinc cell gives at least 1.08 V while the zinc is at most 4.74 times as concentrated as the copper",
       "holds": 0.6126899924050645,
-      "why": "a ratio of 4.74"
+      "why": "exp(2F · 0.02 V/(RT)) = 4.74"
     },
     {
       "id": "beer-lambert",

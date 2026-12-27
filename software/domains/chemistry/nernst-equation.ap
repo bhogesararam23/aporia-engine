@@ -1,4 +1,4 @@
-model nernst_equation "The Nernst equation: a copper–zinc cell still gives 1.08 V while the zinc is at most 10 times as concentrated as the copper, nearly" {
+model nernst_equation "The Nernst equation: a copper–zinc cell gives at least 1.08 V while the zinc is at most 4.74 times as concentrated as the copper" {
   input decades in [-3, 3]
   let temperature : K = 298.15
   let standard : V = 1.10
