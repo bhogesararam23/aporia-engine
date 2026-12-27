@@ -86,7 +86,7 @@ theorem nearest_units (a : ℤ) : nearest ((a : ℝ) / one) =
   unfold nearest
   by_cases h : 0 ≤ a
   · have h' : 0 ≤ (a : ℝ) / one := div_nonneg (by exact_mod_cast h) hs.le
-    rw [if_pos h', if_pos h]
+    rw [ite_eq_left h', ite_eq_left h]
     congr 1
     have e : (a : ℝ) / one + 1 / 2 = ((2 * a + one : ℤ) : ℝ) / ((2 * one : ℤ) : ℝ) := by
       push_cast; field_simp
@@ -99,7 +99,7 @@ theorem nearest_units (a : ℤ) : nearest ((a : ℝ) / one) =
   · have h' : ¬ 0 ≤ (a : ℝ) / one := by
       have : (a : ℝ) < 0 := by exact_mod_cast not_le.1 h
       exact not_le.2 (div_neg_of_neg_of_pos this hs)
-    rw [if_neg h', if_neg h]
+    rw [ite_eq_right h', ite_eq_right h]
     congr 1
     have e : (a : ℝ) / one - 1 / 2 = -(((one - 2 * a : ℤ) : ℝ) / ((2 * one : ℤ) : ℝ)) := by
       push_cast; field_simp; ring
@@ -229,7 +229,7 @@ def bound (box : List Iv) : Ex → Option Iv
 end Ex
 
 /-- Each input is in its interval. -/
-def Inside (box : List Iv) (v : ℕ → ℝ) : Prop := ∀ i a, box[i]? = some a → a.Has (v i)
+def Inside (box : List Iv) (v : ℕ → ℝ) : Prop := ∀ (i : ℕ) (a : Iv), box[i]? = some a → a.Has (v i)
 
 theorem Ex.bound_sound {box : List Iv} {v : ℕ → ℝ} (hv : Inside box v) (e : Ex) :
     ∀ {b : Iv}, e.bound box = some b → e.Exists v ∧ b.Has (e.eval v) := by
@@ -477,7 +477,7 @@ theorem search_sound {f : List Iv → Bool} {P : (ℕ → ℝ) → Prop}
       · exact ih k h2
 
 /-- The inputs that are whole numbers. -/
-def Whole (whole : List Bool) (v : ℕ → ℝ) : Prop := ∀ i, whole[i]? = some true → ∃ z : ℤ, v i = z
+def Whole (whole : List Bool) (v : ℕ → ℝ) : Prop := ∀ i : ℕ, whole[i]? = some true → ∃ z : ℤ, v i = z
 
 theorem inside_cut_whole {box : List Iv} {v : ℕ → ℝ} (hv : Inside box v) {i : ℕ} (hz : ∃ z : ℤ, v i = z) (m : ℤ) :
     Inside (lower box i (m * one)) v ∨ Inside (upper box i ((m + 1) * one)) v := by
