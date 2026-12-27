@@ -68,6 +68,17 @@ impl Value {
         })
     }
 
+    /// The one or the other.
+    #[must_use]
+    pub fn either(a: Self, b: Self) -> Self {
+        let defined = if a.defined == b.defined {
+            a.defined
+        } else {
+            Defined::Unknown
+        };
+        Self::with(a.range.hull(&b.range), defined)
+    }
+
     fn unless(mut self, trouble: bool) -> Self {
         if trouble && self.defined == Defined::Everywhere {
             self.defined = Defined::Unknown;
@@ -412,6 +423,11 @@ impl Arithmetic {
                 let exists = n.range.lo >= 0.0 && m.range.lo >= 1.0 && m.range.is_bounded();
                 Value::with(Interval::new(0.0, m.range.magnitude()), all).unless(!exists)
             }
+            (Builtin::Select, [condition, a, b]) => match truth_of(*condition) {
+                Some(true) => *a,
+                Some(false) => *b,
+                None => Value::either(*a, *b).unless(condition.defined != Defined::Everywhere),
+            },
             _ => Value::ANY,
         }
     }
@@ -482,7 +498,7 @@ pub fn compare(op: Binop, a: Value, b: Value) -> Value {
 }
 
 /// The truth value of a number, when it is the same for all inputs.
-fn truth_of(a: Value) -> Option<bool> {
+pub fn truth_of(a: Value) -> Option<bool> {
     if a.defined != Defined::Everywhere {
         return None;
     }

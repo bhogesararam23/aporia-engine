@@ -156,6 +156,10 @@ impl Binder {
             }
             Expr::Binary { .. } => self.known_chain(e, what),
             Expr::Call { func, args, .. } => self.known_call(func, args, e.span(), what),
+            Expr::If { .. } => {
+                self.error(format!("{what} cannot have cases"), e.span());
+                None
+            }
             Expr::Compare { .. } => {
                 self.error(format!("{what} cannot be a comparison"), e.span());
                 None

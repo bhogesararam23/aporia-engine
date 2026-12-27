@@ -239,6 +239,10 @@ pub fn meant(name: &str) -> Option<String> {
             "a formula with cases is written `if a < b then x else y`",
         ),
         (
+            "if",
+            "a formula with cases is written `if a < b then x else y`",
+        ),
+        (
             "norm",
             "`hypot(x, y)` is the length of a vector with two entries",
         ),

@@ -12,10 +12,10 @@ use crate::interval::{Interval, Reading};
 use crate::polynomial::Polynomial;
 use crate::rounding::{self, Rounded, Rounding};
 use crate::series::{Node, System};
-use crate::value::{Arithmetic, Defined, Value, is_finite};
+use crate::value::{Arithmetic, Defined, Value, is_finite, truth_of};
 use aporia_ir::{
-    Binop, BlockId, CmpOp, ConstraintKind, Id, Instr, InstrKind, Lit, Meaning, Model, NumType,
-    Operand, SlotId, Unop,
+    Binop, BlockId, Builtin, CmpOp, ConstraintKind, Id, Instr, InstrKind, Lit, Meaning, Model,
+    NumType, Operand, SlotId, Unop,
 };
 use std::collections::{BTreeSet, HashMap};
 use std::rc::Rc;
@@ -192,6 +192,67 @@ pub fn sides_at(model: &Model, rule: usize, inputs: &[Interval]) -> Option<(Inte
     let (lhs, rhs) = (machine.operand(lhs).value, machine.operand(rhs).value);
     let exists = |v: &Value| v.defined == Defined::Everywhere && v.range.is_bounded();
     (!machine.lost && exists(&lhs) && exists(&rhs)).then_some((lhs.range, rhs.range))
+}
+
+/// Where the conditions of a model change: numbers that an input is compared with. A box that ends there
+/// needs only one side of an `if`.
+#[must_use]
+pub fn edges(model: &Model, inputs: &[Interval]) -> Vec<(usize, f64)> {
+    let guarded = |i: &Instr| {
+        matches!(
+            &i.kind,
+            InstrKind::Call {
+                builtin: Builtin::Select,
+                ..
+            }
+        )
+    };
+    let mut out = Vec::new();
+    for choice in model.instrs.iter().filter(|i| guarded(i)) {
+        let InstrKind::Call { args, .. } = &choice.kind else {
+            continue;
+        };
+        let mut machine = Machine::new(model, inputs, Reading::Exact, 10_000, Follow::Values);
+        // Conditions joined with `and` and `or` as well.
+        let mut open = vec![args[0]];
+        while let Some(condition) = open.pop() {
+            let Operand::Node(id) = condition else {
+                continue;
+            };
+            let InstrKind::Bin { op, a, b } = &model.instrs[id as usize].kind else {
+                continue;
+            };
+            if matches!(op, Binop::And | Binop::Or) {
+                open.extend([*a, *b]);
+                continue;
+            }
+            for (one, other) in [(a, b), (b, a)] {
+                if let Operand::Param(i) = one
+                    && !depends_on_state(model, other)
+                {
+                    let limit = machine.operand(other).value;
+                    let edge = (*i as usize, limit.range.lo);
+                    if limit.range.is_point() && !out.contains(&edge) {
+                        out.push(edge);
+                    }
+                }
+            }
+        }
+    }
+    out
+}
+
+fn depends_on_state(model: &Model, operand: &Operand) -> bool {
+    match operand {
+        Operand::Slot(_) => true,
+        Operand::Node(id) => match &model.instrs[*id as usize].kind {
+            InstrKind::Bin { a, b, .. } => [a, b].iter().any(|o| depends_on_state(model, o)),
+            InstrKind::Un { a, .. } => depends_on_state(model, a),
+            InstrKind::Call { args, .. } => args.iter().any(|o| depends_on_state(model, o)),
+            _ => true,
+        },
+        Operand::Param(_) | Operand::Lit(_) => false,
+    }
 }
 
 struct Machine<'a> {
@@ -391,6 +452,10 @@ impl<'a> Machine<'a> {
                 let a = self.operand(a);
                 self.unary(*op, &a, instruction)
             }
+            InstrKind::Call {
+                builtin: Builtin::Select,
+                args,
+            } => self.chosen(args),
             InstrKind::Call { builtin, args } => {
                 let args: Vec<(Value, Gradient)> = args
                     .iter()
@@ -410,10 +475,148 @@ impl<'a> Machine<'a> {
         out
     }
 
+    /// `if c then a else b`.
+    fn chosen(&mut self, args: &[Operand]) -> Dual {
+        let condition = self.operand(&args[0]).value;
+        match truth_of(condition) {
+            Some(true) => return self.operand(&args[1]),
+            Some(false) => return self.operand(&args[2]),
+            None => {}
+        }
+        let sides = [(true, args[1]), (false, args[2])].map(|(holds, side)| {
+            let known = self.operand(&side).value;
+            // On `x >= 1` only the x from 1 on matter for the first side.
+            match self.where_it(&args[0], holds) {
+                Some((input, range)) => self.within(&side, input, range, &mut HashMap::new()),
+                None => known,
+            }
+        });
+        let mut value = Value::either(sides[0], sides[1]);
+        if condition.defined != Defined::Everywhere && value.defined == Defined::Everywhere {
+            value.defined = Defined::Unknown;
+        }
+        Dual {
+            value,
+            ..Dual::unknown()
+        }
+    }
+
+    /// The part of the box where a condition about one input holds, or does not. It may be a little more.
+    fn where_it(&mut self, condition: &Operand, holds: bool) -> Option<(usize, Interval)> {
+        let model = self.model;
+        let Operand::Node(id) = condition else {
+            return None;
+        };
+        let InstrKind::Bin { op, a, b } = &model.instrs[*id as usize].kind else {
+            return None;
+        };
+        let (input, other, below) = match (a, b) {
+            (Operand::Param(i), o) => (*i, *o, matches!(op, Binop::Lt | Binop::Le)),
+            (o, Operand::Param(i)) => (*i, *o, matches!(op, Binop::Gt | Binop::Ge)),
+            _ => return None,
+        };
+        if !matches!(op, Binop::Lt | Binop::Le | Binop::Gt | Binop::Ge) {
+            return None;
+        }
+        let limit = self.operand(&other).value;
+        if !limit.range.is_point() || limit.defined != Defined::Everywhere {
+            return None;
+        }
+        let at = limit.range.lo;
+        let all = *self.inputs.get(input as usize)?;
+        let part = if below == holds {
+            Interval::new(all.lo, all.hi.min(at).max(all.lo))
+        } else {
+            Interval::new(all.lo.max(at).min(all.hi), all.hi)
+        };
+        Some((input as usize, part))
+    }
+
+    /// The value of an operand when one input is in `range`. Where a state is read the value from before is
+    /// taken, which is right for the whole box.
+    fn within(
+        &mut self,
+        operand: &Operand,
+        input: usize,
+        range: Interval,
+        seen: &mut HashMap<Id, Value>,
+    ) -> Value {
+        let id = match operand {
+            Operand::Param(i) if *i as usize == input => {
+                return Value {
+                    range,
+                    ..self.operand(operand).value
+                };
+            }
+            Operand::Node(id) => *id,
+            _ => return self.operand(operand).value,
+        };
+        if let Some(known) = seen.get(&id) {
+            return *known;
+        }
+        let model = self.model;
+        let before = self.operand(operand);
+        let instruction = &model.instrs[id as usize];
+        let parts: Vec<Operand> = match &instruction.kind {
+            InstrKind::Bin { a, b, .. } => vec![*a, *b],
+            InstrKind::Un { a, .. } => vec![*a],
+            InstrKind::Call { args, .. } => args.clone(),
+            _ => Vec::new(),
+        };
+        self.steps += 1;
+        let state = |o: &Operand| matches!(o, Operand::Slot(_));
+        let value = if parts.is_empty() || parts.iter().any(state) || before.whole {
+            before.value
+        } else {
+            let parts: Vec<Value> = parts
+                .iter()
+                .map(|o| self.within(o, input, range, seen))
+                .collect();
+            let fresh = match (&instruction.kind, &parts[..]) {
+                (InstrKind::Bin { op, .. }, [a, b]) if op.is_predicate() => {
+                    crate::value::compare(*op, *a, *b)
+                }
+                (InstrKind::Bin { op, .. }, [a, b]) => self.arithmetic.binary(*op, *a, *b),
+                (
+                    InstrKind::Un {
+                        op: Unop::Cast(NumType::F64),
+                        ..
+                    },
+                    [a],
+                ) => *a,
+                (
+                    InstrKind::Un {
+                        op: Unop::Cast(_), ..
+                    },
+                    _,
+                ) => before.value,
+                (InstrKind::Un { op, .. }, [a]) => self.arithmetic.unary(*op, *a),
+                (InstrKind::Call { builtin, .. }, all) => self.arithmetic.call(*builtin, all),
+                _ => before.value,
+            };
+            // Both are right, and the one from before may know more about how the value came about.
+            Value {
+                range: fresh.range.meet(&before.value.range),
+                ..fresh
+            }
+        };
+        seen.insert(id, value);
+        value
+    }
+
     /// What the machine has where the instruction gives `out`.
     fn rounded(&mut self, instruction: &Instr, out: &Dual) -> Rc<Rounded> {
-        if out.identity != 0
-            && let Some(known) = self.known.get(&out.identity)
+        let chosen = matches!(
+            instruction.kind,
+            InstrKind::Call {
+                builtin: Builtin::Select,
+                ..
+            }
+        );
+        // A choice has the identity of the side that the real numbers take. The machine may take the other.
+        let identity = if chosen { 0 } else { out.identity };
+        if identity != 0
+            && let Some(known) = self.known.get(&identity)
         {
             return known.clone();
         }
@@ -455,8 +658,8 @@ impl<'a> Machine<'a> {
             _ => Rounded::unknown(),
         };
         let made = Rc::new(made);
-        if out.identity != 0 && self.known.len() < MOST_ORIGINS {
-            self.known.insert(out.identity, made.clone());
+        if identity != 0 && self.known.len() < MOST_ORIGINS {
+            self.known.insert(identity, made.clone());
         }
         made
     }

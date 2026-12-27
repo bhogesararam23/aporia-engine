@@ -342,6 +342,16 @@ impl Pass<'_> {
                     self.series(at);
                     return;
                 }
+                Expr::If {
+                    condition,
+                    then,
+                    other,
+                    ..
+                } => {
+                    self.expr(condition);
+                    self.expr(then);
+                    at = other;
+                }
             }
         }
     }
@@ -381,6 +391,16 @@ impl Pass<'_> {
                     return;
                 }
                 Expr::Series { body, .. } => at = body,
+                Expr::If {
+                    condition,
+                    then,
+                    other,
+                    ..
+                } => {
+                    self.renumber(condition);
+                    self.renumber(then);
+                    at = other;
+                }
                 Expr::Lit { .. } | Expr::Ident { .. } => return,
             }
         }
@@ -487,6 +507,16 @@ impl Pass<'_> {
                     self.put_in(from, given);
                     self.put_in(to, given);
                     at = body;
+                }
+                Expr::If {
+                    condition,
+                    then,
+                    other,
+                    ..
+                } => {
+                    self.put_in(condition, given);
+                    self.put_in(then, given);
+                    at = other;
                 }
                 Expr::Lit { .. } | Expr::Quantity { .. } => return,
             }
@@ -690,6 +720,20 @@ fn first_unknown(e: &Expr, known: &HashSet<String>) -> Option<(String, Span)> {
                     || builtins::physical_constant(name).is_some();
                 return (!fine).then(|| (name.clone(), *span));
             }
+            Expr::If {
+                condition,
+                then,
+                other,
+                ..
+            } => {
+                let found = [condition, then]
+                    .into_iter()
+                    .find_map(|e| first_unknown(e, known));
+                if found.is_some() {
+                    return found;
+                }
+                at = other;
+            }
             Expr::Lit { .. } | Expr::Quantity { .. } => return None,
         }
     }
@@ -765,6 +809,16 @@ pub(crate) fn rename_in(e: &mut Expr, from: &str, to: &Expr) {
                     };
                 }
                 return;
+            }
+            Expr::If {
+                condition,
+                then,
+                other,
+                ..
+            } => {
+                rename_in(condition, from, to);
+                rename_in(then, from, to);
+                at = other;
             }
             Expr::Lit { .. } | Expr::Quantity { .. } => return,
         }

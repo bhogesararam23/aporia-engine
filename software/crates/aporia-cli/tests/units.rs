@@ -55,6 +55,7 @@ fn lean_gets_the_numbers_the_prover_had() {
     let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("units");
     std::fs::create_dir_all(&dir).unwrap();
     let lean = dir.join("braking.lean");
+    let _ = std::fs::remove_file(&lean);
     let (status, text) = aporia(
         "braking_lean",
         BRAKING,
@@ -70,4 +71,37 @@ fn lean_gets_the_numbers_the_prover_had() {
     ] {
         assert!(text.contains(part), "{part} is missing:\n{text}");
     }
+}
+
+/// Everything the language got at once, and the second program works it out again on its own.
+#[test]
+fn the_second_program_reads_the_new_language_by_itself() {
+    let body = " const g = 9.81 m/s^2\n fn distance(v : m/s, a : m/s^2) : m = v^2 / (2 * a)\n \
+        input v : km/h in [0, 60]\n input friction in [0.5, 0.9]\n \
+        let d = if v > 0.3 km/h then distance(v to m/s, friction * g) else 0 m\n \
+        let root = if v >= 7.3 then sqrt(v / (1 km/h) - 7.3) else 0\n \
+        let series = sum(k in 1..4 : friction^k / k)\n state left : m = 100\n \
+        loop k in 1..3 {\n advance left = left - k * 1 m\n }\n let rest = left\n \
+        require 0 <= d <= 0.03 km\n require root <= 8\n require series <= 1.75\n require 94 <= rest <= 94";
+    let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("units");
+    std::fs::create_dir_all(&dir).unwrap();
+    let certificate = dir.join("everything.json");
+    let _ = std::fs::remove_file(&certificate);
+    let args = [
+        "prove",
+        "--reading",
+        "real",
+        "--certificate",
+        certificate.to_str().unwrap(),
+    ];
+    let (status, text) = aporia("everything", body, &args);
+    assert_eq!(status, Some(0), "{text}");
+    let checker = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../checker/aporia_check.py");
+    let python = if cfg!(windows) { "python" } else { "python3" };
+    let Ok(ran) = Command::new(python).arg(checker).arg(&certificate).output() else {
+        eprintln!("skipped: there is no {python} here");
+        return;
+    };
+    let said = String::from_utf8_lossy(&ran.stdout) + String::from_utf8_lossy(&ran.stderr);
+    assert!(ran.status.success() && said.contains("accepted"), "{said}");
 }

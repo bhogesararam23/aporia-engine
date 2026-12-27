@@ -35,6 +35,20 @@ theorem tan_example (v : ℕ → ℝ) (w : Whole [] v) (h : Inside [side 0 1 1] 
     (Rule.lt (.tan (.var 0)) (.num 2 2 1 (by norm_num))).Holds v :=
   Rule.bySearch _ 7 h w (by decide +kernel)
 
+/-- `if 0 < x then x else -x` is at most 2 from -1 to 2: a box on which the condition is open needs both sides. -/
+theorem cases_example (v : ℕ → ℝ) (w : Whole [] v) (h : Inside [side (-1) 2 1] v) :
+    (if 0 < v 0 then v 0 else -v 0) ≤ 2 :=
+  ((Rule.le (.iflt (.num 0 0 1 (by norm_num)) (.var 0) (.var 0) (.neg (.var 0))) (.num 2 2 1 (by norm_num))).bySearch 0
+    h w (by decide +kernel)).2.2
+
+/-- The logarithm that is not taken does not have to exist. -/
+example : search ((Rule.lt (.ifle (.var 0) (.num 0 0 1 (by norm_num)) (.num 1 1 1 (by norm_num)) (.log (.var 0)))
+    (.num 2 2 1 (by norm_num))).decide 1) [] 0 [side (-2) (-1) 1] = true := by decide +kernel
+
+/-- And where it might be taken, it does. -/
+example : search ((Rule.lt (.ifle (.var 0) (.num 0 0 1 (by norm_num)) (.num 1 1 1 (by norm_num)) (.log (.var 0)))
+    (.num 2 2 1 (by norm_num))).decide 1) [] 4 [side (-1) 1 1] = false := by decide +kernel
+
 /-- The checker does not accept what is false: `1 < x` on [0, 2]. -/
 example : search ((Rule.lt (.num 1 1 1 (by norm_num)) (.var 0)).decide 1) [] 6 [side 0 2 1] = false := by decide +kernel
 

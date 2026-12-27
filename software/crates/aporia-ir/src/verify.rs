@@ -536,6 +536,16 @@ impl Ctx<'_> {
     }
 
     fn call(&self, id: Id, builtin: Builtin, args: &[Operand], report: &mut Report) {
+        if let (Builtin::Select, [condition, a, b]) = (builtin, args) {
+            if self.num(condition) != Some(crate::NumType::Bool) {
+                let message = "select chooses by a condition, which is true or false";
+                report.errors.push(VerError::at(id, message));
+            }
+            if self.dims_differ(a, b) || self.num(a) != self.num(b) {
+                let message = "the two sides of select are different kinds of quantity";
+                report.errors.push(VerError::at(id, message));
+            }
+        }
         if builtin == Builtin::Hypot && args.len() == 2 && self.dims_differ(&args[0], &args[1]) {
             let (da, db) = (self.dim(&args[0]).unwrap(), self.dim(&args[1]).unwrap());
             report.errors.push(VerError::at(

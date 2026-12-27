@@ -119,6 +119,15 @@ impl Written {
                     let inner = std::mem::replace(&mut **expr, real(0.0, *span));
                     *at = inner;
                 }
+                Expr::If {
+                    condition,
+                    then,
+                    other,
+                    ..
+                } => {
+                    self.each([condition, then]);
+                    at = other;
+                }
                 Expr::Lit { .. } | Expr::Ident { .. } | Expr::Series { .. } => return,
             }
         }

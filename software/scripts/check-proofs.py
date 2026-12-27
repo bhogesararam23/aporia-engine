@@ -22,9 +22,9 @@ BOXES = "2000"
 def models():
     yield from sorted((SOFTWARE / "domains").glob("*/*.ap"))
     for path in sorted((SOFTWARE / "benchmarks").glob("*/*/model.ap")):
-        # Two are there to be refused by the front end, and one takes a minute because of its two long loops.
+        # Three are there to be refused by the front end, and one takes a minute because of its two long loops.
         if path.parts[-4:-1] and "archives" not in path.parts and path.parent.name not in (
-                "unbounded_interval", "inverted", "euler_decay_2d"):
+                "unbounded_interval", "inverted", "unit_mistake", "euler_decay_2d"):
             yield path
 
 

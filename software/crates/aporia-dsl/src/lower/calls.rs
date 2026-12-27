@@ -51,6 +51,7 @@ impl Binder {
                     );
                     return None;
                 };
+                a[0] = self.as_a_real(a[0]);
                 let op = if func == "sqrt" {
                     Unop::Sqrt
                 } else {
@@ -65,6 +66,7 @@ impl Binder {
             "exp" | "ln" | "log2" | "log10" | "sin" | "cos" | "tan" | "asin" | "acos" | "atan"
             | "sinh" | "cosh" | "tanh" => {
                 self.require_pure_number(&a[0], func, span);
+                a[0] = self.as_a_real(a[0]);
                 let op = match func {
                     "exp" => Unop::Exp,
                     "ln" => Unop::Ln,

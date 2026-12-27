@@ -180,6 +180,17 @@ pub(super) fn name_of(e: &Expr) -> String {
         Expr::Quantity { value, unit, .. } => format!("{value} {}", name_of(unit)),
         Expr::Convert { expr, unit, .. } => format!("({} to {})", name_of(expr), name_of(unit)),
         Expr::Series { .. } => "sum".to_string(),
+        Expr::If {
+            condition,
+            then,
+            other,
+            ..
+        } => format!(
+            "(if {} then {} else {})",
+            summary(condition),
+            name_of(then),
+            name_of(other)
+        ),
         Expr::In { expr, .. } => name_of(expr),
         Expr::Inlined { name, .. } => format!("{name}(...)"),
     }

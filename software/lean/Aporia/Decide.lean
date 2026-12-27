@@ -160,6 +160,10 @@ inductive Ex where
   | sin (a : Ex)
   | cos (a : Ex)
   | tan (a : Ex)
+  /-- `if a ≤ b then x else y`. Only the side that is taken has to exist. -/
+  | ifle (a b x y : Ex)
+  /-- `if a < b then x else y` -/
+  | iflt (a b x y : Ex)
 
 namespace Ex
 
@@ -186,6 +190,8 @@ noncomputable def eval (v : ℕ → ℝ) : Ex → ℝ
   | sin a => Real.sin (a.eval v)
   | cos a => Real.cos (a.eval v)
   | tan a => Real.tan (a.eval v)
+  | ifle a b x y => if a.eval v ≤ b.eval v then x.eval v else y.eval v
+  | iflt a b x y => if a.eval v < b.eval v then x.eval v else y.eval v
 
 /-- Nothing in it is divided by 0, no root is taken of a negative number, and so on. -/
 def Exists (v : ℕ → ℝ) : Ex → Prop
@@ -199,6 +205,10 @@ def Exists (v : ℕ → ℝ) : Ex → Prop
   | sqrt a => a.Exists v ∧ 0 ≤ a.eval v
   | log a => a.Exists v ∧ 0 < a.eval v
   | tan a => a.Exists v ∧ Real.cos (a.eval v) ≠ 0
+  | ifle a b x y =>
+    a.Exists v ∧ b.Exists v ∧ (a.eval v ≤ b.eval v → x.Exists v) ∧ (¬ a.eval v ≤ b.eval v → y.Exists v)
+  | iflt a b x y =>
+    a.Exists v ∧ b.Exists v ∧ (a.eval v < b.eval v → x.Exists v) ∧ (¬ a.eval v < b.eval v → y.Exists v)
 
 /-- Bounds of the value when each input is in its interval. -/
 def bound (box : List Iv) : Ex → Option Iv
@@ -225,6 +235,18 @@ def bound (box : List Iv) : Ex → Option Iv
   | tan a => do
     let p ← (← a.bound box).cis
     (p.2.mul (← p.1.inv)).lit some
+  | ifle a b x y => do
+    let p ← a.bound box
+    let q ← b.bound box
+    if Iv.leb p.hi q.lo = true then x.bound box
+    else if q.hi < p.lo then y.bound box
+    else do ((← x.bound box).hull (← y.bound box)).lit some
+  | iflt a b x y => do
+    let p ← a.bound box
+    let q ← b.bound box
+    if p.hi < q.lo then x.bound box
+    else if Iv.leb q.hi p.lo = true then y.bound box
+    else do ((← x.bound box).hull (← y.bound box)).lit some
 
 end Ex
 
@@ -346,6 +368,72 @@ theorem Ex.bound_sound {box : List Iv} {v : ℕ → ℝ} (hv : Inside box v) (e 
     refine ⟨⟨(iha hp).1, m.1⟩, ?_⟩
     rw [Ex.eval, Real.tan_eq_sin_div_cos, div_eq_mul_inv]
     exact k.2.mul m.2
+  | ifle a b x y iha ihb ihx ihy =>
+    intro c h
+    simp only [Ex.bound, Iv.lit_eq, Option.bind_eq_bind, Option.bind_eq_some_iff] at h
+    obtain ⟨p, hp, q, hq, h⟩ := h
+    have ka := iha hp
+    have kb := ihb hq
+    have hs := one_pos
+    split at h
+    · rename_i h1
+      have t : a.eval v ≤ b.eval v := by
+        have k : (p.hi : ℝ) ≤ q.lo := by exact_mod_cast (Iv.leb_iff _ _).1 h1
+        exact le_of_mul_le_mul_right (ka.2.2.trans (k.trans kb.2.1)) hs
+      have kx := ihx h
+      refine ⟨⟨ka.1, kb.1, fun _ => kx.1, fun n => absurd t n⟩, ?_⟩
+      rw [Ex.eval, ite_eq_left t]
+      exact kx.2
+    · split at h
+      · rename_i h2
+        have n : ¬ a.eval v ≤ b.eval v := by
+          have k : (q.hi : ℝ) < p.lo := by exact_mod_cast h2
+          exact not_le.2 (lt_of_mul_lt_mul_right (kb.2.2.trans_lt (k.trans_le ka.2.1)) hs.le)
+        have ky := ihy h
+        refine ⟨⟨ka.1, kb.1, fun t => absurd t n, fun _ => ky.1⟩, ?_⟩
+        rw [Ex.eval, ite_eq_right n]
+        exact ky.2
+      · simp only [Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at h
+        obtain ⟨r, hr, s, hs', rfl⟩ := h
+        have kx := ihx hr
+        have ky := ihy hs'
+        refine ⟨⟨ka.1, kb.1, fun _ => kx.1, fun _ => ky.1⟩, ?_⟩
+        by_cases t : a.eval v ≤ b.eval v
+        · rw [Ex.eval, ite_eq_left t]; exact kx.2.hull_left
+        · rw [Ex.eval, ite_eq_right t]; exact ky.2.hull_right
+  | iflt a b x y iha ihb ihx ihy =>
+    intro c h
+    simp only [Ex.bound, Iv.lit_eq, Option.bind_eq_bind, Option.bind_eq_some_iff] at h
+    obtain ⟨p, hp, q, hq, h⟩ := h
+    have ka := iha hp
+    have kb := ihb hq
+    have hs := one_pos
+    split at h
+    · rename_i h1
+      have t : a.eval v < b.eval v := by
+        have k : (p.hi : ℝ) < q.lo := by exact_mod_cast h1
+        exact lt_of_mul_lt_mul_right (ka.2.2.trans_lt (k.trans_le kb.2.1)) hs.le
+      have kx := ihx h
+      refine ⟨⟨ka.1, kb.1, fun _ => kx.1, fun n => absurd t n⟩, ?_⟩
+      rw [Ex.eval, ite_eq_left t]
+      exact kx.2
+    · split at h
+      · rename_i h2
+        have n : ¬ a.eval v < b.eval v := by
+          have k : (q.hi : ℝ) ≤ p.lo := by exact_mod_cast (Iv.leb_iff _ _).1 h2
+          exact not_lt.2 (le_of_mul_le_mul_right (kb.2.2.trans (k.trans ka.2.1)) hs)
+        have ky := ihy h
+        refine ⟨⟨ka.1, kb.1, fun t => absurd t n, fun _ => ky.1⟩, ?_⟩
+        rw [Ex.eval, ite_eq_right n]
+        exact ky.2
+      · simp only [Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at h
+        obtain ⟨r, hr, s, hs', rfl⟩ := h
+        have kx := ihx hr
+        have ky := ihy hs'
+        refine ⟨⟨ka.1, kb.1, fun _ => kx.1, fun _ => ky.1⟩, ?_⟩
+        by_cases t : a.eval v < b.eval v
+        · rw [Ex.eval, ite_eq_left t]; exact kx.2.hull_left
+        · rw [Ex.eval, ite_eq_right t]; exact ky.2.hull_right
 
 /-! ### Rules -/
 

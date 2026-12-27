@@ -7,7 +7,7 @@
 
 use crate::ops;
 use crate::value::{ExecConfig, Flags, Value};
-use aporia_ir::{BlockId, Id, Instr, InstrKind, Lit, Model, NumType, Operand};
+use aporia_ir::{BlockId, Guard, Id, Instr, InstrKind, Lit, Model, NumType, Operand};
 
 /// What one execution produced.
 #[derive(Clone, Debug, PartialEq)]
@@ -47,6 +47,7 @@ pub fn run(model: &Model, x: &[f64], cfg: ExecConfig) -> Outcome {
         steps: 0,
         traces: model.traces.iter().map(|_| Vec::new()).collect(),
         aborted: false,
+        guards: model.guards(),
     }
     .execute()
 }
@@ -61,6 +62,8 @@ struct Machine<'a> {
     steps: u64,
     traces: Vec<Vec<f64>>,
     aborted: bool,
+    /// See [`Model::guards`].
+    guards: Vec<Option<Guard>>,
 }
 
 impl<'a> Machine<'a> {
@@ -127,7 +130,36 @@ impl<'a> Machine<'a> {
         }
     }
 
+    /// Carry out an instruction. What goes wrong in a side of `if` that is not taken did not go wrong.
     fn instr(&mut self, id: Id) -> Value {
+        if self.guards.is_empty() || self.counts(id) {
+            return self.instruction(id);
+        }
+        let before = self.flags;
+        let value = self.instruction(id);
+        let budget = self.flags.step_budget;
+        self.flags = before;
+        self.flags.step_budget |= budget;
+        value
+    }
+
+    /// Is the instruction used for these inputs?
+    fn counts(&mut self, mut id: Id) -> bool {
+        let model: &'a Model = self.model;
+        while let Some(guard) = self.guards[id as usize] {
+            let InstrKind::Call { args, .. } = &model.instrs[guard.choice as usize].kind else {
+                return true;
+            };
+            // The condition comes before both sides, so it is known by now.
+            if (self.operand(&args[0]).as_f64() != 0.0) != guard.when {
+                return false;
+            }
+            id = guard.choice;
+        }
+        true
+    }
+
+    fn instruction(&mut self, id: Id) -> Value {
         if self.aborted && id < self.env.len() as Id {
             return self.env[id as usize];
         }

@@ -40,7 +40,7 @@ def slope (i : ℕ) (box : List Iv) : Ex → Option Ex
     if 0 < s.lo then a.slope i box
     else if s.hi < 0 then return .neg (← a.slope i box)
     else none
-  | rem _ _ | rpow _ _ | round _ | min _ _ | max _ _ => none
+  | rem _ _ | rpow _ _ | round _ | min _ _ | max _ _ | ifle _ _ _ _ | iflt _ _ _ _ => none
 
 theorem slope_sound {i : ℕ} {v : ℕ → ℝ} {box : List Iv} (e : Ex) :
     ∀ {d : Ex} {t : ℝ}, Inside box (with' v i t) → e.slope i box = some d → d.Exists (with' v i t) →
@@ -154,6 +154,8 @@ theorem slope_sound {i : ℕ} {v : ℕ → ℝ} {box : List Iv} (e : Ex) :
   | round a _ => intro d t _ h _; cases h
   | min a b _ _ => intro d t _ h _; cases h
   | max a b _ _ => intro d t _ h _; cases h
+  | ifle a b x y _ _ _ _ => intro d t _ h _; cases h
+  | iflt a b x y _ _ _ _ => intro d t _ h _; cases h
 
 end Ex
 

@@ -87,6 +87,13 @@ pub enum Expr {
         args: Vec<Expr>,
         span: Span,
     },
+    /// `if c then a else b`
+    If {
+        condition: Box<Expr>,
+        then: Box<Expr>,
+        other: Box<Expr>,
+        span: Span,
+    },
     /// `9.81 m/s^2`: a number written with its unit.
     ///
     /// `id` is different for each of them in a model, also where the same text is used twice.
@@ -153,13 +160,19 @@ impl Drop for Expr {
                     into.push(std::mem::replace(&mut **unit, leaf(*span)));
                 }
                 Expr::Series {
-                    from,
-                    to,
-                    body,
+                    from: a,
+                    to: b,
+                    body: c,
                     span,
                     ..
+                }
+                | Expr::If {
+                    condition: a,
+                    then: b,
+                    other: c,
+                    span,
                 } => {
-                    for e in [from, to, body] {
+                    for e in [a, b, c] {
                         into.push(std::mem::replace(&mut **e, leaf(*span)));
                     }
                 }
@@ -194,6 +207,7 @@ impl Expr {
             | Self::Quantity { span, .. }
             | Self::Convert { span, .. }
             | Self::Series { span, .. }
+            | Self::If { span, .. }
             | Self::In { span, .. }
             | Self::Inlined { span, .. }
             | Self::Call { span, .. } => *span,
@@ -220,7 +234,7 @@ impl Expr {
                     pending.push(lhs);
                     pending.push(rhs);
                 }
-                Self::Compare { .. } | Self::Series { .. } => return false,
+                Self::Compare { .. } | Self::Series { .. } | Self::If { .. } => return false,
                 Self::Call { func, args, .. } => {
                     if !crate::builtins::is_constant_callable(func) {
                         return false;

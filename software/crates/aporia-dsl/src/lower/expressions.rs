@@ -6,7 +6,7 @@ use super::{Binder, Bound};
 use crate::ast::{BinOp, CmpSyntax, Expr, LitValue, UnOp};
 use crate::span::{Label, Span};
 use crate::units::Unit;
-use aporia_ir::{Binop, InstrKind, Lit, NumType, Operand, Ty, Unop};
+use aporia_ir::{Binop, Builtin, InstrKind, Lit, NumType, Operand, Ty, Unop};
 
 impl Binder {
     pub(super) fn expr(&mut self, e: &Expr) -> Option<Bound> {
@@ -98,23 +98,76 @@ impl Binder {
             } => self.call(func, args, *span),
             Expr::Quantity {
                 id, value, unit, ..
-            } => {
-                let own = self.unit_of_a_number(unit)?;
-                let quantity = Known {
-                    value: *value,
-                    whole: false,
-                    unit: Some(own),
-                };
-                // Where a unit is declared, the number is worked out in it here and now.
-                let unit = expected.filter(|u| u.dim == own.dim).unwrap_or(own);
-                self.written.numbers.insert(*id, quantity.number_in(&unit));
-                Some(quantity.bound(unit))
-            }
+            } => self.quantity(*id, *value, unit, expected),
             Expr::Convert { .. } => self.conversion(e),
+            Expr::If {
+                condition,
+                then,
+                other,
+                span,
+            } => self.cases([condition, then, other], *span, expected),
             Expr::In { .. } | Expr::Inlined { .. } | Expr::Series { .. } => {
                 self.put_in_place(e, expected)
             }
         }
+    }
+
+    /// `5 km`. Where a unit is declared, the number is worked out in it here and now.
+    fn quantity(
+        &mut self,
+        id: u32,
+        value: f64,
+        unit: &Expr,
+        expected: Option<Unit>,
+    ) -> Option<Bound> {
+        let own = self.unit_of_a_number(unit)?;
+        let known = Known {
+            value,
+            whole: false,
+            unit: Some(own),
+        };
+        let unit = expected.filter(|u| u.dim == own.dim).unwrap_or(own);
+        self.written.numbers.insert(id, known.number_in(&unit));
+        Some(known.bound(unit))
+    }
+
+    /// `if condition then a else b`
+    fn cases(&mut self, parts: [&Expr; 3], span: Span, expected: Option<Unit>) -> Option<Bound> {
+        let [condition, then, other] = parts;
+        let truth = self.expr(condition)?;
+        if truth.num != NumType::Bool {
+            self.error("`if` needs a condition, such as `x > 0`", condition.span());
+            return None;
+        }
+        let mut a = self.expr_in(then, expected)?;
+        let mut b = self.expr_in(other, expected)?;
+        if (a.num == NumType::Bool) != (b.num == NumType::Bool) {
+            self.error("one side is true or false, and the other a number", span);
+            return None;
+        }
+        self.adopt_units(then, &mut a, other, &mut b);
+        self.compare_units(a.unit, b.unit, span, "the two cases");
+        if a.unit.dim != b.unit.dim {
+            return None;
+        }
+        let (x, y, num) = if a.num == b.num {
+            (a.value, b.value, a.num)
+        } else {
+            let (x, y, num) = self.widen(BinOp::Mul, a, b, span);
+            (x?, y?, num)
+        };
+        let mut unit = a.unit;
+        unit.integral &= b.unit.integral;
+        let args = vec![truth.value, x, y];
+        let kind = InstrKind::Call {
+            builtin: Builtin::Select,
+            args,
+        };
+        Some(Bound {
+            value: self.emit(Ty { num, dim: unit.dim }, kind),
+            num,
+            unit,
+        })
     }
 
     /// What [`crate::expand`] put in the place of a call.
@@ -353,6 +406,25 @@ impl Binder {
         ))
     }
 
+    /// The same number, held as a real one. A whole number in the text is simply written that way.
+    pub(super) fn as_a_real(&mut self, b: Bound) -> Bound {
+        if b.num != NumType::I64 {
+            return b;
+        }
+        let value = match b.value {
+            Operand::Lit(Lit::I64(v)) => Operand::Lit(Lit::F64(v as f64)),
+            a => {
+                let op = Unop::Cast(NumType::F64);
+                self.emit(Ty::float(b.unit.dim), InstrKind::Un { op, a })
+            }
+        };
+        Bound {
+            value,
+            num: NumType::F64,
+            ..b
+        }
+    }
+
     pub(super) fn compare(
         &mut self,
         cmp: CmpSyntax,
@@ -369,6 +441,10 @@ impl Binder {
         {
             self.error("ordering a boolean is meaningless", span);
             return None;
+        }
+        if l.num != r.num && l.num != NumType::Bool && r.num != NumType::Bool {
+            l = self.as_a_real(l);
+            r = self.as_a_real(r);
         }
         if cmp == CmpSyntax::Approx {
             // `a ~ b` becomes `abs(a-b) <= tol*max(abs(b),1)` in the IR, which is what the runtime

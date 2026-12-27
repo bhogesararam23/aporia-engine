@@ -576,6 +576,64 @@ impl Parser<'_> {
         })
     }
 
+    /// Can the token `ahead` places further on be the first one of a formula? Behind a name it cannot, so
+    /// `if` is still a name in a model that has a quantity called that.
+    fn begins_an_expression(&self, ahead: usize) -> bool {
+        matches!(
+            self.look(ahead).kind,
+            TokenKind::Ident(_)
+                | TokenKind::Number { .. }
+                | TokenKind::Keyword(Keyword::Not | Keyword::True | Keyword::False)
+                | TokenKind::Punct(Punct::LParen | Punct::Minus)
+        )
+    }
+
+    /// `if c then a else b`, with the `if` read already.
+    fn cases(&mut self, start: Span) -> Parsed<Expr> {
+        let saved = self.depth;
+        self.descend()?;
+        let condition = self.or_expr()?;
+        self.word("then", "`if x > 0 then a else b`")?;
+        let then = self.or_expr()?;
+        // The other side may stand on a line of its own.
+        let here = self.i;
+        self.eat_newlines();
+        if !self.at_word("else") {
+            self.i = here;
+        }
+        self.word("else", "a formula has a value in every case")?;
+        self.eat_newlines();
+        let other = self.or_expr()?;
+        self.depth = saved;
+        let span = start.merge(other.span());
+        Ok(Expr::If {
+            condition: Box::new(condition),
+            then: Box::new(then),
+            other: Box::new(other),
+            span,
+        })
+    }
+
+    fn word(&mut self, word: &str, help: &str) -> Parsed<()> {
+        if self.at_word(word) {
+            self.bump();
+            self.eat_newlines_after(word);
+            return Ok(());
+        }
+        let bail = self.unexpected(&format!("`{word}`"));
+        if let Some(last) = self.errors.last_mut() {
+            last.help = Some(help.to_string());
+        }
+        Err(bail)
+    }
+
+    /// Behind `then` the formula may begin on the next line.
+    fn eat_newlines_after(&mut self, word: &str) {
+        if word == "then" {
+            self.eat_newlines();
+        }
+    }
+
     /// `1..n`, both ends included.
     fn whole_range(&mut self) -> Parsed<(Expr, Expr)> {
         let from = self.add_expr()?;
@@ -973,7 +1031,7 @@ impl Parser<'_> {
         let TokenKind::Ident(name) = self.peek_kind().clone() else {
             return Ok(None);
         };
-        if ["to", "within", "steps", "has"].contains(&name.as_str()) {
+        if ["to", "within", "steps", "has", "then", "else"].contains(&name.as_str()) {
             return Ok(None);
         }
         if !units::is_known(&name) {
@@ -1286,6 +1344,10 @@ impl Parser<'_> {
                 let inner = self.expr()?;
                 self.expect_punct(Punct::RParen)?;
                 Ok(inner)
+            }
+            TokenKind::Ident(name) if name == "if" && self.begins_an_expression(1) => {
+                self.bump();
+                self.cases(span)
             }
             TokenKind::Ident(name) => {
                 self.bump();

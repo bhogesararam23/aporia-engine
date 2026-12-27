@@ -44,7 +44,7 @@ class Nowhere(Unknown):
 TOKEN = re.compile(
     r"""(?P<space>[ \t\r]+)|(?P<comment>(?:\#|//)[^\n]*)|(?P<text>"(?:\\.|[^"\\])*")
       |(?P<number>(?:\d[\d_]*(?:\.\d[\d_]*)?|\.\d[\d_]*)(?:[eE][+-]?\d+)?)|(?P<name>[A-Za-z_]\w*)
-      |(?P<sign><=|>=|==|!=|[-+*/^%(){}\[\],:;=<>~'])|(?P<line>\n)|(?P<other>.)""",
+      |(?P<sign><=|>=|==|!=|\*\*|\.\.|[-+*/^%(){}\[\],:;=<>~'])|(?P<line>\n)|(?P<other>.)""",
     re.X,
 )
 
@@ -64,11 +64,104 @@ NATURE = {
 }
 
 
+# The units a model may use: the powers of metre, kilogram, second, ampere, kelvin, mole and candela, and the
+# scale as a quotient of two numbers.
+BASE = {"m": 0, "metre": 0, "meter": 0, "kg": 1, "kilogram": 1, "s": 2, "second": 2, "sec": 2, "A": 3, "ampere": 3,
+        "amp": 3, "K": 4, "kelvin": 4, "mol": 5, "mole": 5, "cd": 6, "candela": 6}
+DERIVED = """
+1 rad radian sr steradian count | 1/s Hz hertz Bq becquerel | kg*m/s^2 N newton | kg/m/s^2 Pa pascal
+kg*m^2/s^2 J joule | kg*m^2/s^3 W watt | A*s C coulomb | W/A V volt | C/V F farad | V/A Ohm ohm | A/V S siemens
+V*s Wb weber | V*s/m^2 T tesla | V*s/A H henry | cd lm lumen | cd/m^2 lx lux | m^2/s^2 Gy gray Sv sievert | mol/s kat katal
+"""
+MULTIPLES = """
+m km 1e3 cm 1e-2 mm 1e-3 um 1e-6 nm 1e-9 au 149597870700 | kg g 1e-3 gram 1e-3 mg 1e-6 ug 1e-9 t 1e3
+s ms 1e-3 us 1e-6 ns 1e-9 min 60 h 3600 hr 3600 hour 3600 day 86400 | m^3 L 1e-3 litre 1e-3 mL 1e-6
+Hz kHz 1e3 MHz 1e6 GHz 1e9 | N kN 1e3 MN 1e6 | Pa hPa 1e2 kPa 1e3 MPa 1e6 GPa 1e9 bar 1e5
+J kJ 1e3 MJ 1e6 GJ 1e9 kWh 3600000 eV 1.602176634e-19 keV 1.602176634e-16 MeV 1.602176634e-13 GeV 1.602176634e-10
+W mW 1e-3 kW 1e3 MW 1e6 GW 1e9 | V mV 1e-3 kV 1e3 | A mA 1e-3 uA 1e-6 kA 1e3 | Ohm kOhm 1e3 MOhm 1e6
+F uF 1e-6 nF 1e-9 pF 1e-12 | T mT 1e-3 | mol mmol 1e-3 kmol 1e3 | 1 percent 1e-2 deg 0.017453292519943295
+"""
+PLAIN = ((0,) * 7, 1.0, 1.0)
+
+
+def u_times(a, b, sign=1):
+    """The product of two units, or with -1 their quotient."""
+    up, down = (b[1], b[2]) if sign > 0 else (b[2], b[1])
+    return tuple(x + sign * y for x, y in zip(a[0], b[0])), a[1] * up, a[2] * down
+
+
+def u_power(a, n):
+    out = PLAIN
+    for _ in range(abs(n)):
+        out = u_times(out, a, 1 if n > 0 else -1)
+    return out
+
+
+def u_root(a, n):
+    if any(p % n for p in a[0]):
+        raise ValueError("the root of a unit that has none")
+    of = math.sqrt if n == 2 else lambda v: round(v ** (1 / 3), 12) if v >= 1 else v ** (1 / 3)
+    return tuple(p // n for p in a[0]), of(a[1]), of(a[2])
+
+
+def u_scale(a):
+    return a[1] / a[2]
+
+
+def u_factors(a, b):
+    """What a number counted in `a` is multiplied by, and then divided by, to be counted in `b`."""
+    if a[0] != b[0]:
+        raise ValueError("two different kinds of quantity")
+    if abs(u_scale(a) - u_scale(b)) <= 1e-12 * max(u_scale(a), u_scale(b)):
+        return 1.0, 1.0
+    up, down = a[1] * b[2], a[2] * b[1]
+    if up.is_integer() and down.is_integer() and max(up, down) < 9e15:
+        common = math.gcd(int(up), int(down))
+        return up / common, down / common
+    return up, down
+
+
+def u_table():
+    out = {n: (tuple(int(i == k) for i in range(7)), 1.0, 1.0) for n, k in BASE.items()}
+
+    def read(text):
+        unit, sign = PLAIN, 1
+        for part in re.split(r"([*/])", text):
+            if part in "*/":
+                sign = 1 if part == "*" else -1
+            elif part != "1":
+                name, _, power = part.partition("^")
+                unit = u_times(unit, u_power(out[name], int(power or 1)), sign)
+        return unit
+
+    for row in re.split(r"[|\n]", DERIVED):
+        words = row.split()
+        for name in words[1:]:
+            out[name] = read(words[0])
+    for row in re.split(r"[|\n]", MULTIPLES):
+        words = row.split()
+        for name, factor in zip(words[1::2], words[2::2]):
+            base, factor = read(words[0]), float(factor)
+            inverse = float(round(1 / factor))
+            ratio = (1.0, inverse) if factor < 1 and inverse < 1e15 and 1 / inverse == factor else (factor, 1.0)
+            out[name] = (base[0], *ratio)
+    return out
+
+
+UNITS = u_table()
+NATURE_UNITS = {
+    "caesium_frequency": "1/s", "speed_of_light": "m/s", "planck_constant": "J*s", "elementary_charge": "C",
+    "boltzmann_constant": "J/K", "avogadro_constant": "1/mol", "luminous_efficacy": "lm/W",
+    "reduced_planck_constant": "J*s", "molar_gas_constant": "J/mol/K", "faraday_constant": "C/mol",
+    "stefan_boltzmann_constant": "W/m^2/K^4",
+}
+
+
 class Reader:
     """Recursive descent over the tokens. An expression is a tuple whose first entry says what it is."""
 
     def __init__(self, text):
-        self.tokens = []
+        self.tokens, self.places = [], []
         depth = 0
         for m in TOKEN.finditer(text):
             kind, word = m.lastgroup, m.group()
@@ -77,8 +170,10 @@ class Reader:
             if kind in ("space", "comment") or (kind == "line" and depth):
                 continue
             depth += (word in ("(", "[")) - (word in (")", "]")) if kind == "sign" else 0
-            self.tokens.append((kind, word))
+            self.tokens.append((kind, word if word != "**" else "^"))
+            self.places.append(m.span())
         self.tokens.append(("end", ""))
+        self.places.append((len(text),) * 2)
         self.at = 0
 
     def word(self):
@@ -110,11 +205,12 @@ class Reader:
         return self.take()
 
     def unit(self):
-        """A unit has no part in the numbers. That it fits is not checked here."""
-        if self.eat(":"):
-            self.expression()
-            return True
-        return False
+        return self.expression() if self.eat(":") else None
+
+    def close(self, ahead=0):
+        """Does a token follow the one before it without a space?"""
+        at = self.at + ahead
+        return at + 1 < len(self.places) and self.places[at - 1][1] == self.places[at][0]
 
     def note(self):
         if self.kind() == "text":
@@ -123,13 +219,13 @@ class Reader:
     def model(self):
         self.lines()
         self.take("model")
-        out = {"name": self.name(), "inputs": [], "states": [], "body": []}
+        name = self.name()
         self.note()
         self.take("{")
-        out["body"] = self.block(out)
-        return out
+        return Meaning(name, self.block()).model
 
-    def block(self, model):
+    def block(self):
+        """The lines as they are written. What they mean is worked out by `Meaning`."""
         body = []
         while True:
             self.lines()
@@ -137,39 +233,48 @@ class Reader:
                 return body
             word = self.name()
             if word == "input":
-                name = self.name()
-                unit = self.at
-                whole = self.unit() and [w for _, w in self.tokens[unit + 1 : self.at]] == ["count"]
+                name, unit = self.name(), self.unit()
                 self.take("in")
-                if self.eat("["):
-                    lo = self.expression()
-                    self.take(",")
-                    hi = self.expression()
-                    self.take("]")
-                    model["inputs"].append((name, whole, (constant(lo), constant(hi)), None))
-                else:
+                ends = self.eat("[")
+                if not ends:
                     self.take("{")
-                    choices = [constant(self.expression())]
-                    while self.eat(","):
-                        choices.append(constant(self.expression()))
-                    self.take("}")
-                    model["inputs"].append((name, whole, None, choices))
+                values = [self.expression()]
+                while self.eat(","):
+                    values.append(self.expression())
+                self.take("]" if ends else "}")
+                body.append((word, name, unit, values, ends))
                 self.note()
-            elif word in ("state", "let"):
-                name = self.name()
-                self.unit()
+            elif word in ("state", "let", "const"):
+                name, unit = self.name(), self.unit()
                 self.take("=")
                 value = self.expression()
-                self.unit()
-                (model["states"] if word == "state" else body).append((word, name, value))
+                body.append((word, name, unit or self.unit(), value))
+            elif word == "fn":
+                name, given = self.name(), []
+                self.take("(")
+                while not self.eat(")"):
+                    if given:
+                        self.take(",")
+                    given.append((self.name(), self.unit()))
+                unit = self.unit()
+                self.take("=")
+                value = self.expression()
+                body.append((word, name, given, unit or self.unit(), value))
             elif word == "advance":
                 name = self.name()
                 self.take("=")
                 body.append((word, name, self.expression()))
             elif word == "loop":
-                trip = self.expression()
+                index = None
+                if self.kind() == "name" and self.tokens[self.at + 1] == ("name", "in"):
+                    index = self.take()
+                    self.take("in")
+                    first, trip = self.range()
+                    index = (index, first)
+                else:
+                    trip = self.expression()
                 self.take("{")
-                body.append((word, trip, self.block(model)))
+                body.append((word, trip, self.block(), index))
             elif word == "require":
                 body.extend(self.require())
             elif word == "solve":
@@ -187,6 +292,11 @@ class Reader:
             else:
                 raise ValueError(f"`{word}` is not followed here")
 
+    def range(self):
+        first = self.sum()
+        self.take("..")
+        return first, self.sum()
+
     def rates(self):
         out = []
         while True:
@@ -195,11 +305,10 @@ class Reader:
                 return out
             word = self.name()
             if word == "let" and self.word() != "'":
-                name = self.name()
-                self.unit()
+                name, unit = self.name(), self.unit()
                 self.take("=")
-                out.append(("let", name, self.expression()))
-                self.unit()
+                value = self.expression()
+                out.append(("let", name, value, unit or self.unit()))
             else:
                 self.take("'")
                 self.take("=")
@@ -210,34 +319,33 @@ class Reader:
         out = []
         if self.eat("in"):
             self.take("[")
-            lo = constant(self.expression())
+            lo = self.expression()
             self.take(",")
-            hi = constant(self.expression())
+            hi = self.expression()
             self.take("]")
-            out = [("require", ">=", value, ("number", lo), 0.0), ("require", "<=", value, ("number", hi), 0.0)]
+            out = [("require", ">=", value, ("end", lo), None), ("require", "<=", value, ("end", hi), None)]
         else:
-            tolerance = constant(self.expression()) if self.eat("within") else None
+            tolerance = self.expression() if self.eat("within") else None
             parts = [value]
             while parts[0][0] == "and":
                 parts[0:1] = parts[0][1:]
             for part in parts:
                 if part[0] == "call" and part[1] == "finite":
-                    out.append(("require", "finite", part[2][0], None, 0.0))
+                    out.append(("require", "finite", part[2][0], None, None))
                 elif part[0] == "compare":
-                    out.append(("require", part[1], part[2], part[3], 1e-9 if tolerance in (None, 0.0) else tolerance))
+                    out.append(("require", part[1], part[2], part[3], tolerance or ("number", 0.0)))
                 else:
                     raise ValueError("a rule is a comparison or finite(...)")
         self.note()
         return out
 
     def solve(self):
-        name = self.name()
-        self.unit()
+        name, unit = self.name(), self.unit()
         self.take("in")
         self.take("[")
-        lo = constant(self.expression())
+        lo = self.expression()
         self.take(",")
-        hi = constant(self.expression())
+        hi = self.expression()
         self.take("]")
         self.take(":")
         left = self.expression()
@@ -248,9 +356,15 @@ class Reader:
             count = int(self.take())
             self.take("solution", "solutions")
         self.note()
-        return ("solve", name, (lo, hi), ("-", left, right), count)
+        return ("solve", name, unit, (lo, hi), left, right, count)
 
     def expression(self):
+        out = self.either()
+        if self.kind() == "name" and self.eat("to"):
+            out = ("to", out, self.product())
+        return out
+
+    def either(self):
         out = self.conjunction()
         while self.eat("or"):
             out = ("or", out, self.conjunction())
@@ -263,10 +377,15 @@ class Reader:
         return out
 
     def comparison(self):
-        out = self.sum()
-        if self.word() in ("<", "<=", ">", ">=", "==", "!=", "~") and self.kind() == "sign":
-            out = ("compare", self.take(), out, self.sum())
-        return out
+        """a < b <= c is a < b and b <= c, when both go the same way."""
+        left, out = self.sum(), None
+        while self.word() in ("<", "<=", ">", ">=", "==", "!=", "~") and self.kind() == "sign":
+            sign, right = self.take(), self.sum()
+            link = ("compare", sign, left, right)
+            if out is not None and (sign[0] != way or sign in ("!=", "~")):
+                raise ValueError("two comparisons that do not go the same way")
+            out, left, way = link if out is None else ("and", out, link), right, sign[0]
+        return left if out is None else out
 
     def sum(self):
         out = self.product()
@@ -282,7 +401,8 @@ class Reader:
 
     def signed(self):
         if self.kind() == "sign" and self.eat("-"):
-            return ("minus", self.signed())
+            inner = self.signed()
+            return ("quantity", -inner[1], inner[2]) if inner[0] == "quantity" else ("minus", inner)
         base = self.atom()
         if self.kind() == "sign" and self.eat("^"):
             return ("^", base, self.signed())
@@ -290,12 +410,33 @@ class Reader:
 
     def atom(self):
         if self.kind() == "number":
-            return ("number", float(self.take().replace("_", "")))
+            text = self.take().replace("_", "")
+            if self.kind() == "name" and self.word() in UNITS:
+                return ("quantity", float(text), self.written_unit())
+            return ("number", float(text))
         if self.eat("("):
             out = self.expression()
             self.take(")")
             return out
         name = self.name()
+        if name == "if" and (self.kind() in ("name", "number") or self.word() in ("(", "-")):
+            condition = self.either()
+            self.take("then")
+            self.lines()
+            then = self.either()
+            self.lines()
+            self.take("else")
+            self.lines()
+            return ("if", condition, then, self.either())
+        if name in ("sum", "product") and self.word() == "(" and self.tokens[self.at + 2] == ("name", "in"):
+            self.take("(")
+            index = self.name()
+            self.take("in")
+            first, last = self.range()
+            self.take(":")
+            body = self.expression()
+            self.take(")")
+            return (name, index, first, last, body)
         if self.eat("("):
             arguments = [self.expression()]
             while self.eat(","):
@@ -303,6 +444,362 @@ class Reader:
             self.take(")")
             return ("call", name, arguments)
         return ("name", name)
+
+
+    def written_unit(self):
+        """The unit behind a number: `m/s^2`, `J/(mol*K)`. It has no space in it."""
+        out = self.unit_power()
+        while self.word() in ("*", "/") and self.close():
+            name, bracket = self.tokens[self.at + 1], self.tokens[self.at + 1][1] == "("
+            if (self.tokens[self.at + 2] if bracket else name)[1] not in UNITS or not self.close(1):
+                break
+            sign = self.take()
+            if self.eat("("):
+                right = self.product()
+                self.take(")")
+            else:
+                right = self.unit_power()
+            out = (sign, out, right)
+        return out
+
+    def unit_power(self):
+        out = ("name", self.name())
+        if self.word() == "^" and self.close():
+            self.take()
+            out = ("^", out, self.signed())
+        return out
+
+
+def replaced(e, given):
+    """The expression with other ones in the place of names."""
+    kind = e[0]
+    if kind == "name":
+        return given.get(e[1], e)
+    if kind in ("number", "quantity"):
+        return e
+    if kind == "call":
+        return ("call", e[1], [replaced(x, given) for x in e[2]])
+    if kind == "compare":
+        return ("compare", e[1], replaced(e[2], given), replaced(e[3], given))
+    if kind in ("sum", "product"):
+        inside = {n: x for n, x in given.items() if n != e[1]}
+        # A name in what is put in must not be taken for the one that counts here.
+        index, body = e[1], e[4]
+        while any(index in names_of(x) for x in inside.values()):
+            body, index = replaced(body, {index: ("name", index + "'")}), index + "'"
+        return (kind, index, replaced(e[2], given), replaced(e[3], given), replaced(body, inside))
+    if kind in ("to", "in"):
+        return (kind, replaced(e[1], given), *e[2:])
+    return (kind, *(replaced(x, given) for x in e[1:]))
+
+
+def names_of(e):
+    if e[0] == "name":
+        return {e[1]}
+    parts = e[2] if e[0] == "call" else e[1:]
+    return set().union(*(names_of(x) for x in parts if isinstance(x, tuple)), set())
+
+
+class Meaning:
+    """What the lines of a model say, with constants, functions, sums, units and the numbers of steps written out.
+
+    It is worked out here once more and not taken from the certificate, so a mistake in APORIA's own reading of a
+    unit or a function would be seen.
+    """
+
+    def __init__(self, name, lines):
+        self.constants, self.functions, self.units, self.renamed = {}, {}, {}, {}
+        self.taken = set(self.declared(lines))
+        self.model = {"name": name, "inputs": [], "states": [], "body": []}
+        rest = []
+        for line in lines:
+            # An input or a state may be used by a line above it, a constant may not.
+            word = line[0]
+            if word == "const":
+                value = self.short(line[3])
+                self.constants[line[1]] = value if line[2] is None else self.with_unit(value, line[2])
+            elif word == "fn":
+                self.functions[line[1]] = line[2:]
+            elif word == "input":
+                self.input(line)
+            elif word == "state":
+                self.state(line[1], line[2], self.short(line[3]))
+            else:
+                rest.append((line, dict(self.constants), dict(self.functions)))
+        for line, constants, functions in rest:
+            self.constants, self.functions = constants, functions
+            self.model["body"].extend(self.line(line, False))
+
+    def declared(self, lines):
+        for line in lines:
+            if line[0] in ("input", "state", "let"):
+                yield line[1]
+            elif line[0] == "loop":
+                yield from self.declared(line[2])
+
+    # The lines
+
+    def input(self, line):
+        _, name, unit, values, ends = line
+        own = self.unit(unit) if unit else PLAIN
+        whole = unit == ("name", "count")
+        values = [self.known(self.short(v), own) for v in values]
+        self.units[name] = own
+        row = (name, whole, tuple(values), None) if ends else (name, whole, None, values)
+        self.model["inputs"].append(row)
+
+    def state(self, name, unit, value):
+        value, own = self.typed(value, self.unit(unit) if unit else None)
+        self.units[name] = self.unit(unit) if unit else own
+        self.model["states"].append(("state", name, value))
+
+    def line(self, line, inside):
+        word = line[0]
+        if word == "let":
+            _, name, unit, value = line
+            value, own = self.typed(self.short(value), self.unit(unit) if unit else None)
+            self.units[name] = own
+            return [(word, name, value)]
+        if word == "advance":
+            return [(word, line[1], self.typed(self.short(line[2]), self.units.get(line[1]))[0])]
+        if word == "loop":
+            return self.loop(line, inside)
+        if word == "require":
+            return [self.rule(line)]
+        if word == "solve":
+            _, name, unit, ends, left, right, count = line
+            own = self.unit(unit) if unit else PLAIN
+            before = self.units.get(name)
+            self.units[name] = own
+            left, right, _ = self.pair(self.short(left), self.short(right), None)
+            self.units[name] = before
+            return [(word, name, tuple(self.known(self.short(e), own) for e in ends), ("-", left, right), count)]
+        return [self.flow(line)]
+
+    def loop(self, line, inside):
+        _, trip, body, index = line
+        trip, out = self.short(trip), []
+        step = []
+        if index:
+            name, first = index
+            first = self.short(first)
+            own, n = name, 2
+            while own in self.taken:
+                own, n = f"{name}_{n}", n + 1
+            self.taken.add(own)
+            self.units[own] = PLAIN
+            self.model["states"].append(("state", own, first))
+            if inside:
+                out.append(("advance", own, first))
+            step = [("advance", own, ("+", ("name", own), ("number", 1.0)))]
+            trip = self.rounds(first, trip)
+            before = self.renamed
+            self.renamed = {**before, name: ("name", own)}
+        lines = [x for row in body for x in self.line(row, True)]
+        if index:
+            self.renamed = before
+        out.append(("loop", self.typed(trip, None)[0], lines + step))
+        return out
+
+    @staticmethod
+    def rounds(first, last):
+        try:
+            return ("number", max(constant(last) - constant(first) + 1, 0.0))
+        except ValueError:
+            return ("+", ("-", last, first), ("number", 1.0))
+
+    def rule(self, line):
+        _, op, left, right, tolerance = line
+        left = self.short(left)
+        if op == "finite":
+            return ("require", op, self.typed(left, None)[0], None, 0.0)
+        if right[0] == "end":
+            left, own = self.typed(left, None)
+            return ("require", op, left, ("number", self.known(self.short(right[1]), own)), 0.0)
+        left, right, _ = self.pair(left, self.short(right), None)
+        within = self.known(self.short(tolerance), PLAIN)
+        return ("require", op, left, right, within or 1e-9)
+
+    def flow(self, line):
+        _, duration, rows = line
+        duration, time = self.typed(self.short(duration), None)
+        out, before = [], dict(self.units)
+        for row in rows:
+            if row[0] == "let":
+                _, name, value, unit = row
+                value, self.units[name] = self.typed(self.short(value), self.unit(unit) if unit else None)
+            else:
+                _, name, value = row
+                state = self.units.get(name)
+                expected = u_times(state, time, -1) if state and time else None
+                value = self.typed(self.short(value), expected)[0]
+            out.append((row[0], name, value))
+        self.units = before
+        return ("flow", duration, out)
+
+    # Constants, functions and sums
+
+    def short(self, e, open_=()):
+        kind = e[0]
+        if kind == "name":
+            return self.renamed.get(e[1]) or self.constants.get(e[1], e)
+        if kind in ("number", "quantity"):
+            return e
+        if kind == "call":
+            given = [self.short(x, open_) for x in e[2]]
+            if e[1] not in self.functions:
+                return ("call", e[1], given)
+            names, unit, body = self.functions[e[1]]
+            if e[1] in open_ or len(names) != len(given):
+                raise ValueError(f"the call of `{e[1]}`")
+            put = {n: x if u is None else self.with_unit(x, u) for (n, u), x in zip(names, given)}
+            body = self.short(replaced(body, put), (*open_, e[1]))
+            return body if unit is None else self.with_unit(body, unit)
+        if kind == "compare":
+            return ("compare", e[1], self.short(e[2], open_), self.short(e[3], open_))
+        if kind in ("sum", "product"):
+            _, index, first, last, body = e
+            first, last = (int(constant(self.short(x, open_))) for x in (first, last))
+            if last - first >= 1000:
+                raise ValueError("a sum of more than 1000 terms")
+            terms = [self.short(replaced(body, {index: number(k)}), open_) for k in range(first, last + 1)]
+            if not terms:
+                return ("number", float(kind == "product"))
+            return functools.reduce(lambda a, b: ("+" if kind == "sum" else "*", a, b), terms)
+        if kind in ("to", "in"):
+            return (kind, self.short(e[1], open_), e[2])
+        return (kind, *(self.short(x, open_) for x in e[1:]))
+
+    @staticmethod
+    def with_unit(e, unit):
+        return ("quantity", e[1], unit) if e[0] == "number" else ("in", e, unit)
+
+    # Units
+
+    def unit(self, e):
+        if e[0] == "number":
+            return (PLAIN[0], e[1], 1.0)
+        if e[0] == "name":
+            if e[1] not in UNITS:
+                raise ValueError(f"`{e[1]}` is not a unit that is known here")
+            return UNITS[e[1]]
+        if e[0] in "*/":
+            return u_times(self.unit(e[1]), self.unit(e[2]), 1 if e[0] == "*" else -1)
+        if e[0] == "^":
+            return u_power(self.unit(e[1]), int(constant(e[2])))
+        if e[0] == "call" and e[1] == "sqrt":
+            return u_root(self.unit(e[2][0]), 2)
+        raise ValueError("a unit that is not followed here")
+
+    def known(self, e, unit):
+        """A constant as a number counted in `unit`."""
+        value, own = self.typed(e, None)
+        value = constant(value)
+        if own is None or own == PLAIN:
+            return value
+        up, down = u_factors(own, unit)
+        return value * up / down
+
+    def pair(self, a, b, expected):
+        """Two expressions that are added or compared, both counted in one unit, and that unit."""
+        (x, u), (y, v) = self.typed(a, expected), self.typed(b, expected)
+        plain = lambda e: e[0] == "number" or (e[0] == "minus" and plain(e[1])) or (e[0] == "name" and e[1] in NAMED)
+        if u is None or v is None or plain(a) or plain(b):
+            return x, y, (v if plain(a) else u)
+        up, down = u_factors(v, u)
+        if (up, down) != (1.0, 1.0):
+            if b[0] == "quantity":
+                return x, ("number", y[1] * up / down), u
+            if a[0] == "quantity":
+                up, down = u_factors(u, v)
+                return ("number", x[1] * up / down), y, v
+            raise ValueError("two scales of one kind of quantity are mixed")
+        return x, y, u
+
+    def typed(self, e, expected):
+        """The expression without units, and the unit it is counted in, or None where that is not known."""
+        kind = e[0]
+        if kind == "number":
+            return e, expected or PLAIN
+        if kind == "quantity":
+            own = self.unit(e[2])
+            if expected and expected[0] == own[0]:
+                up, down = u_factors(own, expected)
+                return ("number", e[1] * up / down), expected
+            return ("number", e[1]), own
+        if kind == "name":
+            if e[1] not in self.units and e[1] in NATURE:
+                unit = functools.reduce(lambda u, w: u_times(u, self.unit(self.word(w[1:])), 1 if w[0] == "*" else -1),
+                                        re.findall(r"[*/][^*/]+", "*" + NATURE_UNITS[e[1]]), PLAIN)
+                return e, unit
+            return e, self.units.get(e[1], PLAIN if e[1] in NAMED else None)
+        if kind == "minus":
+            inner, unit = self.typed(e[1], expected)
+            return ("minus", inner), unit
+        if kind == "to":
+            inner, own = self.typed(e[1], None)
+            unit = self.unit(e[2])
+            if own is None:
+                raise ValueError("a conversion of what has no known unit")
+            for sign, factor in zip("*/", u_factors(own, unit)):
+                if factor != 1.0:
+                    inner = (sign, inner, ("number", factor))
+            return inner, unit
+        if kind == "in":
+            unit = self.unit(e[2])
+            inner, own = self.typed(e[1], unit)
+            if own is not None and u_factors(own, unit) != (1.0, 1.0):
+                raise ValueError("two scales of one kind of quantity are mixed")
+            return inner, unit
+        if kind in ("+", "-", "%"):
+            a, b, unit = self.pair(e[1], e[2], expected)
+            return (kind, a, b), unit
+        if kind == "compare":
+            a, b, _ = self.pair(e[2], e[3], None)
+            return ("compare", e[1], a, b), PLAIN
+        if kind == "if":
+            a, b, unit = self.pair(e[2], e[3], expected)
+            return ("if", self.typed(e[1], None)[0], a, b), unit
+        if kind in ("and", "or"):
+            return (kind, *(self.typed(x, None)[0] for x in e[1:])), PLAIN
+        if kind == "call":
+            return self.typed_call(e[1], e[2])
+        a, u = self.typed(e[1], None)
+        b, v = self.typed(e[2], None)
+        if kind == "^":
+            whole = b[0] == "number" and b[1].is_integer() or b[0] == "minus" and b[1][0] == "number"
+            if u == PLAIN:
+                return (kind, a, b), PLAIN
+            return (kind, a, b), u_power(u, int(constant(b))) if whole and u else None
+        return (kind, a, b), u_times(u, v, 1 if kind == "*" else -1) if u and v else None
+
+    @staticmethod
+    def word(text):
+        name, _, power = text.partition("^")
+        return ("^", ("name", name), ("number", float(power))) if power else ("name", name) if name != "1" else ("number", 1.0)
+
+    def typed_call(self, name, given):
+        both = [self.typed(x, None) for x in given]
+        values, unit = [v for v, _ in both], both[0][1]
+        if name in ("sqrt", "cbrt"):
+            return ("call", name, values), unit and u_root(unit, 2 if name == "sqrt" else 3)
+        if name in ("min", "max", "hypot", "atan2", "clamp", "lerp"):
+            a, b, unit = self.pair(given[0], given[1], None)
+            values[:2] = a, b
+            if name == "clamp":
+                values[2] = self.pair(given[0], given[2], None)[1]
+            return ("call", name, values), PLAIN if name == "atan2" else unit
+        if name in ("abs", "floor", "ceil", "round", "trunc"):
+            return ("call", name, values), unit
+        if name == "fma":
+            return ("call", name, values), unit and both[1][1] and u_times(unit, both[1][1])
+        if name == "pow":
+            return self.typed(("^", *given), None)
+        return ("call", name, values), PLAIN
+
+
+def number(k):
+    return ("number", float(k)) if k >= 0 else ("minus", ("number", float(-k)))
 
 
 def constant(e):
@@ -837,9 +1334,14 @@ def compared(op, gap):
 class Run:
     """The model from its first line to a rule, in some arithmetic."""
 
+    formulas, inputs, again = {}, set(), False
+
     def __init__(self, model, arithmetic):
         self.model, self.a = model, arithmetic
         self.values = {}
+        # What a `let` is made of, when it is made of inputs only, for the ones that are looked at again below.
+        self.formulas = {}
+        self.inputs = {row[0] for row in model["inputs"]}
         for i, row in enumerate(model["inputs"]):
             try:
                 self.values[row[0]] = arithmetic.input(i)
@@ -851,6 +1353,8 @@ class Run:
     def evaluate(self, e):
         kind = e[0]
         if kind == "name":
+            if self.again and e[1] in self.formulas:
+                return self.evaluate(self.formulas[e[1]])
             if e[1] in self.values:
                 value = self.values[e[1]]
                 if isinstance(value, Missing):
@@ -867,10 +1371,53 @@ class Run:
             return self.a.call(e[1], [self.evaluate(x) for x in e[2]])
         if kind == "compare":
             return self.a.truth(e[1], self.evaluate(e[2]), self.evaluate(e[3]))
+        if kind == "if":
+            return self.chosen(*e[1:])
         if kind in ("and", "or"):
             both = [self.a.known(self.evaluate(x)) != 0 for x in e[1:]]
             return self.a.number(int(all(both) if kind == "and" else any(both)))
         return self.a.binary(kind, self.evaluate(e[1]), self.evaluate(e[2]))
+
+    def chosen(self, condition, then, other):
+        """The side that is taken. Where that differs on the box, whatever one of the two can be."""
+        try:
+            return self.evaluate(then if self.a.known(self.evaluate(condition)) else other)
+        except Unknown:
+            if not isinstance(self.a, Bounds):
+                raise
+        both = []
+        for side, holds in ((then, True), (other, False)):
+            place = self.where(condition, holds)
+            if place is None:
+                both.append(self.evaluate(side))
+                continue
+            # On `x >= 1` only the x from 1 on matter for the first side. Slopes are of the whole box.
+            name, part = place
+            before, again = self.values[name], self.again
+            self.values[name], self.again = Value(part, None), True
+            try:
+                both.append(self.evaluate(side))
+            finally:
+                self.values[name], self.again = before, again
+        return Value(hull(both[0].v, both[1].v), None)
+
+    def where(self, condition, holds):
+        """The part of an input's range on which a condition about it holds, or does not, and a little more."""
+        if condition[0] != "compare" or condition[1] not in ("<", "<=", ">", ">="):
+            return None
+        _, op, a, b = condition
+        if not (a[0] == "name" and a[1] in self.inputs):
+            a, b, op = b, a, {"<": ">", ">": "<"}[op[0]]
+        if not (a[0] == "name" and a[1] in self.inputs):
+            return None
+        limit = self.a.known(self.evaluate(b))
+        if limit is None:
+            return None
+        low, high = self.values[a[1]].v
+        at = exact(limit)
+        if (op[0] == "<") == holds:
+            return a[1], (low, max(low, min(high, at[1])))
+        return a[1], (min(high, max(low, at[0])), high)
 
     def steps(self, body, stop=None):
         """Carry out the lines. At rule number `stop` its two sides are returned."""
@@ -888,6 +1435,8 @@ class Run:
     def step(self, line):
         word = line[0]
         if word in ("let", "advance"):
+            if word == "let" and names_of(line[2]) <= self.inputs | set(self.formulas) | set(NAMED) | set(NATURE):
+                self.formulas[line[1]] = line[2]
             try:
                 self.values[line[1]] = self.evaluate(line[2])
             except Unknown as reason:
