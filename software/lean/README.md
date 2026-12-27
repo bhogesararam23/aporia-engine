@@ -7,6 +7,10 @@ Lean and on the statement alone.
 | file | what is in it |
 |---|---|
 | `Aporia/Interval.lean` | bounds of real numbers as whole numbers of units of 2⁻¹²⁸, and why they hold |
+| `Aporia/Elementary.lean` | `exp`, `log`, `sin`, `cos` and π from Taylor's polynomials with their remainders |
+| `Aporia/Decide.lean` | the language `Ex` for formulas, their bounds, and rules decided by cutting a box |
+| `Aporia/Program.lean` | the same for assignments and loops |
+| `Aporia/Examples.lean` | rules that it accepts, and false ones that it does not |
 
 With Lean installed, which its version manager `elan` does:
 
