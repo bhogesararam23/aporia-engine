@@ -38,7 +38,7 @@ impl Written {
                 DomainSyntax::Choices(all) => all.iter_mut().for_each(|e| self.expr(e)),
             },
             Member::State(d) => self.expr(&mut d.init),
-            Member::Output(_) => {}
+            Member::Output(_) | Member::Const(_) | Member::Fn(_) => {}
             Member::Let(d) => self.expr(&mut d.value),
             Member::Advance(s) => self.expr(&mut s.value),
             Member::Loop(l) => {
@@ -115,7 +115,11 @@ impl Written {
                     self.convert(at);
                     return;
                 }
-                Expr::Lit { .. } | Expr::Ident { .. } => return,
+                Expr::In { expr, span, .. } | Expr::Inlined { expr, span, .. } => {
+                    let inner = std::mem::replace(&mut **expr, real(0.0, *span));
+                    *at = inner;
+                }
+                Expr::Lit { .. } | Expr::Ident { .. } | Expr::Series { .. } => return,
             }
         }
     }

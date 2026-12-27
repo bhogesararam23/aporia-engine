@@ -123,6 +123,23 @@ impl Binder {
                     ..Known::plain(known.number_in(&unit))
                 })
             }
+            Expr::In { expr, unit, .. } => {
+                let known = self.known(expr, what)?;
+                let unit = self.resolve_unit(unit).ok()?;
+                if known.unit.is_some_and(|own| own.dim != unit.dim) {
+                    self.error(format!("this is not in {}", unit.describe()), e.span());
+                    return None;
+                }
+                Some(Known {
+                    unit: Some(unit),
+                    ..Known::plain(known.number_in(&unit))
+                })
+            }
+            Expr::Inlined { expr, .. } => self.known(expr, what),
+            Expr::Series { span, .. } => {
+                self.error(format!("{what} cannot be a sum"), *span);
+                None
+            }
             Expr::Ident { name, span } => self.known_name(name, *span, what),
             Expr::Unary { op, expr, .. } => {
                 let known = self.known(expr, what)?;

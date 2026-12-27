@@ -369,12 +369,14 @@ impl Lexer<'_> {
                 return false;
             }
             (b'-', _) => (Punct::Minus, 1),
+            (b'*', Some(b'*')) => (Punct::Caret, 2),
             (b'*', _) => (Punct::Star, 1),
             (b'/', _) => (Punct::Slash, 1),
             (b'^', _) => (Punct::Caret, 1),
             (b'%', _) => (Punct::Percent, 1),
             (b'~', _) => (Punct::Approx, 1),
             (b'\'', _) => (Punct::Prime, 1),
+            (b'.', Some(b'.')) => (Punct::DotDot, 2),
             (b'=', Some(b'=')) => (Punct::Eq, 2),
             (b'=', _) => (Punct::Equals, 1),
             (b'!', Some(b'=')) => (Punct::Ne, 2),

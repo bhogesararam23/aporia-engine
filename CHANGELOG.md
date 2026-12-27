@@ -15,6 +15,10 @@ those are read later, possibly by another build.
   numbers: `v to m/s` of a speed in km/h is `v * 5 / 18`.
 - **Numbers with units** (#267): `9.81 m/s^2`, `require d <= 25 m`, `input v : m/s in [0, 50 km/h]`. 37 more units have a name, among
   them kN, kPa, kWh, kHz and keV. `aporia examine` says a speed in km/h back as km/h; it said m/s before.
+- **Constants, functions, sums and numbered loops** (#268, #270). `const g = 9.81 m/s^2`, `fn kinetic(m : kg, v : m/s) : J = m * v^2 / 2`,
+  `sum(k in 1..10 : 1/k^2)`, `product(...)` and `loop k in 1..n { ... }`. They are written out before anything else reads the
+  model, so a proof, its certificate and the statement in Lean are those of the long form.
+- **`0 <= y <= 1`** is two rules (#271); it was refused before. `**` is another way to write `^`.
 - **Lean confirms it** (#242, #243). `aporia prove model.ap --reading real --lean Model.lean` writes the rules as statements in
   Lean with Mathlib, and theorems for the ranges on which they hold or are broken. Lean's kernel decides these with
   [a checker](software/lean/README.md) that is written and proven in Lean. All 104 laws are stated, and 101 are proven, on Lean's own

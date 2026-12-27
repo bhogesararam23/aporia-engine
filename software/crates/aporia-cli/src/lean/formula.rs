@@ -152,8 +152,12 @@ impl Writer {
             Expr::Compare { .. } => Err("a comparison in the middle of a formula".to_string()),
             Expr::Call { func, args, .. } => self.call(func, args, needs),
             // The tree that is read here has its units worked out.
-            Expr::Quantity { .. } | Expr::Convert { .. } => {
-                Err("a unit in the middle of a formula".to_string())
+            Expr::Quantity { .. }
+            | Expr::Convert { .. }
+            | Expr::In { .. }
+            | Expr::Inlined { .. }
+            | Expr::Series { .. } => {
+                Err("a unit or a function in the middle of a formula".to_string())
             }
         }
     }
@@ -362,11 +366,14 @@ pub fn escaped(name: &str) -> String {
 /// Every name that a formula uses.
 pub fn names(e: &Expr, into: &mut HashSet<String>) {
     match e {
-        Expr::Lit { .. } | Expr::Quantity { .. } => {}
+        Expr::Lit { .. } | Expr::Quantity { .. } | Expr::Series { .. } => {}
         Expr::Ident { name, .. } => {
             into.insert(name.clone());
         }
-        Expr::Unary { expr, .. } | Expr::Convert { expr, .. } => names(expr, into),
+        Expr::Unary { expr, .. }
+        | Expr::Convert { expr, .. }
+        | Expr::In { expr, .. }
+        | Expr::Inlined { expr, .. } => names(expr, into),
         Expr::Binary { lhs, rhs, .. } | Expr::Compare { lhs, rhs, .. } => {
             names(lhs, into);
             names(rhs, into);

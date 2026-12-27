@@ -104,6 +104,8 @@ pub enum Punct {
     Approx,
     /// The rate of change of a state, in a `flow`: `x' = v`.
     Prime,
+    /// Between two whole numbers: `loop k in 1..n`.
+    DotDot,
 }
 
 impl Punct {
@@ -134,6 +136,7 @@ impl Punct {
             Self::Ne => "!=",
             Self::Approx => "~",
             Self::Prime => "'",
+            Self::DotDot => "..",
         }
     }
 }

@@ -210,6 +210,48 @@ pub fn lookup(name: &str) -> Option<&'static Func> {
     FUNCS.iter().find(|f| f.name == name)
 }
 
+/// What somebody probably meant who called a function that does not exist.
+#[must_use]
+pub fn meant(name: &str) -> Option<String> {
+    let known = [
+        (
+            "log",
+            "`ln` is the natural logarithm, and there are `log10` and `log2`",
+        ),
+        ("lg", "`log10` is the decimal logarithm"),
+        ("lb", "`log2` is the binary logarithm"),
+        ("arcsin", "`asin` is the inverse of the sine"),
+        ("arccos", "`acos` is the inverse of the cosine"),
+        ("arctan", "`atan` is the inverse of the tangent"),
+        ("power", "a power is written `x ^ n`"),
+        ("factorial", "n! is `product(k in 1..n : k)`"),
+        ("mod", "the remainder is written `a % b`"),
+        (
+            "integral",
+            "for a sum over steps use `sum` or `loop`; for a differential equation, `flow`",
+        ),
+        (
+            "integrate",
+            "for a sum over steps use `sum` or `loop`; for a differential equation, `flow`",
+        ),
+        (
+            "select",
+            "a formula with cases is written `if a < b then x else y`",
+        ),
+        (
+            "norm",
+            "`hypot(x, y)` is the length of a vector with two entries",
+        ),
+        ("sum", "a sum is written `sum(k in 1..10 : 1 / k^2)`"),
+        ("product", "a product is written `product(k in 1..10 : k)`"),
+    ];
+    if let Some((_, help)) = known.iter().find(|k| k.0 == name) {
+        return Some((*help).to_string());
+    }
+    let names = FUNCS.iter().map(|f| f.name);
+    crate::lower::nearest(name, names).map(|near| format!("did you mean `{near}`?"))
+}
+
 #[must_use]
 pub fn is_constant_callable(name: &str) -> bool {
     lookup(name).is_some_and(|f| f.constant)

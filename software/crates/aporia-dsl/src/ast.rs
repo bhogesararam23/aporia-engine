@@ -103,6 +103,30 @@ pub enum Expr {
         unit: Box<Expr>,
         span: Span,
     },
+    /// `sum(k in 1..4 : f)` and `product(...)`. Only between the parser and [`crate::expand`].
+    Series {
+        product: bool,
+        /// A name that no author can write, so that it cannot be mixed up with another one.
+        index: String,
+        from: Box<Expr>,
+        to: Box<Expr>,
+        body: Box<Expr>,
+        span: Span,
+    },
+    /// Something that was declared to have a unit: an argument of a function, its value, a constant.
+    In {
+        expr: Box<Expr>,
+        unit: Box<Expr>,
+        /// How a message calls it.
+        what: String,
+        span: Span,
+    },
+    /// The body of a function, in the place of its call.
+    Inlined {
+        expr: Box<Expr>,
+        name: String,
+        span: Span,
+    },
 }
 
 /// Dropping a tree takes its children apart in a loop. The derived drop would recurse once per level,
@@ -117,7 +141,7 @@ impl Drop for Expr {
             };
             match e {
                 Expr::Lit { .. } | Expr::Ident { .. } => {}
-                Expr::Unary { expr, span, .. } => {
+                Expr::Unary { expr, span, .. } | Expr::Inlined { expr, span, .. } => {
                     into.push(std::mem::replace(&mut **expr, leaf(*span)));
                 }
                 Expr::Binary { lhs, rhs, span, .. } | Expr::Compare { lhs, rhs, span, .. } => {
@@ -128,7 +152,21 @@ impl Drop for Expr {
                 Expr::Quantity { unit, span, .. } => {
                     into.push(std::mem::replace(&mut **unit, leaf(*span)));
                 }
+                Expr::Series {
+                    from,
+                    to,
+                    body,
+                    span,
+                    ..
+                } => {
+                    for e in [from, to, body] {
+                        into.push(std::mem::replace(&mut **e, leaf(*span)));
+                    }
+                }
                 Expr::Convert {
+                    expr, unit, span, ..
+                }
+                | Expr::In {
                     expr, unit, span, ..
                 } => {
                     into.push(std::mem::replace(&mut **expr, leaf(*span)));
@@ -155,6 +193,9 @@ impl Expr {
             | Self::Compare { span, .. }
             | Self::Quantity { span, .. }
             | Self::Convert { span, .. }
+            | Self::Series { span, .. }
+            | Self::In { span, .. }
+            | Self::Inlined { span, .. }
             | Self::Call { span, .. } => *span,
         }
     }
@@ -168,7 +209,10 @@ impl Expr {
         while let Some(e) = pending.pop() {
             match e {
                 Self::Lit { .. } | Self::Ident { .. } | Self::Quantity { .. } => {}
-                Self::Unary { expr, .. } | Self::Convert { expr, .. } => pending.push(expr),
+                Self::Unary { expr, .. }
+                | Self::Convert { expr, .. }
+                | Self::In { expr, .. }
+                | Self::Inlined { expr, .. } => pending.push(expr),
                 Self::Binary { lhs, rhs, op, .. } => {
                     if *op == BinOp::And || *op == BinOp::Or {
                         return false;
@@ -176,7 +220,7 @@ impl Expr {
                     pending.push(lhs);
                     pending.push(rhs);
                 }
-                Self::Compare { .. } => return false,
+                Self::Compare { .. } | Self::Series { .. } => return false,
                 Self::Call { func, args, .. } => {
                     if !crate::builtins::is_constant_callable(func) {
                         return false;
@@ -212,6 +256,27 @@ pub struct StateDecl {
     pub span: Span,
     pub unit: Option<Expr>,
     pub init: Expr,
+    /// Made by the compiler to count a loop, so it is not reported as a result.
+    pub hidden: bool,
+}
+
+/// `fn kinetic(m : kg, v : m/s) : J = m * v^2 / 2`
+#[derive(Clone, Debug, PartialEq)]
+pub struct FnDecl {
+    pub name: String,
+    pub span: Span,
+    pub params: Vec<FnParam>,
+    /// The unit of its value.
+    pub unit: Option<Expr>,
+    pub value: Expr,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct FnParam {
+    pub name: String,
+    pub span: Span,
+    /// Without one it takes whatever it is given.
+    pub unit: Option<Expr>,
 }
 
 /// A quantity the model declares but does not compute: an external program produces it.
@@ -248,9 +313,19 @@ pub struct AdvanceStmt {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct LoopStmt {
+    /// `loop k in a..b`: then `trip` is `b`.
+    pub index: Option<LoopIndex>,
     pub trip: Expr,
     pub span: Span,
     pub body: Vec<Member>,
+}
+
+/// The name that counts the rounds of a loop, and where it begins.
+#[derive(Clone, Debug, PartialEq)]
+pub struct LoopIndex {
+    pub name: String,
+    pub span: Span,
+    pub from: Expr,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -390,6 +465,9 @@ pub enum Member {
     Input(InputDecl),
     State(StateDecl),
     Output(OutputDecl),
+    /// `const g = 9.81 m/s^2`
+    Const(LetDecl),
+    Fn(FnDecl),
     Let(LetDecl),
     Advance(AdvanceStmt),
     Loop(LoopStmt),
@@ -407,7 +485,8 @@ impl Member {
             Self::Input(d) => d.span,
             Self::State(d) => d.span,
             Self::Output(d) => d.span,
-            Self::Let(d) => d.span,
+            Self::Const(d) | Self::Let(d) => d.span,
+            Self::Fn(d) => d.span,
             Self::Advance(s) => s.span,
             Self::Loop(s) => s.span,
             Self::Watch(s) => s.span,
@@ -439,7 +518,10 @@ impl Member {
     /// loop body.
     #[must_use]
     pub fn is_declaration(&self) -> bool {
-        matches!(self, Self::Input(_) | Self::State(_) | Self::Output(_))
+        matches!(
+            self,
+            Self::Input(_) | Self::State(_) | Self::Output(_) | Self::Const(_) | Self::Fn(_)
+        )
     }
 }
 

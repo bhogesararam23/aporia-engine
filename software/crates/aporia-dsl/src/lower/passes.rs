@@ -1,6 +1,6 @@
 //! The binder's plumbing (errors, emission, lookup) and its two passes over a model.
 
-use super::util::nearest;
+use super::nearest;
 use super::{Binder, Bound};
 use crate::ast::{AstModel, Member};
 use crate::builtins;
@@ -163,7 +163,11 @@ impl Binder {
             Member::Solve(s) => self.solve(s),
             Member::Flow(f) => self.flow(f),
             Member::Check(c) => self.check(c),
-            Member::Input(_) | Member::State(_) | Member::Output(_) => {
+            Member::Input(_)
+            | Member::State(_)
+            | Member::Output(_)
+            | Member::Const(_)
+            | Member::Fn(_) => {
                 self.error(
                     "a declaration appeared where a statement was expected",
                     member.span(),

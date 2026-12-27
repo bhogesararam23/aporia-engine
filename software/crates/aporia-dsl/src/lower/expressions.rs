@@ -4,7 +4,7 @@ use super::fold::Known;
 use super::util::{int_value, literal, op_name};
 use super::{Binder, Bound};
 use crate::ast::{BinOp, CmpSyntax, Expr, LitValue, UnOp};
-use crate::span::Span;
+use crate::span::{Label, Span};
 use crate::units::Unit;
 use aporia_ir::{Binop, InstrKind, Lit, NumType, Operand, Ty, Unop};
 
@@ -111,6 +111,43 @@ impl Binder {
                 Some(quantity.bound(unit))
             }
             Expr::Convert { .. } => self.conversion(e),
+            Expr::In { .. } | Expr::Inlined { .. } | Expr::Series { .. } => {
+                self.put_in_place(e, expected)
+            }
+        }
+    }
+
+    /// What [`crate::expand`] put in the place of a call.
+    fn put_in_place(&mut self, e: &Expr, expected: Option<Unit>) -> Option<Bound> {
+        match e {
+            Expr::In {
+                expr,
+                unit,
+                what,
+                span,
+            } => {
+                let unit = self.resolve_unit(unit).ok()?;
+                let value = self.expr_in(expr, Some(unit))?;
+                self.compare_units(unit, value.unit, *span, what);
+                (unit.dim == value.unit.dim || value.unit.dim.is_unknown()).then_some(value)
+            }
+            Expr::Inlined { expr, name, span } => {
+                let before = self.diag.items.len();
+                let value = self.expr_in(expr, expected);
+                for found in &mut self.diag.items[before..] {
+                    if !found.labels.iter().any(|l| l.span == *span) {
+                        found.labels.push(Label {
+                            span: *span,
+                            message: format!("in this call of `{name}`"),
+                        });
+                    }
+                }
+                value
+            }
+            other => {
+                self.error("a sum cannot stand here", other.span());
+                None
+            }
         }
     }
 

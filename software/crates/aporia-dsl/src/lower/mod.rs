@@ -30,6 +30,7 @@ mod relations;
 mod statements;
 mod units;
 mod util;
+pub(crate) use util::nearest;
 mod written;
 
 use crate::ast::AstModel;
@@ -148,7 +149,7 @@ fn compile_with(path: &str, text: &str, mixed_scales_allowed: bool) -> Compiled 
             rule_units: Vec::new(),
         };
     };
-    let Some(ast) = crate::parser::parse(&tokens, &mut diag) else {
+    let Some(mut ast) = crate::parser::parse(&tokens, &mut diag) else {
         return Compiled {
             model: Model::new(""),
             diagnostics: diag,
@@ -156,6 +157,15 @@ fn compile_with(path: &str, text: &str, mixed_scales_allowed: bool) -> Compiled 
             rule_units: Vec::new(),
         };
     };
+    crate::expand::expand(&mut ast, &mut diag);
+    if diag.has_errors() {
+        return Compiled {
+            model: Model::new(""),
+            diagnostics: diag,
+            written_out: None,
+            rule_units: Vec::new(),
+        };
+    }
     let Compiled {
         model,
         diagnostics,

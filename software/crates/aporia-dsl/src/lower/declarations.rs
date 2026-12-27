@@ -124,8 +124,9 @@ impl Binder {
                 unit,
             },
         );
-        let value = Operand::Slot(id);
-        self.push_output(&d.name, ty, value, d.span);
+        if !d.hidden {
+            self.push_output(&d.name, ty, Operand::Slot(id), d.span);
+        }
     }
 
     /// `output deflection : mm` — a value an external program supplies.

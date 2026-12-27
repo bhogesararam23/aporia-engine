@@ -13,8 +13,8 @@
 
 use crate::ast::{
     AdvanceStmt, AstModel, BinOp, CheckStmt, CmpSyntax, DomainSyntax, Expr, FlowLine, FlowStmt,
-    InputDecl, LetDecl, LitValue, LoopStmt, Member, MonotoneDir, RelationSyntax, RequireKind,
-    RequireStmt, SolveStmt, StateDecl, UnOp, WatchStmt,
+    FnDecl, FnParam, InputDecl, LetDecl, LitValue, LoopIndex, LoopStmt, Member, MonotoneDir,
+    RelationSyntax, RequireKind, RequireStmt, SolveStmt, StateDecl, UnOp, WatchStmt,
 };
 use crate::builtins;
 use crate::span::{Diagnostic, Diagnostics, Span};
@@ -77,6 +77,17 @@ fn left_edge(e: &Expr) -> usize {
         at = lhs;
     }
     count
+}
+
+/// Which way a comparison goes, for those that can stand in a chain.
+fn direction(cmp: CmpSyntax) -> Option<std::cmp::Ordering> {
+    use std::cmp::Ordering::{Equal, Greater, Less};
+    match cmp {
+        CmpSyntax::Lt | CmpSyntax::Le => Some(Less),
+        CmpSyntax::Gt | CmpSyntax::Ge => Some(Greater),
+        CmpSyntax::Eq => Some(Equal),
+        CmpSyntax::Ne | CmpSyntax::Approx => None,
+    }
 }
 
 struct Parser<'a> {
@@ -300,11 +311,13 @@ impl Parser<'_> {
                 let found = k.text();
                 self.errors.push(
                     Diagnostic::error(format!("`{found}` cannot start a statement"), span)
-                        .with_help("statements start with input, state, let, advance, loop, watch, flow, require, solve or check"),
+                        .with_help("statements start with input, state, const, fn, let, advance, loop, watch, flow, require, solve or check"),
                 );
                 return Err(Bail);
             }
             // Not a keyword, so that a model may still have a quantity of that name.
+            None if self.at_word("const") => Member::Const(self.let_decl()?),
+            None if self.at_word("fn") => Member::Fn(self.fn_decl()?),
             None if self.at_word("solve") => Member::Solve(self.solve()?),
             None if self.at_word("flow") => Member::Flow(self.flow()?),
             None => {
@@ -434,6 +447,7 @@ impl Parser<'_> {
             span: start.merge(name_span),
             unit,
             init,
+            hidden: false,
         })
     }
 
@@ -476,6 +490,34 @@ impl Parser<'_> {
         })
     }
 
+    /// `fn name(a : unit, b) : unit = expression`
+    fn fn_decl(&mut self) -> Parsed<FnDecl> {
+        let start = self.bump().span;
+        let (name, name_span) = self.expect_ident()?;
+        self.expect_punct(Punct::LParen)?;
+        let mut params = Vec::new();
+        while !self.at_punct(Punct::RParen) {
+            if !params.is_empty() {
+                self.expect_punct(Punct::Comma)?;
+            }
+            let (name, span) = self.expect_ident()?;
+            let unit = self.annotated_unit()?;
+            params.push(FnParam { name, span, unit });
+        }
+        self.bump();
+        let leading = self.annotated_unit()?;
+        self.expect_punct(Punct::Equals)?;
+        let value = self.expr()?;
+        let trailing = self.annotated_unit()?;
+        Ok(FnDecl {
+            name,
+            span: start.merge(name_span),
+            params,
+            unit: leading.or(trailing),
+            value,
+        })
+    }
+
     fn advance(&mut self) -> Parsed<AdvanceStmt> {
         let start = self.bump().span;
         let (name, name_span) = self.expect_ident()?;
@@ -491,7 +533,16 @@ impl Parser<'_> {
 
     fn loop_stmt(&mut self) -> Parsed<LoopStmt> {
         let start = self.bump().span;
-        let trip = self.expr()?;
+        let counted = matches!(self.peek_kind(), TokenKind::Ident(_))
+            && self.look(1).kind == TokenKind::Keyword(Keyword::In);
+        let (index, trip) = if counted {
+            let (name, span) = self.expect_ident()?;
+            self.bump();
+            let (from, to) = self.whole_range()?;
+            (Some(LoopIndex { name, span, from }), to)
+        } else {
+            (None, self.expr()?)
+        };
         self.expect_punct(Punct::LBrace)?;
         let mut body = Vec::new();
         loop {
@@ -518,9 +569,43 @@ impl Parser<'_> {
         }
         let end = self.bump().span;
         Ok(LoopStmt {
+            index,
             trip,
             span: start.merge(end),
             body,
+        })
+    }
+
+    /// `1..n`, both ends included.
+    fn whole_range(&mut self) -> Parsed<(Expr, Expr)> {
+        let from = self.add_expr()?;
+        self.expect_punct(Punct::DotDot)?;
+        let to = self.add_expr()?;
+        Ok((from, to))
+    }
+
+    /// `sum(k in 1..10 : 1 / k^2)`, with the name read already.
+    fn series(&mut self, product: bool, start: Span) -> Parsed<Expr> {
+        self.expect_punct(Punct::LParen)?;
+        let (name, name_span) = self.expect_ident()?;
+        self.bump();
+        let (from, to) = self.whole_range()?;
+        self.expect_punct(Punct::Colon)?;
+        let mut body = self.expr()?;
+        let end = self.expect_punct(Punct::RParen)?;
+        let index = format!("{name}#{}", self.id());
+        let own = Expr::Ident {
+            name: index.clone(),
+            span: name_span,
+        };
+        crate::expand::rename_in(&mut body, &name, &own);
+        Ok(Expr::Series {
+            product,
+            index,
+            from: Box::new(from),
+            to: Box::new(to),
+            body: Box::new(body),
+            span: start.merge(end),
         })
     }
 
@@ -1009,8 +1094,8 @@ impl Parser<'_> {
         Ok(lhs)
     }
 
-    /// Comparisons do not chain: `a < b < c` is rejected rather than silently parsed as one of the
-    /// two meanings people would give it.
+    /// `a < b <= c` is what it is in mathematics, `a < b and b <= c`. Only comparisons that go the same way
+    /// chain: `a < b > c` says nothing about `a` and `c`, and is refused.
     fn cmp_expr(&mut self) -> Parsed<Expr> {
         let lhs = self.add_expr()?;
         let Some(cmp) = self.comparison_here() else {
@@ -1019,20 +1104,41 @@ impl Parser<'_> {
         let op_span = self.bump().span;
         let rhs = self.add_expr()?;
         let span = lhs.span().merge(rhs.span()).merge(op_span);
-        let after = self.comparison_here();
-        if after.is_some() {
-            self.errors.push(
-                Diagnostic::error("comparisons do not chain in APORIA", span)
-                    .with_help("write `a < b and b < c` instead"),
-            );
-            return Err(Bail);
-        }
-        Ok(Expr::Compare {
+        let mut last = rhs.clone();
+        let mut out = Expr::Compare {
             cmp,
             lhs: Box::new(lhs),
             rhs: Box::new(rhs),
             span,
-        })
+        };
+        let mut steps = 0;
+        while let Some(next) = self.comparison_here() {
+            if direction(cmp).is_none() || direction(cmp) != direction(next) {
+                let span = self.peek_span();
+                self.errors.push(
+                    Diagnostic::error("these two comparisons do not go the same way", span)
+                        .with_help("write them one by one: `a < b and b != c`"),
+                );
+                return Err(Bail);
+            }
+            self.bump();
+            self.chain_step(&mut steps)?;
+            let rhs = self.add_expr()?;
+            let link = Expr::Compare {
+                cmp: next,
+                lhs: Box::new(std::mem::replace(&mut last, rhs.clone())),
+                rhs: Box::new(rhs),
+                span: span.merge(last.span()),
+            };
+            let span = out.span().merge(link.span());
+            out = Expr::Binary {
+                op: BinOp::And,
+                lhs: Box::new(out),
+                rhs: Box::new(link),
+                span,
+            };
+        }
+        Ok(out)
     }
 
     fn add_expr(&mut self) -> Parsed<Expr> {
@@ -1100,8 +1206,14 @@ impl Parser<'_> {
         if self.at_punct(Punct::Minus) {
             let span = self.bump().span;
             self.descend()?;
-            let inner = self.unary_expr_inner()?;
+            let mut inner = self.unary_expr_inner()?;
             let full = span.merge(inner.span());
+            // `-5 km` is one number.
+            if let Expr::Quantity { value, span, .. } = &mut inner {
+                *value = -*value;
+                *span = full;
+                return Ok(inner);
+            }
             return Ok(Expr::Unary {
                 op: UnOp::Neg,
                 expr: Box::new(inner),
@@ -1177,6 +1289,12 @@ impl Parser<'_> {
             }
             TokenKind::Ident(name) => {
                 self.bump();
+                if (name == "sum" || name == "product")
+                    && self.at_punct(Punct::LParen)
+                    && self.look(2).kind == TokenKind::Keyword(Keyword::In)
+                {
+                    return self.series(name == "product", span);
+                }
                 if self.at_punct(Punct::LParen) {
                     return self.call(name, span);
                 }
@@ -1217,11 +1335,17 @@ impl Parser<'_> {
             );
             return Err(Bail);
         }
-        if builtins::lookup(&func).is_none() && builtins::named_constant(&func).is_none() {
-            self.errors.push(Diagnostic::error(
+        let own = self.toks.windows(2).any(|w| {
+            matches!(&w[0].kind, TokenKind::Ident(k) if k == "fn")
+                && matches!(&w[1].kind, TokenKind::Ident(n) if *n == func)
+        });
+        if builtins::lookup(&func).is_none() && !own {
+            let mut found = Diagnostic::error(
                 format!("`{func}` is not a function APORIA knows"),
                 name_span,
-            ));
+            );
+            found.help = builtins::meant(&func);
+            self.errors.push(found);
             return Err(Bail);
         }
         let span = name_span.merge(open).merge(close);
@@ -1416,9 +1540,22 @@ mod tests {
     }
 
     #[test]
-    fn comparisons_do_not_chain_and_say_so() {
-        let msgs = messages("model x \"\" {\n require 0 < a < 1\n}\n");
-        assert!(msgs.iter().any(|m| m.contains("do not chain")), "{msgs:?}");
+    fn only_comparisons_that_go_the_same_way_chain() {
+        let Member::Require(rule) = one("require 0 < 1 <= 2") else {
+            panic!("a rule")
+        };
+        let RequireKind::Predicate { value, .. } = &rule.kind else {
+            panic!("a predicate")
+        };
+        assert!(matches!(value, Expr::Binary { op: BinOp::And, .. }));
+        for text in [
+            "require 0 < 1 > 0",
+            "require 1 != 2 != 3",
+            "require 1 < 2 == 2",
+        ] {
+            let found = messages(&format!("model m {{\n{text}\n}}\n"));
+            assert!(found[0].contains("do not go the same way"), "{found:?}");
+        }
     }
 
     #[test]

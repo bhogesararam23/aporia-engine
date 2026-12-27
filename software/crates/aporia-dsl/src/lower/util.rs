@@ -179,6 +179,9 @@ pub(super) fn name_of(e: &Expr) -> String {
         Expr::Compare { .. } => "comparison".to_string(),
         Expr::Quantity { value, unit, .. } => format!("{value} {}", name_of(unit)),
         Expr::Convert { expr, unit, .. } => format!("({} to {})", name_of(expr), name_of(unit)),
+        Expr::Series { .. } => "sum".to_string(),
+        Expr::In { expr, .. } => name_of(expr),
+        Expr::Inlined { name, .. } => format!("{name}(...)"),
     }
 }
 
