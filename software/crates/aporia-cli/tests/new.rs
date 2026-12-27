@@ -117,3 +117,65 @@ fn check_compiles_and_does_nothing_else() {
         assert_eq!(aporia(&dir, wrong).0, Some(2), "{wrong:?}");
     }
 }
+
+/// `use` reads files beside the model and never outside of its folder, and the archive has all of it (#276).
+#[test]
+fn what_a_model_uses_goes_with_it() {
+    let dir = folder("use");
+    std::fs::create_dir(dir.join("parts")).unwrap();
+    let beam = "model beam \"\" {\n input w : mm in [1, 2]\n let area = w^2\n}\n";
+    std::fs::write(dir.join("parts/beam.ap"), beam).unwrap();
+    std::fs::write(dir.join("secret.ap"), beam).unwrap();
+    let floor = |line: &str| {
+        let text = format!(
+            "model floor \"\" {{\n use {line}\n input x : mm in [1, 2]\n let y = beam.area(x)\n require y <= 4 mm^2\n}}\n"
+        );
+        std::fs::write(dir.join("parts/floor.ap"), &text).unwrap();
+        std::fs::write(dir.join("floor.ap"), text).unwrap();
+    };
+    floor("\"parts/beam.ap\"");
+    let (status, text) = aporia(
+        &dir,
+        &[
+            "prove",
+            "floor.ap",
+            "--reading",
+            "real",
+            "--certificate",
+            "floor.json",
+        ],
+    );
+    assert_eq!(status, Some(0), "{text}");
+    assert!(text.contains("uses   beam (parts/beam.ap)"), "{text}");
+    let (status, text) = aporia(&dir, &["run", "floor.ap", "--archive", "kept"]);
+    assert_eq!(status, Some(0), "{text}");
+    // The file changes later, or is gone. What was archived does not change with it.
+    std::fs::write(dir.join("parts/beam.ap"), beam.replace("w^2", "2 * w^2")).unwrap();
+    assert_eq!(aporia(&dir, &["prove", "floor.ap"]).0, Some(1));
+    std::fs::remove_file(dir.join("parts/beam.ap")).unwrap();
+    let (status, text) = aporia(&dir, &["replay", "kept"]);
+    assert_eq!(status, Some(0), "{text}");
+    let certificate = std::fs::read_to_string(dir.join("floor.json")).unwrap();
+    assert!(certificate.contains("# beam is from parts/beam.ap"));
+
+    for (line, message) in [
+        ("\"parts/beam.ap\"", "cannot read"),
+        ("\"../secret.ap\"", "below the folder of the model"),
+        ("\"/etc/passwd\"", "below the folder of the model"),
+        ("\"secret.ap\"", "one that is used has the name of its file"),
+        ("beam", "there is no model `beam` to use"),
+    ] {
+        floor(line);
+        let (status, text) = aporia(&dir, &["prove", "floor.ap"]);
+        assert_eq!(status, Some(3), "{line}: {text}");
+        assert!(text.contains(message), "{line}: {text}");
+    }
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink(dir.join("secret.ap"), dir.join("parts/beam.ap")).unwrap();
+        floor("\"beam.ap\"");
+        let (status, text) = aporia(&dir, &["prove", "parts/floor.ap"]);
+        assert_eq!(status, Some(3), "{text}");
+        assert!(text.contains("leads out of the folder"), "{text}");
+    }
+}

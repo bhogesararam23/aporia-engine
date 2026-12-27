@@ -248,6 +248,9 @@ impl Lexer<'_> {
             } else if ch.is_alphabetic() {
                 self.foreign_letter();
                 return true;
+            } else if ch == '.' && !greek && self.a_name_follows() {
+                // `beam.area`: what the model `beam` calls `area`.
+                text.push('.');
             } else {
                 break;
             }
@@ -269,6 +272,12 @@ impl Lexer<'_> {
         };
         self.tokens.push(Token { kind, span });
         true
+    }
+
+    /// Whether a letter stands behind the current character.
+    fn a_name_follows(&self) -> bool {
+        self.char_at(self.pos + 1)
+            .is_some_and(|c| c.is_ascii_alphabetic() || greek_letter(c).is_some())
     }
 
     fn number(&mut self, start: usize) -> bool {

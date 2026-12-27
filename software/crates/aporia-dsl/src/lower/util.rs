@@ -4,6 +4,7 @@ use super::fold::Known;
 use super::{Binder, Bound};
 use crate::ast::{BinOp, CmpSyntax, Expr, LitValue, RequireStmt, UnOp};
 use crate::builtins;
+use crate::clauses::Atom;
 use crate::units::Unit;
 use aporia_ir::{Lit, NumType, Operand};
 use std::collections::HashMap;
@@ -252,21 +253,74 @@ fn cmp_symbol(c: CmpSyntax) -> &'static str {
     }
 }
 
-/// `not (a > b)` is nearly always meant as `a <= b`, so the error can offer it.
-pub(super) fn suggest_negation(e: &Expr) -> String {
-    if let Expr::Compare { cmp, lhs, rhs, .. } = e {
-        let flipped = match cmp {
-            CmpSyntax::Lt => ">=",
-            CmpSyntax::Le => ">",
-            CmpSyntax::Gt => "<=",
-            CmpSyntax::Ge => "<",
-            CmpSyntax::Eq => "!=",
-            CmpSyntax::Ne => "==",
-            CmpSyntax::Approx => "~",
-        };
-        return format!("{} {flipped} {}", name_of(lhs), name_of(rhs));
+/// A rule as it is written, more or less.
+pub(super) fn rule_text(e: &Expr) -> String {
+    let inner = |e: &Expr| match e {
+        Expr::Binary {
+            op: BinOp::And | BinOp::Or,
+            ..
+        } => format!("({})", rule_text(e)),
+        _ => rule_text(e),
+    };
+    match e {
+        Expr::Binary {
+            op: BinOp::Or,
+            lhs,
+            rhs,
+            ..
+        } if matches!(&**lhs, Expr::Unary { op: UnOp::Not, .. }) => {
+            let Expr::Unary { expr, .. } = &**lhs else {
+                return String::new();
+            };
+            format!("{} implies {}", rule_text(expr), rule_text(rhs))
+        }
+        Expr::Binary {
+            op: op @ (BinOp::And | BinOp::Or),
+            ..
+        } => {
+            let mut parts = Vec::new();
+            let mut at = e;
+            while let Expr::Binary {
+                op: own, lhs, rhs, ..
+            } = at
+                && own == op
+            {
+                parts.push(inner(rhs));
+                at = lhs;
+            }
+            parts.push(inner(at));
+            parts.reverse();
+            parts.join(if *op == BinOp::And { " and " } else { " or " })
+        }
+        Expr::Unary {
+            op: UnOp::Not,
+            expr,
+            ..
+        } => format!("not ({})", rule_text(expr)),
+        other => summary(other),
     }
-    "the opposite comparison".to_string()
+}
+
+/// One of the rules that a rule was taken apart into: what is denied is a premise.
+pub(super) fn clause_text(clause: &[Atom<'_>]) -> String {
+    let text = |negated: bool, between: &str| {
+        let parts = clause.iter().filter(|a| a.negated == negated);
+        let parts = parts.map(|a| {
+            format!(
+                "{} {} {}",
+                name_of(a.lhs),
+                cmp_symbol(a.cmp),
+                name_of(a.rhs)
+            )
+        });
+        parts.collect::<Vec<_>>().join(between)
+    };
+    let (premises, claims) = (text(true, " and "), text(false, " or "));
+    match (premises.is_empty(), claims.is_empty()) {
+        (true, _) => claims,
+        (_, true) => format!("not ({premises})"),
+        _ => format!("{premises} implies {claims}"),
+    }
 }
 
 /// Requirements are named from the source when a document string gives one, and from the rule

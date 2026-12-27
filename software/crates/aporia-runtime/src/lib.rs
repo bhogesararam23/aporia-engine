@@ -22,6 +22,6 @@ pub mod ops;
 pub mod value;
 
 pub use exec::{Executor, Interp, needs_adapter};
-pub use interp::{Outcome, run};
+pub use interp::{Outcome, meets, run};
 pub use observe::{Observation, Records};
 pub use value::{ExecConfig, Flags, FpMode, Value};

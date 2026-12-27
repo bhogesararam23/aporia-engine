@@ -8,14 +8,15 @@
 //!
 //! This is about the real numbers only. Rounded arithmetic does not obey these laws.
 
+use crate::evaluate::Goal;
 use crate::exact::{Form, Rational, Side, Sign, Variable, Written, sign};
 use crate::interval::{Interval, Reading};
 use crate::prove::Method;
 use crate::squares::{self, Summand};
 use crate::value::{Arithmetic, Defined, Value};
 use aporia_ir::{
-    Binop, BlockId, Builtin, CmpOp, ConstraintKind, Guard, Id, InstrKind, Lit, Meaning, Model,
-    NumType, Operand, Unop,
+    Binop, BlockId, Builtin, Claim, CmpOp, Guard, Id, InstrKind, Lit, Meaning, Model, NumType,
+    Operand, Unop,
 };
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -87,13 +88,95 @@ impl Quotient {
     }
 }
 
-/// Decide rule number `rule` of `model` for every input of the box.
-pub fn decide(model: &Model, rule: usize, inputs: &[Interval]) -> (Attempt, Help) {
+/// What the inputs are on a box, for the formulas.
+///
+/// Mostly each is a variable with a range. Where something is known between them it is written in: with
+/// `a <= b` the input `b` is `a + d`, where `d` is not negative, and `d` takes the place of `b`.
+#[derive(Clone, Debug)]
+pub struct Region {
+    pub ranges: Vec<Interval>,
+    /// Which ends are left out.
+    pub ends: Vec<[bool; 2]>,
+    /// What an input is, where it is not the variable of its number.
+    pub taken: Vec<Option<Form>>,
+    /// The variables that stand for a distance already. Writing another one in for them would forget that they are
+    /// not negative.
+    distances: Vec<bool>,
+}
+
+impl Region {
+    pub fn new(inputs: &[Interval], ends: Vec<[bool; 2]>) -> Self {
+        let mut out = Self {
+            ranges: inputs.to_vec(),
+            ends,
+            taken: vec![None; inputs.len()],
+            distances: vec![false; inputs.len()],
+        };
+        for i in 0..inputs.len() {
+            let range = inputs[i];
+            if range.lo == f64::NEG_INFINITY && range.hi.is_finite() {
+                // Only an upper end may be missing, so this one is counted downwards.
+                out.taken[i] = Some(Form::variable(i).neg());
+                out.ranges[i] = range.neg();
+                out.ends[i].reverse();
+            }
+        }
+        out
+    }
+
+    /// The box where one of its variables is `end`.
+    fn face(&self, variable: usize, end: f64) -> Self {
+        let mut out = self.clone();
+        out.ranges[variable] = Interval::point(end);
+        out.ends[variable] = [false, false];
+        out
+    }
+
+    /// The same inputs with `form >= 0` written in, by an input that `form` is linear in. With `strict` it is more
+    /// than zero. The new box may hold more than the old one, never less.
+    fn with(&self, form: &Form, strict: bool, input: usize) -> Option<Self> {
+        if self.ranges[input].is_point() || self.distances[input] {
+            return None;
+        }
+        let parts = form.along(input);
+        let [rest, factor] = &parts[..] else {
+            return None;
+        };
+        let factor = factor.as_number()?;
+        if factor.is_zero() {
+            return None;
+        }
+        // form = rest + factor * v, and it is the new variable d: v = (d - rest) / factor.
+        let is = Form::variable(input)
+            .minus(rest)
+            .scaled(&Rational::one().over(&factor)?);
+        let mut out = self.clone();
+        for (i, taken) in out.taken.iter_mut().enumerate() {
+            let before = match taken {
+                Some(before) => before.clone(),
+                None if i == input => Form::variable(i),
+                None => continue,
+            };
+            *taken = Some(before.with(input, &is)?);
+        }
+        let most = form.enclosed(&self.ranges).hi;
+        if most.is_nan() || most < 0.0 {
+            return None;
+        }
+        out.ranges[input] = Interval::new(0.0, most);
+        out.ends[input] = [strict, false];
+        out.distances[input] = true;
+        Some(out)
+    }
+}
+
+/// Decide a goal for every input of the box.
+pub fn decide(model: &Model, goal: &Goal, region: &Region) -> (Attempt, Help) {
     let none = Help::default();
-    let Some(mut run) = Algebra::new(model, inputs) else {
+    let Some(mut run) = Algebra::new(model, region) else {
         return (Attempt::NotAlgebra, none);
     };
-    let attempt = run.block(0).and_then(|()| run.conclude(rule));
+    let attempt = run.block(0).and_then(|()| run.conclude(goal));
     let attempt = attempt.unwrap_or(if run.not_fixed {
         Attempt::NotFixed
     } else {
@@ -102,46 +185,153 @@ pub fn decide(model: &Model, rule: usize, inputs: &[Interval]) -> (Attempt, Help
     if attempt != Attempt::Open {
         return (attempt, run.help);
     }
-    at_an_end(&mut run, rule, inputs).unwrap_or((Attempt::Open, none))
+    at_an_end(&mut run, goal, region).unwrap_or((Attempt::Open, none))
 }
 
-/// The left side minus the right side of the rule, enclosed after everything that cancels has done so.
-pub fn difference(model: &Model, rule: usize, inputs: &[Interval]) -> Option<Interval> {
-    let mut run = Algebra::new(model, inputs)?;
+/// The left side minus the right side of a goal, enclosed after everything that cancels has done so.
+pub fn difference(model: &Model, goal: &Goal, region: &Region) -> Option<Interval> {
+    let mut run = Algebra::new(model, region)?;
     run.block(0)?;
-    let gap = run.gap(rule)?;
+    let gap = run.gap(goal.claim()?)?;
     run.enclosed(&gap)
 }
 
-/// Where the left side minus the right side only rises, or only falls, with an input, the rule is
-/// decided by one end of it.
-fn at_an_end(run: &mut Algebra<'_>, rule: usize, inputs: &[Interval]) -> Option<(Attempt, Help)> {
-    let ConstraintKind::Cmp { cmp, .. } = &run.model.constraints[rule].kind else {
-        return None;
-    };
+/// A goal as "this form is not negative", or with `true` "is positive". `None` where it says something else.
+fn wanted(run: &mut Algebra<'_>, goal: &Goal) -> Option<(Form, bool)> {
+    let claim = goal.claim()?;
+    let gap = run.gap(claim)?;
     if !run.absolute.is_empty() {
         return None;
     }
-    let gap = run.gap(rule)?;
-    for (at, range) in inputs.iter().enumerate() {
+    let (up, strict) = match claim.cmp {
+        CmpOp::Gt => (true, true),
+        CmpOp::Ge => (true, false),
+        CmpOp::Lt => (false, true),
+        CmpOp::Le => (false, false),
+        CmpOp::EqApprox => return None,
+    };
+    // The opposite of `a <= b` is `a > b`.
+    let (up, strict) = (up != claim.negated, strict != claim.negated);
+    let form = if up {
+        (*gap.top).clone()
+    } else {
+        gap.top.neg()
+    };
+    Some((form, strict))
+}
+
+/// How many ways of writing the other goals in are tried.
+const MOST_WAYS: usize = 12;
+
+/// Show that one goal holds wherever the others do not. That is enough, because one of them has to.
+///
+/// That a goal does not hold is an inequality as well, and it is written into the inputs. Of the three sides of a
+/// triangle this makes `a = y + z, b = x + z, c = x + y`, which is Ravi's substitution.
+pub fn given_the_others(
+    model: &Model,
+    goals: &[Goal],
+    verdicts: &[Option<bool>],
+    region: &Region,
+) -> Option<(Method, Help)> {
+    let open: Vec<&Goal> = goals
+        .iter()
+        .zip(verdicts)
+        .filter(|(_, v)| v.is_none())
+        .map(|(g, _)| g)
+        .collect();
+    let mut ways = MOST_WAYS;
+    for (at, goal) in open.iter().enumerate() {
+        let others: Vec<&Goal> = open
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| *i != at)
+            .map(|(_, g)| *g)
+            .collect();
+        if let Some(found) = written_in(model, goal, &others, region, &mut ways) {
+            return Some(found);
+        }
+    }
+    None
+}
+
+fn written_in(
+    model: &Model,
+    goal: &Goal,
+    others: &[&Goal],
+    region: &Region,
+    ways: &mut usize,
+) -> Option<(Method, Help)> {
+    let Some((next, rest)) = others.split_first() else {
+        if *ways == 0 {
+            return None;
+        }
+        *ways -= 1;
+        return match decide(model, goal, region) {
+            (Attempt::Decided(true, method), help) => Some((method, help)),
+            _ => None,
+        };
+    };
+    let mut run = Algebra::new(model, region)?;
+    run.block(0)?;
+    let form = wanted(&mut run, next);
+    let further = run.ranges.len() > run.inputs;
+    // Only what is about the inputs themselves can be written into them.
+    let form = form.filter(|(form, _)| form.variables().iter().all(|v| *v < run.inputs));
+    if let Some((form, strict)) = form.filter(|_| !further || run.relations.is_empty()) {
+        for input in form.variables() {
+            // Where the goal holds nothing has to be shown, so it is taken not to.
+            if let Some(narrower) = region.with(&form.neg(), !strict, input)
+                && let Some(mut found) = written_in(model, goal, rest, &narrower, ways)
+            {
+                found.0 = found.0.max(Method::Given);
+                return Some(found);
+            }
+        }
+    }
+    // What is not needed may be left out.
+    written_in(model, goal, rest, region, ways)
+}
+
+/// Where the left side minus the right side only rises, or only falls, with an input, the goal is
+/// decided by one end of it.
+fn at_an_end(run: &mut Algebra<'_>, goal: &Goal, region: &Region) -> Option<(Attempt, Help)> {
+    let claim = goal.claim()?;
+    if claim.cmp == CmpOp::EqApprox || !run.absolute.is_empty() {
+        return None;
+    }
+    let below = matches!(claim.cmp, CmpOp::Lt | CmpOp::Le) != claim.negated;
+    let gap = run.gap(claim)?;
+    for (at, range) in region.ranges.iter().enumerate() {
         if range.is_point() {
             continue;
         }
         let Some(slope) = run.derivative(&gap, at) else {
             continue;
         };
-        let rises = match run.sign(&slope.top, PARTS_ON_THE_WAY) {
+        let sign = run.sign(&slope.top, PARTS_ON_THE_WAY);
+        let rises = match sign {
             Some(Sign::Positive | Sign::NotNegative) => true,
             Some(Sign::Negative | Sign::NotPositive) => false,
             None => continue,
         };
+        let steep = matches!(sign, Some(Sign::Positive | Sign::Negative));
         for truth in [true, false] {
             // Whether the end where the gap is largest speaks for this verdict.
-            let largest = matches!(cmp, CmpOp::Lt | CmpOp::Le) == truth;
-            let end = if largest == rises { range.hi } else { range.lo };
-            let mut face = inputs.to_vec();
-            face[at] = Interval::point(end);
-            if let (Attempt::Decided(found, how), help) = decide(run.model, rule, &face)
+            let largest = below == truth;
+            let upper = largest == rises;
+            let end = if upper { range.hi } else { range.lo };
+            if end.is_infinite() {
+                continue;
+            }
+            let face = region.face(at, end);
+            // An end that is left out is where a strict inequality may become an equality.
+            let left_out = steep && region.ends[at][usize::from(upper)];
+            let there = if truth && left_out {
+                Goal::Claim(weaker(claim))
+            } else {
+                *goal
+            };
+            if let (Attempt::Decided(found, how), help) = decide(run.model, &there, &face)
                 && found == truth
             {
                 let decided = Attempt::Decided(truth, how.max(Method::Slope));
@@ -150,6 +340,30 @@ fn at_an_end(run: &mut Algebra<'_>, rule: usize, inputs: &[Interval]) -> Option<
         }
     }
     None
+}
+
+/// `a < 0` for `-a`.
+fn opposite_way(cmp: CmpOp) -> CmpOp {
+    match cmp {
+        CmpOp::Lt => CmpOp::Gt,
+        CmpOp::Le => CmpOp::Ge,
+        CmpOp::Gt => CmpOp::Lt,
+        CmpOp::Ge => CmpOp::Le,
+        CmpOp::EqApprox => CmpOp::EqApprox,
+    }
+}
+
+/// The same comparison with equality allowed.
+fn weaker(claim: &Claim) -> Claim {
+    let cmp = match (claim.cmp, claim.negated) {
+        (CmpOp::Lt, false) => CmpOp::Le,
+        (CmpOp::Gt, false) => CmpOp::Ge,
+        // "Not at most" is "more than", and that becomes "not less than".
+        (CmpOp::Le, true) => CmpOp::Lt,
+        (CmpOp::Ge, true) => CmpOp::Gt,
+        (same, _) => same,
+    };
+    Claim { cmp, ..*claim }
 }
 
 pub struct Algebra<'a> {
@@ -177,17 +391,20 @@ pub struct Algebra<'a> {
     pub gone: Vec<Id>,
     /// What one input is taken for: another formula, or nothing at all, so that whatever needs it fails.
     pub instead: Option<(usize, Option<Form>)>,
+    /// See [`Region`].
+    taken: Vec<Option<Form>>,
+    ends: Vec<[bool; 2]>,
     pub help: Help,
     steps: u64,
 }
 
 impl<'a> Algebra<'a> {
-    pub fn new(model: &'a Model, inputs: &[Interval]) -> Option<Self> {
+    pub fn new(model: &'a Model, region: &Region) -> Option<Self> {
         let mut out = Self {
             model,
             ranges: Vec::new(),
             sides: Vec::new(),
-            inputs: inputs.len(),
+            inputs: region.ranges.len(),
             environment: vec![None; model.instrs.len()],
             guards: model.guards(),
             slots: Vec::new(),
@@ -199,11 +416,16 @@ impl<'a> Algebra<'a> {
             unbounded: Vec::new(),
             gone: Vec::new(),
             instead: None,
+            taken: region.taken.clone(),
+            ends: region.ends.clone(),
             help: Help::default(),
             steps: 0,
         };
-        for range in inputs {
-            out.quantity(*range)?;
+        for range in &region.ranges {
+            match (range.lo.is_finite(), range.hi.is_finite()) {
+                (true, _) => out.quantity(*range)?,
+                _ => out.unlimited(None),
+            };
         }
         out.help.variables.clear();
         for slot in &model.slots {
@@ -215,6 +437,9 @@ impl<'a> Algebra<'a> {
 
     /// A new variable with this range.
     fn quantity(&mut self, range: Interval) -> Option<Variable> {
+        if range.hi == f64::INFINITY && range.lo.is_finite() {
+            return Some(self.unlimited(Some(&Rational::of(range.lo)?)));
+        }
         self.sides
             .push((Rational::of(range.lo)?, Rational::of(range.hi)?));
         // Until somebody says what it stands for.
@@ -345,6 +570,8 @@ impl<'a> Algebra<'a> {
                 let instead = self.instead.as_ref().filter(|(which, _)| *which == i);
                 let out = Quotient::of(if let Some((_, formula)) = instead {
                     formula.clone()?
+                } else if let Some(formula) = &self.taken[i] {
+                    self.at_the_points(formula)?
                 } else if range.is_point() {
                     Form::number(&self.sides[i].0)
                 } else {
@@ -360,6 +587,17 @@ impl<'a> Algebra<'a> {
                 _ => self.instruction(*id),
             },
         }
+    }
+
+    /// The formula with a number for each variable that has only one.
+    fn at_the_points(&self, form: &Form) -> Option<Form> {
+        let mut out = form.clone();
+        for which in form.variables() {
+            if self.ranges[which].is_point() {
+                out = out.with(which, &Form::number(&self.sides[which].0))?;
+            }
+        }
+        Some(out)
     }
 
     /// Use what is known about the further quantities, so that equal formulas look equal.
@@ -404,6 +642,67 @@ impl<'a> Algebra<'a> {
 
     pub fn sign(&self, form: &Form, parts: usize) -> Option<Sign> {
         let form = self.reduced(form)?;
+        self.strictly(&form, self.sign_or_zero(&form, parts), parts)
+    }
+
+    /// A form that is zero at most where an input is at an end that is left out is never zero.
+    fn strictly(&self, form: &Form, sign: Option<Sign>, parts: usize) -> Option<Sign> {
+        let strict = match sign {
+            Some(Sign::NotNegative) => Sign::Positive,
+            Some(Sign::NotPositive) => Sign::Negative,
+            _ => return sign,
+        };
+        let any = self.ends.iter().any(|e| e[0] || e[1]);
+        if any && (self.without_ends(form, parts) || self.of_distances(form).unwrap_or(false)) {
+            return Some(strict);
+        }
+        sign
+    }
+
+    /// Whether it is a product of distances to ends that are left out and of something that is never zero.
+    fn without_ends(&self, form: &Form, parts: usize) -> bool {
+        let mut rest = form.clone();
+        for (which, ends) in self.ends.iter().enumerate() {
+            let (lo, hi) = &self.sides[which];
+            for (open, end) in ends.iter().zip([lo, hi]) {
+                let distance = Form::variable(which).minus(&Form::number(end));
+                while *open && rest.degree_in(which) > 0 {
+                    let Some(less) = rest.divided_by(&distance) else {
+                        break;
+                    };
+                    rest = less;
+                }
+            }
+        }
+        let never_zero = Some(Sign::Positive) == self.sign_or_zero(&rest, parts)
+            || Some(Sign::Negative) == self.sign_or_zero(&rest, parts);
+        rest != *form && never_zero
+    }
+
+    /// Whether, written in the distances to the lower ends, all of its terms have one sign, and one of them has only
+    /// distances that are never zero: `x + y` for positive x and y.
+    fn of_distances(&self, form: &Form) -> Option<bool> {
+        let mut out = form.clone();
+        for which in form.variables() {
+            if !self.ranges[which].lo.is_finite() {
+                return None;
+            }
+            let from = Form::number(&self.sides[which].0);
+            out = out.with(which, &Form::variable(which).plus(&from))?;
+        }
+        let first = out.terms().next()?.1.is_negative();
+        let open = |v: &Variable| self.ends.get(*v).is_some_and(|e| e[0]);
+        let mut never_zero = false;
+        for (monomial, factor) in out.terms() {
+            if factor.is_negative() != first {
+                return None;
+            }
+            never_zero |= monomial.iter().all(|(v, _)| open(v));
+        }
+        Some(never_zero)
+    }
+
+    fn sign_or_zero(&self, form: &Form, parts: usize) -> Option<Sign> {
         let range = form.enclosed(&self.ranges);
         if range.lo > 0.0 {
             return Some(Sign::Positive);
@@ -411,7 +710,7 @@ impl<'a> Algebra<'a> {
         if range.hi < 0.0 {
             return Some(Sign::Negative);
         }
-        self.sign_on_sides(&form, parts)
+        self.sign_on_sides(form, parts)
     }
 
     /// The sign from Bernstein coefficients. For a variable without an upper end the polynomial is written
@@ -532,13 +831,9 @@ impl<'a> Algebra<'a> {
         }
     }
 
-    /// The left side minus the right side of a rule that compares.
-    pub fn gap(&mut self, rule: usize) -> Option<Quotient> {
-        let model = self.model;
-        let ConstraintKind::Cmp { lhs, rhs, .. } = &model.constraints.get(rule)?.kind else {
-            return None;
-        };
-        let (lhs, rhs) = (self.operand(lhs)?, self.operand(rhs)?);
+    /// The left side minus the right side of a comparison.
+    pub fn gap(&mut self, claim: &Claim) -> Option<Quotient> {
+        let (lhs, rhs) = (self.operand(&claim.lhs)?, self.operand(&claim.rhs)?);
         self.add(&lhs, &Self::neg(&rhs))
     }
 
@@ -941,17 +1236,17 @@ impl<'a> Algebra<'a> {
         }
     }
 
-    pub fn conclude(&mut self, rule: usize) -> Option<Attempt> {
-        let model = self.model;
-        let cmp = match &model.constraints.get(rule)?.kind {
+    pub fn conclude(&mut self, goal: &Goal) -> Option<Attempt> {
+        let claim = match goal {
             // Everything that was followed has a real value.
-            ConstraintKind::Finite { value } => {
+            Goal::Finite(value) => {
                 self.operand(value)?;
                 return Some(Attempt::Decided(true, Method::Algebra));
             }
-            ConstraintKind::Cmp { cmp, .. } => *cmp,
+            Goal::Claim(claim) | Goal::Outside(claim) => claim,
         };
-        let gap = self.gap(rule)?;
+        let cmp = claim.cmp;
+        let gap = self.gap(claim)?;
         // The divisor is positive, so the sign is that of the dividend, with each absolute value as
         // the formula and as its opposite: it is one of the two.
         let mut cases = vec![(*gap.top).clone()];
@@ -977,7 +1272,7 @@ impl<'a> Algebra<'a> {
             verdict = Some(truth);
             method = method.max(how);
         }
-        Some(Attempt::Decided(verdict?, method))
+        Some(Attempt::Decided(verdict? != claim.negated, method))
     }
 
     /// Say what a further variable stands for.
@@ -988,6 +1283,32 @@ impl<'a> Algebra<'a> {
         {
             *entry = (function, of.written());
         }
+    }
+
+    /// `p - q r` for a root r of something known, where neither p nor q is negative: it has the sign of
+    /// `p^2 - q^2 r^2`, which has no root in it. With `true` it has the opposite sign.
+    fn without_a_root(&self, form: &Form) -> Option<(Form, bool)> {
+        self.relations.iter().find_map(|(which, power, is)| {
+            // `cos^2 = 1 - sin^2` is known in the same way, and a cosine may be negative.
+            let root = matches!(self.functions.get(which), Some((Unop::Sqrt, _)));
+            if *power != 2 || !root {
+                return None;
+            }
+            let parts = form.along(*which);
+            let [rest, factor] = &parts[..] else {
+                return None;
+            };
+            let negative = |form: &Form| match self.sign(form, PARTS_ON_THE_WAY)? {
+                Sign::Positive | Sign::NotNegative => Some(false),
+                Sign::Negative | Sign::NotPositive => Some(true),
+            };
+            let turned = negative(rest)?;
+            if negative(factor)? == turned {
+                return None;
+            }
+            let squares = rest.power(2)?.minus(&factor.power(2)?.times(is)?);
+            Some((self.reduced(&squares)?, turned))
+        })
     }
 
     /// Whether `form` compares with zero as the rule wants it, for every input of the box.
@@ -1004,8 +1325,13 @@ impl<'a> Algebra<'a> {
             CmpOp::EqApprox => return None,
         };
         let judge = |s: Option<Sign>| compared(op, false, s);
-        if let Some(truth) = judge(self.sign_on_sides(form, PARTS_ON_THE_WAY)) {
+        let first = self.sign_on_sides(form, PARTS_ON_THE_WAY);
+        if let Some(truth) = judge(self.strictly(form, first, PARTS_ON_THE_WAY)) {
             return Some((truth, Method::Bernstein));
+        }
+        if let Some((form, turned)) = self.without_a_root(form) {
+            let cmp = if turned { opposite_way(cmp) } else { cmp };
+            return self.settle(&form, cmp);
         }
         // The square may be zero, so what is left says "not negative" at best.
         let (square, rest) = form.without_squares()?;

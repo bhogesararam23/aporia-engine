@@ -48,8 +48,12 @@ fn a_rule_that_is_broken_somewhere_exits_with_one_and_says_where() {
 
 #[test]
 fn what_is_left_undecided_is_not_a_success() {
-    let model = corpus("linear_algebra/quadratic_small_root");
-    let (code, out, _) = aporia(&["prove", &model, "--boxes", "50"]);
+    // The two sides are nearly the same everywhere, and nothing here sees that they are.
+    let model = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("undecided.ap");
+    let text = "model m \"\" {\n input x in [1, 3]\n input y in [1, 3]\n let gap = sin(x * y) - sin(y * x + 1e-13)\n \
+                require gap <= 2e-13\n}\n";
+    std::fs::write(&model, text).unwrap();
+    let (code, out, _) = aporia(&["prove", &model.display().to_string(), "--boxes", "50"]);
     assert_eq!(code, 9, "{out}");
     assert!(out.contains("undecided for 100%"), "{out}");
 }

@@ -16,7 +16,7 @@
 
 use crate::pair::Probes;
 use aporia_evidence::{Channel, Evidence, PatternKind, Subject};
-use aporia_ir::{CmpOp, ConstraintKind, Model, NumType, Operand, RelationKind};
+use aporia_ir::{Claim, CmpOp, ConstraintKind, Model, NumType, Operand, RelationKind};
 use aporia_runtime::observe::{Observation, Records};
 
 /// A marker for a check that could not be evaluated at all.
@@ -77,6 +77,10 @@ fn observation_value(o: &Observation, operand: &Operand, model: &Model) -> Optio
 #[must_use]
 pub fn constraints(model: &Model, o: &Observation) -> Vec<Evidence> {
     let mut out = Vec::new();
+    if !aporia_runtime::meets(model, &o.x) {
+        // The rules say nothing about these inputs.
+        return out;
+    }
     for c in &model.constraints {
         let (magnitude, detail) = match &c.kind {
             ConstraintKind::Cmp {
@@ -136,6 +140,18 @@ pub fn constraints(model: &Model, o: &Observation) -> Vec<Evidence> {
                 }
                 (1.0, format!("{} left the real numbers: {v}", c.name))
             }
+            ConstraintKind::Any { of } => {
+                let Some(margin) = any_margin(model, o, of) else {
+                    continue;
+                };
+                if margin >= 0.0 && of.iter().any(|claim| holds(model, o, claim)) {
+                    continue;
+                }
+                (
+                    margin.abs().max(f64::EPSILON),
+                    format!("{} violated: none of it holds", c.name),
+                )
+            }
         };
         if magnitude > 0.0 {
             let e = Evidence::new(
@@ -190,6 +206,12 @@ pub fn level(model: &Model, o: &Observation) -> Option<f64> {
                 // on each side — the same unit `constraints` reports a left-the-reals violation in.
                 if v.is_finite() { 1.0 } else { -1.0 }
             }
+            ConstraintKind::Any { of } => {
+                let Some(margin) = any_margin(model, o, of) else {
+                    continue;
+                };
+                margin
+            }
             ConstraintKind::Cmp {
                 lhs,
                 cmp,
@@ -222,6 +244,34 @@ pub fn level(model: &Model, o: &Observation) -> Option<f64> {
 #[must_use]
 pub fn declares_level(model: &Model) -> bool {
     !model.constraints.is_empty()
+}
+
+/// Whether one comparison of several holds at this execution.
+fn holds(model: &Model, o: &Observation, claim: &Claim) -> bool {
+    let [lhs, rhs] = claim
+        .operands()
+        .map(|side| observation_value(o, side, model));
+    matches!((lhs, rhs), (Some(l), Some(r)) if claim.holds(l, r))
+}
+
+/// How far a point is inside the nearest of several comparisons, or outside of all of them. One that has no
+/// distance, because a side is no number, counts as one unit.
+fn any_margin(model: &Model, o: &Observation, of: &[Claim]) -> Option<f64> {
+    let mut best: Option<f64> = None;
+    for claim in of {
+        let l = observation_value(o, &claim.lhs, model)?;
+        let r = observation_value(o, &claim.rhs, model)?;
+        let margin = if l.is_finite() && r.is_finite() {
+            let gap = signed_gap(l, claim.cmp, r, claim.tolerance);
+            if claim.negated { -gap } else { gap }
+        } else if claim.holds(l, r) {
+            1.0
+        } else {
+            -1.0
+        };
+        best = Some(best.map_or(margin, |b| b.max(margin)));
+    }
+    best
 }
 
 /// [`level`] for one comparison: the gap to the bound, scaled, with the sign `holds` would give.

@@ -37,19 +37,21 @@ impl Outcome {
 /// `x` is in the units the parameters were declared in; conversion to SI is the caller's business
 /// and is recorded on the parameter, not applied here.
 pub fn run(model: &Model, x: &[f64], cfg: ExecConfig) -> Outcome {
-    Machine {
-        model,
-        cfg,
-        x,
-        env: vec![Value::Unit; model.instrs.len()],
-        slots: vec![Value::Unit; model.slots.len()],
-        flags: Flags::default(),
-        steps: 0,
-        traces: model.traces.iter().map(|_| Vec::new()).collect(),
-        aborted: false,
-        guards: model.guards(),
+    Machine::new(model, x, cfg).execute()
+}
+
+/// Whether the inputs are among those that the model is about: all that its `assume` lines say is true of
+/// them. Only what these lines need is calculated.
+#[must_use]
+pub fn meets(model: &Model, x: &[f64]) -> bool {
+    if model.assumptions.is_empty() {
+        return true;
     }
-    .execute()
+    let mut machine = Machine::new(model, x, ExecConfig::default());
+    model.assumptions.iter().all(|a| {
+        let [lhs, rhs] = a.claim.operands().map(|o| machine.operand(o).as_f64());
+        a.claim.holds(lhs, rhs)
+    })
 }
 
 struct Machine<'a> {
@@ -67,6 +69,21 @@ struct Machine<'a> {
 }
 
 impl<'a> Machine<'a> {
+    fn new(model: &'a Model, x: &'a [f64], cfg: ExecConfig) -> Self {
+        Self {
+            model,
+            cfg,
+            x,
+            env: vec![Value::Unit; model.instrs.len()],
+            slots: vec![Value::Unit; model.slots.len()],
+            flags: Flags::default(),
+            steps: 0,
+            traces: model.traces.iter().map(|_| Vec::new()).collect(),
+            aborted: false,
+            guards: model.guards(),
+        }
+    }
+
     fn execute(mut self) -> Outcome {
         self.init_slots();
         self.block(0);

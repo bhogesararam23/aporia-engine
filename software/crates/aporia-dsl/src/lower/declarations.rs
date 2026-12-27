@@ -1,11 +1,12 @@
 //! Declarations: inputs, state, outputs and `let`.
 
 use super::{Binder, Bound};
-use crate::ast::{DomainSyntax, InputDecl, LetDecl, OutputDecl, StateDecl};
+use crate::ast::{DomainSyntax, Expr, InputDecl, LetDecl, OutputDecl, StateDecl, UnOp};
 use crate::span::{Diagnostic, Span};
+use crate::units::Unit;
 use aporia_ir::{
-    Dimension, Domain, InstrKind, Lit, NumType, Operand, Output, OutputId, Param, ParamId, Slot,
-    SlotId, Ty,
+    Assumption, Claim, CmpOp, Dimension, Domain, InstrKind, Lit, NumType, Operand, Output,
+    OutputId, Param, ParamId, Slot, SlotId, Ty,
 };
 
 impl Binder {
@@ -25,34 +26,17 @@ impl Binder {
             NumType::F64
         };
         let domain = match &d.domain {
-            DomainSyntax::Interval { lo, hi } => {
+            DomainSyntax::Interval { lo, hi, open } => {
                 let (Some(l), Some(h)) = (
-                    self.constant_in(lo, "a domain bound", unit),
-                    self.constant_in(hi, "a domain bound", unit),
+                    self.end_of_range(lo, "a domain bound", unit),
+                    self.end_of_range(hi, "a domain bound", unit),
                 ) else {
                     return;
                 };
-                if l.to_bits() == h.to_bits() {
-                    self.diag.push(
-                        Diagnostic::error(
-                            format!("the domain of `{}` is one number, {l}", d.name),
-                            d.span,
-                        )
-                        .with_help(format!(
-                            "a number that does not vary is `const {} = {l}`",
-                            d.name
-                        )),
-                    );
+                let Some((lo, hi)) = self.range_of(d, (l, h), *open, unit) else {
                     return;
-                }
-                if l >= h {
-                    self.error(
-                        format!("the domain of `{}` is empty: {l} to {h}", d.name),
-                        d.span,
-                    );
-                    return;
-                }
-                Domain::Interval { lo: l, hi: h }
+                };
+                Domain::Interval { lo, hi }
             }
             DomainSyntax::Choices(items) => {
                 let mut vals = Vec::with_capacity(items.len());
@@ -73,6 +57,7 @@ impl Binder {
             return;
         }
         let id = self.m.params.len() as ParamId;
+        self.leave_out_ends(d, &domain, id, num);
         self.m.params.push(Param {
             name: d.name.clone(),
             ty: Ty { num, dim: unit.dim },
@@ -88,6 +73,100 @@ impl Binder {
                 unit,
             },
         );
+    }
+
+    /// An end of a range, which may be `inf` or `-inf`.
+    pub(super) fn end_of_range(&mut self, e: &Expr, what: &str, unit: Unit) -> Option<f64> {
+        match infinite(e) {
+            Some(v) if !self.scope.contains_key("inf") => Some(v),
+            _ => self.constant_in(e, what, unit),
+        }
+    }
+
+    /// The range of an input. For whole numbers an end that is left out moves on to the next one.
+    fn range_of(
+        &mut self,
+        d: &InputDecl,
+        (l, h): (f64, f64),
+        open: [bool; 2],
+        unit: Unit,
+    ) -> Option<(f64, f64)> {
+        let name = &d.name;
+        if l.to_bits() == h.to_bits() {
+            self.diag.push(
+                Diagnostic::error(format!("the domain of `{name}` is one number, {l}"), d.span)
+                    .with_help(format!(
+                        "a number that does not vary is `const {name} = {l}`"
+                    )),
+            );
+            return None;
+        }
+        if l >= h {
+            self.error(
+                format!("the domain of `{name}` is empty: {l} to {h}"),
+                d.span,
+            );
+            return None;
+        }
+        for (end, open, right) in [(l, open[0], "(-inf, ..."), (h, open[1], "..., inf)")] {
+            if end.is_infinite() && !open {
+                self.diag.push(
+                    Diagnostic::error("infinity is no number and belongs to no range", d.span)
+                        .with_help(format!("leave it out with a round bracket, `{right}`")),
+                );
+                return None;
+            }
+        }
+        if !unit.integral {
+            return Some((l, h));
+        }
+        let lo = if open[0] && l.is_finite() {
+            l.floor() + 1.0
+        } else {
+            l
+        };
+        let hi = if open[1] && h.is_finite() {
+            h.ceil() - 1.0
+        } else {
+            h
+        };
+        if lo > hi {
+            self.error(
+                format!("there is no whole number between {l} and {h}"),
+                d.span,
+            );
+            return None;
+        }
+        Some((lo, hi))
+    }
+
+    /// `(0, 1]` is `[0, 1]` without the 0, and that is an assumption like any other.
+    fn leave_out_ends(&mut self, d: &InputDecl, domain: &Domain, id: ParamId, num: NumType) {
+        let (DomainSyntax::Interval { open, .. }, Domain::Interval { lo, hi }) =
+            (&d.domain, domain)
+        else {
+            return;
+        };
+        if num == NumType::I64 {
+            return;
+        }
+        for (open, end, cmp, sign) in [
+            (open[0], *lo, CmpOp::Gt, ">"),
+            (open[1], *hi, CmpOp::Lt, "<"),
+        ] {
+            if open && end.is_finite() {
+                self.m.assumptions.push(Assumption {
+                    name: format!("{} {sign} {end}", d.name),
+                    claim: Claim {
+                        lhs: Operand::Param(id),
+                        cmp,
+                        rhs: Operand::Lit(Lit::F64(end)),
+                        tolerance: 0.0,
+                        negated: false,
+                    },
+                });
+            }
+        }
     }
 
     pub(super) fn state(&mut self, d: &StateDecl) {
@@ -263,5 +342,18 @@ impl Binder {
             doc: String::new(),
         });
         let _ = id;
+    }
+}
+
+/// `inf` and `-inf`, which are no constants a number can be calculated from.
+fn infinite(e: &Expr) -> Option<f64> {
+    match e {
+        Expr::Ident { name, .. } if name == "inf" => Some(f64::INFINITY),
+        Expr::Unary {
+            op: UnOp::Neg,
+            expr,
+            ..
+        } => infinite(expr).map(|v| -v),
+        _ => None,
     }
 }

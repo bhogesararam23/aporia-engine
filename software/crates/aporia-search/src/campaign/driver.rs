@@ -1,7 +1,7 @@
 //! The driver: one loop that runs all four strategies, charges every evaluation against the budget and
 //! hands the retrospective stage what it needs.
 
-use super::acquire::{Frontier, Placed, choose_point, domain_of, perturb};
+use super::acquire::{Frontier, Placed, choose_point, domain_of, meeting, perturb};
 use super::config::Config;
 use super::evidence::{
     channels_mask, credit_rounds, own_evidence, retrospective, subset_probes, subset_records,
@@ -75,6 +75,7 @@ pub fn run_with(model: &Model, config: Config, engine: &mut dyn Executor) -> Cam
         max_steps: config.max_steps_per_evaluation,
     };
     let mut last_credit = 0usize;
+    let mut redrawn = 0u64;
     // The parameter pairs the author declared symmetric, collected once. A model that declares none
     // pays nothing for this machinery, which is why the rate below is on by default.
     let symmetric_pairs: Vec<[u16; 2]> = model
@@ -89,14 +90,13 @@ pub fn run_with(model: &Model, config: Config, engine: &mut dyn Executor) -> Cam
     while evaluations < config.budget {
         let round = evaluations;
         let family = acquisition.choose(&allowed, &mut rng);
-        let (x, unit) = choose_point(
-            model,
-            &atlas,
-            family,
-            &mut acquisition,
-            &mut rng,
-            &mut frontier,
-        );
+        let mut draw = |rng: &mut Rng| {
+            choose_point(model, &atlas, family, &mut acquisition, rng, &mut frontier)
+        };
+        let Some((x, unit)) = meeting(model, &mut rng, &mut redrawn, &mut draw) else {
+            // No input that the model is about was found. An empty campaign says so.
+            break;
+        };
         let (obs, cost) = eval(engine, model, &x, at_f64, evaluations);
         evaluations += 1;
         steps += cost;
@@ -123,6 +123,9 @@ pub fn run_with(model: &Model, config: Config, engine: &mut dyn Executor) -> Cam
                 let Some((moved, step)) = perturb(model, &x, axis) else {
                     continue;
                 };
+                if !aporia_runtime::meets(model, &moved) {
+                    continue;
+                }
                 let (o, c) = eval(engine, model, &moved, at_f64, evaluations);
                 evaluations += 1;
                 steps += c;
@@ -176,6 +179,9 @@ pub fn run_with(model: &Model, config: Config, engine: &mut dyn Executor) -> Cam
                 }
                 swapped[a as usize] = vb;
                 swapped[b as usize] = va;
+                if !aporia_runtime::meets(model, &swapped) {
+                    continue;
+                }
                 let (o, c) = eval(engine, model, &swapped, at_f64, evaluations);
                 evaluations += 1;
                 steps += c;
@@ -434,6 +440,7 @@ pub fn run_with(model: &Model, config: Config, engine: &mut dyn Executor) -> Cam
         evidence: final_log.into_iter().flat_map(|s| s.items).collect(),
         applied,
         computed,
+        redrawn,
     }
 }
 

@@ -97,7 +97,7 @@ pub fn closest(model: &Model, rule: usize, cuts: usize) -> Option<Closest> {
         best: None,
         farthest: 0.0,
     };
-    for sides in first_boxes(model).ok()? {
+    for sides in first_boxes(model, Reading::Exact).ok()? {
         // Two sides are mostly closest at an end.
         for corner in 0..1u32 << sides.len().min(5) {
             let end = |(i, s): (usize, &crate::prove::Side)| {
@@ -156,11 +156,17 @@ const CLOSER: usize = 6;
 #[must_use]
 pub fn beyond(model: &Model, rule: usize) -> Vec<Beyond> {
     let mut out = Vec::new();
+    let all = crate::prove::domain(model);
     for (input, param) in model.params.iter().enumerate() {
         let Domain::Interval { lo, hi } = param.domain else {
             continue;
         };
+        let ends = crate::evaluate::assumed_ends(model, &all);
         for up in [false, true] {
+            // An end that is left out, or missing, was not chosen by mistake.
+            if ends[input][usize::from(up)] || (if up { hi } else { lo }).is_infinite() {
+                continue;
+            }
             out.extend(one_end(model, rule, input, (lo, hi), up));
         }
     }
@@ -264,9 +270,12 @@ pub fn without_effect(model: &Model, rule: usize) -> Vec<usize> {
     let mut used = vec![false; model.params.len()];
     let mut waiting: Vec<aporia_ir::Operand> = Vec::new();
     match model.constraints.get(rule).map(|c| &c.kind) {
-        Some(ConstraintKind::Cmp { lhs, rhs, .. }) => waiting.extend([*lhs, *rhs]),
-        Some(ConstraintKind::Finite { value }) => waiting.push(*value),
+        Some(kind) => waiting.extend(kind.operands().into_iter().copied()),
         None => return Vec::new(),
+    }
+    // What an assumption is about makes a difference to every rule.
+    for assumption in &model.assumptions {
+        waiting.extend(assumption.claim.operands().into_iter().copied());
     }
     // What an operand is made of. A slot is made of everything that is ever written to it, and what is
     // written inside a loop also hangs on how often it runs.

@@ -5,7 +5,7 @@
 //! and a statement that goes on being true far beyond its range.
 
 use crate::refuse::unknown_flag;
-use crate::run::{Exit, Loaded, load_model};
+use crate::run::{Exit, Loaded, load_model, met_somewhere, nobody_meets};
 use aporia_ir::{ConstraintKind, Domain, Model, NumType};
 use aporia_proof::{
     Beyond, Closest, Limits, Proof, Reading, beyond, closest, prove, without_effect,
@@ -55,6 +55,10 @@ pub fn command(flags: &[String], out: &mut dyn Write, err: &mut dyn Write) -> Ex
     let loaded = match load_model(Path::new(&path)) {
         Ok(loaded) if loaded.model.constraints.is_empty() => {
             let _ = writeln!(err, "aporia: the model states nothing: it has no `require`");
+            return Exit::Input;
+        }
+        Ok(loaded) if !met_somewhere(&loaded.model) => {
+            let _ = writeln!(err, "aporia: {}", nobody_meets(&loaded.model));
             return Exit::Input;
         }
         Ok(loaded) => loaded,
@@ -140,6 +144,15 @@ fn sentence(model: &Model) -> String {
             ""
         };
         match &p.domain {
+            Domain::Interval { lo, hi } if p.domain.is_unbounded() => {
+                let (lo, hi) = (*lo, *hi);
+                let ends = match (lo.is_finite(), hi.is_finite()) {
+                    (true, _) => format!(" from {} on", number(lo)),
+                    (_, true) => format!(" up to {}", number(hi)),
+                    _ => String::new(),
+                };
+                format!("every {whole}{}{ends}{}", p.name, unit(model, i))
+            }
             Domain::Interval { lo, hi } => format!(
                 "every {whole}{} from {} to {}{}",
                 p.name,
@@ -159,11 +172,16 @@ fn sentence(model: &Model) -> String {
         }
     });
     let each: Vec<String> = each.collect();
-    match each.split_last() {
+    let inputs = match each.split_last() {
         Some((last, [])) => format!("for {last}"),
         Some((last, rest)) => format!("for {} and {last}", rest.join(", ")),
         None => "without any input".to_string(),
+    };
+    if model.assumptions.is_empty() {
+        return inputs;
     }
+    let given: Vec<&str> = model.assumptions.iter().map(|a| a.name.as_str()).collect();
+    format!("{inputs}, where {}", given.join(" and "))
 }
 
 fn place(model: &Model, at: &[f64]) -> String {
@@ -228,25 +246,32 @@ fn describe(loaded: &Loaded, seen: &[Seen]) -> String {
 
 fn verdict(out: &mut String, model: &Model, seen: &Seen) {
     if seen.proof.everywhere() {
-        let _ = writeln!(out, "  holds     for every input");
+        let _ = writeln!(
+            out,
+            "  holds     for every input{}",
+            if model.assumptions.is_empty() {
+                ""
+            } else {
+                " that meets what is given"
+            }
+        );
         return;
     }
     let percent = |v: f64| format!("{:.2}%", 100.0 * v);
-    let _ = writeln!(
-        out,
-        "  holds     for {} of the inputs, and is broken for {}",
-        percent(seen.proof.holds),
-        percent(seen.proof.broken)
-    );
+    // Of the inputs the model is about.
+    let all = (1.0 - seen.proof.outside).max(f64::MIN_POSITIVE);
+    if model.endless().is_some() {
+        let _ = writeln!(out, "  holds     for some of the inputs and not for all");
+    } else {
+        let _ = writeln!(
+            out,
+            "  holds     for {} of the inputs, and is broken for {}",
+            percent((seen.proof.holds - seen.proof.outside) / all),
+            percent(seen.proof.broken / all)
+        );
+    }
     if let Some(part) = seen.proof.largest_broken() {
-        let at: Vec<f64> = part
-            .sides
-            .iter()
-            .map(|s| {
-                let middle = s.range.midpoint();
-                if s.whole { middle.round() } else { middle }
-            })
-            .collect();
+        let at: Vec<f64> = part.sides.iter().map(crate::prove::inside).collect();
         let _ = writeln!(out, "  BROKEN    for example at {}", place(model, &at));
     }
 }

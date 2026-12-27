@@ -86,6 +86,8 @@ pub struct Campaign {
     /// a channel that ran and stayed quiet are three different situations, and `applied = 0` is
     /// the first two while `applied > 0` with no readings is the third.
     pub applied: [u64; 5],
+    /// Points that were drawn and not evaluated, because an assumption of the model is false there.
+    pub redrawn: u64,
     /// Evidence items each channel computed, before the ablation mask dropped anything, indexed
     /// the same way. On a full arm this equals the channel's count in [`Self::evidence`]; on an
     /// ablated arm the gap between the two is what the mask removed, which is the difference

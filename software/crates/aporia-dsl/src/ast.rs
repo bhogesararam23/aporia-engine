@@ -393,7 +393,12 @@ impl Expr {
 /// The right-hand side of an `input` declaration: what the sampler is allowed to draw.
 #[derive(Clone, Debug, PartialEq)]
 pub enum DomainSyntax {
-    Interval { lo: Expr, hi: Expr },
+    /// `open` says of each end that it does not belong to the range: `(0, 1]`.
+    Interval {
+        lo: Expr,
+        hi: Expr,
+        open: [bool; 2],
+    },
     Choices(Vec<Expr>),
 }
 
@@ -505,7 +510,12 @@ pub enum RequireKind {
         tolerance: Option<Expr>,
     },
     /// `require range in [0, 1000]`
-    InRange { value: Expr, lo: Expr, hi: Expr },
+    InRange {
+        value: Expr,
+        lo: Expr,
+        hi: Expr,
+        open: [bool; 2],
+    },
 }
 
 impl RequireKind {
@@ -516,7 +526,7 @@ impl RequireKind {
                 Some(t) => value.span().merge(t.span()),
                 None => value.span(),
             },
-            Self::InRange { value, lo, hi } => value.span().merge(lo.span()).merge(hi.span()),
+            Self::InRange { value, lo, hi, .. } => value.span().merge(lo.span()).merge(hi.span()),
         }
     }
 }
@@ -524,6 +534,8 @@ impl RequireKind {
 #[derive(Clone, Debug, PartialEq)]
 pub struct RequireStmt {
     pub kind: RequireKind,
+    /// `assume`: it is not claimed, and every rule is about the inputs for which it is true.
+    pub assumed: bool,
     pub span: Span,
     pub doc: Option<String>,
 }
@@ -630,6 +642,7 @@ pub enum Member {
     Loop(LoopStmt),
     Watch(WatchStmt),
     Require(RequireStmt),
+    Use(UseStmt),
     Solve(SolveStmt),
     Flow(FlowStmt),
     Check(CheckStmt),
@@ -648,6 +661,7 @@ impl Member {
             Self::Loop(s) => s.span,
             Self::Watch(s) => s.span,
             Self::Require(s) => s.span,
+            Self::Use(s) => s.span,
             Self::Solve(s) => s.span,
             Self::Flow(s) => s.span,
             Self::Check(s) => s.span,
@@ -677,12 +691,27 @@ impl Member {
     pub fn is_declaration(&self) -> bool {
         matches!(
             self,
-            Self::Input(_) | Self::State(_) | Self::Output(_) | Self::Const(_) | Self::Fn(_)
+            Self::Input(_)
+                | Self::State(_)
+                | Self::Output(_)
+                | Self::Const(_)
+                | Self::Fn(_)
+                | Self::Use(_)
         )
     }
 }
 
-/// A parsed model. A file holds exactly one.
+/// `use heron_formula` and `use "parts/beam.ap"`: what another model defines, by its name and a dot.
+#[derive(Clone, Debug, PartialEq)]
+pub struct UseStmt {
+    /// The name of the model.
+    pub name: String,
+    /// The file it is in, as it is written.
+    pub path: Option<String>,
+    pub span: Span,
+}
+
+/// A parsed model.
 #[derive(Clone, Debug, PartialEq)]
 pub struct AstModel {
     pub name: String,
@@ -690,4 +719,6 @@ pub struct AstModel {
     pub doc: Option<String>,
     pub span: Span,
     pub members: Vec<Member>,
+    /// The models behind it in the same text, which it may use. They are no part of it otherwise.
+    pub others: Vec<AstModel>,
 }

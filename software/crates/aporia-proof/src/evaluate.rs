@@ -14,8 +14,8 @@ use crate::rounding::{self, Rounded, Rounding};
 use crate::series::{Node, System};
 use crate::value::{Arithmetic, Defined, Value, is_finite, truth_of};
 use aporia_ir::{
-    Binop, BlockId, Builtin, CmpOp, ConstraintKind, Id, Instr, InstrKind, Lit, Meaning, Model,
-    NumType, Operand, SlotId, Unop,
+    Binop, BlockId, Builtin, Claim, CmpOp, ConstraintKind, Id, Instr, InstrKind, Lit, Meaning,
+    Model, NumType, Operand, SlotId, Unop,
 };
 use std::collections::{BTreeSet, HashMap};
 use std::rc::Rc;
@@ -75,17 +75,86 @@ impl Dual {
     }
 }
 
-/// What one evaluation found out about one rule.
-#[derive(Clone, Debug)]
-pub struct Judged {
-    /// `Some(true)`: the rule holds for every input of the box. `Some(false)`: it is broken for every
-    /// one. `None`: this evaluation cannot tell.
+/// One way for a box to be settled. A rule holds for an input if any of its goals does: one of the comparisons
+/// it is made of, or that the input is none the rule is about, because an assumption does not hold.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Goal {
+    Finite(Operand),
+    Claim(Claim),
+    /// The opposite of an assumption.
+    Outside(Claim),
+}
+
+impl Goal {
+    pub fn claim(&self) -> Option<&Claim> {
+        match self {
+            Self::Finite(_) => None,
+            Self::Claim(claim) | Self::Outside(claim) => Some(claim),
+        }
+    }
+}
+
+/// The goals of rule number `rule`, its own first.
+#[must_use]
+pub fn goals(model: &Model, rule: usize) -> Vec<Goal> {
+    let mut out: Vec<Goal> = match model.constraints.get(rule).map(|c| &c.kind) {
+        None => return Vec::new(),
+        Some(ConstraintKind::Finite { value }) => vec![Goal::Finite(*value)],
+        Some(ConstraintKind::Cmp {
+            lhs,
+            cmp,
+            rhs,
+            tolerance,
+        }) => vec![Goal::Claim(Claim {
+            lhs: *lhs,
+            cmp: *cmp,
+            rhs: *rhs,
+            tolerance: *tolerance,
+            negated: false,
+        })],
+        Some(ConstraintKind::Any { of }) => of.iter().copied().map(Goal::Claim).collect(),
+    };
+    out.extend(assumed(model));
+    out
+}
+
+fn assumed(model: &Model) -> impl Iterator<Item = Goal> + '_ {
+    model.assumptions.iter().map(|a| {
+        Goal::Outside(Claim {
+            negated: !a.claim.negated,
+            ..a.claim
+        })
+    })
+}
+
+/// What several goals come to: one that holds is enough, and all of them have to be false for the rule to be.
+#[must_use]
+pub fn together(verdicts: &[Option<bool>]) -> Option<bool> {
+    if verdicts.contains(&Some(true)) {
+        Some(true)
+    } else if verdicts.iter().all(|v| *v == Some(false)) {
+        Some(false)
+    } else {
+        None
+    }
+}
+
+/// What one evaluation found out about one goal.
+#[derive(Clone, Debug, Default)]
+pub struct Seen {
+    /// `Some(true)`: it holds for every input of the box. `Some(false)`: for none. `None`: this evaluation cannot
+    /// tell.
     pub verdict: Option<bool>,
-    /// The left side minus the right side, for the rules that compare: its enclosure and its
-    /// derivatives.
+    /// The left side minus the right side: its enclosure and its derivatives.
     pub difference: Option<(Interval, Vec<Interval>)>,
     /// How far the same difference can be from that when the machine calculates it.
     pub off: Option<f64>,
+}
+
+/// What one evaluation found out about all goals.
+#[derive(Clone, Debug)]
+pub struct Judged {
+    pub goals: Vec<Seen>,
     pub reasons: BTreeSet<&'static str>,
     pub assumed_library: bool,
     pub steps: u64,
@@ -100,20 +169,29 @@ pub enum Follow {
     Rounding,
 }
 
-/// Evaluate `model` on `inputs` and judge its rule number `rule`.
+impl Judged {
+    #[must_use]
+    pub fn verdicts(&self) -> Vec<Option<bool>> {
+        self.goals.iter().map(|g| g.verdict).collect()
+    }
+}
+
+/// Evaluate `model` on `inputs` and judge these goals. `ends` says which ends of the inputs' ranges are left out,
+/// and is for the real numbers only.
 #[must_use]
 pub fn judge(
     model: &Model,
-    rule: usize,
+    (goals, ends): (&[Goal], &[[bool; 2]]),
     inputs: &[Interval],
     reading: Reading,
     most_steps: u64,
     follow: Follow,
 ) -> Judged {
     let mut machine = Machine::new(model, inputs, reading, most_steps, follow);
+    machine.ends = ends.to_vec();
     machine.start();
     machine.block(0);
-    machine.conclude(rule)
+    machine.conclude(goals)
 }
 
 /// The left side of an equation minus its right side, for the inputs of a box and an unknown in `x`:
@@ -180,7 +258,8 @@ impl Gather {
     }
 }
 
-/// Both sides of a comparison for the inputs of a box, or `None` where one may not exist.
+/// Both sides of a comparison for the inputs of a box, or `None` where one may not exist, and where the model is
+/// not about all of the box.
 pub fn sides_at(model: &Model, rule: usize, inputs: &[Interval]) -> Option<(Interval, Interval)> {
     let most = 20_000_000;
     let mut machine = Machine::new(model, inputs, Reading::Exact, most, Follow::Values);
@@ -189,15 +268,20 @@ pub fn sides_at(model: &Model, rule: usize, inputs: &[Interval]) -> Option<(Inte
     let ConstraintKind::Cmp { lhs, rhs, .. } = &model.constraints[rule].kind else {
         return None;
     };
+    for assumption in &model.assumptions {
+        if machine.claim(&assumption.claim).verdict != Some(true) {
+            return None;
+        }
+    }
     let (lhs, rhs) = (machine.operand(lhs).value, machine.operand(rhs).value);
     let exists = |v: &Value| v.defined == Defined::Everywhere && v.range.is_bounded();
     (!machine.lost && exists(&lhs) && exists(&rhs)).then_some((lhs.range, rhs.range))
 }
 
-/// Where the conditions of a model change: numbers that an input is compared with. A box that ends there
-/// needs only one side of an `if`.
+/// Where the conditions of a model change, and those of a rule with several: numbers that an input is compared
+/// with. A box that ends there needs only one side of an `if`, and only one part of an `or`.
 #[must_use]
-pub fn edges(model: &Model, inputs: &[Interval]) -> Vec<(usize, f64)> {
+pub fn edges(model: &Model, goals: &[Goal], inputs: &[Interval]) -> Vec<(usize, f64)> {
     let guarded = |i: &Instr| {
         matches!(
             &i.kind,
@@ -208,11 +292,29 @@ pub fn edges(model: &Model, inputs: &[Interval]) -> Vec<(usize, f64)> {
         )
     };
     let mut out = Vec::new();
+    let mut cut = |machine: &mut Machine<'_>, pair: [&Operand; 2]| {
+        for (one, other) in [(pair[0], pair[1]), (pair[1], pair[0])] {
+            if let Operand::Param(i) = one
+                && !depends_on_state(model, other)
+            {
+                let limit = machine.operand(other).value;
+                let edge = (*i as usize, limit.range.lo);
+                if limit.range.is_point() && !out.contains(&edge) {
+                    out.push(edge);
+                }
+            }
+        }
+    };
+    let mut machine = Machine::new(model, inputs, Reading::Exact, 10_000, Follow::Values);
+    if goals.len() > 1 {
+        for claim in goals.iter().filter_map(Goal::claim) {
+            cut(&mut machine, claim.operands());
+        }
+    }
     for choice in model.instrs.iter().filter(|i| guarded(i)) {
         let InstrKind::Call { args, .. } = &choice.kind else {
             continue;
         };
-        let mut machine = Machine::new(model, inputs, Reading::Exact, 10_000, Follow::Values);
         // Conditions joined with `and` and `or` as well.
         let mut open = vec![args[0]];
         while let Some(condition) = open.pop() {
@@ -226,17 +328,7 @@ pub fn edges(model: &Model, inputs: &[Interval]) -> Vec<(usize, f64)> {
                 open.extend([*a, *b]);
                 continue;
             }
-            for (one, other) in [(a, b), (b, a)] {
-                if let Operand::Param(i) = one
-                    && !depends_on_state(model, other)
-                {
-                    let limit = machine.operand(other).value;
-                    let edge = (*i as usize, limit.range.lo);
-                    if limit.range.is_point() && !out.contains(&edge) {
-                        out.push(edge);
-                    }
-                }
-            }
+            cut(&mut machine, [a, b]);
         }
     }
     out
@@ -255,11 +347,64 @@ fn depends_on_state(model: &Model, operand: &Operand) -> bool {
     }
 }
 
+/// The ends of the inputs' ranges at which a goal holds, and only there: with `assume x > 0` the box `[0, 1]` holds
+/// only what is larger than zero, and with `x > 0 implies ...` nothing has to be shown at zero. The others then
+/// have to hold on the rest of the box. A box that is only that end is left as it is.
+///
+/// The second result says that a comparison of the rule itself has left out an end. There the rule holds.
+#[must_use]
+pub fn ends(model: &Model, goals: &[Goal], inputs: &[Interval]) -> (Vec<[bool; 2]>, bool) {
+    let mut out = vec![[false, false]; inputs.len()];
+    let mut own = false;
+    if goals.len() < 2 {
+        return (out, own);
+    }
+    for goal in goals {
+        let Some((input, end, above)) = goal.claim().and_then(one_input_from) else {
+            continue;
+        };
+        let whole = model.params[input].ty.num == NumType::I64;
+        let Some(range) = inputs.get(input).filter(|r| !r.is_point() && !whole) else {
+            continue;
+        };
+        let here = if above { range.lo } else { range.hi } == end;
+        out[input][usize::from(!above)] |= here;
+        own |= here && matches!(goal, Goal::Claim(_));
+    }
+    (out, own)
+}
+
+/// The ends that the assumptions leave out.
+#[must_use]
+pub fn assumed_ends(model: &Model, inputs: &[Interval]) -> Vec<[bool; 2]> {
+    let mut all = vec![Goal::Finite(Operand::Param(0)); 2];
+    all.extend(assumed(model));
+    ends(model, &all, inputs).0
+}
+
+/// For a comparison that is false exactly for the numbers of one input above `end`, or with `false` below it.
+fn one_input_from(claim: &Claim) -> Option<(usize, f64, bool)> {
+    let (input, end, input_first) = match (&claim.lhs, &claim.rhs) {
+        (Operand::Param(i), Operand::Lit(v)) => (*i, v, true),
+        (Operand::Lit(v), Operand::Param(i)) => (*i, v, false),
+        _ => return None,
+    };
+    // As "the input is not larger than", or "not smaller than".
+    let smaller = match (claim.cmp, claim.negated) {
+        (CmpOp::Le, false) | (CmpOp::Gt, true) => true,
+        (CmpOp::Ge, false) | (CmpOp::Lt, true) => false,
+        _ => return None,
+    };
+    Some((input as usize, end.as_f64()?, smaller == input_first))
+}
+
 struct Machine<'a> {
     model: &'a Model,
     inputs: &'a [Interval],
     /// How many derivatives are carried: one per input, or none.
     directions: usize,
+    /// Which ends of the inputs' ranges are left out by an assumption.
+    ends: Vec<[bool; 2]>,
     /// Whether values are also followed as polynomials.
     algebra: bool,
     environment: Vec<Option<Dual>>,
@@ -293,6 +438,7 @@ impl<'a> Machine<'a> {
             model,
             inputs,
             directions: if derivatives { inputs.len() } else { 0 },
+            ends: vec![[false, false]; inputs.len()],
             algebra: derivatives && reading == Reading::Exact,
             environment: vec![None; model.instrs.len()],
             slots: Vec::new(),
@@ -317,68 +463,68 @@ impl<'a> Machine<'a> {
         }
     }
 
-    fn conclude(mut self, rule: usize) -> Judged {
-        let (verdict, difference) = if self.lost {
-            (None, None)
+    fn conclude(mut self, goals: &[Goal]) -> Judged {
+        let found = if self.lost {
+            vec![Seen::default(); goals.len()]
         } else {
-            self.rule(rule)
+            goals.iter().map(|goal| self.goal(goal)).collect()
         };
-        let off = if self.lost { None } else { self.off(rule) };
         let library = self
             .rounding
             .as_ref()
             .is_some_and(Rounding::assumed_library);
         Judged {
-            verdict: if self.lost { None } else { verdict },
-            difference,
-            off,
+            goals: found,
             reasons: self.reasons,
             assumed_library: self.arithmetic.assumed_library || library,
             steps: self.steps,
         }
     }
 
-    /// How far the two sides of a rule can be off, taken together.
-    fn off(&mut self, rule: usize) -> Option<f64> {
-        self.rounding.as_ref()?;
-        let ConstraintKind::Cmp { lhs, rhs, .. } = &self.model.constraints[rule].kind else {
-            return None;
+    fn goal(&mut self, goal: &Goal) -> Seen {
+        let out = match goal {
+            Goal::Finite(value) => Seen {
+                verdict: is_finite(self.operand(value).value, self.arithmetic.reading),
+                ..Seen::default()
+            },
+            Goal::Claim(claim) | Goal::Outside(claim) => self.claim(claim),
         };
-        let (lhs, rhs) = (self.operand(lhs).rounded?, self.operand(rhs).rounded?);
-        Some(lhs.error.as_ref()?.minus(rhs.error.as_ref()?).size())
+        // An operand may be calculated only now, and be more than one evaluation can follow.
+        if self.lost { Seen::default() } else { out }
     }
 
-    fn rule(&mut self, rule: usize) -> (Option<bool>, Option<(Interval, Vec<Interval>)>) {
-        let reading = self.arithmetic.reading;
-        let (lhs, cmp, rhs, tolerance) = match &self.model.constraints[rule].kind {
-            ConstraintKind::Finite { value } => {
-                let v = self.operand(value).value;
-                return (is_finite(v, reading), None);
+    fn claim(&mut self, claim: &Claim) -> Seen {
+        let (lhs, rhs) = (self.operand(&claim.lhs), self.operand(&claim.rhs));
+        let op = match claim.cmp {
+            CmpOp::EqApprox => {
+                let close = self.close(lhs.value, rhs.value, claim.tolerance);
+                return Seen {
+                    verdict: close.map(|v| v != claim.negated),
+                    ..Seen::default()
+                };
             }
-            ConstraintKind::Cmp {
-                lhs,
-                cmp,
-                rhs,
-                tolerance,
-            } => (self.operand(lhs), *cmp, self.operand(rhs), *tolerance),
-        };
-        if cmp == CmpOp::EqApprox {
-            return (self.close(lhs.value, rhs.value, tolerance), None);
-        }
-        let op = match cmp {
             CmpOp::Lt => Binop::Lt,
             CmpOp::Le => Binop::Le,
             CmpOp::Gt => Binop::Gt,
-            _ => Binop::Ge,
+            CmpOp::Ge => Binop::Ge,
         };
         let truth = crate::value::compare(op, lhs.value, rhs.value).range;
         let verdict = truth.is_point().then_some(truth == Interval::ONE);
+        // How far the two sides can be off, taken together.
+        let off = self.rounding.is_some().then(|| {
+            let (lhs, rhs) = (lhs.rounded.as_ref()?, rhs.rounded.as_ref()?);
+            Some(lhs.error.as_ref()?.minus(rhs.error.as_ref()?).size())
+        });
         let gap = self.combine(Binop::Sub, &lhs, &rhs);
         let difference = match gap.gradient {
             Some(slopes) if !slopes.is_empty() => Some((gap.value.range, slopes)),
             _ => None,
         };
-        (verdict, difference)
+        Seen {
+            verdict: verdict.map(|v| v != claim.negated),
+            difference,
+            off: off.flatten(),
+        }
     }
 
     /// `|lhs - rhs| <= tolerance * max(|rhs|, 1)`, calculated the way the instrument does it.
@@ -543,10 +689,7 @@ impl<'a> Machine<'a> {
     ) -> Value {
         let id = match operand {
             Operand::Param(i) if *i as usize == input => {
-                return Value {
-                    range,
-                    ..self.operand(operand).value
-                };
+                return self.operand(operand).value.within(&range);
             }
             Operand::Node(id) => *id,
             _ => return self.operand(operand).value,
@@ -595,10 +738,7 @@ impl<'a> Machine<'a> {
                 _ => before.value,
             };
             // Both are right, and the one from before may know more about how the value came about.
-            Value {
-                range: fresh.range.meet(&before.value.range),
-                ..fresh
-            }
+            fresh.within(&before.value.range)
         };
         seen.insert(id, value);
         value
@@ -854,7 +994,7 @@ impl<'a> Machine<'a> {
         let mut value = self.arithmetic.binary(op, a.value, b.value);
         if op == Binop::Mul && a.identity == b.identity && a.identity != 0 {
             let square = a.value.range.square(self.arithmetic.reading);
-            value.range = value.range.meet(&square);
+            value = value.within(&square);
         }
         let gradient =
             gradient::binary(op, (&a.value, &a.gradient), (&b.value, &b.gradient), &value);
@@ -902,7 +1042,7 @@ impl<'a> Machine<'a> {
                 if factored.value.defined != Defined::Everywhere {
                     return plain;
                 }
-                plain.value.range = plain.value.range.meet(&factored.value.range);
+                plain.value = plain.value.within(&factored.value.range);
                 plain.gradient = match (plain.gradient, factored.gradient) {
                     (Some(p), Some(f)) => Some(p.iter().zip(&f).map(|(p, f)| p.meet(f)).collect()),
                     (p, f) => p.or(f),
@@ -989,7 +1129,7 @@ impl<'a> Machine<'a> {
         };
         if met && out.value.range.is_bounded() {
             let (range, slopes) = self.evaluated(&sum);
-            out.value.range = out.value.range.meet(&range);
+            out.value = out.value.within(&range);
             if let Some(known) = &mut out.gradient {
                 for (known, slope) in known.iter_mut().zip(&slopes) {
                     *known = known.meet(slope);
@@ -1172,7 +1312,7 @@ impl<'a> Machine<'a> {
                     *own = Interval::ONE;
                 }
                 Dual {
-                    value: Value::of(*range),
+                    value: Value::of(*range).with_ends(self.ends[i]),
                     gradient: Some(slopes),
                     whole: input.ty.num == NumType::I64,
                     // An input is the same number wherever it is read.

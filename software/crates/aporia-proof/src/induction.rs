@@ -13,11 +13,12 @@
 //! What cannot be shown this way is not said to be false. A stronger rule often works where the one that
 //! is wanted does not.
 
-use crate::algebra::{Algebra, Attempt, PARTS_ON_THE_WAY, Quotient, decide};
+use crate::algebra::{Algebra, Attempt, PARTS_ON_THE_WAY, Quotient, Region, decide};
+use crate::evaluate::{Goal, assumed_ends, goals};
 use crate::exact::{Form, Rational, Sign, Variable, Written};
 use crate::interval::Interval;
 use aporia_ir::{
-    BlockId, CmpOp, ConstraintKind, Domain, InstrKind, Model, NumType, Operand, SlotId,
+    BlockId, Claim, CmpOp, ConstraintKind, Domain, InstrKind, Model, NumType, Operand, SlotId,
 };
 
 /// A rule that is proven for all whole numbers from `from` on, in the place of input number `input`.
@@ -33,7 +34,9 @@ pub struct Induction {
 /// Try to prove rule number `rule` for every value of a whole-number input that counts the rounds of a
 /// loop, and for the other inputs on their whole domain.
 pub fn for_every_number(model: &Model, rule: usize, inputs: &[Interval]) -> Option<Induction> {
-    let ConstraintKind::Cmp { cmp, .. } = model.constraints.get(rule)?.kind else {
+    let own = &model.constraints.get(rule)?.kind;
+    let goal = *goals(model, rule).first()?;
+    let (ConstraintKind::Cmp { cmp, .. }, Some(claim)) = (own, goal.claim().copied()) else {
         return None;
     };
     for (input, param) in model.params.iter().enumerate() {
@@ -46,8 +49,9 @@ pub fn for_every_number(model: &Model, rule: usize, inputs: &[Interval]) -> Opti
         };
         let attempt = Trial {
             model,
-            rule,
-            cmp,
+            goal,
+            claim,
+            cmp: *cmp,
             inputs,
             input,
             from,
@@ -88,7 +92,8 @@ fn the_loop(model: &Model, input: usize) -> Option<usize> {
 
 struct Trial<'a> {
     model: &'a Model,
-    rule: usize,
+    goal: Goal,
+    claim: Claim,
     cmp: CmpOp,
     inputs: &'a [Interval],
     input: usize,
@@ -121,6 +126,10 @@ enum Known {
 }
 
 impl<'a> Trial<'a> {
+    fn region(&self, inputs: &[Interval]) -> Region {
+        Region::new(inputs, assumed_ends(self.model, inputs))
+    }
+
     /// Follow the program up to the loop, and find closed forms for as much of the state as possible.
     fn round(&self) -> Option<Round<'a>> {
         let entry = &self.model.blocks[0].instrs;
@@ -129,7 +138,7 @@ impl<'a> Trial<'a> {
         };
         // The counted input is one number in the first block, and the loop has to do without it: a step
         // of 1/n is another program for every n, and induction goes from one n to the next.
-        let mut run = Algebra::new(self.model, self.inputs)?;
+        let mut run = Algebra::new(self.model, &self.region(self.inputs))?;
         run.instead = Some((self.input, None));
         for id in &entry[..self.at] {
             // What needs the number of rounds waits until after the loop. That is only the same when it
@@ -206,7 +215,7 @@ impl<'a> Trial<'a> {
         }
         run.instead = Some((self.input, Some(Form::variable(n))));
         self.rest(&mut run)?;
-        matches!(run.conclude(self.rule)?, Attempt::Decided(true, _)).then_some(())
+        matches!(run.conclude(&self.goal)?, Attempt::Decided(true, _)).then_some(())
     }
 
     /// The second way: from the rule after k rounds to the rule after k + 1.
@@ -237,7 +246,7 @@ impl<'a> Trial<'a> {
             run.instead = Some((self.input, Some(n.clone())));
             run.forget(&again);
             self.rest(run)?;
-            let gap = run.gap(self.rule)?;
+            let gap = run.gap(&self.claim)?;
             Some((*gap.top).clone())
         };
         let now = gap(&now, &Form::variable(k))?;
@@ -317,9 +326,9 @@ impl<'a> Trial<'a> {
         }
         let mut inputs = self.inputs.to_vec();
         inputs[self.input] = Interval::point(self.from);
-        let mut first = Algebra::new(self.model, &inputs)?;
+        let mut first = Algebra::new(self.model, &self.region(&inputs))?;
         first.block(0)?;
-        let first = first.gap(self.rule)?;
+        let first = first.gap(&self.claim)?;
         (first.bottom.as_number()? == Rational::one() && zero(&first.top)).then_some(())
     }
 
@@ -328,7 +337,7 @@ impl<'a> Trial<'a> {
         let mut inputs = self.inputs.to_vec();
         inputs[self.input] = Interval::point(self.from);
         matches!(
-            decide(self.model, self.rule, &inputs).0,
+            decide(self.model, &self.goal, &self.region(&inputs)).0,
             Attempt::Decided(true, _)
         )
         .then_some(())

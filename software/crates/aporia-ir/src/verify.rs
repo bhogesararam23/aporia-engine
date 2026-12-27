@@ -399,20 +399,16 @@ fn check_names(model: &Model, report: &mut Report) {
 /// extent. The same run then reported a SUSPICIOUS finding whose printed risk was 0.000 with no
 /// evidence attached to it, which is a claim the report cannot reproduce from its own numbers.
 ///
-/// A model with an unbounded domain is a real thing a scientist means: "this quantity is not
-/// bounded by physics, explore what you can". APORIA's answer to that is not to analyse it and print
-/// arithmetic about nothing; it has no exploration window separate from the declared domain, so it
-/// asks for the extent that will actually be sampled. Trust over a bounded explored region is a
-/// claim; trust over the reals is not one this instrument has earned.
+/// A range without an end is another matter. A proof can be about every number from zero on, and a map made of
+/// samples cannot: volumes, coverage and sampling mean nothing there. So the model is well formed, and what
+/// draws from it has to ask [`Model::endless`] first.
 fn check_domains(model: &Model, report: &mut Report) {
     for p in &model.params {
         match &p.domain {
             Domain::Interval { lo, hi } => {
-                if p.domain.is_unbounded() {
+                if lo.is_nan() || hi.is_nan() || lo.is_infinite() && lo == hi {
                     report.errors.push(VerError::global(format!(
-                        "parameter `{}` has an unbounded domain [{lo}, {hi}]: volumes, coverage and \
-                         sampling are undefined over an infinite extent. Declare the range you \
-                         intend to explore.",
+                        "parameter `{}` has a domain that holds no number, [{lo}, {hi}]",
                         p.name
                     )));
                 } else if lo > hi {
@@ -655,13 +651,24 @@ fn check_declarations(model: &Model, scope: &Scope, report: &mut Report) {
         }
     }
     for c in &model.constraints {
-        match &c.kind {
-            ConstraintKind::Cmp { lhs, rhs, .. } => {
-                check_decl_operand(model, scope, lhs, report, &c.name);
-                check_decl_operand(model, scope, rhs, report, &c.name);
-            }
-            ConstraintKind::Finite { value } => {
-                check_decl_operand(model, scope, value, report, &c.name);
+        for operand in c.kind.operands() {
+            check_decl_operand(model, scope, operand, report, &c.name);
+        }
+        if matches!(&c.kind, ConstraintKind::Any { of } if of.is_empty()) {
+            report.errors.push(VerError::global(format!(
+                "constraint {} has nothing that could hold",
+                c.name
+            )));
+        }
+    }
+    for a in &model.assumptions {
+        for operand in a.claim.operands() {
+            check_decl_operand(model, scope, operand, report, &a.name);
+            if !model.of_inputs_only(operand) {
+                report.errors.push(VerError::global(format!(
+                    "assumption {} is about more than the inputs",
+                    a.name
+                )));
             }
         }
     }
@@ -818,9 +825,19 @@ mod tests {
         // no evidence attached. Every volume fraction divides by the root cell's infinite extent, so
         // what was printed was arithmetic about nothing. Refusing at the declaration is the same
         // decision `aporia run` makes about a model it has no program for.
+        //
+        // A proof can be about such a range, so it is the sampler that refuses it now, by `Model::endless`.
+        let mut m = model_with(0);
+        for domain in [
+            Domain::interval(0.0, f64::INFINITY),
+            Domain::interval(f64::NEG_INFINITY, 1.0),
+        ] {
+            m.params[0].domain = domain;
+            assert!(verify(&m).is_ok());
+            assert_eq!(m.endless().map(|p| p.name.as_str()), Some("x"));
+        }
         let cases = [
-            (Domain::interval(0.0, f64::INFINITY), "unbounded domain"),
-            (Domain::interval(f64::NEG_INFINITY, 1.0), "unbounded domain"),
+            (Domain::interval(f64::NAN, 1.0), "holds no number"),
             (Domain::interval(5.0, 1.0), "inverted domain"),
             (Domain::Choices(vec![]), "declares no choices"),
             (Domain::Choices(vec![1.0, f64::INFINITY]), "not a value"),

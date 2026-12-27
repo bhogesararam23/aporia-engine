@@ -32,13 +32,19 @@ impl Defined {
 pub struct Value {
     pub range: Interval,
     pub defined: Defined,
+    /// Of the lower and the upper end: the value never reaches it. For the real numbers only, where `1 / x` on
+    /// `(0, 1]` exists because of it. `false` says that nothing is known.
+    pub open: [bool; 2],
 }
+
+const CLOSED: [bool; 2] = [false, false];
 
 impl Value {
     /// Nothing is known: any number, or none.
     pub const ANY: Self = Self {
         range: Interval::WHOLE,
         defined: Defined::Unknown,
+        open: CLOSED,
     };
 
     #[must_use]
@@ -46,7 +52,36 @@ impl Value {
         Self {
             range,
             defined: Defined::Everywhere,
+            open: CLOSED,
         }
+    }
+
+    #[must_use]
+    pub const fn with_ends(self, open: [bool; 2]) -> Self {
+        Self { open, ..self }
+    }
+
+    /// The same value, which is known to lie in `range` as well. An end that moved says nothing about being
+    /// reached.
+    #[must_use]
+    pub fn within(self, range: &Interval) -> Self {
+        let both = self.range.meet(range);
+        Self {
+            range: both,
+            open: [
+                self.open[0] && both.lo == self.range.lo,
+                self.open[1] && both.hi == self.range.hi,
+            ],
+            ..self
+        }
+    }
+
+    /// It has one sign, and is never zero.
+    fn without_zero(&self) -> bool {
+        self.range.lo > 0.0
+            || self.range.hi < 0.0
+            || (self.range.lo == 0.0 && self.open[0])
+            || (self.range.hi == 0.0 && self.open[1])
     }
 
     #[must_use]
@@ -55,6 +90,7 @@ impl Value {
             return Self {
                 range: Interval::WHOLE,
                 defined: Defined::Nowhere,
+                open: CLOSED,
             };
         }
         Self::of(Interval::point(v))
@@ -87,7 +123,19 @@ impl Value {
     }
 
     fn with(range: Interval, defined: Defined) -> Self {
-        Self { range, defined }
+        Self {
+            range,
+            defined,
+            open: CLOSED,
+        }
+    }
+
+    fn opposite(&self) -> Self {
+        Self {
+            range: self.range.neg(),
+            open: [self.open[1], self.open[0]],
+            ..*self
+        }
     }
 
     fn has_infinity(&self) -> bool {
@@ -135,14 +183,20 @@ impl Arithmetic {
         }
         match op {
             Binop::Add | Binop::Sub => {
-                let y = if op == Binop::Sub { y.neg() } else { y };
+                let second = if op == Binop::Sub { b.opposite() } else { b };
+                let y = second.range;
+                let open = [0, 1].map(|end| a.open[end] || second.open[end]);
                 let opposite = (x.lo == f64::NEG_INFINITY && y.hi == f64::INFINITY)
                     || (x.hi == f64::INFINITY && y.lo == f64::NEG_INFINITY);
-                Value::with(x.add(&y, self.reading), both).unless(infinite && opposite)
+                Value::with(x.add(&y, self.reading), both)
+                    .unless(infinite && opposite)
+                    .with_ends(open)
             }
             Binop::Mul => {
                 let zero = x.contains(0.0) || y.contains(0.0);
-                Value::with(x.mul(&y, self.reading), both).unless(infinite && zero)
+                Value::with(x.mul(&y, self.reading), both)
+                    .unless(infinite && zero)
+                    .with_ends(ends_of_product(a, b))
             }
             Binop::Div => self.divide(a, b),
             Binop::Rem => self.remainder(x, y, both),
@@ -156,7 +210,30 @@ impl Arithmetic {
         let both = a.defined.and(b.defined);
         if let Some(q) = a.range.div(&b.range, self.reading) {
             let two = self.computed() && a.has_infinity() && b.has_infinity();
-            return Value::with(q, both).unless(two);
+            let open = if self.computed() {
+                CLOSED
+            } else {
+                ends_of_product(a, inverse(b))
+            };
+            return Value::with(q, both).unless(two).with_ends(open);
+        }
+        if !self.computed() && b.without_zero() {
+            if b.range.hi <= 0.0 {
+                return self.divide(a.opposite(), b.opposite());
+            }
+            // By numbers as small as you like: the quotient has no end where the dividend is not zero.
+            let least = |v: f64| Interval::point(v).div(&Interval::point(b.range.hi), self.reading);
+            let end = |v: f64, far: f64| match least(v) {
+                _ if v == 0.0 => Interval::ZERO,
+                _ if v * far > 0.0 => Interval::point(far),
+                Some(q) if b.range.hi.is_finite() => q,
+                _ => Interval::ZERO,
+            };
+            let q = Interval::new(
+                end(a.range.lo, f64::NEG_INFINITY).lo,
+                end(a.range.hi, f64::INFINITY).hi,
+            );
+            return Value::with(q, both).with_ends(ends_of_product(a, inverse(b)));
         }
         if self.computed() {
             // Division by zero is an infinity, whose sign hangs on the sign of the zero.
@@ -198,7 +275,15 @@ impl Arithmetic {
             Interval::new(x.lo.max(y.lo), x.hi.max(y.hi))
         };
         if !self.computed() {
-            return Value::with(range, a.defined.and(b.defined));
+            // The larger of two is above both lower ends, and the smaller below both upper ones.
+            let open = if op == Binop::Max {
+                let own = |v: Value| v.open[0] && v.range.lo == range.lo;
+                [own(a) || own(b), false]
+            } else {
+                let own = |v: Value| v.open[1] && v.range.hi == range.hi;
+                [false, own(a) || own(b)]
+            };
+            return Value::with(range, a.defined.and(b.defined)).with_ends(open);
         }
         // The machine's minimum of a number and a NaN is the number.
         if a.defined != Defined::Everywhere {
@@ -242,8 +327,13 @@ impl Arithmetic {
         if whole {
             let n = y.lo.abs() as u32;
             let p = f::powi(x, n);
+            // It rises where the base is not negative.
+            let open = if x.lo >= 0.0 && n > 0 { a.open } else { CLOSED };
             if y.lo >= 0.0 {
-                return Value::with(self.library(p), both);
+                return Value::with(self.library(p), both).with_ends(open);
+            }
+            if x.lo == 0.0 && open[0] {
+                return self.divide(Value::point(1.0), Value::with(p, both).with_ends(open));
             }
             if x.contains(0.0) {
                 return Value::with(Interval::WHOLE, both).unless(true);
@@ -255,12 +345,14 @@ impl Arithmetic {
         if x.hi < 0.0 && y.is_point() && y.lo.fract() != 0.0 {
             return Value::with(Interval::WHOLE, Defined::Nowhere);
         }
-        if x.lo < 0.0 || (x.lo == 0.0 && y.lo <= 0.0) {
+        if x.lo < 0.0 || (x.lo == 0.0 && y.lo <= 0.0 && !a.open[0]) {
             return Value::with(Interval::WHOLE, both).unless(true);
         }
         // a^b = exp(b ln a), and 0^b = 0 for a positive b.
         let logarithm = f::ln(x);
-        let exponent = if x.lo == 0.0 {
+        let exponent = if x.lo == 0.0 && y.lo <= 0.0 {
+            Interval::new(f64::NEG_INFINITY, logarithm.hi).mul(&y, Reading::Exact)
+        } else if x.lo == 0.0 {
             Interval::new(
                 f64::NEG_INFINITY,
                 Interval::point(logarithm.hi).mul(&y, Reading::Exact).hi,
@@ -276,10 +368,17 @@ impl Arithmetic {
         let x = a.range;
         let r = self.reading;
         let same = |range| Value::with(range, a.defined);
+        // What rises everywhere keeps the ends it does not reach.
+        let rising = |v: Value| v.with_ends(a.open);
         match op {
-            Unop::Neg => same(x.neg()),
+            Unop::Neg => a.opposite(),
+            Unop::Abs if x.lo >= 0.0 => a,
+            Unop::Abs if x.hi <= 0.0 => a.opposite(),
             Unop::Abs => same(x.abs()),
-            Unop::Sqrt => Self::on_domain(a, 0.0, f64::INFINITY, |x| x.sqrt(r)),
+            Unop::Sqrt => {
+                let out = Self::on_domain(a, 0.0, f64::INFINITY, |x| x.sqrt(r));
+                if x.lo >= 0.0 { rising(out) } else { out }
+            }
             Unop::Floor => same(x.monotone(f64::floor)),
             Unop::Ceil => same(x.monotone(f64::ceil)),
             Unop::Round => same(x.monotone(f64::round)),
@@ -302,18 +401,20 @@ impl Arithmetic {
                     } else {
                         range.lo.max(0.0)
                     };
+                    return same(range);
                 }
-                same(range)
+                // However small it is, it is not zero.
+                same(range).with_ends([a.open[0] || range.lo == 0.0, a.open[1]])
             }
             Unop::Sin | Unop::Cos | Unop::Tan => self.periodic(op, a),
             Unop::Ln | Unop::Log2 | Unop::Log10 => self.logarithm(op, a),
             Unop::Asin => self.through_library(a, -1.0, 1.0, f::asin),
             Unop::Acos => self.through_library(a, -1.0, 1.0, f::acos),
-            Unop::Cbrt => same(self.library(f::cbrt(x))),
-            Unop::Atan => same(self.library(f::atan(x))),
-            Unop::Sinh => same(self.library(f::sinh(x))),
+            Unop::Cbrt => rising(same(self.library(f::cbrt(x)))),
+            Unop::Atan => rising(same(self.library(f::atan(x)))),
+            Unop::Sinh => rising(same(self.library(f::sinh(x)))),
             Unop::Cosh => same(self.library(f::cosh(x))),
-            Unop::Tanh => same(self.library(f::tanh(x))),
+            Unop::Tanh => rising(same(self.library(f::tanh(x)))),
         }
     }
 
@@ -341,11 +442,15 @@ impl Arithmetic {
             // Of zero it is minus infinity, which is a value.
             return self.through_library(a, 0.0, f64::INFINITY, base);
         }
-        let out = Self::on_domain(a, 0.0, f64::INFINITY, base);
+        let mut out = Self::on_domain(a, 0.0, f64::INFINITY, base);
         if a.range.hi == 0.0 {
             return Value::with(Interval::WHOLE, Defined::Nowhere);
         }
-        out.unless(a.range.lo <= 0.0)
+        if a.range.lo <= 0.0 {
+            out.range.lo = f64::NEG_INFINITY;
+        }
+        out.unless(a.range.lo <= 0.0 && !a.without_zero())
+            .with_ends([false, a.open[1]])
     }
 
     fn through_library(
@@ -453,6 +558,39 @@ impl Arithmetic {
     }
 }
 
+/// Which ends a product does not reach, for factors that do not change their sign.
+fn ends_of_product(a: Value, b: Value) -> [bool; 2] {
+    if a.range.hi <= 0.0 && a.range.lo < 0.0 {
+        let [lo, hi] = ends_of_product(a.opposite(), b);
+        return [hi, lo];
+    }
+    if b.range.hi <= 0.0 && b.range.lo < 0.0 {
+        let [lo, hi] = ends_of_product(a, b.opposite());
+        return [hi, lo];
+    }
+    if a.range.lo < 0.0 || b.range.lo < 0.0 {
+        return CLOSED;
+    }
+    let least = |v: Value, other: Value| v.open[0] && (other.range.lo > 0.0 || other.open[0]);
+    let most = |v: Value, other: Value| v.open[1] && other.range.hi > 0.0;
+    [least(a, b) || least(b, a), most(a, b) || most(b, a)]
+}
+
+/// Only its signs and its ends are asked for.
+fn inverse(b: Value) -> Value {
+    let one = |v: f64, far: f64| if v == 0.0 { far } else { 1.0 / v };
+    let range = if b.range.lo >= 0.0 {
+        Interval::new(one(b.range.hi, 0.0), one(b.range.lo, f64::INFINITY))
+    } else {
+        Interval::new(one(b.range.hi, f64::NEG_INFINITY), one(b.range.lo, 0.0))
+    };
+    Value {
+        range,
+        open: [b.open[1], b.open[0]],
+        ..b
+    }
+}
+
 /// What a comparison says on the whole box: always true, always false, or either.
 #[must_use]
 pub fn compare(op: Binop, a: Value, b: Value) -> Value {
@@ -466,14 +604,17 @@ pub fn compare(op: Binop, a: Value, b: Value) -> Value {
             _ => Value::truth(false, true),
         };
     }
+    // Where two ends are the same number, one that is not reached keeps the values apart.
+    let below = x.hi < y.lo || (x.hi == y.lo && (a.open[1] || b.open[0]));
+    let above = x.lo > y.hi || (x.lo == y.hi && (a.open[0] || b.open[1]));
     let (yes, no) = match op {
-        Binop::Lt => (x.hi < y.lo, x.lo >= y.hi),
-        Binop::Le => (x.hi <= y.lo, x.lo > y.hi),
-        Binop::Gt => (x.lo > y.hi, x.hi <= y.lo),
-        Binop::Ge => (x.lo >= y.hi, x.hi < y.lo),
+        Binop::Lt => (below, x.lo >= y.hi),
+        Binop::Le => (x.hi <= y.lo, above),
+        Binop::Gt => (above, x.hi <= y.lo),
+        Binop::Ge => (x.lo >= y.hi, below),
         Binop::Eq | Binop::Ne => {
             let same = x.is_point() && x == y;
-            let apart = x.hi < y.lo || y.hi < x.lo;
+            let apart = below || above;
             if op == Binop::Eq {
                 (same, apart)
             } else {

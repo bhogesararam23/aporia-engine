@@ -35,12 +35,12 @@ const MODELS: [(&str, Outcome); 40] = [
     ("input n : count in [1, 10]\nlet y = sum(k, 1, n, k)\nrequire y >= 1", Refused(2, "`sum`", "sum(k in 1..10")),
     ("input x in [0, 1]\nlet y = diff(x*x, x)\nrequire y >= 0", Refused(2, "`diff` is not a function", "")),
     ("input x, y in [0, 1]\nlet z = 1\nrequire z <= 2", Refused(1, "found `,`", "a line of its own")),
-    ("input x in [0, 1]\ninput y in [0, 1]\nassume x <= y\nlet z = y - x\nrequire z >= 0", Refused(3, "`assume`", "let b = a + d")),
+    ("input x in [0, 1]\ninput y in [0, 1]\nassume x <= y\nlet z = y - x\nrequire z >= 0", Works),
     ("import units\ninput x in [0, 1]\nlet z = x\nrequire z >= 0", Refused(1, "`import`", "one model")),
     ("const g = 9.81\ninput x in [0, 1]\nlet z = x*g\nrequire z >= 0", Works),
     ("input x in [0, 1]\nlet z = x\nrequire 0 <= z <= 1", Works),
-    ("input x in [0, 1]\nlet z = x\nrequire x > 0.5 implies z > 0.4", Refused(3, "`implies`", "if c then a else b")),
-    ("input x in [0, 1]\nlet z = x\nrequire z < 0.6 or z > 0.4", Refused(3, "`or` is not supported", "")),
+    ("input x in [0, 1]\nlet z = x\nrequire x > 0.5 implies z > 0.4", Works),
+    ("input x in [0, 1]\nlet z = x\nrequire z < 0.6 or z > 0.4", Works),
     ("input θ in [0, 1]\nlet Δt = theta\nrequire Delta_t ≥ 0", Works),
     ("input x in [0, 1]\nlet z = x**2\nlet y = x² · 2 − 1\nrequire z >= 0", Works),
     ("input x in [0, 1]; let z = x; require z >= 0", Works),
@@ -48,8 +48,8 @@ const MODELS: [(&str, Outcome); 40] = [
     ("input speed in [0, 1]\nlet z = sped * 2\nrequire z <= 2", Refused(2, "`sped` is not defined", "`speed`")),
     ("input x in [0, 1]\nlet z = x * exp(-1)\nrequire z <= 2", Works),
     ("input x in [0, 1]\nlet z = x + 1/3\nrequire z <= 2", Works),
-    ("input x in (0, 1]\nlet z = 1\nrequire z <= 1", Refused(1, "expected a domain", "a little above")),
-    ("input x in [0, inf]\nlet z = exp(-x)\nrequire z <= 1", Refused(0, "unbounded domain", "")),
+    ("input x in (0, 1]\nlet z = 1\nrequire z <= 1", Works),
+    ("input x in [0, inf]\nlet z = exp(-x)\nrequire z <= 1", Refused(1, "infinity is no number", "inf)")),
     ("input x in [0, 1]\nlet z = x\nrequire z = x", Refused(3, "found `=`", "`==`")),
     ("input x in [1, 2]\nlet z = log(x)\nrequire z >= 0", Refused(2, "`log`", "natural logarithm")),
     ("input x in [1, 2]\nlet z = gama(x)\nrequire z >= 0", Refused(2, "`gama` is not a function", "")),
@@ -89,7 +89,7 @@ fn each_model_works_or_is_told_what_to_write() {
         wrong.len(),
         wrong.join("\n")
     );
-    assert_eq!(works, 13);
+    assert_eq!(works, 17);
 }
 
 #[test]
