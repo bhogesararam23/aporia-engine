@@ -49,10 +49,11 @@ jobs:
       - name: the versions that were used
         run: lake env lean --version
       - run: lake build Aporia
+        id: checker
       - run: lake build Proofs
-        if: always()
+        if: ${{ !cancelled() && steps.checker.outcome == 'success' }}
       - name: each law on its own
-        if: always()
+        if: ${{ !cancelled() && steps.checker.outcome == 'success' }}
         run: bash laws.sh 60 ArchimedesPi ArrheniusEquation BaselProblem BeerLambert CollatzConjecture EqualTemperament FactorialOverflow FermatPseudoprimes HammingBound HarmonicNumbers HendersonHasselbalch HorizonDistance JordanInequality LeibnizSeries LogarithmTangent LogisticGrowth LyapunovDampedOscillator MomentMagnitude NernstEquation NewtonRaphsonSquareRoot NewtonianKineticEnergy NyquistShannon PlanckLaw PlatonicSolids RsaRoundTrip RuleOf72 SimpsonRule SmallAnglePendulum StirlingRobbins TaylorLagrange
       - name: compile the text that was given
         if: github.event_name == 'workflow_dispatch' && inputs.text != ''

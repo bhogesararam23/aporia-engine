@@ -478,10 +478,10 @@ def search (f : List Iv → Bool) (whole : List Bool) : ℕ → List Iv → Bool
     f box ||
       (let i := widest box
       if whole[i]? = some true then
-        Iv.litInt (middleOf box i / one) fun m =>
+        litInt (middleOf box i / one) fun m =>
           search f whole n (lower box i (m * one)) && search f whole n (upper box i ((m + 1) * one))
       else
-        Iv.litInt (middleOf box i) fun m =>
+        litInt (middleOf box i) fun m =>
           search f whole n (lower box i m) && search f whole n (upper box i m))
 
 theorem search_sound {f : List Iv → Bool} {whole : List Bool} {P : (ℕ → ℝ) → Prop}
@@ -491,7 +491,7 @@ theorem search_sound {f : List Iv → Bool} {whole : List Bool} {P : (ℕ → �
   | zero => intro box hv h; exact hf hv hw h
   | succ n ih =>
     intro box hv h
-    simp only [search, Bool.or_eq_true, Iv.litInt_eq] at h
+    simp only [search, Bool.or_eq_true, litInt_eq] at h
     rcases h with h | h
     · exact hf hv hw h
     · split at h
