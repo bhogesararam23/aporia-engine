@@ -33,7 +33,8 @@ evidence, so that it can be checked against the code in the same commit. What co
   worked out by hand, and `crates/aporia-cli/tests/domains.rs` proves all of them again and compares.
 - **The units of the SI**: seven base units, 22 with special names, and eleven constants that are exact by definition.
 - **The agent can prove** a model's rules in the sandbox, with `prove_model`; an undecided proof does not count as passed.
-- Open: no proof assistant has checked any of it. [Milestones 1 and 2](roadmap.md#1-proofs-that-reach-further) are about that.
+- Open: what [a verdict rests on](trust.md) and nobody else has checked, first of all the interval arithmetic and the C library's
+  `exp` and `sin`; and the language, in which [much cannot be said yet](roadmap.md#3-a-language-one-can-write-in).
 
 ## The agent
 

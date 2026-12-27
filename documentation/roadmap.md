@@ -1,8 +1,9 @@
 # Roadmap
 
 What comes next, in the order in which it will be done. What is finished, with its evidence, is on a page of its own:
-[what works today](status.md). Every open item has an issue with its design, and the tracking issue (#89) points here. The
-file changes in the same commit as the code.
+[what works today](status.md). Every open item has an issue with its design, and every milestone below is a
+[milestone on GitHub](https://github.com/bhogesararam23/aporia-engine/milestones) with the same issues in it. The file
+changes in the same commit as the code.
 
 ## Where it is going
 
@@ -11,30 +12,39 @@ physics, a result in a paper or a change to a program. The answer has the same p
 is not, what that rests on, and how to check it without us.
 
 There are two halves, and both exist. The *instrument* finds and proves where a calculation can be trusted. The *agent*
-investigates a project with a language model and records what it did. The plan brings them together, from the ground up:
+investigates a project with a language model and records what it did.
+
+**And it is not usable yet.** That was measured before this version of the plan was written. Of 40 small models written the
+way a newcomer would write them, 6 worked. There is nothing to install without a compiler. And a sum of kilometres and
+metres compiled with a warning, and was then *proven* with the wrong number. A program that wants to be trusted has to be
+able to be used, and has to be checked itself. So those three things come first now:
 
 | | milestone | what it gives |
 |---|---|---|
-| **Mathematics** | [1. Proofs that reach further](#1-proofs-that-reach-further) | what intervals alone cannot settle |
-| | [2. Lean as the judge](#2-lean-as-the-judge) | a proof nobody has to believe us |
-| | [3. From a guess to a theorem](#3-from-a-guess-to-a-theorem) | new statements, and not only checked ones |
-| **The sciences** | [4. Every field that calculates](#4-every-field-that-calculates) | the same for physics, chemistry, biology, engineering, economics |
-| **The agent** | [5. An answer that can be checked](#5-an-answer-that-can-be-checked) | the same for a change to code |
-| | [6. At home in a project](#6-at-home-in-a-project) | less time lost on finding its way |
-| | [7. A session one can steer](#7-a-session-one-can-steer) | seen, corrected and taken back |
-| | [8. Experiments, and not only repairs](#8-experiments-and-not-only-repairs) | improvements told apart from noise |
-| **In use** | [9. Knowledge that outlives the session](#9-knowledge-that-outlives-the-session) | what was learned is checked again |
-| | [10. Where people already work](#10-where-people-already-work) | editors, other agents, a release |
+| **Usable** | [3. A language one can write in](#3-a-language-one-can-write-in) | what one means is what is checked |
+| | [4. Usable in ten minutes](#4-usable-in-ten-minutes) | from nothing to a first proven rule |
+| **Trusted** | [5. Our own code, checked by others](#5-our-own-code-checked-by-others) | who checks the checker |
+| | [6. Down to the machine](#6-down-to-the-machine) | C, C++, assembly, compilers |
+| **Mathematics and the sciences** | [7. From a guess to a theorem](#7-from-a-guess-to-a-theorem) | new statements, and not only checked ones |
+| | [8. Every field that calculates](#8-every-field-that-calculates) | 200 laws, from physics to economics |
+| **The agent** | [9. An answer that can be checked](#9-an-answer-that-can-be-checked) | the same standard for a change to code |
+| | [10. At home in a project](#10-at-home-in-a-project) | finds its way, and can be steered |
+| | [11. Experiments, and not only repairs](#11-experiments-and-not-only-repairs) | improvements told apart from noise |
+| | [12. Knowledge that outlives the session](#12-knowledge-that-outlives-the-session) | what was learned is checked again |
+| **In use** | [13. Where people already work](#13-where-people-already-work) | editors, other agents |
 
-**Why mathematics first.** All other fields are written in it. One better way to prove an inequality reaches every field at
-once: the 47 fields of the [catalogue](domains.md) came from one prover. And it is where an answer can be finished, because a
-proof can be checked by somebody who trusts nobody. What was read for this is in [mathematics and proofs](mathematics.md).
+Milestones [1 and 2](#the-ground-that-is-there), proofs that reach further and Lean as the judge, are finished.
+
+**Why in this order.** Every later milestone is written in the language of milestone 3 and rests on the arithmetic of
+milestone 5. A mistake there costs more with every law that is added on top. The mathematics comes next because all other
+fields are written in it, and because an answer can be finished there: a proof can be checked by somebody who trusts nobody.
+Milestone 9 goes on beside the others, because people use the agent now.
 
 **How it is decided.** What can be measured first is measured first, and is not built when the number does not move
-([why](decisions.md)). Several items were found in no product as they are described; [the frontier](frontier.md) says
-which, what comes nearest, and what was tried. A milestone is finished when its last line is true, through the real binary,
-and not when its boxes are ticked. The order is by what stands on what; a small item of a later milestone may come sooner,
-and milestone 5 goes on beside the first four because people use the agent now. There are no dates: this has one maintainer.
+([why](decisions.md)). What was read for the new part is in [what a verdict rests on](trust.md); for the mathematics, in
+[mathematics and proofs](mathematics.md); what no product was found to do, on [the frontier](frontier.md). A milestone is
+finished when its last line is true, through the real binary, and not when its boxes are ticked. A small item of a later
+milestone may come sooner. There are no dates: this has one maintainer.
 
 ## The ground that is there
 
@@ -48,7 +58,7 @@ and milestone 5 goes on beside the first four because people use the agent now. 
 - [x] **How a miswritten law is noticed** was [measured](../software/research/mathematics/README.md): if its border is known,
       9% of the slips pass a proof; if it holds everywhere, 29%, and 9% once its border is looked at.
 
-## 1. Proofs that reach further
+### 1. Proofs that reach further
 
 *Undecided is an answer, but no result.* **Finished on 27 December 2026.**
 
@@ -71,7 +81,7 @@ and milestone 5 goes on beside the first four because people use the agent now. 
 be unique, 1 + 2 + … + n = n(n + 1)/2 is proven for every n, and Simpson's rule is decided for binary64. All four are laws of the
 catalogue, and `aporia domains prove` shows it.
 
-## 2. Lean as the judge
+### 2. Lean as the judge
 
 *A proof only its own program can read is a claim.* **Done.**
 
@@ -96,7 +106,86 @@ It is finished: [`software/lean`](../software/lean/README.md). One thing turned 
 not read the certificate with its cuts. Its checker finds the cuts on its own, which made the files shorter and the checker
 smaller; the certificate is for the second program (#241).
 
-## 3. From a guess to a theorem
+## 3. A language one can write in
+
+*A `.ap` file says what is meant, or is refused with the line that would say it.*
+
+- [ ] **Units that cannot be mixed by accident** (#266). `km + m` is an error, and `a to m` is how a conversion is said.
+- [ ] **Numbers with units** (#267): `let g = 9.81 m/s^2`.
+- [ ] **Functions and constants of one's own** (#268): `fn kinetic(m, v) = m * v^2 / 2`, `const g : m/s^2 = 9.81`.
+- [ ] **Formulas with cases** (#269): `if x < limit then a else b`, through the interpreter, the prover, the second checker and
+      Lean. Tax brackets, friction and yielding steel cannot be written today.
+- [ ] **The number of a step, and sums** (#270): `loop k in 1..n`, `sum(k in 1..10 : 1/k^2)`.
+- [ ] **What people write first** (#271): `0 <= y <= 1`, `**`, `≤`, `θ`; and where it stays refused, the word that is meant.
+- [ ] **Messages that help** (#272): one for each mistake, at its place, with the name that was probably meant.
+- [ ] **A reference of the language** (#273), whose examples are run by a test.
+- [ ] **Conditions between inputs** (#274): `assume a <= b`, which needs the condition inside the proof.
+- [ ] **`or`, `implies`, half-open and unbounded ranges** (#275).
+- [ ] **A law used inside another model** (#276), with the digest of the text that was used.
+
+Vectors and matrices (#252) are in milestone 8, because the fields that need them are there.
+
+**Finished when** each of the 40 models of the newcomer either works, or is refused with one message that says what to write;
+all 40 are tests; and no model that adds two scales can reach a verdict.
+
+## 4. Usable in ten minutes
+
+*After the installation nobody knows what to type.*
+
+- [ ] **`aporia new`, and an answer that says what to do next** (#278): a first model that is proven as it stands, and one line
+      of advice after each verdict.
+- [ ] **When a proof is undecided, say why** (#281). *"Who's wrong, you or Dafny?"* asked one of the experienced users in
+      [a study](https://doi.org/10.1145/3763181). Whether the statement is false or the proof was not found is told
+      apart here already; the second still has no explanation.
+- [ ] **A release, and one line that installs it** (#279). The workflow builds, unpacks and tries the binaries on four platforms.
+      Missing are the installers, a wheel, a Homebrew formula and attestations. Publishing the first one, and
+      [the name](#for-the-owner), are the owner's decision.
+- [ ] **In a browser, without installing** (#280): the language, the prover and the catalogue as WebAssembly, on a static page
+      from which nothing leaves.
+- [ ] **Colours, formatting and messages in an editor** (#277): `aporia fmt`, a grammar made from the lexer's own table, a
+      language server.
+
+**Finished when** three people who have never seen the project prove a rule of their own within ten minutes, with nobody beside
+them, and where they got stuck is written down.
+
+## 5. Our own code, checked by others
+
+*A proof is worth as much as the program that made it.* The parts a verdict rests on, and what checks each of them today, are
+in [a table](trust.md#what-a-verdict-rests-on).
+
+- [ ] **The arithmetic everything rests on, proven for every number** (#282): the outward rounding of a sum, a product, a quotient
+      and a root, by the bounded model checker CBMC, in C, and tied to the Rust by a test.
+- [ ] **Kani on the Rust itself** (#283), so that no copy can differ: the interval arithmetic, the exact numbers, the reader of
+      certificates, and the parser.
+- [ ] **The second checker is checked** (#284): types, CrossHair, and a mutation of each of its operators that a damaged
+      certificate has to notice.
+- [ ] **More than one kernel for the Lean proofs** (#285): Lean brings independent checkers since 4.35.
+- [ ] **No assumption about `exp` and `sin`** (#286): measured on the machine at hand, then replaced by correctly rounded functions.
+- [ ] **Undefined behaviour is looked for** (#287), with Miri and the sanitizers, in all `unsafe`, C and assembly.
+
+**Finished when** every row of that table names a program that we did not write, or says that there is none; and a mistake planted
+in any of the rows turns CI red.
+
+## 6. Down to the machine
+
+*What people run is not a model. It is C, C++ or Fortran, after a compiler, on a processor with its own rounding.*
+
+The engine is written in Rust and stays that way. Other languages come in where they can do what Rust cannot: assembly may
+[use the rounding mode of the processor](trust.md#why-assembly), C is what the model checkers read and what every other
+language can call.
+
+- [ ] **Interval kernels in assembly** (#288), for x86-64 and AArch64, compared bit for bit with the Rust.
+- [ ] **A prover that spends its time on arithmetic** (#291): today a quarter of it goes into asking for memory.
+- [ ] **From a model to C, and the proof still holds** (#289): `aporia compile`, and the compiled program compared bit for bit with
+      the model, for each compiler on the machine.
+- [ ] **Which compiler flag changes the answer** (#290): one source, a matrix of compilers and flags, and the region of the
+      inputs in which the verdict changes.
+- [ ] **Kernels on a graphics processor as programs under test** (#292). A question first; nobody here has the hardware.
+
+**Finished when** a law of the catalogue is proven, written out as C, compiled by two compilers for two processors, and gives
+the same bits as the model everywhere it was tried; and the page shows one flag that breaks it, and where.
+
+## 7. From a guess to a theorem
 
 *"Counterexample: x = 0.51" ends a conversation. "True up to 1/2" is a theorem.*
 
@@ -114,7 +203,7 @@ smaller; the certificate is for the second program (#241).
 **Finished when** one investigation starts from a guess, refutes it, returns with the right hypothesis, and ends with a theorem
 that Lean's kernel accepts; and when a run on fifty open problems is in the repository, whatever came out of it.
 
-## 4. Every field that calculates
+## 8. Every field that calculates
 
 *21 of the 47 fields have one law. That shows that it can be written down, and not that the language is enough.*
 
@@ -128,7 +217,8 @@ that Lean's kernel accepts; and when a run on fifty open problems is in the repo
 - [ ] **Conservation laws and symmetries** (#255) as rules of one line, after Noether's theorem: energy, momentum, mass, charge.
 - [ ] **Reference values from the institutes that keep them** (#256): the CODATA constants with their uncertainties, and
       NIST's datasets with certified results.
-- [ ] **At least three laws in every field, and the fields that are missing** (#257), mathematics first: complex and functional
+- [ ] **200 laws, each accepted by Lean, and at least three in every field** (#257). There are 104, and 101 of them are proven
+      in Lean. The fields that are missing, mathematics first: complex and functional
       analysis, topology, group theory, partial differential equations, stochastic processes; then statistical mechanics,
       plasma and particle physics, astrophysics, materials science, pharmacology, neuroscience, oceanography, hydrology,
       robotics, aerospace, electrical power and more. What cannot be written down is listed, and decides what the language
@@ -138,7 +228,7 @@ that Lean's kernel accepts; and when a run on fifty open problems is in the repo
 **Finished when** there are 200 laws, no field has fewer than three, and six programs that people use were tried and the result
 is on the page, whatever it is.
 
-## 5. An answer that can be checked
+## 9. An answer that can be checked
 
 *Two of the six repairs in the field trial changed results that had been right, and the report called both a success.*
 
@@ -169,9 +259,11 @@ is on the page, whatever it is.
 **Finished when** the two wrong repairs of the field trial are run again and a reader of the report, who has not seen the
 code, can tell that they changed results they should not have.
 
-## 6. At home in a project
+## 10. At home in a project
 
-*A model with a small context spends most of it on finding its way.*
+*A model with a small context spends most of it on finding its way, and with a local model the screen says `turn 3` for minutes.*
+
+Finding its way:
 
 - [ ] **The project's instructions** (#181): `AGENTS.md` is read at the start, and the nearest one when work moves into a
       directory. It informs the model and permits nothing.
@@ -182,12 +274,7 @@ code, can tell that they changed results they should not have.
       ask for something and never grant it.
 - [ ] **Start with the model that is running** (#187): `aporia agent .` finds the local server and lets the person choose.
 
-**Finished when** somebody with a local model starts with a directory and one sentence, and the rate of milestone 5 has
-gone up or the turns to the first plan have gone down.
-
-## 7. A session one can steer
-
-*With a local model a turn takes minutes. The screen says `turn 3`.*
+Being steered:
 
 - [ ] **See it happen** (#186): the reply as it is written, and after each turn the time, the tokens and how full the
       context is.
@@ -205,10 +292,11 @@ gone up or the turns to the first plan have gone down.
 - [ ] **Take the change home as a branch** (#189), with the measurements in the commit message, and without touching the
       branch that is checked out.
 
-**Finished when** a session of a hundred turns can be watched, corrected twice, taken back once and brought home, and its
-record still passes its check.
+**Finished when** somebody with a local model starts with a directory and one sentence, watches a session of a hundred turns,
+corrects it twice, takes it back once and brings it home; its record still passes its check; and the rate of milestone 9 has
+gone up, or the turns to the first plan have gone down.
 
-## 8. Experiments, and not only repairs
+## 11. Experiments, and not only repairs
 
 *An improvement that is smaller than the noise is not one.*
 
@@ -234,9 +322,9 @@ record still passes its check.
 - [ ] **Go on from what was left open** (#194): the backlog of earlier investigations is offered at the start, each item
       with its evidence, and marked when the files have changed since.
 - [ ] **Several attempts beside each other** (#192), each in its own copy, compared by the same measurements. The person
-      chooses, or answers one question about one input that decides between them (#224).
+      chooses, or answers one question about one input that decides between them.
 - [ ] **A second reader** (#193): a new conversation, or another model, reads the finished change and says what it doubts.
-      Beside it, unmarked, it gets copies with a small planted mistake (#207), so that the report can say how many of
+      Beside it, unmarked, it gets copies with a small planted mistake, so that the report can say how many of
       those it found.
 - [ ] **The instrument against the published method nearest to it** (#177), AK-MCS (active learning with Kriging and Monte Carlo
       simulation), on the same corpus.
@@ -247,7 +335,7 @@ given the same time.
 **Finished when** a study with a sweep, a repeated measurement and a rejected idea is done from one objective, and its
 tables can be put into a paper as they are.
 
-## 9. Knowledge that outlives the session
+## 12. Knowledge that outlives the session
 
 *The instrument finds where a computation stops being right, and the next commit does not know.*
 
@@ -269,7 +357,7 @@ tables can be put into a paper as they are.
 **Finished when** a commit that shrinks the valid range of a real numerical function is stopped in CI and told where, and
 somebody with nothing but the record of that session runs its report again on another machine.
 
-## 10. Where people already work
+## 13. Where people already work
 
 - [ ] **Progress and result for programs** (#195): one event per line, with a versioned schema. The rest of this list stands
       on it.
@@ -280,8 +368,6 @@ somebody with nothing but the record of that session runs its report again on an
       the box and named in the plan.
 - [ ] **Procedures one can add** (#199): a convergence study, an ablation, repeating a published number, as folders with a
       `SKILL.md`.
-- [ ] **A release to install.** The workflow builds, unpacks and tries the binaries on four platforms. Publishing the first
-      one is the owner's decision, and it need not wait for this milestone.
 
 **Finished when** somebody who has never cloned this repository uses it from their editor, and somebody else uses only the
 sandbox from another agent.
@@ -291,7 +377,7 @@ sandbox from another agent.
 ### The sandbox
 
 What each system enforces today is in a [table](status.md#execution-security-what-a-program-the-model-starts-can-and-cannot-do).
-Open, in order of value:
+Open, in order of value (#293; Windows with real toolchains is #176):
 
 1. **Windows with real toolchains** (#176). cargo cannot start rustc inside the AppContainer, because the NUL device is
    refused there, and the Node.js demonstration fails too; so the demonstrations run in the degraded mode, unboxed. Two

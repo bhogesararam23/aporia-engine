@@ -1,0 +1,131 @@
+# What a verdict rests on
+
+A proof is worth as much as the program that made it. This page lists the parts of APORIA that a verdict rests on, what
+checks each part today, and which programs of other people could check it. It also says why some of the code is, or will be,
+in other languages than Rust. It is the reading behind milestones 3 to 6 of the [roadmap](roadmap.md), done in December 2026.
+
+- [What a verdict rests on](#what-a-verdict-rests-on)
+- [Programs that check programs](#programs-that-check-programs)
+- [Why assembly](#why-assembly)
+- [Which language for what](#which-language-for-what)
+- [Whether anybody can use it](#whether-anybody-can-use-it)
+- [What was not read](#what-was-not-read)
+
+## What a verdict rests on
+
+From the text of a model to the word *proven*. "Another program" means one that shares no code with the part.
+
+| part | written in | what checks it today | what is missing |
+|---|---|---|---|
+| reading a model: names, units, order of the operators | Rust, `aporia-dsl` | tests, mutated texts; `aporia examine` says the statement back | [#266](https://github.com/bhogesararam23/aporia-engine/issues/266), [#273](https://github.com/bhogesararam23/aporia-engine/issues/273) |
+| arithmetic with intervals, rounded outward | Rust, `aporia-proof/src/interval.rs` | tests against exact fractions | [#282](https://github.com/bhogesararam23/aporia-engine/issues/282), [#283](https://github.com/bhogesararam23/aporia-engine/issues/283) |
+| the proof as a tree of regions | Rust, `aporia-proof` | a certificate, read by [another program](../software/checker/README.md) in Python with exact fractions | [#284](https://github.com/bhogesararam23/aporia-engine/issues/284) |
+| the same laws for the real numbers | Lean, [`software/lean`](../software/lean/README.md) | Lean's kernel, with three standard axioms | [#285](https://github.com/bhogesararam23/aporia-engine/issues/285) |
+| the statement in Lean is the model's | Rust, `aporia-cli/src/lean` | reading; damaged statements in tests | a proof about the translation, not planned |
+| `exp`, `sin` and the like on this machine | the C library | **nothing: assumed right to 8 units in the last place**, and the report says so | [#286](https://github.com/bhogesararam23/aporia-engine/issues/286) |
+| the compiled program does what the model does | the reader's compiler | the [adapter](adapter-protocol.md) runs it; that is sampling | [#289](https://github.com/bhogesararam23/aporia-engine/issues/289), [#290](https://github.com/bhogesararam23/aporia-engine/issues/290) |
+
+## Programs that check programs
+
+| program | reads | what it gives | what stands in the way here |
+|---|---|---|---|
+| [CBMC](https://www.cprover.org/cbmc/) | C | an answer for every input up to a bound, bit by bit, with the rounding mode as a variable | needs the arithmetic written in C as well. Tried: [below](#why-assembly) |
+| [Kani](https://arxiv.org/abs/2607.01504) | Rust, compiled | the same on the Rust itself; over 16,000 harnesses run for each change of the standard library | ["does not support assembly code"](https://model-checking.github.io/kani/rust-feature-support.html), and square roots and sines are over-approximated |
+| [Verus](https://verus-lang.github.io/verus/guide/features.html) | Rust with specifications in it | proofs without a bound | floating point "partially supported"; hardware intrinsics are not. The code would be written again |
+| [Creusot](https://github.com/creusot-rs/creusot) | safe Rust with contracts | proofs through Why3 | the same; nothing about floating point in its readme |
+| Aeneas and Hax | safe Rust | the program as a definition in Lean | done for [cryptography](https://arxiv.org/abs/2605.30106), where the authors met limits of the extraction and versions of Lean that drifted apart |
+| [ESBMC](https://arxiv.org/abs/2605.26169) | C, C++, Python, Rust, Solidity, Kotlin, CUDA | bounded checking with a floating-point theory | a second opinion beside CBMC |
+| [CrossHair](https://crosshair.readthedocs.io/en/latest/limitations.html) | Python | looks for an input that breaks a contract | "the absence of a counterexample does not guarantee that the property holds" |
+| [Frama-C](https://www.frama-c.com/fc-plugins/wp.html) | C with contracts | proofs through external provers | worth it when there is C that others are to call (#289) |
+| [Lean's own collection](https://lean-lang.org/doc/reference/latest/releases/v4.35.0/) | exported Lean proofs | lean4lean, nanoda and others beside the kernel, with one flag | nothing: next in line |
+
+None of them replaces the tests. A model checker proves the function it is given; whether the function is the right one stays a
+question for a person.
+
+**Kernels written by language models** are proven now, for graphics processors: equal to a specification
+[over binary32 in Lean](https://arxiv.org/abs/2610.24548), with the library functions left opaque, or
+[with real numbers in place of floats](https://arxiv.org/abs/2611.04447), which its authors say "does not allow for reasoning
+about quantization error or numerical stability". Neither says for which inputs a kernel leaves the law it is for. That half
+is what the instrument does, on ordinary processors ([#292](https://github.com/bhogesararam23/aporia-engine/issues/292)).
+
+**Compilers.** With `-ffast-math` and without, and between compilers, the same source gives other numbers:
+[LLM4FP](https://arxiv.org/abs/2509.00256) has a language model write programs that show it, and reports
+an inconsistency rate of 29%. It looks for *a* program that differs. The question of a user is the other one: for which inputs does *my*
+program change its verdict ([#290](https://github.com/bhogesararam23/aporia-engine/issues/290))?
+
+## Why assembly
+
+An interval has to be rounded outward: its upper end up, its lower end down. The processor can do that. It has a register that
+says in which direction to round. **Rust may not use it.** [Its documentation](https://doc.rust-lang.org/stable/core/arch/x86_64/fn._mm_setcsr.html)
+says that "modifying the masking flags, rounding mode, or denormals-are-zero mode flags leads to immediate Undefined
+Behavior", even when the register is put back, because the compiler moves arithmetic across the change. It names the way out:
+a block of assembly.
+
+So `interval.rs` rounds to the nearest number, works out the sign of the error with Knuth's TwoSum or a fused multiply-add,
+and moves the result one step when it is on the wrong side. That is right, and slow. Measured for a dot product of 4,096
+intervals on an Intel Xeon at 2.1 GHz, the same enclosure to the last bit from both:
+
+| | per term |
+|---|---|
+| Rust, as `interval.rs` does it, compiled for x86-64-v3 | 31 to 38 ns |
+| the same on plain x86-64, where a fused multiply-add is a call into a library | 59 ns |
+| assembly with the rounding mode switched once | 1.8 to 3.0 ns |
+
+This is not a rule that assembly is faster. For ordinary arithmetic it was [measured not to be](../software/microbenchmarks/README.md):
+0.8 to 1.02 times the compiler's own code. It is faster here because it may do something else.
+
+What it has to earn. An assembly kernel can be read by none of the programs in the table above. So there will be a version in
+Rust with the same contract, the two are compared bit for bit, a verdict must not depend on which one ran, and one switch turns
+the kernel off ([#288](https://github.com/bhogesararam23/aporia-engine/issues/288)).
+
+## Which language for what
+
+More languages are no aim of their own: each one is a compiler to install and a reader who has to know it. One comes in when
+it can do something that Rust cannot, or when a second program in *another* language is the point.
+
+| language | what for | today |
+|---|---|---|
+| Rust | the engine, the prover, the agent, the sandbox | all of it |
+| Lean | statements and proofs that nobody has to believe us | 104 laws, 101 proven |
+| Python | the second checker, on purpose without a line in common | one file |
+| assembly | the rounding mode; later the kernels that carry it | an experiment |
+| C | what CBMC reads, and what every other language can call | [from #282 on](https://github.com/bhogesararam23/aporia-engine/issues/282) |
+| C++ | programs under test, with the compiler as part of the arithmetic | [one solver](../software/examples/README.md) |
+| JavaScript | programs under test; later the page in a browser | small |
+
+## Whether anybody can use it
+
+**Tried on ourselves.** 40 models of a few lines were written the way somebody would who knows mathematics or physics and has
+read no documentation: `let y = if x > 0 { x } else { -x }`, `9.81 m/s^2`, `0 <= y <= 1`, `log(x)`, `θ`. Six worked. The others
+met a syntax error, mostly one that did not say what to write. One thing was worse than an error: `km + m` compiled, with a
+warning, and `prove` then said PROVEN for a wrong number ([#266](https://github.com/bhogesararam23/aporia-engine/issues/266)).
+
+**What users of other tools say.** No study of this tool exists. Four of similar ones were read:
+
+- [14 experienced users of Dafny](https://doi.org/10.1145/3763181), interviewed. The hard part begins when a proof is refused:
+  is the statement false, or was the proof not found? *"Who's wrong, you or Dafny?"* Here the two are different answers,
+  *broken* with an example and *undecided*, and the second does not say why yet
+  ([#281](https://github.com/bhogesararam23/aporia-engine/issues/281)).
+- [30 practitioners of deductive verification](https://arxiv.org/abs/2510.20514), from industry and universities. The barriers
+  are cost against benefit, the effort of writing specifications, the expertise, automation nobody can look into, and proofs
+  that break when the code changes. They advise a low entrance with a high ceiling, and languages made for a field, because
+  writing down what is meant is where many stop. That is the case for `.ap`.
+- [1,420 questions on Stack Overflow and 31 answers to a survey](https://arxiv.org/abs/2506.23696), about languages with
+  verification in them. Counterexamples a person can read come first.
+- [16 users of verifiers for cryptographic protocols](https://arxiv.org/abs/2609.16323). They miss messages that point to the
+  place and say what to do.
+
+From this comes the order of the plan: first that what one means can be written, then the first ten minutes, then the parts
+nobody sees.
+
+**What other languages do.** [Numbat](https://numbat.dev/docs/basics/conversions/), a language for calculating with units,
+writes a conversion as `120 km/h -> mph` or with `to`. [Stan](https://mc-stan.org/docs/reference-manual/), a language for
+statistical models, has a reference manual from the encoding of characters to deprecated features. Both are the example for
+[#267](https://github.com/bhogesararam23/aporia-engine/issues/267) and [#273](https://github.com/bhogesararam23/aporia-engine/issues/273).
+
+## What was not read
+
+The sites of Gappa and of CORE-MATH did not answer when this was written, so nothing is claimed about them here. The paper on
+IGen, a compiler for interval arithmetic with the rounding of the processor, could not be opened either; it is the nearest
+relative of the kernels above and has to be read before their speed is compared with anybody's. "Not found" on this page means
+not found by about twenty searches, and no more.

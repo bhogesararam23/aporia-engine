@@ -30,6 +30,7 @@ so. New here? Read [getting started](getting-started.md); it has pictures.
 
 | page | what it answers |
 |---|---|
+| [What a verdict rests on](trust.md) | the parts behind the word *proven*, what checks each, which programs could, and why some code is in other languages than Rust |
 | [Limitations](limitations.md) | what APORIA does not do, does not know and has not measured |
 | [The agent against a real model](live-model.md) | forty runs: what each showed, what was fixed, what is established and what is not |
 | [The field trial](field-trial.md) | real defects in four published packages, how a fix is graded without the model, and how to repeat it with yours |
@@ -48,7 +49,7 @@ so. New here? Read [getting started](getting-started.md); it has pictures.
 | [CONTRIBUTING](../CONTRIBUTING.md) | the short version: set up, check, open a pull request |
 | [Developer guide](developer-guide.md) | layout, crate edges, checks, how to add things, how these pages and pictures are made |
 | [What works today](status.md) | what is finished, with its evidence, and what the sandbox enforces on each system |
-| [Roadmap](roadmap.md) | what comes next, in order: mathematics and Lean, the sciences, the agent, everyday use; and what is left out on purpose |
+| [Roadmap](roadmap.md) | what comes next, in order: a usable language, trust in our own code, mathematics and the sciences, the agent; and what is left out on purpose |
 | [CHANGELOG](../CHANGELOG.md) | what changed for a user, and the version of every file format |
 | [SECURITY](../SECURITY.md) | what to report privately, and how |
 

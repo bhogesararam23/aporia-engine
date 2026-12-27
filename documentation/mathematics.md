@@ -233,4 +233,5 @@ loops and units, in the real numbers and in binary64 side by side.
    constructions, with an exact program as the judge, and moved none of fifty classic problems.
 5. **Confidence has to be counted.** A model expected to settle 62% of its conjectures and settled 10%.
 
-The plan that is made from this: [milestones 1 to 4](roadmap.md#1-proofs-that-reach-further).
+The plan that is made from this: milestones [1 and 2](roadmap.md#the-ground-that-is-there), which are finished, and
+[7 and 8](roadmap.md#7-from-a-guess-to-a-theorem).
