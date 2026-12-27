@@ -367,6 +367,36 @@ model with 64-bit integers and reports the overflow.
   whole corpus, every operation, and hundreds of programs made at random. No proof assistant has checked it. Lean as the
   judge is the [second milestone](roadmap.md#2-lean-as-the-judge).
 
+## A proof somebody else can check
+
+`aporia prove` has to be believed, unless there is a second program. So the proof can be written down:
+
+```sh
+aporia prove model.ap --certificate proof.json
+python3 software/checker/aporia_check.py proof.json model.ap
+```
+
+```
+rule   growth <= 1
+  SHOWN    holds for 50.0000%, is broken for 50.0000%, not claimed for 0.0001%, in 23 parts
+
+accepted
+```
+
+The certificate holds the text of the model, how its domain was cut, what is claimed for each part, and what was hard to
+find: how a polynomial is a square times something or a sum of squares, the closed form of a state, the stretches between the
+solutions of an equation. It contains nothing that has to be believed. The [checker](../software/checker/README.md) shows
+every claim again. It is a single file in Python, which uses nothing outside the standard library and shares no code with
+APORIA: it reads the model from its text, calculates with 77 digits and with fractions, and has its own bounds of `exp`,
+`sin` and the others. With the model as the second file it also makes sure that the proof is about that model.
+
+On every push, it has to accept the proofs of all 104 laws and of 42 models of the benchmark corpus, and to refuse 200
+certificates that were damaged so that each claims something false. What it covers is the reading in the real numbers. The
+binary64 half of `aporia prove` has no certificate, and the units are checked by APORIA alone.
+
+Two programs that agree can still make the same mistake, and one of the authors is the same. The next step is a checker
+that is itself proven, in [Lean](roadmap.md#2-lean-as-the-judge).
+
 ## The research question
 
 Whether an adaptive search finds distrusted regions with fewer executions than simple exploration is an old question

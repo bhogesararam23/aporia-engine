@@ -186,6 +186,7 @@ the model from standard input.
 | `--reading binary64` | read it as the machine calculates it (IEEE 754, double precision) | |
 | `--reading both` | both, one after the other | `both` |
 | `--boxes N` | how many boxes of inputs to judge for one rule before the rest is called undecided | 20000 |
+| `--certificate FILE` | also write the proof about the real numbers to a new file, [for another program to check](instrument.md#a-proof-somebody-else-can-check) | |
 | `--json` | the same as one JSON document, for a program | text |
 
 Status `0`: every rule is proven. `1`: a rule is proven to be broken somewhere. `9`: none is, and something is

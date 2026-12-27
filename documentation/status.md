@@ -20,6 +20,8 @@ evidence, so that it can be checked against the code in the same commit. What co
 
   Seventeen mistakes were planted in this code. The tests caught ten at once, and tests were added for six more. The last one
   switches off a check of something that is right by construction.
+- **A second program checks the proofs** (#241): `software/checker/aporia_check.py`, in Python, without a line of APORIA's code. CI
+  runs it on the proofs of all laws and of 42 corpus models, and on 200 damaged certificates, which it has to refuse.
 - **[104 laws in 47 fields](domains.md)**, 15 of the fields in mathematics. The share of the inputs for which each holds was
   worked out by hand, and `crates/aporia-cli/tests/domains.rs` proves all of them again and compares.
 - **The units of the SI**: seven base units, 22 with special names, and eleven constants that are exact by definition.

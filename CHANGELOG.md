@@ -9,6 +9,9 @@ those are read later, possibly by another build.
 
 ### Changed behaviour you can see
 
+- **A proof that somebody else can check** (#241). `aporia prove model.ap --certificate proof.json` writes the proof down, and
+  [`aporia_check.py`](software/checker/README.md) shows every claim again: one file of Python that shares no code with
+  APORIA. It accepts the proofs of all 104 laws and refuses certificates that were damaged.
 - **A value kept from before a loop stays what it was** (#263). `let before = x`, where `x` is a state, gave the state's *last* value
   when a loop followed. A rule that compared the two was judged on the wrong number. The same held for a `require` before a loop.
 - **Differential equations** (#239). In a `flow` block each state gets its rate of change, as in `speed' = -sin(angle)`. The

@@ -75,8 +75,9 @@ catalogue, and `aporia domains prove` shows it.
 
 *A proof only its own program can read is a claim.*
 
-- [ ] **A proof somebody else can check** (#241): the tree of regions with a reason for each leaf, in a file, and a second small
-      program that shares no code with the first and reads it.
+- [x] **A proof somebody else can check** (#241): [a certificate](instrument.md#a-proof-somebody-else-can-check) with the tree of
+      regions and a reason for each leaf, and a second program in another language that shares no code with the first. It
+      accepts the proofs of all 104 laws and refuses every damaged one.
 - [ ] **A model as a statement in Lean** (#242), with Mathlib's real numbers, and with the conditions that Lean's total functions
       hide (`x / 0 = 0`, `log 0 = 0`).
 - [ ] **Lean checks the certificate** (#243), in the kernel, with the three standard axioms and no other.

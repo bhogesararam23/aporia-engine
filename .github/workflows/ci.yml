@@ -124,6 +124,21 @@ jobs:
         if: always()
         run: cargo test --release -p aporia-sandbox --test appcontainer --no-fail-fast -- --nocapture
 
+  # The prover is judged by a program that shares nothing with it: another language, its own reading of the
+  # model, its own arithmetic. It has to accept every proof and refuse every damaged one.
+  proofs:
+    name: proofs checked by a second program
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: software
+      - run: cargo build --release -p aporia-cli
+      - run: python3 checker/test_checker.py
+      - run: python3 scripts/check-proofs.py 200
+
   # Targets nobody runs on yet, type-checked so that a change cannot quietly break them. This is a
   # check, not a test: nothing here is claimed to *work* on these targets (see documentation/status.md).
   # The two crates with an HTTPS provider (`aporia-agent`, `aporia-cli`) need the target's OpenSSL through

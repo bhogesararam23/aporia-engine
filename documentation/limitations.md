@@ -101,10 +101,11 @@ every labelled region, a minimised case re-executed at its own witnesses, and ho
 - **A proof is about the rule in the file, for the range in the file.** `aporia prove` does not know whether it is the right
   rule. Of 1317 slips of the pen in the laws of the catalogue, 19% pass units and proof unnoticed, and 29% where a law
   holds for every input ([measurement](../software/research/mathematics/README.md)).
-- **No proof assistant has checked a proof made here,** and there is no file that somebody else's checker could read (#241).
-  It depends on this code being right. An inequality whose two sides are equal somewhere is decided in the real numbers if it
-  comes down to a polynomial of up to four variables and degree six, or if a derivative says at which end to look. Otherwise
-  it stays undecided there. As binary64 calculates it stays undecided in any case, and is often false for single numbers.
+- **No proof assistant has checked a proof made here.** A [second program](../software/checker/README.md) checks the ones
+  about real numbers and shares no code with the first, but it comes from the same hands. The binary64 half depends on one
+  program. An inequality whose two sides are equal somewhere is decided in the real numbers if it comes down to a polynomial
+  of up to four variables and degree six, or if a derivative says at which end to look. Otherwise it stays undecided there.
+  As binary64 calculates it stays undecided in any case, and is often false for single numbers.
 - **Induction is tried and not searched for.** It finds closed forms that are polynomials, and rules that carry themselves
   from one round to the next. It does not look for a stronger rule, and says nothing when it fails.
 - **The catalogue shows what the instrument can follow, not what a field needs.** 21 of the 47 fields have one law. No law of
