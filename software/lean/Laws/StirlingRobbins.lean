@@ -8,7 +8,7 @@ import Aporia
 
 namespace Aporia.StirlingRobbins
 
-/-- `rest < 1/12*n` -/
+/-- `rest < 1/(12*n)` -/
 def Rule1 (n : ℕ) : Prop :=
   let k : ℝ := 0
   let log_factorial : ℝ := 0
@@ -219,7 +219,7 @@ theorem claim1 : ∀ n ∈ Set.Icc (1 : ℕ) 60, Rule1 n := by
   · exact claim1_part2 n ⟨k1, k2⟩
   exact claim1_part3 n ⟨k2, h0.2⟩
 
-/-- `rest > 1/12*n+1` -/
+/-- `rest > 1/(12*n+1)` -/
 def Rule2 (n : ℕ) : Prop :=
   let k : ℝ := 0
   let log_factorial : ℝ := 0

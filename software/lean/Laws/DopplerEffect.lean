@@ -8,7 +8,7 @@ import Aporia
 
 namespace Aporia.DopplerEffect
 
-/-- `heard >= 2^1/12` -/
+/-- `heard >= 2^(1/12)` -/
 def Rule1 (speed : ℝ) : Prop :=
   1 - speed * 5 / 18 / 340 ≠ 0 ∧
   let heard : ℝ := 1 / (1 - speed * 5 / 18 / 340)

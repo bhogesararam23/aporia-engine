@@ -851,3 +851,31 @@ fn a_mistake_is_reported_once_and_with_the_name_that_was_meant() {
     let c = compile("t.ap", &small("let y = qwerty"));
     assert_eq!(c.diagnostics.items[0].help, None);
 }
+
+/// The name of a rule is what `aporia examine` says back, so it has to be the same rule (#297).
+#[test]
+fn a_rule_is_named_with_its_brackets() {
+    for rule in [
+        "a*(a-b) <= 5",
+        "a-(b-a) <= 5",
+        "-(a+b)^2 <= 0",
+        "(-a)^2 >= 0",
+        "a-b-c <= 5",
+        "a/(b*c) <= 5",
+        "a/b/c <= 5",
+        "a^(b+1) >= 0",
+        "(a^b)^c >= 0",
+        "a^b^c >= 0",
+        "2^(-a) >= 0",
+        "a-(-b) >= 0",
+        "-a*b <= 0",
+        "a*(b+c)*(a-b) <= 99",
+        "sqrt(a*(b+c)) >= 0",
+        "a+(b-c) <= 9",
+    ] {
+        let m = ok(&small(&format!(
+            "input a in [1, 2]\ninput b in [1, 2]\ninput c in [1, 2]\nrequire {rule}"
+        )));
+        assert_eq!(m.constraints[0].name, rule);
+    }
+}

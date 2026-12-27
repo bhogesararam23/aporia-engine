@@ -9,6 +9,8 @@ those are read later, possibly by another build.
 
 ### Changed behaviour you can see
 
+- **A rule is said back with its brackets** (#297). `a * (a - b)` was named `a*a-b`, also by `aporia examine`, which is there to show what a
+  statement says. The verdicts were about the right rule.
 - **A false statement could be proven** (#296). For a function of a quotient whose numerator is one input, such as `ln(y / (x - y))`, the
   formula for the derivative took the inner derivative as 1, and a rule could be decided at the wrong end of a box. `aporia prove
   --reading real` was wrong for such models, in every version until now. The second checker refuses these proofs, and accepts all of
