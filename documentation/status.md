@@ -33,8 +33,13 @@ evidence, so that it can be checked against the code in the same commit. What co
   worked out by hand, and `crates/aporia-cli/tests/domains.rs` proves all of them again and compares.
 - **The units of the SI**: seven base units, 22 with special names, and eleven constants that are exact by definition.
 - **The agent can prove** a model's rules in the sandbox, with `prove_model`; an undecided proof does not count as passed.
-- Open: what [a verdict rests on](trust.md) and nobody else has checked, first of all the interval arithmetic and the C library's
-  `exp` and `sin`; and the language, in which [much cannot be said yet](roadmap.md#3-a-language-one-can-write-in).
+- **[A language one can write in](language.md)** (#266–#273): units that cannot be mixed by accident, numbers with units, conversions,
+  constants, functions, sums, numbered loops, formulas with cases, and messages that say what to write instead. Forty models of a
+  newcomer are a test.
+- **The arithmetic under it** (#282, #288): the four rounded operations are [proven or tried](../software/verification/README.md) outside of Rust, and
+  sums of products of intervals run in assembly on Intel and ARM, with the same bits as the reference.
+- Open: what [a verdict rests on](trust.md) and nobody else has checked, first of all the C library's `exp` and `sin`;
+  and what [cannot be written](language.md#what-cannot-be-written) in the language.
 
 ## The agent
 

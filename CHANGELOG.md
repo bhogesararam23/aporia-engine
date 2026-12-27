@@ -9,6 +9,15 @@ those are read later, possibly by another build.
 
 ### Changed behaviour you can see
 
+- **[The model language on one page](documentation/language.md)** (#273), with a first model in five minutes. A test runs every example.
+- **`aporia new NAME`** (#278) writes a first model with a comment beside each line. After a proof that did not succeed, one line says
+  what to do next: an input at which the rule is false, or how to look closer.
+- **Proofs take less time** (#288, #291): Lotka and Volterra's cycles 5 s and not 11, long simulations two thirds of what they took.
+  Sums of products of intervals are calculated in assembly, for x86-64 and AArch64, with the processor's own rounding. The answers
+  are the same to the last bit, and `APORIA_KERNEL=reference` turns it off.
+- **The arithmetic under every verdict was proven and tried** (#282): in C, by the model checker CBMC for every sum of binary32
+  numbers, and for all four operations on every pair of numbers of a format of 16 bits
+  ([`software/verification`](software/verification/README.md)).
 - **40 more laws, and seven more fields** (#257): 144 laws in 54 fields, among them Mantel's theorem, Erdős's bound of a Ramsey
   number, Vickrey's auction, the Shannon–Hartley theorem, Erlang's loss formula, Wien's law and the rocket equation. Lean
   confirms 141 of them. New are astrophysics, aerospace, oceanography, hydrology, pharmacology, electrical engineering and

@@ -41,6 +41,15 @@ Writes a small project to `.aporia/demo` and investigates it. The model's replie
 sandbox, the measurements and the record are real. Needs Python or Node.js. Takes `--batch`, `--step` and
 `--allow-degraded-sandbox`, as below. Status `1` is the expected end, because it finds a critical defect.
 
+## `aporia new`
+
+```sh
+aporia new stopping
+```
+
+It writes `stopping.ap`: a small model with a comment beside each line, whose rule is proven as it stands and broken by the change
+that its last comment invites. It never writes over a file that is there. The [language](language.md) is on one page.
+
 ## `aporia sandbox`
 
 ```sh
@@ -270,6 +279,7 @@ flags above `--objective`, `--allow-exec`, `--workdir`, the model flags but `--c
 | `HTTPS_PROXY`, `NO_PROXY` | the same | an HTTP proxy for `https` providers, and the hosts that go without it |
 | `VIRTUAL_ENV` | `agent` | the Python environment that is active in your shell |
 | `APORIA_THREADS` | `bench` | how many threads `verify` and `audit` use |
+| `APORIA_KERNEL` | `prove`, `examine` | `reference` calculates sums of products of intervals in Rust and not in assembly. The answers are the same to the last bit, and it takes longer |
 | `APORIA_BENCHMARKS` | `bench` | where the corpus is |
 
 ## Exit statuses

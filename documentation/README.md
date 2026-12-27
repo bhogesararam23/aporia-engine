@@ -8,6 +8,7 @@ so. New here? Read [getting started](getting-started.md); it has pictures.
 | page | what it answers |
 |---|---|
 | [Getting started](getting-started.md) | from nothing to a fix you can apply: install, the demonstration, a model, your own project, the instrument |
+| [The model language](language.md) | all of it on one page, with a first model in five minutes; a test runs every example |
 | [The command line](cli.md) | every command, flag, variable and exit status |
 | [Troubleshooting and questions](troubleshooting.md) | what an error means and what to do; what people ask |
 | [Examples](../software/examples/README.md) | the demonstration projects, and programs in other languages |
@@ -18,7 +19,7 @@ so. New here? Read [getting started](getting-started.md); it has pictures.
 | page | what it answers |
 |---|---|
 | [The agent workbench](agent-workbench.md) | the session, the tools, permissions, the sandbox, the record |
-| [The instrument](instrument.md) | `run`, `prove`, `replay`, `report`, `compare` and `bench`, the model language, the research question and its measured answer |
+| [The instrument](instrument.md) | `run`, `prove`, `replay`, `report`, `compare` and `bench`, the research question and its measured answer |
 | [Mathematics and proofs](mathematics.md) | why mathematics comes first, what can be proven here today, what Lean gives and leaves open, and 53 papers |
 | [Fields and laws](domains.md) | 144 laws with a proper name in 54 fields, mathematics first, each proven for every input of its range |
 | [The adapter protocol](adapter-protocol.md) | what a program of yours has to answer, one line of JSON each way, and what every failure means |

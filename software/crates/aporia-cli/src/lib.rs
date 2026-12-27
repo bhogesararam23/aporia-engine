@@ -33,6 +33,7 @@ pub mod examine;
 pub mod flags;
 pub mod investigate;
 mod lean;
+pub mod new;
 pub mod prove;
 mod records;
 pub mod refuse;

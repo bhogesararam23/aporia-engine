@@ -176,7 +176,19 @@ longer fits.
 
 ## 5. The instrument
 
-`aporia run` has no model in it. You describe a computation, the range of its inputs and a rule its result must
+No language model is needed for this part. The shortest way to see it:
+
+```sh
+aporia new stopping
+aporia prove stopping.ap
+```
+
+The first command writes a small commented model: a car that reacts in one second stops within 50 m, for every speed from 10 to 60 km/h
+and every grip from 0.6 to 0.8. The second proves it, for every input and not for samples. Open the file, change 60 to 90 as
+its last comment invites, and prove again: now it says for which part the rule is false, and names an example. Everything
+one can write in such a file is on [one page](language.md).
+
+Not everything can be proven, and `aporia run` works for the rest. You describe a computation, the range of its inputs and a rule its result must
 obey, and it looks for where the rule, or the arithmetic, breaks down. Save this as `model.ap`. It is a numerical
 method for a decaying quantity, which can never be negative:
 
@@ -232,5 +244,6 @@ aporia run software/examples/beam.ap --program "python3 software/examples/beam.p
 | look up a command or a flag | [the command line](cli.md) |
 | know what a program can reach | [the sandbox](agent-workbench.md#the-sandbox-honestly) |
 | understand an error | [troubleshooting](troubleshooting.md) |
-| write a model, or connect a program | [the instrument](instrument.md), [the adapter protocol](adapter-protocol.md) |
+| write a model | [the model language](language.md) |
+| connect a program of yours | [the adapter protocol](adapter-protocol.md) |
 | know how far to trust any of it | [limitations](limitations.md) |

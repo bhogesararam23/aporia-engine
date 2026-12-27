@@ -14,9 +14,9 @@ is not, what that rests on, and how to check it without us.
 There are two halves, and both exist. The *instrument* finds and proves where a calculation can be trusted. The *agent*
 investigates a project with a language model and records what it did.
 
-**And it is not usable yet.** That was measured before this version of the plan was written. Of 40 small models written the
-way a newcomer would write them, 6 worked. There is nothing to install without a compiler. And a sum of kilometres and
-metres compiled with a warning, and was then *proven* with the wrong number. A program that wants to be trusted has to be
+**It was not usable, and still is not for everybody.** Before this version of the plan was written, 40 small models were written
+the way a newcomer would write them, and 6 worked. A sum of kilometres and metres compiled with a warning, and was then
+*proven* with the wrong number. Both are repaired. There is still nothing to install without a compiler. A program that wants to be trusted has to be
 able to be used, and has to be checked itself. So those three things come first now:
 
 | | milestone | what it gives |
@@ -87,11 +87,11 @@ catalogue, and `aporia domains prove` shows it.
 
 - [x] **A proof somebody else can check** (#241): [a certificate](instrument.md#a-proof-somebody-else-can-check) with the tree of
       regions and a reason for each leaf, and a second program in another language that shares no code with the first. It
-      accepts the proofs of all 104 laws and refuses every damaged one.
+      accepts the proofs of all 144 laws and refuses every damaged one.
 - [x] **A model as a statement in Lean** (#242): [`aporia prove --lean`](instrument.md#in-lean), with Mathlib's real numbers, and with
-      the conditions that Lean's total functions hide (`x / 0 = 0`, `log 0 = 0`). All 104 laws are stated.
+      the conditions that Lean's total functions hide (`x / 0 = 0`, `log 0 = 0`). All 144 laws are stated.
 - [x] **Lean checks it** (#243), in the kernel, with the three standard axioms and no other: a checker that is written and proven in
-      Lean decides 80 laws, and 21 have a proof by hand. Three are stated and not proven.
+      Lean decides 118 laws, and 23 have a proof by hand. Three are stated and not proven.
 - [x] **A Lean tool for the agent** (#244): [`check_proof`](agent-workbench.md#proofs-in-lean) says what a proof rests on: `sorry`, new
       axioms, the compiler, and whether the statement is still that of the original files.
 - [x] **A statement is checked before it is proven** (#245): [`aporia examine`](instrument.md#is-it-the-statement-that-was-meant)
@@ -110,15 +110,15 @@ smaller; the certificate is for the second program (#241).
 
 *A `.ap` file says what is meant, or is refused with the line that would say it.*
 
-- [ ] **Units that cannot be mixed by accident** (#266). `km + m` is an error, and `a to m` is how a conversion is said.
-- [ ] **Numbers with units** (#267): `let g = 9.81 m/s^2`.
-- [ ] **Functions and constants of one's own** (#268): `fn kinetic(m, v) = m * v^2 / 2`, `const g : m/s^2 = 9.81`.
-- [ ] **Formulas with cases** (#269): `if x < limit then a else b`, through the interpreter, the prover, the second checker and
-      Lean. Tax brackets, friction and yielding steel cannot be written today.
-- [ ] **The number of a step, and sums** (#270): `loop k in 1..n`, `sum(k in 1..10 : 1/k^2)`.
-- [ ] **What people write first** (#271): `0 <= y <= 1`, `**`, `≤`, `θ`; and where it stays refused, the word that is meant.
-- [ ] **Messages that help** (#272): one for each mistake, at its place, with the name that was probably meant.
-- [ ] **A reference of the language** (#273), whose examples are run by a test.
+- [x] **Units that cannot be mixed by accident** (#266). `km + m` is an error, and `a to m` is how a conversion is said.
+- [x] **Numbers with units** (#267): `let g = 9.81 m/s^2`.
+- [x] **Functions and constants of one's own** (#268): `fn kinetic(m, v) = m * v^2 / 2`, `const g : m/s^2 = 9.81`.
+- [x] **Formulas with cases** (#269): `if x < limit then a else b`, through the interpreter, the prover, the second checker and
+      Lean.
+- [x] **The number of a step, and sums** (#270): `loop k in 1..n`, `sum(k in 1..10 : 1/k^2)`.
+- [x] **What people write first** (#271): `0 <= y <= 1`, `**`, `≤`, `θ`; and where it stays refused, the word that is meant.
+- [x] **Messages that help** (#272): one for each mistake, at its place, with the name that was probably meant.
+- [x] **[A reference of the language](language.md)** (#273), whose examples are run by a test.
 - [ ] **Conditions between inputs** (#274): `assume a <= b`, which needs the condition inside the proof.
 - [ ] **`or`, `implies`, half-open and unbounded ranges** (#275).
 - [ ] **A law used inside another model** (#276), with the digest of the text that was used.
@@ -126,13 +126,14 @@ smaller; the certificate is for the second program (#241).
 Vectors and matrices (#252) are in milestone 8, because the fields that need them are there.
 
 **Finished when** each of the 40 models of the newcomer either works, or is refused with one message that says what to write;
-all 40 are tests; and no model that adds two scales can reach a verdict.
+all 40 are tests; and no model that adds two scales can reach a verdict. That much is true. Open are
+the three lines above.
 
 ## 4. Usable in ten minutes
 
 *After the installation nobody knows what to type.*
 
-- [ ] **`aporia new`, and an answer that says what to do next** (#278): a first model that is proven as it stands, and one line
+- [x] **`aporia new`, and an answer that says what to do next** (#278): a first model that is proven as it stands, and one line
       of advice after each verdict.
 - [ ] **When a proof is undecided, say why** (#281). *"Who's wrong, you or Dafny?"* asked one of the experienced users in
       [a study](https://doi.org/10.1145/3763181). Whether the statement is false or the proof was not found is told
@@ -154,7 +155,9 @@ them, and where they got stuck is written down.
 in [a table](trust.md#what-a-verdict-rests-on).
 
 - [ ] **The arithmetic everything rests on, proven for every number** (#282): the outward rounding of a sum, a product, a quotient
-      and a root, by the bounded model checker CBMC, in C, and tied to the Rust by a test.
+      and a root. [Done](../software/verification/README.md): a sum of binary32 by the model checker CBMC, and all four on every
+      pair of numbers with 8 digits, in C, tied to the Rust by a test. Open: a proof for binary64, which wants a theorem and
+      not a larger search.
 - [ ] **Kani on the Rust itself** (#283), so that no copy can differ: the interval arithmetic, the exact numbers, the reader of
       certificates, and the parser.
 - [ ] **The second checker is checked** (#284): types, CrossHair, and a mutation of each of its operators that a damaged
@@ -174,8 +177,10 @@ The engine is written in Rust and stays that way. Other languages come in where 
 [use the rounding mode of the processor](trust.md#why-assembly), C is what the model checkers read and what every other
 language can call.
 
-- [ ] **Interval kernels in assembly** (#288), for x86-64 and AArch64, compared bit for bit with the Rust.
-- [ ] **A prover that spends its time on arithmetic** (#291): today a quarter of it goes into asking for memory.
+- [x] **Interval kernels in assembly** (#288), for x86-64 and AArch64, compared bit for bit with the Rust. They are used where a
+      differential equation is enclosed.
+- [ ] **A prover that spends its time on arithmetic** (#291). It takes [between half and three quarters of the time](performance.md#the-prover-and-a-kernel-in-assembly-december-2026)
+      it took; a quarter of what is left goes into asking for memory.
 - [ ] **From a model to C, and the proof still holds** (#289): `aporia compile`, and the compiled program compared bit for bit with
       the model, for each compiler on the machine.
 - [ ] **Which compiler flag changes the answer** (#290): one source, a matrix of compilers and flags, and the region of the
