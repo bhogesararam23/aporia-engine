@@ -1,0 +1,26 @@
+[package]
+name = "aporia-kernel"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "Sums of products of intervals, rounded outward by the processor itself, in assembly, with a reference in Rust that gives the same numbers."
+
+# Like `aporia-hardening`, this crate cannot inherit `[workspace.lints]`, which forbids `unsafe`. The
+# processor's rounding mode can only be used inside a block of assembly, and calling one is unsafe. The
+# clippy half of the workspace table is repeated here on purpose; keep them in step.
+[lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+missing_debug_implementations = "warn"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+undocumented_unsafe_blocks = "deny"
+many_single_char_names = "allow"
+similar_names = "allow"
+must_use_candidate = "allow"
+missing_panics_doc = "allow"
+float_cmp = "allow"

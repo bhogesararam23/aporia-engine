@@ -17,8 +17,9 @@ From the text of a model to the word *proven*. "Another program" means one that 
 
 | part | written in | what checks it today | what is missing |
 |---|---|---|---|
-| reading a model: names, units, order of the operators | Rust, `aporia-dsl` | tests, mutated texts; `aporia examine` says the statement back | [#266](https://github.com/bhogesararam23/aporia-engine/issues/266), [#273](https://github.com/bhogesararam23/aporia-engine/issues/273) |
-| arithmetic with intervals, rounded outward | Rust, `aporia-proof/src/interval.rs` | tests against exact fractions | [#282](https://github.com/bhogesararam23/aporia-engine/issues/282), [#283](https://github.com/bhogesararam23/aporia-engine/issues/283) |
+| reading a model: names, units, functions, sums, cases | Rust, `aporia-dsl` | the second checker reads the text once more, with a parser and a table of units of its own; `aporia examine` says the statement back | a second reader that was written by somebody else |
+| the four operations, rounded outward | Rust, [`aporia-kernel/src/up.rs`](../software/crates/aporia-kernel/src/up.rs) | [the same text in C](../software/verification/README.md): CBMC for every sum of binary32, every pair of a format of 16 bits for all four, and a comparison of the two texts | the product, the quotient and the root in binary64; the compiled Rust ([#283](https://github.com/bhogesararam23/aporia-engine/issues/283)) |
+| sums of products of intervals | assembly for x86-64 and AArch64 | the reference in Rust, bit for bit, for every pair of special values and random sums; one switch turns it off | a proof about the machine code: no program that was read does it for floating point |
 | the proof as a tree of regions | Rust, `aporia-proof` | a certificate, read by [another program](../software/checker/README.md) in Python with exact fractions | [#284](https://github.com/bhogesararam23/aporia-engine/issues/284) |
 | the same laws for the real numbers | Lean, [`software/lean`](../software/lean/README.md) | Lean's kernel, with three standard axioms | [#285](https://github.com/bhogesararam23/aporia-engine/issues/285) |
 | the statement in Lean is the model's | Rust, `aporia-cli/src/lean` | reading; damaged statements in tests | a proof about the translation, not planned |
@@ -61,22 +62,23 @@ says that "modifying the masking flags, rounding mode, or denormals-are-zero mod
 Behavior", even when the register is put back, because the compiler moves arithmetic across the change. It names the way out:
 a block of assembly.
 
-So `interval.rs` rounds to the nearest number, works out the sign of the error with Knuth's TwoSum or a fused multiply-add,
-and moves the result one step when it is on the wrong side. That is right, and slow. Measured for a dot product of 4,096
-intervals on an Intel Xeon at 2.1 GHz, the same enclosure to the last bit from both:
+So the engine rounds to the nearest number, works out the sign of the error with Knuth's TwoSum or a fused multiply-add,
+and moves the result one step when it is on the wrong side. That is right, and slow. The first measurement, for a dot product of
+4,096 intervals on an Intel Xeon at 2.1 GHz, the same enclosure to the last bit from both:
 
 | | per term |
 |---|---|
-| Rust, as `interval.rs` does it, compiled for x86-64-v3 | 31 to 38 ns |
+| Rust, as `interval.rs` did it, compiled for x86-64-v3 | 31 to 38 ns |
 | the same on plain x86-64, where a fused multiply-add is a call into a library | 59 ns |
 | assembly with the rounding mode switched once | 1.8 to 3.0 ns |
 
 This is not a rule that assembly is faster. For ordinary arithmetic it was [measured not to be](../software/microbenchmarks/README.md):
 0.8 to 1.02 times the compiler's own code. It is faster here because it may do something else.
 
-What it has to earn. An assembly kernel can be read by none of the programs in the table above. So there will be a version in
-Rust with the same contract, the two are compared bit for bit, a verdict must not depend on which one ran, and one switch turns
-the kernel off ([#288](https://github.com/bhogesararam23/aporia-engine/issues/288)).
+**So it is in the prover now**, where a differential equation is enclosed, and [makes that 2.3 times as fast](performance.md#the-prover-and-a-kernel-in-assembly-december-2026).
+An assembly kernel can be read by none of the programs in the table above. So there is a version in Rust with the same
+contract, the two are compared bit for bit on Intel and ARM, no answer depends on which one ran, and
+`APORIA_KERNEL=reference` turns the kernel off.
 
 ## Which language for what
 
@@ -88,17 +90,18 @@ it can do something that Rust cannot, or when a second program in *another* lang
 | Rust | the engine, the prover, the agent, the sandbox | all of it |
 | Lean | statements and proofs that nobody has to believe us | 144 laws, 141 proven |
 | Python | the second checker, on purpose without a line in common | one file |
-| assembly | the rounding mode; later the kernels that carry it | an experiment |
-| C | what CBMC reads, and what every other language can call | [from #282 on](https://github.com/bhogesararam23/aporia-engine/issues/282) |
-| C++ | programs under test, with the compiler as part of the arithmetic | [one solver](../software/examples/README.md) |
+| assembly | sums of products of intervals, with the processor's own rounding | [two kernels](../software/crates/aporia-kernel/src), x86-64 and AArch64 |
+| C | what CBMC reads, and what every other language can call | [the four rounded operations](../software/verification/README.md) |
+| C++ | trying every number of a small format; programs under test, with the compiler as part of the arithmetic | [every pair](../software/verification/every_pair.cpp), [one solver](../software/examples/README.md) |
 | JavaScript | programs under test; later the page in a browser | small |
 
 ## Whether anybody can use it
 
 **Tried on ourselves.** 40 models of a few lines were written the way somebody would who knows mathematics or physics and has
 read no documentation: `let y = if x > 0 { x } else { -x }`, `9.81 m/s^2`, `0 <= y <= 1`, `log(x)`, `θ`. Six worked. The others
-met a syntax error, mostly one that did not say what to write. One thing was worse than an error: `km + m` compiled, with a
-warning, and `prove` then said PROVEN for a wrong number ([#266](https://github.com/bhogesararam23/aporia-engine/issues/266)).
+met a syntax error, mostly one that did not say what to write. The forty are a test now: 13 work, and each of the others is
+refused with one message, at its line, that says what to write. One thing was worse than an error: `km + m` compiled, with a
+warning, and `prove` then said PROVEN for a wrong number ([#266](https://github.com/bhogesararam23/aporia-engine/issues/266)). It is refused now.
 
 **What users of other tools say.** No study of this tool exists. Four of similar ones were read:
 

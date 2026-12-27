@@ -94,7 +94,7 @@ flowchart TD
     subgraph application [The agent]
         agent[aporia-agent: engine, tools, provider, journal, report]
         sandbox[aporia-sandbox: workspace copy, private view]
-        hardening[aporia-hardening: system calls, the only unsafe code]
+        hardening[aporia-hardening: system calls, in unsafe code]
         agent --> sandbox --> hardening
     end
 
@@ -108,6 +108,7 @@ flowchart TD
         numerics[aporia-numerics: higher precision]
         runtime[aporia-runtime: interpreter]
         proof[aporia-proof: rules proven for every input]
+        kernel[aporia-kernel: outward rounding, in Rust and assembly]
         dsl[aporia-dsl: the language]
         adapter[aporia-adapter: external programs]
         ir[aporia-ir: A-IR]
@@ -116,7 +117,7 @@ flowchart TD
         minimize --> properties
         properties --> evidence & numerics & runtime
         numerics --> ir
-        proof --> ir
+        proof --> ir & kernel
         boundary --> ir
         runtime --> ir
         dsl --> ir
@@ -400,7 +401,8 @@ group (the workspace forbids `unsafe`). It is a new crate in a Linux build; on m
 through `native-tls`'s own dependencies. On Unix and Windows it also names `aporia-hardening`, a workspace crate that
 depends only on `libc` (Unix) and `windows-sys` (Windows) and holds the seccomp filters (a denylist and a
 measured allowlist), the Landlock ruleset, the closing of inherited descriptors and the Windows job object.
-It is the only crate allowed `unsafe`, because those calls have no safe wrapper in `rustix`; its filters are
+It is allowed `unsafe`, because those calls have no safe wrapper in `rustix`. The only other crate that is, `aporia-kernel`, calls a
+block of assembly. The filters are
 data with a reference interpreter, so what they refuse is tested without a kernel, and the kernel tests apply
 them in a child process.
 

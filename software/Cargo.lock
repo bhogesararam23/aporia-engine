@@ -88,6 +88,10 @@ name = "aporia-ir"
 version = "0.1.0"
 
 [[package]]
+name = "aporia-kernel"
+version = "0.1.0"
+
+[[package]]
 name = "aporia-minimize"
 version = "0.1.0"
 dependencies = [
@@ -112,6 +116,7 @@ version = "0.1.0"
 dependencies = [
  "aporia-dsl",
  "aporia-ir",
+ "aporia-kernel",
  "aporia-numerics",
  "aporia-runtime",
 ]

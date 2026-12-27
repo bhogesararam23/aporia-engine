@@ -59,12 +59,35 @@ At grid 130 the speed-up is 2.0× on four cores, not 4×: about two thirds of th
 and the rest (the tally and the adjacency check over the finished states) is still serial. That is the next
 lever, and it is a small one (the whole gate takes seconds).
 
+## The prover, and a kernel in assembly (December 2026)
+
+| `aporia prove` on | before | after | |
+|---|---|---|---|
+| the cycles of Lotka and Volterra (a differential equation) | 11.4 s | 5.0 s | ×2.3 |
+| explicit Euler with two free inputs, 41 rounds | 41.3 s | 29.4 s | ×1.4 |
+| explicit Euler with one | 30.6 s | 20.6 s | ×1.5 |
+| a symplectic spring | 17.5 s | 13.0 s | ×1.3 |
+| van der Waals | 2.3 s | 1.8 s | ×1.3 |
+
+One run each, before and after next to each other, and every answer the same.
+
+1. **A product of two intervals looks at two products and not at eight.** The signs of the ends say which two, and rounding never
+   changes an order. This is most of the gain where there is no differential equation.
+2. **Sums of products of intervals are calculated in assembly** (`aporia-kernel`), with the processor rounding outwards
+   itself: 2.8 ns for one interval and 54 ns in Rust, the same bits. Rust may not change the rounding mode
+   ([why](trust.md#why-assembly)). It is used for the Taylor coefficients of a differential equation, and brings Lotka and Volterra
+   from 12.2 s to 5.3 s on its own.
+
+What is left is asking for memory, about a quarter of the instructions: each number of a long loop carries its derivatives in
+a list of its own (#291).
+
 ## What was measured and **not** built
 
 - **Hand-written assembly.** `software/microbenchmarks/asm-kernel` measures a NASM AVX2 routine for
   `sqrt(a·b + c) / d` (the shape of an evaluator's inner step) against the compiler's own AVX2 output,
   after checking all four implementations are bit-identical on awkward inputs. Over three runs the assembly
-  is **0.78× to 1.02×** of the compiler's output: no advantage, so none is admitted (the repository's rule).
+  is **0.78× to 1.02×** of the compiler's output: no advantage, so none is admitted there (the repository's rule).
+  Where assembly may do something that the compiler may not, it is [another matter](#the-prover-and-a-kernel-in-assembly-december-2026).
   Widening vectors from SSE2 to AVX2 buys only 1.0× to 1.2× because the kernel is bound by the divide and
   square-root unit, not by instruction choice.
 - **C++ (or any native language) for the evaluator.** It would speed up the 1% of a campaign that is

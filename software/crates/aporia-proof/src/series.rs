@@ -8,84 +8,129 @@
 use crate::elementary as f;
 use crate::interval::{Interval, Reading::Exact};
 use aporia_ir::{Binop, Unop};
+use aporia_kernel::{Ends, Term, products};
 
 /// A number with its derivatives, or without any where nobody asks for them.
+///
+/// All of them are next to each other, the number itself first, as [`aporia_kernel`] wants them.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Number {
-    pub value: Interval,
-    pub slopes: Vec<Interval>,
+    parts: Vec<Ends>,
+}
+
+const ZERO: Ends = [0.0; 2];
+
+fn ends(i: &Interval) -> Ends {
+    [i.lo, i.hi]
+}
+
+fn interval(e: Ends) -> Interval {
+    Interval::new(e[0], e[1])
+}
+
+/// `sum of terms`, added to `start` or to nothing.
+fn total(start: Option<&Number>, terms: &[Term<'_>], length: usize) -> Number {
+    let mut parts = start.map_or_else(|| vec![ZERO; length], |s| s.parts.clone());
+    products(&mut parts, terms);
+    Number { parts }
 }
 
 impl Number {
     pub fn constant(value: Interval, directions: usize) -> Self {
-        Self {
-            value,
-            slopes: vec![Interval::ZERO; directions],
-        }
+        let mut parts = vec![ZERO; directions + 1];
+        parts[0] = ends(&value);
+        Self { parts }
+    }
+
+    /// Input number `i` of `directions`.
+    pub fn input(value: Interval, i: usize, directions: usize) -> Self {
+        let mut out = Self::constant(value, directions);
+        out.parts[i + 1] = [1.0; 2];
+        out
+    }
+
+    pub fn value(&self) -> Interval {
+        interval(self.parts[0])
+    }
+
+    pub fn slope(&self, i: usize) -> Interval {
+        interval(self.parts[i + 1])
+    }
+
+    pub fn slopes(&self) -> impl Iterator<Item = Interval> + '_ {
+        self.parts[1..].iter().map(|e| interval(*e))
     }
 
     fn plus(&self, other: &Self) -> Self {
-        let add = |a: &Interval, b: &Interval| a.add(b, Exact);
-        Self {
-            value: add(&self.value, &other.value),
-            slopes: pair(&self.slopes, &other.slopes, add),
-        }
+        let by = [1.0; 2];
+        let term = Term {
+            s: &other.parts,
+            by,
+        };
+        total(Some(self), &[term], self.parts.len())
     }
 
     fn minus(&self, other: &Self) -> Self {
-        let sub = |a: &Interval, b: &Interval| a.sub(b, Exact);
-        Self {
-            value: sub(&self.value, &other.value),
-            slopes: pair(&self.slopes, &other.slopes, sub),
-        }
+        let by = [-1.0; 2];
+        let term = Term {
+            s: &other.parts,
+            by,
+        };
+        total(Some(self), &[term], self.parts.len())
     }
 
     fn times(&self, other: &Self) -> Self {
-        let (x, y) = (self.value, other.value);
-        Self {
-            value: x.mul(&y, Exact),
-            slopes: pair(&self.slopes, &other.slopes, |dx, dy| {
-                scaled(dx, &y).add(&scaled(dy, &x), Exact)
-            }),
-        }
+        sum_of_products(std::iter::once((self, other, 1.0)), self.parts.len())
     }
 
     pub fn by(&self, factor: &Interval) -> Self {
-        Self {
-            value: self.value.mul(factor, Exact),
-            slopes: self.slopes.iter().map(|s| scaled(s, factor)).collect(),
-        }
+        let by = ends(factor);
+        let term = Term { s: &self.parts, by };
+        total(None, &[term], self.parts.len())
     }
 
     /// `g(self)`, given the value of `g` and of its derivative.
     fn through(&self, value: Interval, slope: Interval) -> Self {
-        Self {
-            value,
-            slopes: self.slopes.iter().map(|s| scaled(s, &slope)).collect(),
-        }
+        let mut out = self.by(&slope);
+        out.parts[0] = ends(&value);
+        out
     }
 
     fn inverse(&self) -> Option<Self> {
-        let value = Interval::ONE.div(&self.value, Exact)?;
+        let value = Interval::ONE.div(&self.value(), Exact)?;
         Some(self.through(value, value.square(Exact).neg()))
     }
 }
 
-fn pair(
-    a: &[Interval],
-    b: &[Interval],
-    f: impl Fn(&Interval, &Interval) -> Interval,
-) -> Vec<Interval> {
-    a.iter().zip(b).map(|(a, b)| f(a, b)).collect()
-}
-
-/// Most derivatives of most numbers are zero.
-fn scaled(a: &Interval, by: &Interval) -> Interval {
-    if *a == Interval::ZERO {
-        *a
-    } else {
-        a.mul(by, Exact)
+/// `sum of a b n` for numbers with their derivatives and whole `n`: with `(a b)' = a' b + b' a`, each term is
+/// a row of products by the value of `b`, and one by that of `a`.
+fn sum_of_products<'a>(
+    all: impl Iterator<Item = (&'a Number, &'a Number, f64)>,
+    length: usize,
+) -> Number {
+    let (mut by_b, mut by_a) = (Vec::with_capacity(24), Vec::with_capacity(24));
+    let times = |n: f64, value: Interval| {
+        if n == 1.0 {
+            ends(&value)
+        } else {
+            ends(&value.mul(&Interval::point(n), Exact))
+        }
+    };
+    for (a, b, n) in all {
+        by_b.push(Term {
+            s: &a.parts[..],
+            by: times(n, b.value()),
+        });
+        if length > 1 {
+            by_a.push(Term {
+                s: &b.parts[1..],
+                by: times(n, a.value()),
+            });
+        }
     }
+    let mut out = total(None, &by_b, length);
+    products(&mut out.parts[1..], &by_a);
+    out
 }
 
 /// One step of the calculation of the rates. The numbers are positions of earlier ones.
@@ -120,17 +165,16 @@ struct Series {
 
 /// Cauchy's product: `sum of a_i b_(k - i)` for `i` from `from` to `to`.
 fn cauchy(a: &[Number], b: &[Number], k: usize, from: usize, to: usize) -> Option<Number> {
-    (from..=to)
-        .map(|i| a[i].times(&b[k - i]))
-        .reduce(|x, y| x.plus(&y))
+    let length = a.first()?.parts.len();
+    let all = (from..=to).map(|i| (&a[i], &b[k - i], 1.0));
+    (from <= to).then(|| sum_of_products(all, length))
 }
 
 /// `(1 / k) sum of i a_i b_(k - i)`: the coefficient of a function whose derivative is `a' b`.
 fn chain(a: &[Number], b: &[Number], k: usize) -> Option<Number> {
-    let sum = (1..=k)
-        .map(|i| a[i].times(&b[k - i]).by(&whole(i)))
-        .reduce(|x, y| x.plus(&y))?;
-    per(&sum, k)
+    let length = a.first()?.parts.len();
+    let all = (1..=k).map(|i| (&a[i], &b[k - i], i as f64));
+    per(&sum_of_products(all, length), k)
 }
 
 fn whole(v: usize) -> Interval {
@@ -174,7 +218,7 @@ impl System {
         given: &[Number],
         states: &[Vec<Number>],
     ) -> Option<()> {
-        let directions = given.first().map_or(0, |g| g.slopes.len());
+        let directions = given.first().map_or(0, |g| g.parts.len() - 1);
         let zero = || Number::constant(Interval::ZERO, directions);
         let next = match &self.nodes[at] {
             Node::Given(i) if *i < states.len() => states[*i][k].clone(),
@@ -198,7 +242,7 @@ impl System {
                         top.times(&out.second[0])
                     }
                     Binop::Min | Binop::Max => {
-                        let (x, y) = (a[0].value, b[0].value);
+                        let (x, y) = (a[0].value(), b[0].value());
                         let first = if x.hi < y.lo {
                             *op == Binop::Min
                         } else if y.hi < x.lo {
@@ -219,7 +263,7 @@ impl System {
     }
 
     fn function(op: Unop, a: &[Number], k: usize, out: &mut Series) -> Option<Number> {
-        let x = a[0].value;
+        let x = a[0].value();
         match op {
             Unop::Neg => Some(a[k].by(&Interval::ONE.neg())),
             Unop::Abs if x.lo > 0.0 => Some(a[k].clone()),
@@ -251,7 +295,7 @@ impl System {
                     }
                     let inverse = a[0].inverse()?;
                     out.second.push(inverse.clone());
-                    return Some(a[0].through(f::ln(x), inverse.value));
+                    return Some(a[0].through(f::ln(x), inverse.value()));
                 }
                 // l' a = a'
                 let mut top = a[k].by(&whole(k));
@@ -288,7 +332,7 @@ impl System {
                     square = square.by(&Interval::ONE.neg());
                 }
                 if k == 0 {
-                    square.value = first(next.value);
+                    square.parts[0] = ends(&first(next.value()));
                 }
                 out.second.push(square);
                 Some(next)
@@ -297,7 +341,7 @@ impl System {
                 // t' = a' q with q (1 + a^2) = 1.
                 let mut below = cauchy(a, a, k, 0, k)?;
                 if k == 0 {
-                    below.value = Interval::ONE.add(&x.square(Exact), Exact);
+                    below.parts[0] = ends(&Interval::ONE.add(&x.square(Exact), Exact));
                 }
                 out.second.push(below);
                 let quotient = if k == 0 {
@@ -308,7 +352,7 @@ impl System {
                 };
                 out.third.push(quotient);
                 if k == 0 {
-                    Some(a[0].through(f::atan(x), out.third[0].value))
+                    Some(a[0].through(f::atan(x), out.third[0].value()))
                 } else {
                     chain(a, &out.third, k)
                 }
@@ -319,7 +363,7 @@ impl System {
 
     /// Two functions of which each is the derivative of the other, up to a sign.
     fn couple(op: Unop, a: &[Number], k: usize, out: &mut Series) -> Option<Number> {
-        let x = a[0].value;
+        let x = a[0].value();
         let circular = matches!(op, Unop::Sin | Unop::Cos);
         let sine_first = matches!(op, Unop::Sin | Unop::Sinh);
         let minus = Interval::ONE.neg();
@@ -353,7 +397,7 @@ impl System {
 
     /// `p = a^r` solves `p' a = r a' p`.
     fn power(a: &[Number], r: f64, k: usize, out: &mut Series) -> Option<Number> {
-        let x = a[0].value;
+        let x = a[0].value();
         if x.lo <= 0.0 {
             return None;
         }
@@ -394,12 +438,9 @@ mod tests {
             duration: nodes.len() - 1,
             nodes,
         };
-        let given = [Number {
-            value: Interval::point(start),
-            slopes: vec![Interval::ONE],
-        }];
+        let given = [Number::input(Interval::point(start), 0, 1)];
         let states = system.solution(&given, order).expect("it is smooth");
-        states[0].iter().map(|c| c.value).collect()
+        states[0].iter().map(Number::value).collect()
     }
 
     fn near(found: &[Interval], wanted: &[f64]) {

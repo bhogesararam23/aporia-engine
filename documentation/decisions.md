@@ -278,6 +278,34 @@ left out where they do not; [feature by feature](landscape.md#feature-by-feature
 copied, the model can read it, and its text goes to the model server (#179). It was the first item for that reason, and
 is done.
 
+## Two scales of one unit do not add up
+
+**Context.** `km + m` was a warning, because a factor between two scales is often a conversion that somebody means. Then a
+model with that sum was *proven*, with a number that was wrong by a factor of 500, and exit status 0.
+
+**Decision.** It is an error, and a conversion is written: `a to m`. One entry of the corpus is about exactly this mistake and has published
+measurements, so the corpus is still read the old way.
+
+**Why not convert silently,** as some languages do? Because the number that is calculated would not be the one in the text, and
+the second reading of a proof is about the numbers that are calculated.
+
+## Assembly where Rust may not go, and nowhere else
+
+**Context.** Hand-written assembly was measured for ordinary arithmetic and was no faster, so none was admitted. Rounding toward
+infinity is different: the processor can do it, and in Rust it is undefined behaviour.
+
+**Decision.** One crate, one operation, two processors, and a reference in Rust that gives the same bits. What cannot be compared
+with a reference bit for bit does not go in. The four single operations stay in Rust, because switching the rounding mode for each
+would cost more than it saves, and because their text can be proven.
+
+## Functions are written out, and not a thing of the intermediate form
+
+**Context.** Constants, functions, sums and numbered loops could have been instructions. Then the interpreter, the reference, the
+prover, the certificate, the second checker and the exporter to Lean would each have to understand them the same way.
+
+**Decision.** They are written out in the syntax tree before anything else sees the model, and the tests ask that the short form gives
+the same instructions as the long one, bit for bit. A formula with cases is the exception: no other instruction can say it.
+
 ## Mathematics first
 
 **The question.** The roadmap had six milestones about the agent. The owner asked for mathematics as the ground of everything
