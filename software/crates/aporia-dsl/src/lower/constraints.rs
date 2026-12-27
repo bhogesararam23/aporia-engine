@@ -15,6 +15,7 @@ impl Binder {
             }
             RequireKind::InRange { value, lo, hi } => {
                 let Some(b) = self.expr(value) else { return };
+                let b = self.as_it_is_now(b);
                 let (Some(l), Some(h)) =
                     (self.constant(lo, "a bound"), self.constant(hi, "a bound"))
                 else {
@@ -77,6 +78,8 @@ impl Binder {
             Expr::Compare { cmp, lhs, rhs, .. } => {
                 let Some(mut l) = self.expr(lhs) else { return };
                 let Some(mut rr) = self.expr(rhs) else { return };
+                l = self.as_it_is_now(l);
+                rr = self.as_it_is_now(rr);
                 self.adopt_units(lhs, &mut l, rhs, &mut rr);
                 self.compare_units(
                     l.unit,
@@ -120,6 +123,7 @@ impl Binder {
             }
             Expr::Call { func, args, .. } if func == "finite" && args.len() == 1 => {
                 let Some(v) = self.expr(&args[0]) else { return };
+                let v = self.as_it_is_now(v);
                 let name = require_name(r, value);
                 self.push_constraint(&name, ConstraintKind::Finite { value: v.value });
             }

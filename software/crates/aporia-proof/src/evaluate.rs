@@ -874,6 +874,10 @@ impl<'a> Machine<'a> {
     }
 
     fn unary(&mut self, op: Unop, a: &Dual, instruction: &Instr) -> Dual {
+        // A copy, which is how the value a state had is kept.
+        if op == Unop::Cast(if a.whole { NumType::I64 } else { NumType::F64 }) {
+            return a.clone();
+        }
         if let Unop::Cast(_) = op {
             return self.stored(a.value, a.gradient.clone(), instruction, None);
         }

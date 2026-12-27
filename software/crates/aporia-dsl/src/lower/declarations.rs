@@ -163,6 +163,7 @@ impl Binder {
         let Some(value) = self.expr_in(&d.value, declared) else {
             return;
         };
+        let value = self.as_it_is_now(value);
         if let Some(want) = declared {
             self.compare_units(
                 want,

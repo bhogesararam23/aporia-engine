@@ -69,6 +69,7 @@ pub fn lower(ast: &AstModel) -> Compiled {
         block: 0 as BlockId,
         let_count: 0,
         in_loop: false,
+        states_will_change: false,
     };
     b.m.doc = ast.doc.clone().unwrap_or_default();
     b.declarations(ast);
@@ -96,6 +97,8 @@ struct Binder {
     block: BlockId,
     let_count: usize,
     in_loop: bool,
+    /// A loop or a flow follows, so a state does not have its last value yet.
+    states_will_change: bool,
 }
 
 /// Compile a `.ap` source in one call: lex, parse, lower, verify.

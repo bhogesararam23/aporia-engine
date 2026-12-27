@@ -679,3 +679,25 @@ fn a_damaged_note_about_a_loop_is_not_read() {
         );
     }
 }
+
+#[test]
+fn a_value_that_names_a_state_is_kept_from_before_the_loop() {
+    let text = "model t \"\" {\n input a in [1, 2]\n state x = a\n let before = x\n loop 3 {\n \
+                advance x = x + 1\n }\n let after = x\n require before <= 2\n}\n";
+    let m = ok(text);
+    let of = |m: &Model, name: &str| m.outputs[m.output(name).unwrap() as usize].value;
+    assert!(matches!(of(&m, "before"), Operand::Node(_)), "a copy");
+    assert!(
+        matches!(of(&m, "after"), Operand::Slot(0)),
+        "nothing changes it any more"
+    );
+    // The same for a rule that stands before the loop, and nothing new where there is none.
+    let early = text.replace(" loop 3", " require x <= 2\n loop 3");
+    let ConstraintKind::Cmp { lhs, .. } = &ok(&early).constraints[0].kind.clone() else {
+        panic!()
+    };
+    assert!(matches!(lhs, Operand::Node(_)));
+    let without =
+        ok("model t \"\" {\n input a in [1, 2]\n state x = a\n let y = x\n require y > 0\n}\n");
+    assert!(without.instrs.is_empty());
+}

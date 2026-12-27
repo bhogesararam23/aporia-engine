@@ -9,6 +9,8 @@ those are read later, possibly by another build.
 
 ### Changed behaviour you can see
 
+- **A value kept from before a loop stays what it was** (#263). `let before = x`, where `x` is a state, gave the state's *last* value
+  when a loop followed. A rule that compared the two was judged on the wrong number. The same held for a `require` before a loop.
 - **Differential equations** (#239). In a `flow` block each state gets its rate of change, as in `speed' = -sin(angle)`. The
   interpreters follow it with the classical Runge–Kutta method, and `aporia prove` encloses the solution of the equation
   itself: the period of a pendulum to seven digits, and the error of Euler's method against the equation.
