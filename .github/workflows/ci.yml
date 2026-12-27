@@ -148,7 +148,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: sudo apt-get update -q && sudo apt-get install -y -q cbmc cadical
-      - run: software/verification/check.sh
+      - run: verification/check.sh
 
   # Targets nobody runs on yet, type-checked so that a change cannot quietly break them. This is a
   # check, not a test: nothing here is claimed to *work* on these targets (see documentation/status.md).

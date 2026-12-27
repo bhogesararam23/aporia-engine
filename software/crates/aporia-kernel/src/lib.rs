@@ -8,7 +8,7 @@
 //!
 //! **One contract.** [`products`] adds `s[j] * y` to `acc[j]`, for each term one after the other. The lower
 //! end of a product is the smallest of its four products, rounded down, and the sum is rounded down again;
-//! the upper end the same way up. That determines every bit. [`reference`] does it in Rust, and gives the
+//! the upper end the same way up. That determines every bit. [`reference()`] does it in Rust, and gives the
 //! same numbers on every platform.
 //!
 //! **What a verdict rests on.** No model checker reads assembly, so the assembly is only trusted as far as
