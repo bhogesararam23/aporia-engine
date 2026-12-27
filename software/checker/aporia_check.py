@@ -43,7 +43,7 @@ class Nowhere(Unknown):
 
 TOKEN = re.compile(
     r"""(?P<space>[ \t\r]+)|(?P<comment>(?:\#|//)[^\n]*)|(?P<text>"(?:\\.|[^"\\])*")
-      |(?P<number>(?:\d[\d_]*(?:\.\d[\d_]*)?|\.\d[\d_]*)(?:[eE][+-]?\d+)?)|(?P<name>[A-Za-z_]\w*)
+      |(?P<number>(?:\d[\d_]*(?:\.\d[\d_]*)?|\.\d[\d_]*)(?:[eE][+-]?\d+)?)|(?P<name>[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*)
       |(?P<sign><=|>=|==|!=|\*\*|\.\.|[-+*/^%(){}\[\],:;=<>~'])|(?P<line>\n)|(?P<other>.)""",
     re.X,
 )
@@ -249,7 +249,20 @@ class Reader:
         name = self.name()
         self.note()
         self.take("{")
-        return Meaning(name, self.block()).model
+        return name, self.block()
+
+    def models(self):
+        """The first model of the text, with what it uses of the others behind it."""
+        name, lines = self.model()
+        others = {}
+        self.lines()
+        while self.kind() != "end":
+            other, body = self.model()
+            if other in others or other == name:
+                raise ValueError(f"two models are called `{other}`")
+            others[other] = body
+            self.lines()
+        return Meaning(name, lines, others).model
 
     def block(self):
         """The lines as they are written. What they mean is worked out by `Meaning`."""
@@ -264,14 +277,15 @@ class Reader:
             if word == "input":
                 name, unit = self.name(), self.unit()
                 self.take("in")
-                ends = self.eat("[")
-                if not ends:
-                    self.take("{")
-                values = [self.expression()]
-                while self.eat(","):
-                    values.append(self.expression())
-                self.take("]" if ends else "}")
-                body.append((word, name, unit, values, ends))
+                if self.eat("{"):
+                    values = [self.expression()]
+                    while self.eat(","):
+                        values.append(self.expression())
+                    self.take("}")
+                    body.append((word, name, unit, values, None))
+                else:
+                    lo, hi, left_out = self.ends()
+                    body.append((word, name, unit, [lo, hi], left_out))
                 self.note()
             elif word in ("state", "let", "const"):
                 name, unit = self.name(), self.unit()
@@ -304,8 +318,14 @@ class Reader:
                     trip = self.expression()
                 self.take("{")
                 body.append((word, trip, self.block(), index))
-            elif word == "require":
-                body.extend(self.require())
+            elif word == "use":
+                # In quotes a file, whose name is that of its model. Its text is behind this one.
+                name = self.take()
+                if name[0] == '"':
+                    name = re.sub(r"\.ap$", "", re.split(r"[/\\]", name[1:-1])[-1]).replace("-", "_")
+                body.append((word, name))
+            elif word in ("require", "assume"):
+                body.extend((word, *line[1:]) for line in self.require())
             elif word == "solve":
                 body.append(self.solve())
             elif word == "flow":
@@ -326,6 +346,14 @@ class Reader:
         self.take("..")
         return first, self.sum()
 
+    def ends(self):
+        """`[a, b]`, with a round bracket at an end that is left out."""
+        below = self.take("[", "(") == "("
+        lo = self.expression()
+        self.take(",")
+        hi = self.expression()
+        return lo, hi, (below, self.take("]", ")") == ")")
+
     def rates(self):
         out = []
         while True:
@@ -345,14 +373,18 @@ class Reader:
 
     def require(self):
         value = self.expression()
+        premises = [value]
+        while self.kind() == "name" and self.eat("implies"):
+            premises.append(self.expression())
+        value = premises.pop()
+        while premises:
+            value = ("or", ("not", premises.pop()), value)
         out = []
         if self.eat("in"):
-            self.take("[")
-            lo = self.expression()
-            self.take(",")
-            hi = self.expression()
-            self.take("]")
-            out = [("require", ">=", value, ("end", lo), None), ("require", "<=", value, ("end", hi), None)]
+            lo, hi, left_out = self.ends()
+            for sign, end, out_of_it in ((">", lo, left_out[0]), ("<", hi, left_out[1])):
+                if not endless(end):
+                    out.append(("require", sign if out_of_it else sign + "=", value, ("end", end), None))
         else:
             tolerance = self.expression() if self.eat("within") else None
             parts = [value]
@@ -361,21 +393,17 @@ class Reader:
             for part in parts:
                 if part[0] == "call" and part[1] == "finite":
                     out.append(("require", "finite", part[2][0], None, None))
-                elif part[0] == "compare":
+                elif part[0] == "compare" and part[1] != "!=":
                     out.append(("require", part[1], part[2], part[3], tolerance or ("number", 0.0)))
                 else:
-                    raise ValueError("a rule is a comparison or finite(...)")
+                    out.extend(("require", "any", clause, None, None) for clause in clauses(part, False))
         self.note()
         return out
 
     def solve(self):
         name, unit = self.name(), self.unit()
         self.take("in")
-        self.take("[")
-        lo = self.expression()
-        self.take(",")
-        hi = self.expression()
-        self.take("]")
+        lo, hi, _ = self.ends()
         self.take(":")
         left = self.expression()
         self.take("=")
@@ -429,6 +457,9 @@ class Reader:
         return out
 
     def signed(self):
+        if self.kind() == "name" and self.word() == "not" and self.tokens[self.at + 1][1] == "(":
+            self.take()
+            return ("not", self.signed())
         if self.kind() == "sign" and self.eat("-"):
             inner = self.signed()
             return ("quantity", -inner[1], inner[2]) if inner[0] == "quantity" else ("minus", inner)
@@ -503,6 +534,28 @@ class Reader:
         return out
 
 
+def endless(e):
+    return e == ("name", "inf") or (e[0] == "minus" and endless(e[1]))
+
+
+def clauses(e, denied):
+    """A formula of comparisons as a list of which each has to be true, and each a list of which one has to be: its
+    conjunctive normal form. An entry is (denied, sign, left, right). `a != b` is `a < b or a > b`."""
+    kind = e[0]
+    if kind == "not":
+        return clauses(e[1], not denied)
+    if kind in ("and", "or"):
+        a, b = clauses(e[1], denied), clauses(e[2], denied)
+        return a + b if (kind == "and") != denied else [x + y for x in a for y in b]
+    if kind != "compare":
+        raise ValueError("a rule is made of comparisons")
+    _, sign, left, right = e
+    if sign not in ("==", "!="):
+        return [[(denied, sign, left, right)]]
+    pair = [(denied, x, left, right) for x in (("<=", ">=") if sign == "==" else ("<", ">"))]
+    return [pair] if (sign == "!=") != denied else [[x] for x in pair]
+
+
 def replaced(e, given):
     """The expression with other ones in the place of names."""
     kind = e[0]
@@ -540,10 +593,15 @@ class Meaning:
     unit or a function would be seen.
     """
 
-    def __init__(self, name, lines):
+    def __init__(self, name, lines, others=None, using=()):
         self.constants, self.functions, self.units, self.renamed = {}, {}, {}, {}
+        self.others, self.using = others or {}, (*using, name)
         self.taken = set(self.declared(lines))
-        self.model = {"name": name, "inputs": [], "states": [], "body": []}
+        self.model = {"name": name, "inputs": [], "states": [], "body": [], "assumed": []}
+        # What the lines at the top say, in terms of the inputs: an assumption is about these.
+        self.lets = {}
+        if any("." in x for x in self.taken):
+            raise ValueError("a name with a dot in it")
         rest = []
         for line in lines:
             # An input or a state may be used by a line above it, a constant may not.
@@ -553,6 +611,8 @@ class Meaning:
                 self.constants[line[1]] = value if line[2] is None else self.with_unit(value, line[2])
             elif word == "fn":
                 self.functions[line[1]] = line[2:]
+            elif word == "use":
+                self.borrow(line[1])
             elif word == "input":
                 self.input(line)
             elif word == "state":
@@ -562,6 +622,49 @@ class Meaning:
         for line, constants, functions in rest:
             self.constants, self.functions = constants, functions
             self.model["body"].extend(self.line(line, False))
+
+    def borrow(self, name):
+        """The constants, the functions and the lines of another model that are formulas of its inputs, with its name in
+        front. The formulas are written out there, so that no name here can mean something in them."""
+        if name in self.using or name not in self.others:
+            raise ValueError(f"there is no model `{name}` to use")
+        lines = self.others[name]
+        there = Meaning.__new__(Meaning)
+        there.others, there.using, there.renamed = self.others, (*self.using, name), {}
+        there.constants, there.functions = {}, {}
+        inputs = [(line[1], line[2]) for line in lines if line[0] == "input"]
+        lets, meant = {}, set()
+
+        def offer(own, given, unit, body):
+            aside = {n: ("name", n + "'") for n, _ in given}
+            meant.update(x for x in names_of(body) - set(aside))
+            self.functions[f"{name}.{own}"] = ([(n + "'", u) for n, u in given], unit, replaced(body, aside))
+
+        for line in lines:
+            if line[0] == "use":
+                there.borrow(line[1])
+            elif line[0] == "const":
+                value = there.short(line[3])
+                there.constants[line[1]] = value if line[2] is None else self.with_unit(value, line[2])
+            elif line[0] == "fn":
+                there.functions[line[1]] = line[2:]
+            elif line[0] == "let":
+                value = replaced(there.short(line[3]), lets)
+                if names_of(value) <= {n for n, _ in inputs} | set(NAMED) | set(NATURE):
+                    lets[line[1]] = value if line[2] is None else self.with_unit(value, line[2])
+                    offer(line[1], inputs, line[2], value)
+        for own, (given, unit, body) in there.functions.items():
+            if "." not in own:
+                aside = {n: ("name", n + "'") for n, _ in given}
+                body = there.short(replaced(body, aside), (own,))
+                meant.update(x for x in names_of(body) if not x.endswith("'"))
+                self.functions[f"{name}.{own}"] = ([(n + "'", u) for n, u in given], unit, body)
+        for own, value in there.constants.items():
+            if "." not in own:
+                meant |= names_of(value)
+                self.constants[f"{name}.{own}"] = value
+        if meant & (self.taken | set(self.constants)):
+            raise ValueError(f"a name that means one thing here and another in `{name}`")
 
     def declared(self, lines):
         for line in lines:
@@ -578,6 +681,18 @@ class Meaning:
         whole = unit == ("name", "count")
         values = [self.known(self.short(v), own) for v in values]
         self.units[name] = own
+        if ends and whole:
+            # The next whole number.
+            if ends[0] and math.isfinite(values[0]):
+                values[0] = math.floor(values[0]) + 1.0
+            if ends[1] and math.isfinite(values[1]):
+                values[1] = math.ceil(values[1]) - 1.0
+        elif ends:
+            for sign, end, left_out in ((">", values[0], ends[0]), ("<", values[1], ends[1])):
+                if math.isinf(end) and not left_out:
+                    raise ValueError("infinity is no number")
+                if left_out and math.isfinite(end):
+                    self.model["assumed"].append((False, sign, ("name", name), number(end)))
         row = (name, whole, tuple(values), None) if ends else (name, whole, None, values)
         self.model["inputs"].append(row)
 
@@ -592,7 +707,20 @@ class Meaning:
             _, name, unit, value = line
             value, own = self.typed(self.short(value), self.unit(unit) if unit else None)
             self.units[name] = own
+            if not inside:
+                self.lets[name] = replaced(value, self.lets)
             return [(word, name, value)]
+        if word == "assume":
+            _, op, left, right, _ = self.rule(line)
+            all_ = left if op == "any" else [(False, op, left, right)]
+            if len(all_) != 1 or all_[0][1] not in ("<", "<=", ">", ">=") or inside:
+                raise ValueError("an assumption is one inequality")
+            denied, op, left, right = all_[0]
+            pair = replaced(left, self.lets), replaced(right, self.lets)
+            if any(names_of(x) - {row[0] for row in self.model["inputs"]} - set(NAMED) - set(NATURE) for x in pair):
+                raise ValueError("an assumption is about the inputs")
+            self.model["assumed"].append((denied, op, *pair))
+            return []
         if word == "advance":
             return [(word, line[1], self.typed(self.short(line[2]), self.units.get(line[1]))[0])]
         if word == "loop":
@@ -643,6 +771,9 @@ class Meaning:
 
     def rule(self, line):
         _, op, left, right, tolerance = line
+        if op == "any":
+            both = [self.pair(self.short(a), self.short(b), None)[:2] for _, _, a, b in left]
+            return ("require", op, [(denied, sign, *x) for (denied, sign, _, _), x in zip(left, both)], None, 0.0)
         left = self.short(left)
         if op == "finite":
             return ("require", op, self.typed(left, None)[0], None, 0.0)
@@ -840,6 +971,8 @@ def constant(e):
     kind = e[0]
     if kind == "number":
         return e[1]
+    if e == ("name", "inf"):
+        return math.inf
     if kind == "name" and e[1] in NAMED:
         return NAMED[e[1]]
     if kind == "minus":
@@ -862,8 +995,65 @@ UNIT = (ONE, ONE)
 ZERO = (0, 0)
 
 
+class Far:
+    """The end of a range that has none. It is larger than every number, and its opposite smaller."""
+
+    def __init__(self, sign):
+        self.sign = sign
+
+    def __neg__(self):
+        return FAR if self.sign < 0 else NEAR
+
+    def __abs__(self):
+        return FAR
+
+    def __bool__(self):
+        return True
+
+    def _than(self, other):
+        return self.sign if self is not other else 0
+
+    __lt__ = lambda self, other: self._than(other) < 0
+    __gt__ = lambda self, other: self._than(other) > 0
+    __le__ = lambda self, other: self._than(other) <= 0
+    __ge__ = lambda self, other: self._than(other) >= 0
+
+    def __add__(self, other):
+        if other is -self:
+            raise Unknown("infinity minus infinity")
+        return self
+
+    __radd__ = __add__
+
+    def __sub__(self, other):
+        return self + -other
+
+    def __rsub__(self, other):
+        return -self + other
+
+    def __mul__(self, other):
+        # The end is never reached, so zero times all that comes before it is zero.
+        return 0 if other == 0 else self if other > 0 else -self
+
+    __rmul__ = __mul__
+
+    def __floordiv__(self, other):
+        # Two that are both without an end: their ratios are between those with the other ends of their ranges.
+        return 0 if isinstance(other, Far) else self if other > 0 else -self
+
+    def __rfloordiv__(self, other):
+        return 0 if other == 0 or (other > 0) == (self.sign > 0) else -1
+
+    __rshift__ = __lshift__ = lambda self, _: self
+
+
+FAR, NEAR = Far(1), Far(-1)
+
+
 def exact(v):
     """The bounds of a number that is known exactly: a binary64 number or a fraction."""
+    if isinstance(v, float) and math.isinf(v):
+        return (FAR, FAR) if v > 0 else (NEAR, NEAR)
     v = Fraction(v)
     top = v.numerator << BITS
     low = top // v.denominator
@@ -937,6 +1127,8 @@ def root(a):
         raise Nowhere("the square root of a negative number")
     if a[0] < 0:
         raise Unknown("the square root of what may be negative")
+    if a[1] is FAR:
+        return (0 if a[0] is FAR else math.isqrt(a[0] << BITS), FAR)
     low, high = math.isqrt(a[0] << BITS), math.isqrt(a[1] << BITS)
     return (low, high if high * high == a[1] << BITS else high + 1)
 
@@ -974,9 +1166,16 @@ def ln2():
     return scale(flat_series(exact(Fraction(1, 3)), 0, 1), 2)
 
 
+# The most binary digits in front of the point that a number is written out with.
+LONGEST = 200_000
+
+
 @functools.lru_cache(200000)
 def exp_at(x):
     times = (2 * x + ln2()[0]) // (2 * ln2()[0])
+    if abs(times) > LONGEST:
+        # So many digits are never needed: more than 2^LONGEST, however large, or less than the smallest unit.
+        return (ONE << LONGEST - 1, FAR) if times > 0 else (0, 1)
     r = sub((x, x), scale(ln2(), times))
     terms, power, k = [], UNIT, 0
     while size(power) > 1:
@@ -1042,17 +1241,20 @@ def rising(f, a):
 
 
 def exp(a):
-    return rising(exp_at, a)
+    return (0 if a[0] is NEAR else exp_at(a[0])[0], FAR if a[1] is FAR else exp_at(a[1])[1])
 
 
 def ln(a):
     if a[1] <= 0:
         raise Nowhere("the logarithm of a number that is not positive")
+    if a[1] is FAR:
+        return (FAR if a[0] is FAR else ln_at(a[0])[0], FAR)
     return rising(ln_at, a)
 
 
 def atan(a):
-    return rising(atan_at, a)
+    most = (pi()[1] + 1) >> 1
+    return (-most if a[0] is NEAR else atan_at(a[0])[0], most if a[1] is FAR else atan_at(a[1])[1])
 
 
 def wave(a, which):
@@ -1078,6 +1280,10 @@ def log(a, base):
         raise Nowhere("the logarithm of a number that is not positive")
 
     def at(x):
+        if x is FAR:
+            return (FAR, FAR)
+        if x <= 0:
+            raise Unknown("the logarithm of what may not be positive")
         v, k = Fraction(x, ONE), 0
         while v > 1 and v.denominator == 1 and v.numerator % base == 0:
             v, k = v / base, k + 1
@@ -1104,6 +1310,9 @@ def whole_power(a, n):
                 factor = square(factor)
         return out
 
+    longest = max((x.bit_length() for x in a if not isinstance(x, Far)), default=0) - BITS
+    if n * longest > 4 * LONGEST:
+        raise Unknown("a power with too many digits")
     low, high = at(a[0]), at(a[1])
     if n % 2 or a[0] >= 0:
         return (low[0], high[1])
@@ -1116,10 +1325,12 @@ def whole_power(a, n):
 class Value:
     """The bounds of a number for every input of a box, and of its derivative for each input (or None)."""
 
-    __slots__ = ("v", "d", "factors")
+    __slots__ = ("v", "d", "factors", "open")
 
-    def __init__(self, v, d):
+    def __init__(self, v, d, open_=(False, False)):
         self.v, self.d = v, d
+        # Of each end, that no value reaches it. It is why 1 / x exists for x in (0, 1].
+        self.open = open_
         # The values it is the product of, so that e - k e t can be read as e (1 - k t).
         self.factors = (self,)
 
@@ -1134,8 +1345,9 @@ class Missing:
 class Bounds:
     """Arithmetic with bounds (Moore, 1966), and with slopes when `directions` is not 0."""
 
-    def __init__(self, box, directions=0):
+    def __init__(self, box, directions=0, left_out=None):
         self.box, self.directions = box, directions
+        self.left_out = left_out or [(False, False)] * len(box)
         self.flat = [ZERO] * directions
         # The solutions of the differential equations on the way, and those from the middle of the box.
         self.paths, self.guides = [], []
@@ -1145,7 +1357,7 @@ class Bounds:
 
     def input(self, i):
         slopes = [UNIT if i == j else ZERO for j in range(self.directions)]
-        return Value(self.box[i], slopes)
+        return Value(self.box[i], slopes, self.left_out[i])
 
     def count(self, a):
         low, high = (int(Fraction(x, ONE)) for x in a.v)
@@ -1170,9 +1382,17 @@ class Bounds:
         return Value(v, d)
 
     def minus(self, a):
-        return self.through(neg(a.v), (neg(UNIT), a))
+        out = self.through(neg(a.v), (neg(UNIT), a))
+        out.open = a.open[::-1]
+        return out
 
     def binary(self, op, a, b):
+        out = self.combined(op, a, b)
+        if any(a.open + b.open):
+            out.open = ends_kept(op, a, b, out.v)
+        return out
+
+    def combined(self, op, a, b):
         x, y = a.v, b.v
         if op in "+-":
             if op == "+":
@@ -1186,6 +1406,13 @@ class Bounds:
                 out.factors = a.factors + b.factors
             return out
         if op == "/":
+            if y[0] <= 0 <= y[1] and never_zero(b):
+                if y[1] <= 0:
+                    return self.combined("/", self.minus(a), self.minus(b))
+                # By numbers as small as you like. Only the bounds, without slopes.
+                low = 0 if x[0] == 0 else NEAR if x[0] < 0 else (x[0] << BITS) // y[1]
+                high = 0 if x[1] == 0 else FAR if x[1] > 0 else -((-x[1] << BITS) // y[1])
+                return Value((low, high), None)
             q = div(x, y)
             return self.through(q, (div(UNIT, y), a), (neg(div(q, y)), b)) if self.directions else Value(q, a.d)
         if op == "%":
@@ -1221,6 +1448,9 @@ class Bounds:
         n = self.known(b)
         if n is not None and n.denominator == 1 and abs(n) <= 10000:
             n = int(n)
+            if n < 0 and a.v[0] == 0 and a.open[0]:
+                below = Value(whole_power(a.v, -n), None, (True, False))
+                return self.combined("/", self.number(1), below)
             slope = scale(whole_power(a.v, n - 1), n) if self.directions and n else ZERO
             return self.through(whole_power(a.v, n), (slope, a))
         if a.v[0] < 0 or (a.v[0] == 0 and b.v[0] <= 0):
@@ -1246,6 +1476,15 @@ class Bounds:
         return Value((pick(x[0], y[0]), pick(x[1], y[1])), d)
 
     def call(self, name, a):
+        out = self.called(name, a)
+        if name in RISING and any(a[0].open):
+            out.open = a[0].open
+        if name == "exp":
+            # However small it is, it is not zero.
+            out.open = (a[0].open[0] or out.v[0] == 0, a[0].open[1])
+        return out
+
+    def called(self, name, a):
         x = a[0].v
         if name in ("min", "max"):
             return self.extreme(a[0], a[1], name == "min")
@@ -1287,6 +1526,8 @@ class Bounds:
             return self.through(e, (e, a))
         if name in ("ln", "log2", "log10"):
             base = {"ln": 0, "log2": 2, "log10": 10}[name]
+            if x[0] == 0 and a.open[0]:
+                return Value((NEAR, (log((x[1],) * 2, base) if base else ln((x[1],) * 2))[1]), None)
             out = log(x, base) if base else ln(x)
             slope = ZERO
             if self.directions:
@@ -1329,7 +1570,8 @@ class Bounds:
         raise Unknown(f"`{name}` is not followed here")
 
     def truth(self, op, a, b):
-        verdict = compared(op, sub(a.v, b.v))
+        gap = self.binary("-", a, b)
+        verdict = compared(op, gap.v, gap.open)
         if verdict is None:
             raise Unknown("a comparison that is open on this box")
         return self.number(int(verdict))
@@ -1350,16 +1592,54 @@ def modular(base, exponent, modulus):
     return pow(int(base), int(exponent), int(modulus))
 
 
-def compared(op, gap):
+# Functions that rise everywhere, and so keep the ends that they do not reach.
+RISING = ("ln", "log2", "log10", "atan", "sinh", "tanh", "cbrt", "sqrt")
+
+
+def never_zero(a):
+    return a.v[0] > 0 or a.v[1] < 0 or (a.v[0] == 0 and a.open[0]) or (a.v[1] == 0 and a.open[1])
+
+
+def ends_kept(op, a, b, v):
+    """Which ends of a + b, a - b, a b or a / b are not reached. Where one is said not to be, it is not."""
+    if op == "-":
+        return ends_kept("+", a, Value(neg(b.v), None, b.open[::-1]), v)
+    if op == "+":
+        out = [p or q for p, q in zip(a.open, b.open)]
+        # The bounds may be better than the sum of the two, and then nothing is known about them.
+        plain = add(a.v, b.v)
+        return tuple(o and end == own for o, end, own in zip(out, plain, v))
+    if op == "^" and b.v[0] == b.v[1] and b.v[0] > 0 and a.v[0] >= 0:
+        return a.open
+    if op not in "*/":
+        return (False, False)
+    if a.v[1] <= 0 and a.v[0] < 0:
+        return ends_kept(op, Value(neg(a.v), None, a.open[::-1]), b, neg(v))[::-1]
+    if b.v[1] <= 0 and b.v[0] < 0:
+        return ends_kept(op, a, Value(neg(b.v), None, b.open[::-1]), neg(v))[::-1]
+    if a.v[0] < 0 or b.v[0] < 0:
+        return (False, False)
+    # Two that are not negative. What is asked of the divisor is its inverse.
+    low, high, left_out = (b.v[0], b.v[1], b.open)
+    if op == "/":
+        low, high, left_out = (0 if b.v[1] is FAR else 1), 1, b.open[::-1]
+    least = (a.open[0] and (low > 0 or left_out[0])) or (left_out[0] and (a.v[0] > 0 or a.open[0]))
+    most = (a.open[1] and high > 0) or (left_out[1] and a.v[1] > 0)
+    return (least, most)
+
+
+def compared(op, gap, left_out=(False, False)):
     """Whether `gap` compares with zero like that: always (True), never (False), or neither."""
     low, high = gap
+    above = low > 0 or (low == 0 and left_out[0])
+    below = high < 0 or (high == 0 and left_out[1])
     yes, no = {
-        "<": (high < 0, low >= 0),
-        "<=": (high <= 0, low > 0),
-        ">": (low > 0, high <= 0),
-        ">=": (low >= 0, high < 0),
-        "==": (low == high == 0, low > 0 or high < 0),
-        "!=": (low > 0 or high < 0, low == high == 0),
+        "<": (below, low >= 0),
+        "<=": (high <= 0, above),
+        ">": (above, high <= 0),
+        ">=": (low >= 0, below),
+        "==": (low == high == 0, above or below),
+        "!=": (above or below, low == high == 0),
     }[op]
     return True if yes else False if no else None
 
@@ -1485,7 +1765,7 @@ class Run:
             self.values.update(zip(names, ends))
 
     def gap(self, line):
-        """The left side of a rule minus its right side."""
+        """The left side of a goal, or of a rule, minus its right side."""
         return self.a.binary("-", self.evaluate(line[2]), self.evaluate(line[3]))
 
 
@@ -1550,6 +1830,19 @@ def p_with(a, variable, instead):
     out = {}
     for power in range(max(parts, default=0), -1, -1):
         out = p_add(p_mul(out, instead), parts.get(power, {}))
+    return out
+
+
+def p_divided(a, variable, at):
+    """a / (variable - at), where a is zero at that number: Horner's rule."""
+    parts = {}
+    for m, c in a.items():
+        parts.setdefault(dict(m).get(variable, 0), {})[tuple(x for x in m if x[0] != variable)] = c
+    out, carry = {}, {}
+    for power in range(max(parts), 0, -1):
+        carry = p_add(parts.get(power, {}), carry, at)
+        step = p_variable(variable)
+        out = p_add(out, p_mul(carry, p_power(step, power - 1)))
     return out
 
 
@@ -1654,18 +1947,61 @@ class Fork(Exception):
     """The sign of an absolute value is open. The run is repeated with each of the two."""
 
 
+class Region:
+    """What the inputs are on a box, for the formulas: mostly each is a variable with a range. Where an inequality is
+    known between them one of them is written as the others and a distance that is not negative."""
+
+    def __init__(self, ranges, left_out, taken, distances):
+        self.ranges, self.left_out, self.taken, self.distances = ranges, left_out, taken, distances
+
+    @staticmethod
+    def of_box(box, left_out=None):
+        ranges, left_out, taken = list(box), list(left_out or [(False, False)] * len(box)), {}
+        for i, (lo, hi) in enumerate(box):
+            if lo is NEAR and hi is not FAR:
+                # Counted downwards, because only an upper end may be missing.
+                ranges[i], left_out[i], taken[i] = neg((lo, hi)), left_out[i][::-1], {((i, 1),): Fraction(-1)}
+        return Region(ranges, left_out, taken, frozenset())
+
+    def face(self, i, end):
+        put = lambda all_, x: [*all_[:i], x, *all_[i + 1 :]]
+        return Region(put(self.ranges, (end, end)), put(self.left_out, (False, False)), self.taken, self.distances)
+
+    def given(self, p, strict, i):
+        """The region where p >= 0 (or p > 0), with input i written as what follows from p being a distance d."""
+        if i in self.distances or self.ranges[i][0] == self.ranges[i][1]:
+            return None
+        if any(dict(m).get(i, 0) > 1 or (dict(m).get(i, 0) and len(m) > 1) for m in p):
+            return None
+        factor = p[((i, 1),)]
+        rest = {m: c for m, c in p.items() if m != ((i, 1),)}
+        is_ = p_add({}, p_add(p_variable(i), rest, -1), 1 / factor)
+        most = p_bounds(p, self.ranges)[1]
+        if most < 0:
+            return None
+        taken = {k: p_with(q, i, is_) for k, q in self.taken.items()}
+        taken.setdefault(i, is_)
+        out = self.face(i, 0)
+        out.ranges[i], out.left_out[i] = (0, most), (strict, False)
+        return Region(out.ranges, out.left_out, taken, self.distances | {i})
+
+
 class Algebra:
     """Formulas in the place of numbers: a value is a pair of polynomials, a dividend and a divisor that is positive
     on the box. `sqrt u`, `sin u` and the like are variables of their own, with bounds and with what is known of
     them."""
 
-    def __init__(self, box, signs=()):
-        self.sides = [(Fraction(a, ONE), Fraction(b, ONE)) for a, b in box]
-        self.ranges = list(box)
-        self.box = box
+    def __init__(self, region, signs=()):
+        self.region = region if isinstance(region, Region) else Region.of_box(region)
+        self.box = self.region.ranges
+        self.ranges, self.sides, self.endless = [], [], set()
+        for a, b in self.box:
+            if a is NEAR:
+                self.unlimited(None)
+            else:
+                self.quantity((a, b))
         self.signs = list(signs)
         self.atoms, self.known_as, self.meanings = {}, [], {}
-        self.endless = set()
         self.instead = {}
 
     def number(self, v):
@@ -1676,19 +2012,28 @@ class Algebra:
             if self.instead[i] is None:
                 raise Unknown("the number of rounds may not be used here")
             return (self.instead[i], p_number(1))
-        lo, hi = self.sides[i]
-        return self.number(lo) if lo == hi else (p_variable(i), p_number(1))
+        out = self.region.taken.get(i, p_variable(i))
+        for v in p_variables(out):
+            lo, hi = self.sides[v]
+            if lo == hi and v not in self.endless:
+                out = p_with(out, v, p_number(lo))
+        return (out, p_number(1))
 
     def quantity(self, bounds):
         """A new variable."""
+        if bounds[0] is NEAR:
+            which = self.unlimited(None)
+            self.ranges[which] = bounds
+            return which
+        if bounds[1] is FAR:
+            return self.unlimited(Fraction(bounds[0], ONE))
         self.ranges.append(bounds)
         self.sides.append((Fraction(bounds[0], ONE), Fraction(bounds[1], ONE)))
         return len(self.ranges) - 1
 
     def unlimited(self, start):
         """A variable for a number from `start` on, however large, or for any number when that is None."""
-        far = 1 << (4 * BITS)
-        self.ranges.append((-far if start is None else exact(start)[0], far))
+        self.ranges.append((NEAR if start is None else exact(start)[0], FAR))
         self.sides.append((start, None))
         self.endless.add(len(self.ranges) - 1)
         return len(self.ranges) - 1
@@ -1724,12 +2069,54 @@ class Algebra:
         return p
 
     def bounds(self, p):
-        if self.endless & set(p_variables(p)):
-            raise Unknown("no bounds without a largest value")
         return p_bounds(p, self.ranges)
 
     def sign(self, p, parts=64):
         p = self.reduced(p)
+        s = self.weak_sign(p, parts)
+        if s in ("0+", "0-") and any(map(any, self.region.left_out)) and self.strictly(p, parts):
+            return s[1]
+        return s
+
+    def strictly(self, p, parts):
+        """Whether a polynomial with a sign is never zero, because the places where it would be are left out."""
+        ends = self.region.left_out
+        rest = p
+        for v, pair in enumerate(ends):
+            for left_out, end in zip(pair, self.sides[v]):
+                # Divide by the distance to that end as often as it goes.
+                while left_out and rest and any(v in dict(m) for m in rest) and not p_with(rest, v, p_number(end)):
+                    rest = p_divided(rest, v, end)
+        if rest != p and self.weak_sign(rest, parts) in ("+", "-"):
+            return True
+        # Or written in the distances to the lower ends every term has one sign, and one of them is never zero.
+        for v in p_variables(p):
+            start = self.sides[v][0]
+            if start is None:
+                return False
+            p = p_with(p, v, p_add(p_variable(v), p_number(start)))
+        kept = lambda v: v < len(ends) and ends[v][0]
+        return len({c > 0 for c in p.values()}) == 1 and any(all(kept(v) for v, _ in m) for m in p)
+
+    def without_a_root(self, p):
+        """p = a - b r with a root r, where neither a nor b is negative, has the sign of a^2 - b^2 r^2. The result comes
+        with whether its sign has to be turned around."""
+        for variable, power, under in self.known_as:
+            if power != 2 or self.meanings.get(variable, ("",))[0] != "sqrt":
+                continue
+            rest, factor = ({tuple(x for x in m if x[0] != variable): c for m, c in p.items()
+                             if dict(m).get(variable, 0) == n} for n in (0, 1))
+            if not rest or not factor or any(dict(m).get(variable, 0) > 1 for m in p):
+                continue
+            signs = [self.sign(x) for x in (rest, factor)]
+            if None in signs:
+                continue
+            first, second = (s in ("-", "0-") for s in signs)
+            if first != second:
+                return p_add(p_mul(rest, rest), p_mul(p_mul(factor, factor), under), -1), first
+        return None
+
+    def weak_sign(self, p, parts):
         free = [v for v in p_variables(p) if v in self.endless]
         if not free:
             low, high = p_bounds(p, self.ranges)
@@ -1970,62 +2357,115 @@ def by_sign(op, s):
 # ------------------------------------------------------------------------------------------- one rule, one box
 
 
-def judged(line, run):
-    """What bounds say about a rule: True, False or None."""
-    _, op, left, right, tolerance = line
+def goals_of(model, rule):
+    """What makes a rule true for an input, any one of these: (denied, sign, left, right, tolerance, outside). The last
+    ones are that an assumption is false, so that the rule is not about that input."""
+    line = [line for line in model["body"] if line[0] in ("require", "solve")][rule]
+    if line[0] == "solve":
+        own = []
+    elif line[1] == "any":
+        own = [(*atom, 0.0, False) for atom in line[2]]
+    else:
+        own = [(False, *line[1:], False)]
+    return own + [(not denied, *atom, 0.0, True) for denied, *atom in model["assumed"]]
+
+
+def ends_of(model, goals, box):
+    """The ends of the box at which a goal about one input holds, and only there: x <= 0 on [0, 1]. The others have to
+    hold on the rest. And whether one of them is the rule's own."""
+    out, own = [(False, False)] * len(box), False
+    if len(goals) < 2:
+        return out, own
+    names = [row[0] for row in model["inputs"]]
+    for denied, sign, left, right, _, outside in goals:
+        if right is None:
+            continue
+        if left[0] != "name" or left[1] not in names:
+            left, right, sign = right, left, {"<": ">", ">": "<"}.get(sign[0], "~") + sign[1:]
+        if left[0] != "name" or left[1] not in names or sign[0] not in "<>":
+            continue
+        try:
+            at = exact(constant(right))[0]
+        except (ValueError, ZeroDivisionError, OverflowError):
+            continue
+        i = names.index(left[1])
+        # As "at most" and "at least". With the end itself left out nothing is known.
+        small, with_it = (sign[0] == "<") != denied, (len(sign) == 2) != denied
+        if not with_it or model["inputs"][i][1] or box[i][0] == box[i][1] or box[i][0 if small else 1] != at:
+            continue
+        out[i] = (True, out[i][1]) if small else (out[i][0], True)
+        own |= not outside
+    return out, own
+
+
+def judged(goal, run):
+    """What bounds say about a goal: True, False or None."""
+    denied, op, left, right, tolerance, _ = goal
     a = run.a
-    if op == "finite":
-        run.evaluate(left)
-        return True
-    if op != "~":
-        return compared(op, run.gap(line).v)
-    # |left - right| <= tolerance * max(|right|, 1)
-    off = a.call("abs", [run.gap(line)])
-    allowed = a.binary("*", a.number(tolerance), a.call("max", [a.call("abs", [run.evaluate(right)]), a.number(1)]))
-    return compared("<=", a.binary("-", off, allowed).v)
-
-
-def by_bounds(model, rule, box, _):
-    run = Run(model, Bounds(box))
-    line = run.steps(model["body"], rule)
     try:
-        return judged(line, run)
+        if op == "finite":
+            run.evaluate(left)
+            return True
+        gap = run.gap(goal)
+        if op != "~":
+            verdict = compared(op, gap.v, gap.open)
+        else:
+            # |left - right| <= tolerance * max(|right|, 1)
+            off = a.call("abs", [gap])
+            size_ = a.call("max", [a.call("abs", [run.evaluate(right)]), a.number(1)])
+            verdict = compared("<=", a.binary("-", off, a.binary("*", a.number(tolerance), size_)).v)
     except Nowhere:
-        # A rule about a value that does not exist is broken.
-        return False
+        # A comparison with a value that does not exist is not true.
+        verdict = False
+    return verdict if verdict is None else verdict != denied
 
 
-def gap_on(model, rule, box, guides=()):
-    a = Bounds(box, len(box))
+def by_bounds(model, rule, goal, box, left_out):
+    run = Run(model, Bounds(box, 0, left_out))
+    run.steps(model["body"], rule)
+    return judged(goal, run)
+
+
+def gap_on(model, rule, goal, box, left_out, guides=()):
+    a = Bounds(box, len(box), left_out)
     a.guides = guides
     run = Run(model, a)
-    line = run.steps(model["body"], rule)
-    if line[1] in ("finite", "~"):
+    run.steps(model["body"], rule)
+    if goal[1] in ("finite", "~"):
         raise Unknown("no difference with a sign")
-    return line[1], run.gap(line), a.paths
+    return run.gap(goal), a.paths
 
 
-def by_slopes(model, rule, box, _):
+def by_slopes(model, rule, goal, box, left_out):
     """The mean value theorem, and the ends of every input in which the difference only rises or only falls."""
-    centre = [middle(x) for x in box]
-    _, at_centre, paths = gap_on(model, rule, centre)
-    op, whole, _ = gap_on(model, rule, box, paths)
-    verdict = compared(op, whole.v)
+    denied, op = goal[:2]
+    turned = lambda verdict: verdict if verdict is None else verdict != denied
+    bounded = not any(isinstance(end, Far) for x in box for end in x)
+    paths = ()
+    if bounded:
+        centre = [middle(x) for x in box]
+        at_centre, paths = gap_on(model, rule, goal, centre, None)
+    whole, _ = gap_on(model, rule, goal, box, left_out, paths)
+    verdict = compared(op, whole.v, whole.open)
     if verdict is not None or whole.d is None:
-        return verdict
-    out = at_centre.v
-    for x, m, slope in zip(box, centre, whole.d):
-        out = add(out, mul(slope, sub(x, m)))
-    low, high = meet(whole.v, out)
+        return turned(verdict)
+    low, high = whole.v
+    if bounded:
+        out = at_centre.v
+        for x, m, slope in zip(box, centre, whole.d):
+            out = add(out, mul(slope, sub(x, m)))
+        low, high = meet(whole.v, out)
+    elif any(isinstance(end, Far) for slope in whole.d for end in slope):
+        return None
     for highest in (True, False):
         end = []
         for x, slope in zip(box, whole.d):
             rises, falls = slope[0] >= 0, slope[1] <= 0
             at = x[1] if rises == highest else x[0]
-            end.append((at, at) if rises or falls else x)
-        v = gap_on(model, rule, end)[1].v
+            end.append((at, at) if (rises or falls) and not isinstance(at, Far) else x)
+        v = gap_on(model, rule, goal, end, None)[0].v
         low, high = (low, min(high, v[1])) if highest else (max(low, v[0]), high)
-    return compared(op, (low, high)) if low <= high else None
+    return turned(compared(op, (low, high))) if low <= high else None
 
 
 def with_signs(attempt, signs=()):
@@ -2039,25 +2479,37 @@ def with_signs(attempt, signs=()):
     return first if first is not None and first == with_signs(attempt, (*signs, -1)) else None
 
 
-def by_formula(model, rule, box, help_):
+def by_formula(model, rule, goal, region, help_):
+    denied, op, left, right, _, _ = goal
+
     def attempt(signs):
-        algebra = Algebra(box, signs)
+        algebra = Algebra(region, signs)
         run = Run(model, algebra)
-        line = run.steps(model["body"], rule)
-        op = line[1]
+        run.steps(model["body"], rule)
         if op == "finite":
-            run.evaluate(line[2])
+            run.evaluate(left)
             return True
         if op == "~":
             raise Unknown("no difference with a sign")
-        gap = run.gap(line)
-        p = algebra.reduced(gap[0])
-        verdict = by_sign(op, algebra.sign(p, 200))
+        gap = run.gap(goal)
+        verdict = of_sign(algebra, algebra.reduced(gap[0]), op, help_)
         if verdict is None:
-            verdict = by_sign(op, sign_with_help(algebra, p, help_))
-        return by_the_end(model, rule, box, help_, algebra, op, gap) if verdict is None else verdict
+            return by_the_end(model, rule, goal, region, help_, algebra, gap)
+        return verdict != denied
 
     return with_signs(attempt)
+
+
+def of_sign(algebra, p, op, help_):
+    verdict = by_sign(op, algebra.sign(p, 200))
+    if verdict is not None:
+        return verdict
+    squared = algebra.without_a_root(p)
+    if squared:
+        p, turned = squared
+        turn = {"<": ">", ">": "<"}
+        return of_sign(algebra, algebra.reduced(p), turn[op[0]] + op[1:] if turned and op[0] in turn else op, help_)
+    return by_sign(op, sign_with_help(algebra, p, help_))
 
 
 def read_polynomial(data, renamed):
@@ -2147,9 +2599,10 @@ def no_negative_eigenvalue(q):
     return True
 
 
-def by_the_end(model, rule, box, help_, algebra, op, gap):
+def by_the_end(model, rule, goal, region, help_, algebra, gap):
     """Where the difference only rises or only falls with an input, one end of it decides."""
-    for i, x in enumerate(box):
+    denied, op = goal[:2]
+    for i, x in enumerate(region.ranges):
         if x[0] == x[1]:
             continue
         s = algebra.sign(algebra.slope(gap, i)[0])
@@ -2157,46 +2610,124 @@ def by_the_end(model, rule, box, help_, algebra, op, gap):
             continue
         rises = s in ("+", "0+", "0")
         for truth in (True, False):
-            largest = (op in ("<", "<=")) == truth
-            end = x[1] if largest == rises else x[0]
-            face = list(box)
-            face[i] = (end, end)
-            if by_formula(model, rule, face, help_) is truth:
+            upper = ((op in ("<", "<=")) != denied) == truth
+            upper = upper == rises
+            end = x[1] if upper else x[0]
+            if isinstance(end, Far):
+                continue
+            face = goal
+            if truth and s in ("+", "-") and region.left_out[i][1 if upper else 0] and op[0] in "<>":
+                # A strict inequality may become an equality at an end that is left out.
+                face = (denied, op[0] if denied else op[0] + "=", *goal[2:])
+            if by_formula(model, rule, face, region.face(i, end), help_) is truth:
                 return truth
     return None
 
 
-WAYS = {"bounds": by_bounds, "slopes": by_slopes, "formula": by_formula}
+def not_negative(model, rule, goal, region):
+    """A goal as a polynomial in the inputs that is at least zero, or with True more than zero."""
+    denied, op = goal[:2]
+    if op[0] not in "<>":
+        return None
+    algebra = Algebra(region)
+    run = Run(model, algebra)
+    try:
+        run.steps(model["body"], rule)
+        p = algebra.reduced(run.gap(goal)[0])
+    except (Unknown, Fork):
+        return None
+    if any(v >= len(region.ranges) for v in p_variables(p)):
+        return None
+    up, strict = (op[0] == ">") != denied, (len(op) == 1) != denied
+    return p if up else p_add({}, p, -1), strict
+
+
+def given_the_others(model, rule, goals, region, help_):
+    """One goal holds wherever the others do not. That they do not is written into the inputs."""
+    ways = [12]
+
+    def written_in(goal, others, region):
+        if not others:
+            ways[0] -= 1
+            try:
+                return ways[0] >= 0 and by_formula(model, rule, goal, region, help_) is True
+            except Unknown:
+                return False
+        form = not_negative(model, rule, others[0], region)
+        if form:
+            p, strict = form
+            for i in p_variables(p):
+                there = region.given(p_add({}, p, -1), not strict, i)
+                if there and written_in(goal, others[1:], there):
+                    return True
+        return written_in(goal, others[1:], region)
+
+    return any(written_in(goal, goals[:i] + goals[i + 1 :], region) for i, goal in enumerate(goals))
 
 
 # How often a box may be cut again when these bounds are wider than the prover's.
 MOST_CUTS = 5
 
 
+def settled(model, rule, box, help_, ways):
+    """Whether the rule holds on the box (True), is broken on all of it (False), or neither is seen (None)."""
+    goals = goals_of(model, rule)
+    left_out, own = ends_of(model, goals, box)
+    verdicts = [None] * len(goals)
+
+    def together():
+        if True in verdicts:
+            return True
+        # At an end that a comparison of the rule leaves out the rule holds.
+        return False if set(verdicts) == {False} and not own else None
+
+    for way in ways:
+        for i, goal in enumerate(goals):
+            if verdicts[i] is not None:
+                continue
+            try:
+                if way is by_formula:
+                    verdicts[i] = way(model, rule, goal, Region.of_box(box, left_out), help_)
+                else:
+                    verdicts[i] = way(model, rule, goal, box, left_out)
+            except Unknown:
+                continue
+        if together() is not None:
+            return together()
+    open_ = [goal for goal, verdict in zip(goals, verdicts) if verdict is None]
+    if by_formula in ways and len(open_) > 1:
+        if given_the_others(model, rule, open_, Region.of_box(box, left_out), help_):
+            return True
+    return None
+
+
+def cut_in_two(x):
+    """Where a range is cut. One without an end is cut at 0, at 1 and then at 16 times as much."""
+    lo, hi = x
+    if lo is NEAR and hi is FAR:
+        return 0
+    if hi is FAR:
+        return max(ONE, 16 * lo)
+    return -max(ONE, -16 * hi) if lo is NEAR else (lo + hi) >> 1
+
+
 def shown(model, rule, box, claim, help_, cuts=MOST_CUTS):
     """Whether the rule holds (or is broken) for every input of the box, as claimed."""
-    verdict = None
     # The cheap ways first. Formulas are the last resort unless the certificate says that they are needed.
-    for way in ["bounds", "slopes"] + (["formula"] if help_.get("by") == "formula" else []):
-        try:
-            verdict = WAYS[way](model, rule, box, help_)
-        except Unknown:
-            continue
-        if verdict is not None:
-            return verdict is claim
+    formula = [by_formula] if help_.get("by") == "formula" else []
+    verdict = settled(model, rule, box, help_, [by_bounds, by_slopes, *formula])
+    if verdict is not None:
+        return verdict is claim
     widths = [x[1] - x[0] for x in box]
     whole = any(row[1] and w for row, w in zip(model["inputs"], widths))
     if cuts and max(widths, default=0) and not whole:
         i = widths.index(max(widths))
-        m = sum(box[i]) >> 1
+        m = cut_in_two(box[i])
         if all(shown(model, rule, [*box[:i], part, *box[i + 1 :]], claim, {}, cuts - 1)
                for part in ((box[i][0], m), (m, box[i][1]))):
             return True
     if cuts == MOST_CUTS and help_.get("by") != "formula":
-        try:
-            return by_formula(model, rule, box, help_) is claim
-        except Unknown:
-            pass
+        return settled(model, rule, box, help_, [by_formula]) is claim
     return False
 
 
@@ -2668,7 +3199,7 @@ def start_boxes(model):
         if choices is None:
             lo, hi = ends
             if whole:
-                lo, hi = math.ceil(lo), math.floor(hi)
+                lo, hi = (math.ceil(lo) if math.isfinite(lo) else lo), (math.floor(hi) if math.isfinite(hi) else hi)
             sides.append([(exact(lo)[0], exact(hi)[1])])
         else:
             sides.append([exact(math.trunc(v) if whole else v) for v in choices])
@@ -2676,44 +3207,56 @@ def start_boxes(model):
 
 
 def walk(model, node, box):
-    """The leaves of a tree of cuts, each with its box. That they cover the box needs no check: a cut has two
-    parts, and what each part is follows from the cut."""
-    waiting = [(node, box)]
+    """The leaves of a tree of cuts, each with its box and its share of the whole. That they cover the box needs no
+    check: a cut has two parts, and what each part is follows from the cut."""
+    waiting = [(node, box, Fraction(1))]
     while waiting:
-        node, box = waiting.pop()
+        node, box, share = waiting.pop()
         if "cut" not in node:
-            yield node, box
+            yield node, box, share
             continue
         (i, at), parts = node["cut"], node["parts"]
         lo, hi = box[i]
         cut = exact(at)
-        if cut[0] != cut[1] or not lo <= cut[0] <= hi or len(parts) != 2:
+        if cut[0] != cut[1] or not lo <= cut[0] <= hi or isinstance(cut[0], Far) or len(parts) != 2:
             raise Refused("a cut outside its box")
+        counted = 0
         if model["inputs"][i][1]:
             if Fraction(at).denominator != 1 or cut[0] == hi:
                 raise Refused("whole numbers are not cut there")
-            right = (cut[0] + ONE, hi)
-        else:
-            right = (cut[0], hi)
-        waiting.append((parts[1], [*box[:i], right, *box[i + 1 :]]))
-        waiting.append((parts[0], [*box[:i], (lo, cut[0]), *box[i + 1 :]]))
+            counted = ONE
+        # Of a range without an end each part is said to be a half.
+        endless_ = isinstance(lo, Far) or isinstance(hi, Far) or hi - lo + counted == 0
+        left = Fraction(1, 2) if endless_ else Fraction(cut[0] - lo + counted, hi - lo + counted)
+        waiting.append((parts[1], [*box[:i], (cut[0] + counted, hi), *box[i + 1 :]], share * (1 - left)))
+        waiting.append((parts[0], [*box[:i], (lo, cut[0]), *box[i + 1 :]], share * left))
 
 
-def share(model, box, whole):
-    """The part of the domain that a box is."""
-    out = Fraction(1)
-    for (_, counted, _, _), x, all_ in zip(model["inputs"], box, whole):
-        more = ONE if counted else 0
-        if all_[1] - all_[0]:
-            out *= Fraction(x[1] - x[0] + more, all_[1] - all_[0] + more)
-    return out
+def shown_number(v):
+    return ("-" if v is NEAR else "") + "inf" if isinstance(v, Far) else str(float(Fraction(v, ONE)))
+
+
+def counted_there(model, rule, box, claim, leaf):
+    """A claim about the number of solutions of an equation."""
+    outside = []
+    for goal in goals_of(model, rule):
+        try:
+            outside.append(by_bounds(model, rule, goal, box, None))
+        except Unknown:
+            outside.append(None)
+    if True in outside:
+        return claim is True
+    if "stretches" not in leaf or (claim is False and None in outside):
+        return False
+    found, wanted = solutions(model, rule, box, leaf["stretches"])
+    return (found == wanted) is claim
 
 
 def check(certificate, say=print):
     """Whether everything in the certificate is shown."""
     if certificate.get("schema") != "aporia.certificate/1" or certificate.get("reading") != "real":
         raise ValueError("this is no certificate that this program knows")
-    model = Reader(certificate["model"]).model()
+    model = Reader(certificate["model"]).models()
     rules = [line for line in model["body"] if line[0] in ("require", "solve")]
     starts = start_boxes(model)
     sound = True
@@ -2734,19 +3277,18 @@ def check(certificate, say=print):
                 if len(entry["starts"]) != len(starts):
                     raise Refused("a part of the domain is missing")
                 for node, whole in zip(entry["starts"], starts):
-                    for leaf, box in walk(model, node, whole):
+                    for leaf, box, share in walk(model, node, whole):
                         claim = leaf["holds"]
                         leaves += 1
-                        done[claim] += share(model, box, whole) / len(starts)
+                        done[claim] += share / len(starts)
                         if claim is None:
                             continue
                         if rules[rule][0] == "solve":
-                            found, wanted = solutions(model, rule, box, leaf["stretches"])
-                            right = (found == wanted) is claim
+                            right = counted_there(model, rule, box, claim, leaf)
                         else:
                             right = shown(model, rule, box, claim, leaf)
                         if not right:
-                            place = ", ".join(f"{row[0]} in [{float(Fraction(x[0], ONE))}, {float(Fraction(x[1], ONE))}]"
+                            place = ", ".join(f"{row[0]} in [{shown_number(x[0])}, {shown_number(x[1])}]"
                                               for row, x in zip(model["inputs"], box))
                             raise Refused(f"not shown that it {'holds' if claim else 'is broken'} for {place}")
         except Refused as reason:
@@ -2775,9 +3317,14 @@ def main(words):
             certificate = json.load(file)
         if len(words) == 2:
             with open(words[1], encoding="utf-8") as file:
-                if file.read().replace("\r\n", "\n") != certificate["model"].replace("\r\n", "\n"):
+                # What the model uses is behind it, and part of the certificate.
+                text, proven = (x.replace("\r\n", "\n") for x in (file.read(), certificate["model"]))
+                more = proven[len(text):]
+                if not proven.startswith(text) or (more and not more.startswith("\n# ")):
                     print(f"REFUSED  the certificate is about another text than {words[1]}")
                     return 1
+                for line in re.findall(r"^# (\w+ is from .*)$", more, re.M):
+                    print(f"uses   {line}, with the text in the certificate")
         sound = check(certificate)
     except (OSError, ValueError, KeyError, TypeError, IndexError, AttributeError) as error:
         print(f"cannot be read: {type(error).__name__}: {error}")
