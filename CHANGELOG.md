@@ -12,6 +12,8 @@ those are read later, possibly by another build.
 - **Differential equations** (#239). In a `flow` block each state gets its rate of change, as in `speed' = -sin(angle)`. The
   interpreters follow it with the classical Runge–Kutta method, and `aporia prove` encloses the solution of the equation
   itself: the period of a pendulum to seven digits, and the error of Euler's method against the equation.
+- **A search for a sum of squares has a limit.** A miswritten inequality of four variables kept `aporia prove` busy for more than
+  five minutes before it was released; the numerical part is counted now like the exact one.
 - **A state with a unit is a real number**, also when it begins with `0` and not with `0.0`. `state speed : m/s = 0` could not be
   advanced before.
 - **How many solutions an equation has** (#238). The new line `solve x in [lo, hi] : left = right`, with `has 3 solutions` if it is

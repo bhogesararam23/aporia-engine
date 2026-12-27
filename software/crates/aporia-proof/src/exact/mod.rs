@@ -10,6 +10,6 @@ mod natural;
 mod rational;
 
 pub use bernstein::{Side, Sign, sign};
-pub use budget::with_budget;
+pub use budget::{spend, with_budget};
 pub use form::{Form, Monomial, Variable};
 pub use rational::{Rational, simplest_between};

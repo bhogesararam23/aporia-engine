@@ -38,11 +38,11 @@ const FINE_ENOUGH: f64 = 1e-6;
 /// Algebra is slower than intervals. After this many boxes it could not decide it is left out, and
 /// what it may do for one box and for one rule is limited (see [`with_budget`]).
 const ALGEBRA_TRIES: usize = 12;
-const ALGEBRA_PER_BOX: u64 = 500_000;
-const ALGEBRA_PER_RULE: u64 = 4_000_000;
+const ALGEBRA_PER_BOX: u64 = 1_000_000;
+const ALGEBRA_PER_RULE: u64 = 6_000_000;
 
 /// The steps one evaluation may take, which is also the interpreter's limit.
-const STEPS_PER_BOX: u64 = 500_000;
+const STEPS_PER_BOX: u64 = 20_000_000;
 /// More combinations of choices than this are refused rather than listed.
 const MOST_COMBINATIONS: usize = 100_000;
 

@@ -12,7 +12,7 @@
 //! counts as proof. When nothing is found, nothing is said: there are polynomials that are
 //! never negative and are no sum of squares (Motzkin, 1967).
 
-use crate::exact::{Form, Monomial, Rational, Side, simplest_between};
+use crate::exact::{Form, Monomial, Rational, Side, simplest_between, spend};
 use std::collections::BTreeMap;
 
 /// What is tried, and not more: the work grows with a high power of all three.
@@ -21,7 +21,7 @@ const HIGHEST_DEGREE: u32 = 6;
 const LARGEST_MATRIX: usize = 20;
 /// Rounds of the numerical method, and after how many the proposal is looked at.
 const ROUNDS: usize = 1200;
-const LOOK_EVERY: usize = 100;
+const LOOK_EVERY: usize = 50;
 
 type Matrix = Vec<Vec<f64>>;
 
@@ -57,6 +57,8 @@ fn search(form: &Form, sides: &[Side]) -> Option<()> {
     }
     let form = centred(form, &old, sides)?;
     let n = old.len();
+    // From each start some twenty steps, each with the form, its slopes and its curvatures.
+    spend((3usize.pow(n as u32) + 40) * 10 * (1 + n + n * n) * form.terms().count())?;
     let zeros = zeros(&form, n)?;
     let mut weights = vec![(Form::one(), half)];
     for v in 0..n {
@@ -421,7 +423,13 @@ impl<'a> Conditions<'a> {
 /// The Douglas-Rachford method: between the matrices that meet the conditions and those whose
 /// eigenvalues are at least a little above zero. From time to time what it has is tried as a proof.
 fn propose(blocks: &[Block], wanted: &[Rational]) -> Option<()> {
+    // The numbers here are rounded and quick, but there are many. A round costs about what this many
+    // products of two digits do: the cube of the size of each matrix, and the square of the conditions.
+    let cubes: usize = blocks.iter().map(|b| b.size().pow(3)).sum();
+    let each = cubes / 2 + wanted.len().pow(2) / 50 + 1;
+    spend(each + wanted.len().pow(3) / 10)?;
     let conditions = Conditions::new(blocks, wanted)?;
+    let correction = Correction::new(blocks, wanted.len())?;
     let scale = conditions
         .wanted
         .iter()
@@ -433,8 +441,9 @@ fn propose(blocks: &[Block], wanted: &[Rational]) -> Option<()> {
             .map(|b| vec![vec![0.0; b.size()]; b.size()])
             .collect();
         for round in 1..=ROUNDS {
+            spend(each)?;
             let above: Vec<Matrix> = x.iter().map(|q| raised(q, floor)).collect();
-            if round % LOOK_EVERY == 0 && proven(blocks, wanted, &above).is_some() {
+            if round % LOOK_EVERY == 0 && proven(blocks, wanted, &correction, &above).is_some() {
                 return Some(());
             }
             let mirrored: Vec<Matrix> = above
@@ -516,7 +525,12 @@ fn raised(q: &Matrix, floor: f64) -> Matrix {
 
 /// The part that counts. The matrices are rounded to fractions, a correction makes the identity
 /// exact, and each has to have no negative eigenvalue.
-fn proven(blocks: &[Block], wanted: &[Rational], matrices: &[Matrix]) -> Option<()> {
+fn proven(
+    blocks: &[Block],
+    wanted: &[Rational],
+    correction: &Correction,
+    matrices: &[Matrix],
+) -> Option<()> {
     let grid = 2f64.powi(24);
     let mut exact: Vec<Vec<Rational>> = Vec::new();
     for (block, q) in blocks.iter().zip(matrices) {
@@ -539,8 +553,7 @@ fn proven(blocks: &[Block], wanted: &[Rational], matrices: &[Matrix]) -> Option<
             }
         }
     }
-    let correction = corrected(blocks, &missing)?;
-    for ((block, entry), change) in correction {
+    for ((block, entry), change) in correction.of(&missing)? {
         exact[block][entry] = exact[block][entry].plus(&change);
     }
     blocks
@@ -550,72 +563,92 @@ fn proven(blocks: &[Block], wanted: &[Rational], matrices: &[Matrix]) -> Option<
         .then_some(())
 }
 
-/// Changes of single entries that make up for what is missing in each monomial, by Gaussian
-/// elimination in fractions.
-#[allow(clippy::type_complexity)]
-fn corrected(blocks: &[Block], missing: &[Rational]) -> Option<Vec<((usize, usize), Rational)>> {
-    let mut rest = missing.to_vec();
-    // Each kept column: which entry it is, its pivot, and what it does to every monomial.
-    let mut columns: Vec<((usize, usize), usize, Vec<Rational>)> = Vec::new();
-    // What each kept column is in terms of the entries themselves.
-    let mut origins: Vec<Vec<Rational>> = Vec::new();
-    let two = Rational::whole(2);
-    let entries = blocks.iter().enumerate().flat_map(|(b, block)| {
-        let pairs = block.pairs().zip(&block.products).enumerate();
-        pairs.map(move |(at, (pair, entry))| ((b, at), pair, entry))
-    });
-    for (name, (i, j), entry) in entries {
-        let mut column = vec![Rational::zero(); missing.len()];
-        for (m, f) in entry {
-            column[*m] = if i == j { f.clone() } else { f.times(&two) };
-        }
-        let mut origin = vec![Rational::zero(); columns.len()];
-        for (k, (_, pivot, known)) in columns.iter().enumerate() {
-            let factor = column[*pivot].clone();
-            if factor.is_zero() {
+/// Which entries make up for what is missing in each monomial, found once by Gaussian elimination in
+/// fractions: it hangs on the blocks and not on the proposal.
+struct Correction {
+    columns: Vec<Column>,
+}
+
+struct Column {
+    /// The entry of a matrix that is changed: which block, and which of its pairs.
+    entry: (usize, usize),
+    pivot: usize,
+    /// What this combination of entries does to every monomial.
+    effect: Vec<Rational>,
+    /// The combination, in terms of the entries of the columns up to this one.
+    origin: Vec<Rational>,
+}
+
+impl Correction {
+    fn new(blocks: &[Block], monomials: usize) -> Option<Self> {
+        let two = Rational::whole(2);
+        let mut columns: Vec<Column> = Vec::new();
+        let entries = blocks.iter().enumerate().flat_map(|(b, block)| {
+            let pairs = block.pairs().zip(&block.products).enumerate();
+            pairs.map(move |(at, (pair, entry))| ((b, at), pair, entry))
+        });
+        for (name, (i, j), entry) in entries {
+            let mut effect = vec![Rational::zero(); monomials];
+            for (m, f) in entry {
+                effect[*m] = if i == j { f.clone() } else { f.times(&two) };
+            }
+            let mut origin = vec![Rational::zero(); columns.len()];
+            for known in &columns {
+                let factor = effect[known.pivot].neg();
+                if !factor.is_zero() {
+                    gain(&mut effect, &known.effect, &factor)?;
+                    gain(&mut origin, &known.origin, &factor)?;
+                }
+            }
+            let Some(pivot) = effect.iter().position(|c| !c.is_zero()) else {
                 continue;
+            };
+            let inverse = Rational::one().over(&effect[pivot])?;
+            origin.push(Rational::one());
+            for v in effect.iter_mut().chain(&mut origin) {
+                *v = v.times(&inverse);
             }
-            for (c, v) in column.iter_mut().zip(known) {
-                *c = c.minus(&factor.times(v));
-            }
-            for (o, v) in origin.iter_mut().zip(&origins[k]) {
-                *o = o.minus(&factor.times(v));
+            columns.push(Column {
+                entry: name,
+                pivot,
+                effect,
+                origin,
+            });
+            if columns.len() == monomials {
+                break;
             }
         }
-        let Some(pivot) = column.iter().position(|c| !c.is_zero()) else {
-            continue;
-        };
-        let inverse = Rational::one().over(&column[pivot])?;
-        for c in &mut column {
-            *c = c.times(&inverse);
+        Some(Self { columns })
+    }
+
+    /// The changes that make up for what is missing.
+    fn of(&self, missing: &[Rational]) -> Option<Vec<((usize, usize), Rational)>> {
+        let mut rest = missing.to_vec();
+        let mut change = vec![Rational::zero(); self.columns.len()];
+        for column in &self.columns {
+            let factor = rest[column.pivot].clone();
+            if !factor.is_zero() {
+                gain(&mut rest, &column.effect, &factor.neg())?;
+                gain(&mut change, &column.origin, &factor)?;
+            }
         }
-        origin.push(Rational::one());
-        for o in &mut origin {
-            *o = o.times(&inverse);
-        }
-        columns.push((name, pivot, column));
-        origins.push(origin);
-        if columns.len() == missing.len() {
-            break;
+        rest.iter().all(Rational::is_zero).then(|| {
+            let names = self.columns.iter().map(|c| c.entry);
+            names.zip(change).filter(|(_, c)| !c.is_zero()).collect()
+        })
+    }
+}
+
+/// `to += factor * from`, paid for by the numbers that are not zero.
+fn gain(to: &mut [Rational], from: &[Rational], factor: &Rational) -> Option<()> {
+    let mut work = 0;
+    for (t, f) in to.iter_mut().zip(from) {
+        if !f.is_zero() {
+            work += 1 + factor.digits() * f.digits();
+            *t = t.plus(&f.times(factor));
         }
     }
-    let mut change = vec![Rational::zero(); columns.len()];
-    for ((_, pivot, column), origin) in columns.iter().zip(&origins) {
-        let factor = rest[*pivot].clone();
-        if factor.is_zero() {
-            continue;
-        }
-        for (r, c) in rest.iter_mut().zip(column) {
-            *r = r.minus(&factor.times(c));
-        }
-        for (c, o) in change.iter_mut().zip(origin) {
-            *c = c.plus(&factor.times(o));
-        }
-    }
-    rest.iter().all(Rational::is_zero).then(|| {
-        let names = columns.iter().map(|(name, ..)| *name);
-        names.zip(change).filter(|(_, c)| !c.is_zero()).collect()
-    })
+    spend(work + 1)
 }
 
 /// Symmetric elimination in fractions (`Q = L D L'`): no negative number may appear in `D`, and where a
