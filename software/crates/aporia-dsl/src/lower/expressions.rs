@@ -389,6 +389,12 @@ impl Binder {
         if v.num == target {
             return Some(v.value);
         }
+        if target == NumType::F64
+            && v.num == NumType::I64
+            && let Some(real) = self.large_power(v)
+        {
+            return Some(real.value);
+        }
         if target == NumType::I64 {
             self.error(
                 format!("this {} needs whole numbers on both sides", op_name(op)),
@@ -408,10 +414,51 @@ impl Binder {
         ))
     }
 
+    /// `2^65` next to a real number. As a whole number it would overflow before it is made a real one, so it is
+    /// calculated as a real one from the start.
+    fn large_power(&mut self, b: Bound) -> Option<Bound> {
+        const LARGEST_WHOLE: f64 = 9_007_199_254_740_992.0;
+        let Operand::Node(id) = b.value else {
+            return None;
+        };
+        let InstrKind::Bin {
+            op: Binop::Pow,
+            a: Operand::Lit(Lit::I64(base)),
+            b: Operand::Lit(Lit::I64(exponent)),
+        } = self.m.instrs[id as usize].kind
+        else {
+            return None;
+        };
+        let (base, exponent) = (base as f64, exponent as f64);
+        let last = self.m.blocks[self.block as usize].instrs.last() == Some(&id);
+        if base.powf(exponent).abs() <= LARGEST_WHOLE
+            || !last
+            || id as usize + 1 != self.m.instrs.len()
+        {
+            return None;
+        }
+        self.m.blocks[self.block as usize].instrs.pop();
+        self.m.instrs.pop();
+        self.places.pop();
+        let kind = InstrKind::Bin {
+            op: Binop::Pow,
+            a: Operand::Lit(Lit::F64(base)),
+            b: Operand::Lit(Lit::F64(exponent)),
+        };
+        Some(Bound {
+            value: self.emit(Ty::float(b.unit.dim), kind),
+            num: NumType::F64,
+            ..b
+        })
+    }
+
     /// The same number, held as a real one. A whole number in the text is simply written that way.
     pub(super) fn as_a_real(&mut self, b: Bound) -> Bound {
         if b.num != NumType::I64 {
             return b;
+        }
+        if let Some(real) = self.large_power(b) {
+            return real;
         }
         let value = match b.value {
             Operand::Lit(Lit::I64(v)) => Operand::Lit(Lit::F64(v as f64)),

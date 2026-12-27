@@ -442,6 +442,10 @@ class Reader:
             text = self.take().replace("_", "")
             if self.kind() == "name" and self.word() in UNITS:
                 return ("quantity", float(text), self.written_unit())
+            if self.word() == "1" and self.tokens[self.at + 1][1] == "/" and self.close(1) and self.close(2) \
+                    and self.tokens[self.at + 2][1] in UNITS:
+                self.take()
+                return ("quantity", float(text), self.written_unit(("number", 1.0)))
             return ("number", float(text))
         if self.eat("("):
             out = self.expression()
@@ -475,9 +479,9 @@ class Reader:
         return ("name", name)
 
 
-    def written_unit(self):
-        """The unit behind a number: `m/s^2`, `J/(mol*K)`. It has no space in it."""
-        out = self.unit_power()
+    def written_unit(self, first=None):
+        """The unit behind a number: `m/s^2`, `J/(mol*K)`, `1/s`. It has no space in it."""
+        out = first or self.unit_power()
         while self.word() in ("*", "/") and self.close():
             name, bracket = self.tokens[self.at + 1], self.tokens[self.at + 1][1] == "("
             if (self.tokens[self.at + 2] if bracket else name)[1] not in UNITS or not self.close(1):

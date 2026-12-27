@@ -1114,6 +1114,20 @@ impl Parser<'_> {
     /// the unit only when it stands close and the name of a unit follows it.
     #[inline(never)]
     fn unit_of_a_number(&mut self) -> Parsed<Option<Expr>> {
+        let per_unit = matches!(self.peek_kind(), TokenKind::Number { value, int: true } if *value == 1.0)
+            && self.look(1).kind == TokenKind::Punct(Punct::Slash)
+            && self.close(1)
+            && self.close(2)
+            && matches!(&self.look(2).kind, TokenKind::Ident(n) if units::is_known(n));
+        if per_unit {
+            // `50 1/s`: two numbers next to each other can mean nothing else.
+            let span = self.bump().span;
+            let value = LitValue::Number {
+                value: 1.0,
+                int: true,
+            };
+            return self.rest_of_a_unit(Expr::Lit { value, span }).map(Some);
+        }
         let TokenKind::Ident(name) = self.peek_kind().clone() else {
             return Ok(None);
         };
@@ -1138,7 +1152,12 @@ impl Parser<'_> {
                 .push(Diagnostic::error(format!("`{name}` is not a unit"), span).with_help(help));
             return Err(Bail);
         }
-        let mut unit = self.unit_factor()?;
+        let unit = self.unit_factor()?;
+        self.rest_of_a_unit(unit).map(Some)
+    }
+
+    /// What follows the first name of a unit without a space.
+    fn rest_of_a_unit(&mut self, mut unit: Expr) -> Parsed<Expr> {
         loop {
             let op = if self.at_punct(Punct::Star) {
                 BinOp::Mul
@@ -1174,7 +1193,7 @@ impl Parser<'_> {
                 span,
             };
         }
-        Ok(Some(unit))
+        Ok(unit)
     }
 
     /// A name with an exponent, `s^2`.

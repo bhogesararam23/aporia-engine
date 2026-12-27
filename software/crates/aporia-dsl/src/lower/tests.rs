@@ -207,6 +207,8 @@ fn a_number_is_written_with_its_unit() {
             "input x : K in [1, 3]\nlet y : J/mol = 8.5 J/(mol*K) * x",
             17.0,
         ),
+        ("input x : s in [1, 3]\nlet y = x * 50 1/s", 100.0),
+        ("input x in [1, 3]\nlet y = x * 2^65 / 2^60", 64.0),
         ("input x : km in [2 m, 4 m]\nlet y = x to m", 3.0),
         ("input x : m/s in [1, 3]\nlet y = x * 2 h to km", 14.4),
         // A quantity of the model that is close to a slash, and no unit.

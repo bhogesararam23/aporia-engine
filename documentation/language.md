@@ -83,7 +83,7 @@ A name of the model wins over a constant of the language: with `input e in [0, 1
 
 ## Units
 
-A quantity has its unit behind a colon, and a number has it behind itself: `9.81 m/s^2`, `4 J/(mol*K)`, `-5 km`. **Such a unit has
+A quantity has its unit behind a colon, and a number has it behind itself: `9.81 m/s^2`, `4 J/(mol*K)`, `50 1/s`, `-5 km`. **Such a unit has
 no space in it.** `2 m/s` is a speed, and `2 m / t` is a length divided by the quantity `t`. When a name behind the slash is a
 unit and a quantity of the model at once, the line is refused.
 
