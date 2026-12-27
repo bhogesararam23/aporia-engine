@@ -107,6 +107,22 @@ theorem Has.squares {k : ℕ} : ∀ {a : Iv} {x : ℝ}, a.Has x → (a.squares k
 /-- How many terms of a series are taken. -/
 def terms : ℕ := 15
 
+/-- Taylor's remainder is at most twice the first term that was left out. -/
+theorem remainder_le {y : ℝ} (hy : 0 ≤ y) :
+    y * ((terms.succ : ℝ) * ((terms.factorial : ℝ) * terms)⁻¹) ≤ 2 * (y / (terms.factorial : ℝ)) := by
+  have hf : (0 : ℝ) < (terms.factorial : ℝ) := by exact_mod_cast terms.factorial_pos
+  have h1 : ((terms.succ : ℕ) : ℝ) = 16 := by norm_num [terms]
+  have h2 : ((terms : ℕ) : ℝ) = 15 := by norm_num [terms]
+  rw [h1, h2]
+  generalize (terms.factorial : ℝ) = f at hf ⊢
+  have hz : 0 ≤ y / f := by positivity
+  have e : y * (16 * (f * 15)⁻¹) = 16 / 15 * (y / f) := by field_simp
+  rw [e]
+  linarith
+
+theorem abs_term (x : ℝ) : |x ^ terms / (terms.factorial : ℝ)| = |x| ^ terms / (terms.factorial : ℝ) := by
+  rw [abs_div, abs_pow, Nat.abs_cast]
+
 /-- `exp` of the number of `a` units. -/
 def expAt (a : ℤ) : Option Iv :=
   let k := halvings a
@@ -139,16 +155,14 @@ theorem has_expAt {a : ℤ} {b : Iv} (h : expAt a = some b) : b.Has (Real.exp ((
       push_cast
       have e : |x| ^ terms * ((terms.succ : ℝ) / ((terms.factorial : ℝ) * terms)) ≤
           2 * |x ^ terms / (terms.factorial : ℝ)| := by
-        rw [abs_div, abs_pow, abs_of_pos (show (0 : ℝ) < terms.factorial by positivity)]
-        have : 0 ≤ |x| ^ terms := by positivity
-        norm_num [terms, Nat.factorial]
-        nlinarith
+        rw [abs_term, div_eq_mul_inv ((terms.succ : ℕ) : ℝ)]
+        exact remainder_le (pow_nonneg (abs_nonneg x) _)
       calc _ ≤ 2 * |x ^ terms / (terms.factorial : ℝ)| * one :=
             mul_le_mul_of_nonneg_right (hb.trans e) hs.le
         _ ≤ _ := by linarith
     have hq := hw.squares (k := k)
     have e : Real.exp x ^ 2 ^ k = Real.exp ((a : ℝ) / one) := by
-      rw [← Real.exp_nat_mul, hxdef]
+      rw [← Real.exp_natCast_mul, hxdef]
       congr 1
       field_simp
     rwa [e] at hq
@@ -321,12 +335,8 @@ theorem has_cisAt {a : ℤ} {b : Iv × Iv} (h : cisAt a = some b) :
       have := mul_le_mul_of_nonneg_right (Complex.norm_le_abs_re_add_abs_im t) hs.le
       linarith [hp.2.1.size, hp.2.2.size]
     have e : ‖(x * Complex.I : ℂ)‖ ^ terms * ((terms.succ : ℝ) * ((terms.factorial : ℝ) * terms)⁻¹) ≤ 2 * ‖t‖ := by
-      rw [ht, norm_div, norm_pow]
-      have h0 : 0 ≤ ‖(x * Complex.I : ℂ)‖ ^ terms := by positivity
-      have h1 : ‖(terms.factorial : ℂ)‖ = (terms.factorial : ℝ) := by simp
-      rw [h1]
-      norm_num [terms, Nat.factorial] at h0 ⊢
-      nlinarith
+      rw [ht, norm_div, norm_pow, Complex.norm_natCast]
+      exact remainder_le (pow_nonneg (norm_nonneg _) _)
     have hz : ‖Complex.exp (x * Complex.I) - ∑ m ∈ Finset.range terms, (x * Complex.I) ^ m / (m.factorial : ℂ)‖ * one
         ≤ ((2 * (p.2.1.size + p.2.2.size) : ℤ) : ℝ) := by
       have := mul_le_mul_of_nonneg_right (hb.trans e) hs.le
