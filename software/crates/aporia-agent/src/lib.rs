@@ -9,9 +9,9 @@
 //! approved tasks inside `aporia_sandbox`; `journal` and `record` are the byte contract; and
 //! `report` renders what happened without asking a model again.
 //!
-//! The instrument is not linked into this crate. `instrument_run` starts the `aporia` binary in the
-//! sandbox and reads the archive manifest it wrote. That keeps the archive the interface: a claim
-//! this application produces can still be replayed with the instrument's own tools.
+//! The instrument is not linked into this crate. `instrument_run` and `prove_model` start the `aporia`
+//! binary in the sandbox, and the first reads the archive manifest it wrote. That keeps the archive the
+//! interface: a claim this application produces can still be replayed with the instrument's own tools.
 
 pub mod before;
 pub mod check;

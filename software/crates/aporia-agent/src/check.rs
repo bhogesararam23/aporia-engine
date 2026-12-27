@@ -778,6 +778,18 @@ fn program_run(call: &ToolCall) -> Option<Program> {
             directory: String::new(),
             environment: Vec::new(),
         }),
+        "prove_model" => {
+            let model = workspace_path(json::string(fields, "model").ok()?);
+            let reading = json::optional_string(fields, "reading").ok()?;
+            let command = format!("prove_model {model} ({})", reading.unwrap_or("real"));
+            Some(Program {
+                key: command.clone(),
+                command,
+                argv: Vec::new(),
+                directory: String::new(),
+                environment: Vec::new(),
+            })
+        }
         _ => None,
     }
 }

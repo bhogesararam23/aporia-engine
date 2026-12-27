@@ -9,6 +9,9 @@ those are read later, possibly by another build.
 
 ### Changed behaviour you can see
 
+- **The agent can prove, too.** The new tool `prove_model` decides the rules of a model for every input, in the sandbox and
+  without a network. It counts as passed only when every rule is proven, so a change is not called checked because of a
+  proof that was left undecided.
 - **A catalogue of laws in 47 fields**, 15 of them in mathematics. The new command `aporia domains` lists
   [92 laws with a proper name](documentation/domains.md), prints one as a model to start from, and proves them for every
   input. Each has an answer that was worked out by hand, and a test compares the two.
