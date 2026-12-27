@@ -19,9 +19,79 @@ pub fn lex(src: &Source, out: &mut Diagnostics) -> Option<Vec<Token>> {
         errors: Vec::new(),
     };
     lexer.run();
+    let tokens = lines_that_go_on(std::mem::take(&mut lexer.tokens));
     let failed = lexer.errors.iter().any(Diagnostic::is_error);
     out.items.append(&mut lexer.errors);
-    if failed { None } else { Some(lexer.tokens) }
+    if failed { None } else { Some(tokens) }
+}
+
+/// Leave out the ends of lines that end no statement: inside of `(` and `[`, after an operator, and before one,
+/// because no statement begins with an operator.
+fn lines_that_go_on(tokens: Vec<Token>) -> Vec<Token> {
+    let mut out: Vec<Token> = Vec::with_capacity(tokens.len());
+    let mut open = 0usize;
+    let mut tokens = tokens.into_iter().peekable();
+    while let Some(token) = tokens.next() {
+        match token.kind {
+            TokenKind::Punct(Punct::LParen | Punct::LBracket) => open += 1,
+            TokenKind::Punct(Punct::RParen | Punct::RBracket) => open = open.saturating_sub(1),
+            TokenKind::Newline => {
+                let next = tokens.peek().map(|t| &t.kind);
+                // A bracket that is never closed is a mistake in one line, and not in the rest of the file.
+                if next.is_some_and(begins_a_statement) {
+                    open = 0;
+                }
+                let before = out.last().is_some_and(|t| goes_on(&t.kind, false));
+                if open > 0 || before || next.is_some_and(|t| goes_on(t, true)) {
+                    continue;
+                }
+            }
+            _ => {}
+        }
+        out.push(token);
+    }
+    out
+}
+
+fn begins_a_statement(kind: &TokenKind) -> bool {
+    use Keyword::{Advance, Check, Input, Let, Loop, Model, Output, Require, State, Watch};
+    matches!(
+        kind,
+        TokenKind::Punct(Punct::RBrace)
+            | TokenKind::Eof
+            | TokenKind::Keyword(
+                Model | Input | State | Output | Let | Advance | Loop | Watch | Require | Check
+            )
+    )
+}
+
+/// Whether a line goes on with this token at its beginning, or after it at its end.
+pub(crate) fn goes_on(kind: &TokenKind, here: bool) -> bool {
+    match kind {
+        TokenKind::Punct(p) => matches!(
+            p,
+            Punct::Plus
+                | Punct::Minus
+                | Punct::Star
+                | Punct::Slash
+                | Punct::Caret
+                | Punct::Percent
+                | Punct::Lt
+                | Punct::Le
+                | Punct::Gt
+                | Punct::Ge
+                | Punct::Eq
+                | Punct::Ne
+                | Punct::Approx
+                | Punct::Comma
+                | Punct::Equals
+                | Punct::DotDot
+        ),
+        TokenKind::Keyword(Keyword::And | Keyword::Or) => true,
+        TokenKind::Keyword(Keyword::Not) => !here,
+        TokenKind::Ident(word) => matches!(word.as_str(), "implies" | "then" | "else"),
+        _ => false,
+    }
 }
 
 /// The word for a Greek letter, with a capital for a capital one.

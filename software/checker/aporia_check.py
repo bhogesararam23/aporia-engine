@@ -183,13 +183,37 @@ def spelled(text):
     return "".join(out)
 
 
+def without_blocks(text):
+    """The text with spaces in the place of `/* comments */`, which may stand in each other."""
+    out, depth, at = [], 0, 0
+    whole = re.compile(r'"(?:\\.|[^"\\])*"|(?:#|//)[^\n]*')
+    while at < len(text):
+        two, word = text[at : at + 2], None if depth else whole.match(text, at)
+        if word:
+            out.append(word.group())
+        elif two == "/*" or (two == "*/" and depth):
+            depth += 1 if two == "/*" else -1
+            out.append("  ")
+        else:
+            out.append(" " if depth else text[at])
+        at += len(out[-1])
+    return "".join(out)
+
+
+def goes_on(kind, word, here=True):
+    """Whether a line goes on with this word at its beginning, or after it at its end."""
+    if kind == "sign":
+        return word in ("+", "-", "*", "/", "^", "**", "%", "<", "<=", ">", ">=", "==", "!=", "~", ",", "=", "..")
+    return kind == "name" and word in ("and", "or", "implies", "then", "else") + (() if here else ("not",))
+
+
 class Reader:
     """Recursive descent over the tokens. An expression is a tuple whose first entry says what it is."""
 
     def __init__(self, text):
         self.tokens, self.places = [], []
         depth = 0
-        text = spelled(text)
+        text = without_blocks(spelled(text))
         for m in TOKEN.finditer(text):
             kind, word = m.lastgroup, m.group()
             if kind == "other":
@@ -197,6 +221,13 @@ class Reader:
             if kind in ("space", "comment") or (kind == "line" and depth):
                 continue
             depth += (word in ("(", "[")) - (word in (")", "]")) if kind == "sign" else 0
+            if goes_on(kind, word):
+                # A statement does not begin with an operator, so the line before goes on here.
+                while self.tokens and self.tokens[-1][0] == "line":
+                    self.tokens.pop()
+                    self.places.pop()
+            if kind == "line" and self.tokens and goes_on(*self.tokens[-1], here=False):
+                continue
             self.tokens.append((kind, word if word != "**" else "^"))
             self.places.append(m.span())
         self.tokens.append(("end", ""))
