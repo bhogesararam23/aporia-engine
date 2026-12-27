@@ -14,7 +14,7 @@
 //! is wanted does not.
 
 use crate::algebra::{Algebra, Attempt, PARTS_ON_THE_WAY, Quotient, decide};
-use crate::exact::{Form, Rational, Sign, Variable};
+use crate::exact::{Form, Rational, Sign, Variable, Written};
 use crate::interval::Interval;
 use aporia_ir::{
     BlockId, CmpOp, ConstraintKind, Domain, InstrKind, Model, NumType, Operand, SlotId,
@@ -25,6 +25,9 @@ use aporia_ir::{
 pub struct Induction {
     pub input: usize,
     pub from: f64,
+    /// The states that have a closed form, and the variable in it that stands for the number of rounds.
+    pub states: Vec<(String, Written)>,
+    pub rounds: usize,
 }
 
 /// Try to prove rule number `rule` for every value of a whole-number input that counts the rounds of a
@@ -51,7 +54,20 @@ pub fn for_every_number(model: &Model, rule: usize, inputs: &[Interval]) -> Opti
             at,
         };
         if attempt.closed().is_some() || attempt.carried().is_some() {
-            return Some(Induction { input, from });
+            let round = attempt.round()?;
+            let states = round.state.iter().filter_map(|part| match &part.known {
+                Known::Closed(form) if form.bottom.as_number()? == Rational::one() => {
+                    let name = model.slots.get(part.slot as usize)?.name.clone();
+                    Some((name, form.top.written()))
+                }
+                _ => None,
+            });
+            return Some(Induction {
+                input,
+                from,
+                states: states.collect(),
+                rounds: round.rounds,
+            });
         }
     }
     None
@@ -312,7 +328,7 @@ impl<'a> Trial<'a> {
         let mut inputs = self.inputs.to_vec();
         inputs[self.input] = Interval::point(self.from);
         matches!(
-            decide(self.model, self.rule, &inputs),
+            decide(self.model, self.rule, &inputs).0,
             Attempt::Decided(true, _)
         )
         .then_some(())

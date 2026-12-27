@@ -838,7 +838,7 @@
       "name": "The cycles of Lotka and Volterra",
       "says": "x - ln x + y - ln y does not change while hunters y and prey x follow their equations",
       "holds": 1,
-      "why": "every input, to within 10⁻⁴"
+      "why": "every input, to within 10⁻³"
     },
     {
       "id": "herd-immunity",

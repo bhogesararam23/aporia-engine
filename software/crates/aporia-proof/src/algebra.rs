@@ -8,10 +8,10 @@
 //!
 //! This is about the real numbers only. Rounded arithmetic does not obey these laws.
 
-use crate::exact::{Form, Rational, Side, Sign, Variable, sign};
+use crate::exact::{Form, Rational, Side, Sign, Variable, Written, sign};
 use crate::interval::{Interval, Reading};
 use crate::prove::Method;
-use crate::squares;
+use crate::squares::{self, Summand};
 use crate::value::{Arithmetic, Defined, Value};
 use aporia_ir::{
     Binop, BlockId, Builtin, CmpOp, ConstraintKind, Id, InstrKind, Lit, Meaning, Model, NumType,
@@ -40,6 +40,17 @@ pub enum Attempt {
     NotAlgebra,
     /// An exponent or a number of rounds is an input that is not one number on this box.
     NotFixed,
+}
+
+/// What was hard to find and is easy to check: how to write the polynomials that were decided.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Help {
+    /// The variables after the inputs: which function, and of which polynomial.
+    pub variables: Vec<(&'static str, Written)>,
+    /// A polynomial as `first^2 * second`.
+    pub squares: Vec<(Written, Written)>,
+    /// A polynomial that is never negative, the variables it has, and a decomposition of it.
+    pub sums: Vec<(Written, Vec<Variable>, Vec<Summand>)>,
 }
 
 /// A quotient whose divisor was shown to be positive on the box.
@@ -77,9 +88,10 @@ impl Quotient {
 }
 
 /// Decide rule number `rule` of `model` for every input of the box.
-pub fn decide(model: &Model, rule: usize, inputs: &[Interval]) -> Attempt {
+pub fn decide(model: &Model, rule: usize, inputs: &[Interval]) -> (Attempt, Help) {
+    let none = Help::default();
     let Some(mut run) = Algebra::new(model, inputs) else {
-        return Attempt::NotAlgebra;
+        return (Attempt::NotAlgebra, none);
     };
     let attempt = run.block(0).and_then(|()| run.conclude(rule));
     let attempt = attempt.unwrap_or(if run.not_fixed {
@@ -88,9 +100,9 @@ pub fn decide(model: &Model, rule: usize, inputs: &[Interval]) -> Attempt {
         Attempt::NotAlgebra
     });
     if attempt != Attempt::Open {
-        return attempt;
+        return (attempt, run.help);
     }
-    at_an_end(&mut run, rule, inputs).unwrap_or(Attempt::Open)
+    at_an_end(&mut run, rule, inputs).unwrap_or((Attempt::Open, none))
 }
 
 /// The left side minus the right side of the rule, enclosed after everything that cancels has done so.
@@ -103,7 +115,7 @@ pub fn difference(model: &Model, rule: usize, inputs: &[Interval]) -> Option<Int
 
 /// Where the left side minus the right side only rises, or only falls, with an input, the rule is
 /// decided by one end of it.
-fn at_an_end(run: &mut Algebra<'_>, rule: usize, inputs: &[Interval]) -> Option<Attempt> {
+fn at_an_end(run: &mut Algebra<'_>, rule: usize, inputs: &[Interval]) -> Option<(Attempt, Help)> {
     let ConstraintKind::Cmp { cmp, .. } = &run.model.constraints[rule].kind else {
         return None;
     };
@@ -129,10 +141,11 @@ fn at_an_end(run: &mut Algebra<'_>, rule: usize, inputs: &[Interval]) -> Option<
             let end = if largest == rises { range.hi } else { range.lo };
             let mut face = inputs.to_vec();
             face[at] = Interval::point(end);
-            if let Attempt::Decided(found, how) = decide(run.model, rule, &face)
+            if let (Attempt::Decided(found, how), help) = decide(run.model, rule, &face)
                 && found == truth
             {
-                return Some(Attempt::Decided(truth, how.max(Method::Slope)));
+                let decided = Attempt::Decided(truth, how.max(Method::Slope));
+                return Some((decided, help));
             }
         }
     }
@@ -162,6 +175,7 @@ pub struct Algebra<'a> {
     pub gone: Vec<Id>,
     /// What one input is taken for: another formula, or nothing at all, so that whatever needs it fails.
     pub instead: Option<(usize, Option<Form>)>,
+    pub help: Help,
     steps: u64,
 }
 
@@ -182,11 +196,13 @@ impl<'a> Algebra<'a> {
             unbounded: Vec::new(),
             gone: Vec::new(),
             instead: None,
+            help: Help::default(),
             steps: 0,
         };
         for range in inputs {
             out.quantity(*range)?;
         }
+        out.help.variables.clear();
         for slot in &model.slots {
             let start = out.operand(&slot.init)?;
             out.slots.push(start);
@@ -198,6 +214,8 @@ impl<'a> Algebra<'a> {
     fn quantity(&mut self, range: Interval) -> Option<Variable> {
         self.sides
             .push((Rational::of(range.lo)?, Rational::of(range.hi)?));
+        // Until somebody says what it stands for.
+        self.help.variables.push(("", Written::new()));
         self.ranges.push(range);
         Some(self.ranges.len() - 1)
     }
@@ -208,6 +226,7 @@ impl<'a> Algebra<'a> {
         let low = lo.map_or(f64::NEG_INFINITY, |lo| lo.enclosed().lo);
         self.ranges.push(Interval::new(low, f64::INFINITY));
         self.sides.push((start.clone(), start));
+        self.help.variables.push(("", Written::new()));
         let which = self.ranges.len() - 1;
         if lo.is_some() {
             self.unbounded.push(which);
@@ -590,6 +609,7 @@ impl<'a> Algebra<'a> {
                     }
                     _ => self.relations.push((which, 2, under.clone())),
                 }
+                self.name(which, "sqrt", &under);
                 self.atoms.insert(("sqrt", under), which);
                 which
             };
@@ -629,6 +649,7 @@ impl<'a> Algebra<'a> {
             };
             self.absolute.push((which, top.clone()));
             self.relations.push((which, 2, top.power(2)?));
+            self.name(which, "abs", &top);
             self.atoms.insert(("abs", top), which);
             which
         };
@@ -734,6 +755,7 @@ impl<'a> Algebra<'a> {
                 let square = Form::one().minus(&Form::variable(*other).power(2)?);
                 self.relations.push((which, 2, square));
             }
+            self.name(which, name, &top);
             self.atoms.insert((name, top), which);
         }
         Some(Quotient::of(Form::variable(which)))
@@ -937,8 +959,18 @@ impl<'a> Algebra<'a> {
         Some(Attempt::Decided(verdict?, method))
     }
 
+    /// Say what a further variable stands for.
+    fn name(&mut self, which: Variable, function: &'static str, of: &Form) {
+        if let Some(entry) = which
+            .checked_sub(self.inputs)
+            .and_then(|at| self.help.variables.get_mut(at))
+        {
+            *entry = (function, of.written());
+        }
+    }
+
     /// Whether `form` compares with zero as the rule wants it, for every input of the box.
-    fn settle(&self, form: &Form, cmp: CmpOp) -> Option<(bool, Method)> {
+    fn settle(&mut self, form: &Form, cmp: CmpOp) -> Option<(bool, Method)> {
         if form.is_zero() {
             let truth = !matches!(cmp, CmpOp::Lt | CmpOp::Gt);
             return Some((truth, Method::Algebra));
@@ -961,14 +993,22 @@ impl<'a> Algebra<'a> {
         } else {
             (false, Method::Bernstein)
         };
-        let of_rest = |parts| {
-            judge(self.sign_on_sides(&rest, parts).map(|s| match s {
+        let of_rest = |run: &Self, parts| {
+            judge(run.sign_on_sides(&rest, parts).map(|s| match s {
                 Sign::Positive if weaker => Sign::NotNegative,
                 Sign::Negative if weaker => Sign::NotPositive,
                 s => s,
             }))
         };
-        if weaker && let Some(truth) = of_rest(PARTS_ON_THE_WAY) {
+        let first = if weaker {
+            of_rest(self, PARTS_ON_THE_WAY)
+        } else {
+            None
+        };
+        if weaker {
+            self.help.squares.push((square.written(), rest.written()));
+        }
+        if let Some(truth) = first {
             return Some((truth, how));
         }
         // Only the side that would settle the rule is tried, and only when no point speaks against it.
@@ -982,12 +1022,14 @@ impl<'a> Algebra<'a> {
                 .all(|v| self.ranges[*v].is_bounded());
             if let Some(truth) = judge(Some(wanted))
                 && bounded
-                && squares::never_negative(&form, &self.sides)
+                && let Some(summands) = squares::never_negative(&form, &self.sides)
             {
+                let sum = (form.written(), form.variables(), summands);
+                self.help.sums.push(sum);
                 return Some((truth, Method::SumOfSquares));
             }
         }
-        of_rest(PARTS_AT_THE_END).map(|truth| (truth, how))
+        of_rest(self, PARTS_AT_THE_END).map(|truth| (truth, how))
     }
 }
 

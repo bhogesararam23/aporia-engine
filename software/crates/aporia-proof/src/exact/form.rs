@@ -15,6 +15,10 @@ pub type Variable = usize;
 /// The variables of a term with their exponents, in the order of the variables.
 pub type Monomial = Vec<(Variable, u32)>;
 
+/// A polynomial as plain data: each term with its factor, as a whole number or a fraction such as
+/// `-3/2`, and its variables with their exponents.
+pub type Written = Vec<(String, Monomial)>;
+
 /// A polynomial: its terms, none of them zero.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 pub struct Form {
@@ -80,6 +84,12 @@ impl Form {
     fn size(&self) -> usize {
         let digits: usize = self.terms.values().map(Rational::digits).sum();
         digits + 2 * self.terms.len()
+    }
+
+    /// The terms as text and numbers, for a reader that knows nothing of this crate.
+    pub fn written(&self) -> Written {
+        let term = |(m, f): (&Monomial, &Rational)| (f.to_string(), m.clone());
+        self.terms.iter().map(term).collect()
     }
 
     pub fn is_zero(&self) -> bool {

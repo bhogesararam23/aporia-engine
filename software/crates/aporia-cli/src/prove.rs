@@ -4,6 +4,7 @@
 //! and for a program. A rule is judged in the two readings of the model, because they can differ and a
 //! reader who is told only one of them would not know.
 
+use crate::certificate;
 use crate::refuse::unknown_flag;
 use crate::run::{Exit, Loaded, compile_model, load_model};
 use aporia_ir::Model;
@@ -16,7 +17,7 @@ use std::fmt::Write as _;
 use std::io::{Read, Write};
 use std::path::Path;
 
-const FLAGS: &str = "--reading --boxes --json";
+const FLAGS: &str = "--reading --boxes --certificate --json";
 
 /// Boxes looked at for the bound of the rounding errors.
 const ERROR_BOXES: usize = 200;
@@ -28,6 +29,7 @@ struct Args {
     path: String,
     readings: Vec<Reading>,
     limits: Limits,
+    certificate: Option<String>,
     json: bool,
 }
 
@@ -36,6 +38,7 @@ fn parse(flags: &[String]) -> Result<Args, String> {
         path: String::new(),
         readings: vec![Reading::Exact, Reading::Computed],
         limits: Limits::default(),
+        certificate: None,
         json: false,
     };
     let mut rest = flags.iter();
@@ -56,6 +59,13 @@ fn parse(flags: &[String]) -> Result<Args, String> {
                     .filter(|n| *n > 0)
                     .ok_or("--boxes needs a positive number")?;
             }
+            "--certificate" => {
+                let file = rest.next().filter(|f| !f.starts_with('-'));
+                args.certificate = Some(
+                    file.ok_or("--certificate needs the name of a new file")?
+                        .clone(),
+                );
+            }
             "-" if args.path.is_empty() => args.path = "-".to_string(),
             other if other.starts_with('-') => return Err(unknown_flag(other, FLAGS)),
             other if args.path.is_empty() => args.path = other.to_string(),
@@ -64,6 +74,11 @@ fn parse(flags: &[String]) -> Result<Args, String> {
     }
     if args.path.is_empty() {
         return Err("prove needs a model file, e.g. aporia prove model.ap".to_string());
+    }
+    if args.certificate.is_some() && !args.readings.contains(&Reading::Exact) {
+        return Err(
+            "a certificate is about the real numbers, so --reading binary64 has none".to_string(),
+        );
     }
     Ok(args)
 }
@@ -130,6 +145,12 @@ pub fn command(flags: &[String], out: &mut dyn Write, err: &mut dyn Write) -> Ex
             }
         }
     }
+    if let Some(file) = &args.certificate
+        && let Err(message) = save(file, &certificate::write(&loaded, &proofs))
+    {
+        let _ = writeln!(err, "aporia: {message}");
+        return Exit::Input;
+    }
     let text = if args.json {
         json(&loaded, &proofs, &errors).to_pretty()
     } else {
@@ -140,6 +161,14 @@ pub fn command(flags: &[String], out: &mut dyn Write, err: &mut dyn Write) -> Ex
     };
     let _ = write!(out, "{text}");
     verdict(&proofs)
+}
+
+/// Write a new file. One that is there may be somebody's proof of something else.
+fn save(file: &str, text: &str) -> Result<(), String> {
+    let mut to = std::fs::File::create_new(file)
+        .map_err(|e| format!("the certificate {file} was not written: {e}"))?;
+    to.write_all(text.as_bytes())
+        .map_err(|e| format!("the certificate {file} was not written: {e}"))
 }
 
 /// `Clean` only when every rule is proven everywhere in every reading that was asked for.
