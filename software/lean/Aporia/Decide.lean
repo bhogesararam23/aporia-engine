@@ -202,29 +202,29 @@ def Exists (v : ℕ → ℝ) : Ex → Prop
 
 /-- Bounds of the value when each input is in its interval. -/
 def bound (box : List Iv) : Ex → Option Iv
-  | num _ n d _ => some (Iv.ofRat n d)
+  | num _ n d _ => (Iv.ofRat n d).lit some
   | pi => some Iv.pi
   | var i => box[i]?
-  | add a b => do return (← a.bound box).add (← b.bound box)
-  | sub a b => do return (← a.bound box).sub (← b.bound box)
-  | mul a b => do return (← a.bound box).mul (← b.bound box)
-  | div a b => do return (← a.bound box).mul (← (← b.bound box).inv)
+  | add a b => do ((← a.bound box).add (← b.bound box)).lit some
+  | sub a b => do ((← a.bound box).sub (← b.bound box)).lit some
+  | mul a b => do ((← a.bound box).mul (← b.bound box)).lit some
+  | div a b => do ((← a.bound box).mul (← (← b.bound box).inv)).lit some
   | rem a b => do Iv.rem (← a.bound box) (← b.bound box)
-  | neg a => do return (← a.bound box).neg
-  | pow a n => do return (← a.bound box).pow n
+  | neg a => do (← a.bound box).neg.lit some
+  | pow a n => do ((← a.bound box).pow n).lit some
   | rpow a b => do ((← (← a.bound box).log).mul (← b.bound box)).exp
-  | abs a => do return (← a.bound box).abs
-  | round a => do return (← a.bound box).round
-  | min a b => do return (← a.bound box).min' (← b.bound box)
-  | max a b => do return (← a.bound box).max' (← b.bound box)
+  | abs a => do (← a.bound box).abs.lit some
+  | round a => do (← a.bound box).round.lit some
+  | min a b => do ((← a.bound box).min' (← b.bound box)).lit some
+  | max a b => do ((← a.bound box).max' (← b.bound box)).lit some
   | sqrt a => do (← a.bound box).sqrt
   | exp a => do (← a.bound box).exp
   | log a => do (← a.bound box).log
-  | sin a => do return (← (← a.bound box).cis).2
-  | cos a => do return (← (← a.bound box).cis).1
+  | sin a => do (← (← a.bound box).cis).2.lit some
+  | cos a => do (← (← a.bound box).cis).1.lit some
   | tan a => do
     let p ← (← a.bound box).cis
-    return p.2.mul (← p.1.inv)
+    (p.2.mul (← p.1.inv)).lit some
 
 end Ex
 
@@ -236,31 +236,31 @@ theorem Ex.bound_sound {box : List Iv} {v : ℕ → ℝ} (hv : Inside box v) (e 
   induction e with
   | num x n d hx =>
     intro b h
-    simp only [Ex.bound, Option.some.injEq] at h
+    simp only [Ex.bound, Iv.lit_eq, Option.some.injEq] at h
     subst h
     refine ⟨trivial, ?_⟩
     rw [Ex.eval, hx.2]
     exact Iv.has_ofRat n hx.1
-  | pi => intro b h; simp only [Ex.bound, Option.some.injEq] at h; subst h; exact ⟨trivial, Iv.has_pi⟩
+  | pi => intro b h; simp only [Ex.bound, Iv.lit_eq, Option.some.injEq] at h; subst h; exact ⟨trivial, Iv.has_pi⟩
   | var i => intro b h; exact ⟨trivial, hv i b h⟩
   | add a b iha ihb =>
     intro c h
-    simp only [Ex.bound, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at h
+    simp only [Ex.bound, Iv.lit_eq, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at h
     obtain ⟨p, hp, q, hq, rfl⟩ := h
     exact ⟨⟨(iha hp).1, (ihb hq).1⟩, (iha hp).2.add (ihb hq).2⟩
   | sub a b iha ihb =>
     intro c h
-    simp only [Ex.bound, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at h
+    simp only [Ex.bound, Iv.lit_eq, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at h
     obtain ⟨p, hp, q, hq, rfl⟩ := h
     exact ⟨⟨(iha hp).1, (ihb hq).1⟩, (iha hp).2.sub (ihb hq).2⟩
   | mul a b iha ihb =>
     intro c h
-    simp only [Ex.bound, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at h
+    simp only [Ex.bound, Iv.lit_eq, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at h
     obtain ⟨p, hp, q, hq, rfl⟩ := h
     exact ⟨⟨(iha hp).1, (ihb hq).1⟩, (iha hp).2.mul (ihb hq).2⟩
   | div a b iha ihb =>
     intro c h
-    simp only [Ex.bound, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at h
+    simp only [Ex.bound, Iv.lit_eq, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at h
     obtain ⟨p, hp, q, hq, r, hr, rfl⟩ := h
     have k := (ihb hq).2.inv hr
     refine ⟨⟨(iha hp).1, (ihb hq).1, k.1⟩, ?_⟩
@@ -268,23 +268,23 @@ theorem Ex.bound_sound {box : List Iv} {v : ℕ → ℝ} (hv : Inside box v) (e 
     exact (iha hp).2.mul k.2
   | rem a b iha ihb =>
     intro c h
-    simp only [Ex.bound, Option.bind_eq_bind, Option.bind_eq_some_iff] at h
+    simp only [Ex.bound, Iv.lit_eq, Option.bind_eq_bind, Option.bind_eq_some_iff] at h
     obtain ⟨p, hp, q, hq, hr⟩ := h
     have k := Iv.has_rem (iha hp).2 (ihb hq).2 hr
     exact ⟨⟨(iha hp).1, (ihb hq).1, k.1⟩, k.2⟩
   | neg a iha =>
     intro c h
-    simp only [Ex.bound, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at h
+    simp only [Ex.bound, Iv.lit_eq, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at h
     obtain ⟨p, hp, rfl⟩ := h
     exact ⟨(iha hp).1, (iha hp).2.neg⟩
   | pow a n iha =>
     intro c h
-    simp only [Ex.bound, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at h
+    simp only [Ex.bound, Iv.lit_eq, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at h
     obtain ⟨p, hp, rfl⟩ := h
     exact ⟨(iha hp).1, (iha hp).2.pow n⟩
   | rpow a b iha ihb =>
     intro c h
-    simp only [Ex.bound, Option.bind_eq_bind, Option.bind_eq_some_iff] at h
+    simp only [Ex.bound, Iv.lit_eq, Option.bind_eq_bind, Option.bind_eq_some_iff] at h
     obtain ⟨p, hp, q, hq, r, hr, ht⟩ := h
     have k := (iha hp).2.log hq
     refine ⟨⟨(iha hp).1, (ihb hr).1, k.1⟩, ?_⟩
@@ -292,54 +292,54 @@ theorem Ex.bound_sound {box : List Iv} {v : ℕ → ℝ} (hv : Inside box v) (e 
     exact (k.2.mul (ihb hr).2).exp ht
   | abs a iha =>
     intro c h
-    simp only [Ex.bound, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at h
+    simp only [Ex.bound, Iv.lit_eq, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at h
     obtain ⟨p, hp, rfl⟩ := h
     exact ⟨(iha hp).1, (iha hp).2.abs⟩
   | round a iha =>
     intro c h
-    simp only [Ex.bound, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at h
+    simp only [Ex.bound, Iv.lit_eq, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at h
     obtain ⟨p, hp, rfl⟩ := h
     exact ⟨(iha hp).1, Iv.has_round (iha hp).2⟩
   | min a b iha ihb =>
     intro c h
-    simp only [Ex.bound, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at h
+    simp only [Ex.bound, Iv.lit_eq, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at h
     obtain ⟨p, hp, q, hq, rfl⟩ := h
     exact ⟨⟨(iha hp).1, (ihb hq).1⟩, (iha hp).2.min' (ihb hq).2⟩
   | max a b iha ihb =>
     intro c h
-    simp only [Ex.bound, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at h
+    simp only [Ex.bound, Iv.lit_eq, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at h
     obtain ⟨p, hp, q, hq, rfl⟩ := h
     exact ⟨⟨(iha hp).1, (ihb hq).1⟩, (iha hp).2.max' (ihb hq).2⟩
   | sqrt a iha =>
     intro c h
-    simp only [Ex.bound, Option.bind_eq_bind, Option.bind_eq_some_iff] at h
+    simp only [Ex.bound, Iv.lit_eq, Option.bind_eq_bind, Option.bind_eq_some_iff] at h
     obtain ⟨p, hp, hr⟩ := h
     have k := (iha hp).2.sqrt hr
     exact ⟨⟨(iha hp).1, k.1⟩, k.2⟩
   | exp a iha =>
     intro c h
-    simp only [Ex.bound, Option.bind_eq_bind, Option.bind_eq_some_iff] at h
+    simp only [Ex.bound, Iv.lit_eq, Option.bind_eq_bind, Option.bind_eq_some_iff] at h
     obtain ⟨p, hp, hr⟩ := h
     exact ⟨(iha hp).1, (iha hp).2.exp hr⟩
   | log a iha =>
     intro c h
-    simp only [Ex.bound, Option.bind_eq_bind, Option.bind_eq_some_iff] at h
+    simp only [Ex.bound, Iv.lit_eq, Option.bind_eq_bind, Option.bind_eq_some_iff] at h
     obtain ⟨p, hp, hr⟩ := h
     have k := (iha hp).2.log hr
     exact ⟨⟨(iha hp).1, k.1⟩, k.2⟩
   | sin a iha =>
     intro c h
-    simp only [Ex.bound, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at h
+    simp only [Ex.bound, Iv.lit_eq, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at h
     obtain ⟨p, hp, q, hq, rfl⟩ := h
     exact ⟨(iha hp).1, ((iha hp).2.cis hq).2⟩
   | cos a iha =>
     intro c h
-    simp only [Ex.bound, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at h
+    simp only [Ex.bound, Iv.lit_eq, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at h
     obtain ⟨p, hp, q, hq, rfl⟩ := h
     exact ⟨(iha hp).1, ((iha hp).2.cis hq).1⟩
   | tan a iha =>
     intro c h
-    simp only [Ex.bound, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at h
+    simp only [Ex.bound, Iv.lit_eq, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at h
     obtain ⟨p, hp, q, hq, r, hr, rfl⟩ := h
     have k := (iha hp).2.cis hq
     have m := k.1.inv hr

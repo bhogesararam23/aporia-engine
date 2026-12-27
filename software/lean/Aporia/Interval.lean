@@ -14,6 +14,26 @@ def one : ℤ := 2 ^ 128
 theorem one_pos : (0 : ℝ) < (one : ℝ) := by
   norm_num [one]
 
+/-! ### Numbers that are worked out at once
+
+Lean's kernel puts off a calculation until its result is looked at, and copies it to every place that wants it. These functions
+look at a number, so that what follows gets the number and not the calculation. -/
+
+def litNat {α : Type*} (n : ℕ) (k : ℕ → α) : α :=
+  match n with
+  | 0 => k 0
+  | m + 1 => k (m + 1)
+
+theorem litNat_eq {α : Type*} (n : ℕ) (k : ℕ → α) : litNat n k = k n := by cases n <;> rfl
+
+def litInt {α : Type*} (z : ℤ) (k : ℤ → α) : α :=
+  match z with
+  | .ofNat n => litNat n fun n => k (.ofNat n)
+  | .negSucc n => litNat n fun n => k (.negSucc n)
+
+theorem litInt_eq {α : Type*} (z : ℤ) (k : ℤ → α) : litInt z k = k z := by
+  cases z <;> simp [litInt, litNat_eq]
+
 /-- An interval: its ends are `lo` and `hi` units. -/
 structure Iv where
   lo : ℤ
@@ -21,6 +41,11 @@ structure Iv where
 deriving DecidableEq, Repr
 
 namespace Iv
+
+/-- What follows, with the ends worked out. -/
+def lit {α : Type*} (a : Iv) (k : Iv → α) : α := litInt a.lo fun l => litInt a.hi fun h => k ⟨l, h⟩
+
+theorem lit_eq {α : Type*} (a : Iv) (k : Iv → α) : a.lit k = k a := by simp [lit, litInt_eq]
 
 /-- The real number `x` lies in the interval. -/
 def Has (i : Iv) (x : ℝ) : Prop :=
@@ -105,11 +130,8 @@ theorem mul_between {a b c d x y : ℝ} (h1 : a ≤ x) (h2 : x ≤ b) (h3 : c �
     low.2.trans (max_le_max (side a).2 (side b).2)⟩
 
 def mul (a b : Iv) : Iv :=
-  let p := a.lo * b.lo
-  let q := a.lo * b.hi
-  let r := a.hi * b.lo
-  let s := a.hi * b.hi
-  ⟨down (min (min p q) (min r s)) one, up (max (max p q) (max r s)) one⟩
+  litInt (a.lo * b.lo) fun p => litInt (a.lo * b.hi) fun q => litInt (a.hi * b.lo) fun r => litInt (a.hi * b.hi) fun s =>
+    ⟨down (min (min p q) (min r s)) one, up (max (max p q) (max r s)) one⟩
 
 theorem Has.mul {a b : Iv} {x y : ℝ} (hx : a.Has x) (hy : b.Has y) : (a.mul b).Has (x * y) := by
   obtain ⟨h1, h2⟩ := hx
@@ -118,6 +140,7 @@ theorem Has.mul {a b : Iv} {x y : ℝ} (hx : a.Has x) (hy : b.Has y) : (a.mul b)
   have key := mul_between h1 h2 h3 h4
   have e : x * one * (y * one) = x * y * one * one := by ring
   rw [e] at key
+  simp only [Iv.mul, litInt_eq]
   constructor
   · have h := down_le (min (min (a.lo * b.lo) (a.lo * b.hi)) (min (a.hi * b.lo) (a.hi * b.hi))) one_pos'
     push_cast at h
@@ -238,12 +261,12 @@ theorem Has.meet {a b : Iv} {x : ℝ} (h : a.Has x) (h' : b.Has x) : (a.meet b).
 /-- The power of a number that is not negative. -/
 def powPos (a : Iv) : ℕ → Iv
   | 0 => ⟨one, one⟩
-  | n + 1 => (powPos a n).mul a
+  | n + 1 => ((powPos a n).mul a).lit id
 
 theorem Has.powPos {a : Iv} {x : ℝ} (hx : a.Has x) (n : ℕ) : (a.powPos n).Has (x ^ n) := by
   induction n with
   | zero => simp [Iv.powPos, Has]
-  | succ n ih => rw [pow_succ]; exact ih.mul hx
+  | succ n ih => rw [pow_succ]; simp only [Iv.powPos, lit_eq, id]; exact ih.mul hx
 
 /-- A power. An even one never goes below 0. -/
 def pow (a : Iv) (n : ℕ) : Iv :=
@@ -274,7 +297,7 @@ theorem Has.pow {a : Iv} {x : ℝ} (hx : a.Has x) (n : ℕ) : (a.pow n).Has (x ^
 /-- Newton's iteration for a whole square root. Nothing depends on its being right: the result is checked. -/
 def rootStep : ℕ → ℕ → ℕ → ℕ
   | 0, _, g => g
-  | k + 1, n, g => rootStep k n ((g + n / g) / 2)
+  | k + 1, n, g => litNat ((g + n / g) / 2) (rootStep k n)
 
 def rootGuess (n : ℕ) : ℕ := if n = 0 then 0 else rootStep 12 n (2 ^ (n.log2 / 2 + 1))
 
@@ -282,8 +305,7 @@ def rootGuess (n : ℕ) : ℕ := if n = 0 then 0 else rootStep 12 n (2 ^ (n.log2
 def rootDown (n : ℕ) : ℕ := if rootGuess n * rootGuess n ≤ n then rootGuess n else rootGuess n - 1
 
 def sqrt (a : Iv) : Option Iv :=
-  let l : ℕ := rootDown (a.lo * one).toNat
-  let h : ℕ := rootGuess (a.hi * one).toNat + 1
+  litNat (rootDown (a.lo * one).toNat) fun l => litNat (rootGuess (a.hi * one).toNat + 1) fun h =>
   if 0 ≤ a.lo ∧ (l * l : ℤ) ≤ a.lo * one ∧ a.hi * one ≤ (h * h : ℤ) then some ⟨l, h⟩ else none
 
 theorem has_root {l h : ℕ} {a : Iv} {x : ℝ} (hx : a.Has x) (h0 : 0 ≤ a.lo)
@@ -309,8 +331,7 @@ theorem has_root {l h : ℕ} {a : Iv} {x : ℝ} (hx : a.Has x) (h0 : 0 ≤ a.lo)
     exact ⟨Nat.cast_nonneg h, by nlinarith [hx.2]⟩
 
 theorem Has.sqrt {a b : Iv} {x : ℝ} (hx : a.Has x) (h : a.sqrt = some b) : 0 ≤ x ∧ b.Has √x := by
-  unfold Iv.sqrt at h
-  simp only at h
+  simp only [Iv.sqrt, litNat_eq] at h
   split at h
   · rename_i hc
     cases h

@@ -71,7 +71,7 @@ def expSeries (x : Iv) : ℕ → Iv × Iv
   | 0 => (at' 0, at' one)
   | n + 1 =>
     let p := expSeries x n
-    (p.1.add p.2, (p.2.mul x).divNat (n + 1))
+    (p.1.add p.2).lit fun s => ((p.2.mul x).divNat (n + 1)).lit fun t => (s, t)
 
 theorem has_expSeries {a : Iv} {x : ℝ} (hx : a.Has x) (n : ℕ) :
     (expSeries a n).1.Has (∑ m ∈ Finset.range n, x ^ m / (m.factorial : ℝ)) ∧
@@ -79,6 +79,7 @@ theorem has_expSeries {a : Iv} {x : ℝ} (hx : a.Has x) (n : ℕ) :
   induction n with
   | zero => simpa [expSeries] using ⟨has_zero, has_unit⟩
   | succ n ih =>
+    simp only [expSeries, lit_eq]
     refine ⟨?_, ?_⟩
     · rw [Finset.sum_range_succ]
       exact ih.1.add ih.2
@@ -92,13 +93,14 @@ theorem has_expSeries {a : Iv} {x : ℝ} (hx : a.Has x) (n : ℕ) :
 /-- `k` squarings. -/
 def squares : ℕ → Iv → Iv
   | 0, a => a
-  | k + 1, a => squares k (a.mul a)
+  | k + 1, a => (a.mul a).lit (squares k)
 
 theorem Has.squares {k : ℕ} : ∀ {a : Iv} {x : ℝ}, a.Has x → (a.squares k).Has (x ^ 2 ^ k) := by
   induction k with
   | zero => intro a x hx; simpa [Iv.squares] using hx
   | succ k ih =>
     intro a x hx
+    simp only [Iv.squares, lit_eq]
     have h := ih (hx.mul hx)
     have e : (x * x) ^ 2 ^ k = x ^ 2 ^ (k + 1) := by
       rw [← sq, ← pow_mul, pow_succ, mul_comm]
@@ -126,13 +128,12 @@ theorem abs_term (x : ℝ) : |x ^ terms / (terms.factorial : ℝ)| = |x| ^ terms
 /-- `exp` of the number of `a` units. -/
 def expAt (a : ℤ) : Option Iv :=
   let k := halvings a
-  let x := (at' a).divNat (2 ^ k)
+  ((at' a).divNat (2 ^ k)).lit fun x =>
   let p := expSeries x terms
-  if x.size ≤ one then some ((p.1.widen (2 * p.2.size)).squares k) else none
+  if x.size ≤ one then (p.1.widen (2 * p.2.size)).lit fun b => some (b.squares k) else none
 
 theorem has_expAt {a : ℤ} {b : Iv} (h : expAt a = some b) : b.Has (Real.exp ((a : ℝ) / one)) := by
-  unfold expAt at h
-  simp only at h
+  simp only [expAt, lit_eq] at h
   split at h
   · rename_i hc
     have h := Option.some.inj h
@@ -197,7 +198,7 @@ def logStep (a : ℤ) : ℕ → ℤ → ℤ
   | 0, g => g
   | n + 1, g =>
     match expAt (-g) with
-    | some e => logStep a n (g + a * e.lo / one - one)
+    | some e => litInt (g + a * e.lo / one - one) (logStep a n)
     | none => g
 
 /-- About `log 2`, in units. -/
@@ -211,8 +212,7 @@ def slack (a : ℤ) : ℤ := 2 ^ 24 + 2 ^ 24 * one / a
 /-- The bounds are right because `exp` of them is on the right side. -/
 def log (a : Iv) : Option Iv :=
   if 0 < a.lo then
-    let l := logGuess a.lo - slack a.lo
-    let h := logGuess a.hi + slack a.hi
+    litInt (logGuess a.lo - slack a.lo) fun l => litInt (logGuess a.hi + slack a.hi) fun h =>
     match expAt l, expAt h with
     | some p, some q => if p.hi ≤ a.lo ∧ a.hi ≤ q.lo then some ⟨l, h⟩ else none
     | _, _ => none
@@ -224,7 +224,7 @@ theorem Has.log {a b : Iv} {x : ℝ} (hx : a.Has x) (h : a.log = some b) : 0 < x
   · rename_i hp
     have hs := one_pos
     have hpos : 0 < x := (hx.invPos hp).1
-    simp only at h
+    simp only [litInt_eq] at h
     split at h
     · rename_i p q hl hh
       split at h
@@ -252,7 +252,8 @@ def cisSeries (x : Iv) : ℕ → (Iv × Iv) × (Iv × Iv)
   | 0 => ((at' 0, at' 0), (at' one, at' 0))
   | n + 1 =>
     let p := cisSeries x n
-    ((p.1.1.add p.2.1, p.1.2.add p.2.2), ((p.2.2.mul x).neg.divNat (n + 1), (p.2.1.mul x).divNat (n + 1)))
+    (p.1.1.add p.2.1).lit fun a => (p.1.2.add p.2.2).lit fun b =>
+      ((p.2.2.mul x).neg.divNat (n + 1)).lit fun c => ((p.2.1.mul x).divNat (n + 1)).lit fun d => ((a, b), (c, d))
 
 /-- Both parts of a complex number. -/
 def HasC (p : Iv × Iv) (z : ℂ) : Prop := p.1.Has z.re ∧ p.2.Has z.im
@@ -263,6 +264,7 @@ theorem has_cisSeries {a : Iv} {x : ℝ} (hx : a.Has x) (n : ℕ) :
   induction n with
   | zero => simpa [cisSeries, HasC] using ⟨has_zero, has_unit, has_zero⟩
   | succ n ih =>
+    simp only [cisSeries, lit_eq]
     refine ⟨?_, ?_⟩
     · rw [Finset.sum_range_succ]
       exact ⟨by rw [Complex.add_re]; exact ih.1.1.add ih.2.1,
@@ -284,7 +286,8 @@ theorem has_cisSeries {a : Iv} {x : ℝ} (hx : a.Has x) (n : ℕ) :
 /-- `k` times twice the angle. -/
 def doubles : ℕ → Iv × Iv → Iv × Iv
   | 0, p => p
-  | k + 1, p => doubles k ((p.1.mul p.1).sub (p.2.mul p.2), ((p.1.mul p.2).add (p.1.mul p.2)))
+  | k + 1, p =>
+    ((p.1.mul p.1).sub (p.2.mul p.2)).lit fun c => ((p.1.mul p.2).add (p.1.mul p.2)).lit fun s => doubles k (c, s)
 
 theorem has_doubles {k : ℕ} : ∀ {p : Iv × Iv} {x : ℝ}, p.1.Has (Real.cos x) → p.2.Has (Real.sin x) →
     (doubles k p).1.Has (Real.cos (2 ^ k * x)) ∧ (doubles k p).2.Has (Real.sin (2 ^ k * x)) := by
@@ -294,6 +297,7 @@ theorem has_doubles {k : ℕ} : ∀ {p : Iv × Iv} {x : ℝ}, p.1.Has (Real.cos 
     intro p x hc hs
     have e : (2 : ℝ) ^ (k + 1) * x = 2 ^ k * (2 * x) := by ring
     rw [e]
+    simp only [doubles, lit_eq]
     refine ih ?_ ?_
     · rw [Real.cos_two_mul', sq, sq]
       exact (hc.mul hc).sub (hs.mul hs)
@@ -304,15 +308,14 @@ theorem has_doubles {k : ℕ} : ∀ {p : Iv × Iv} {x : ℝ}, p.1.Has (Real.cos 
 /-- Cosine and sine of the number of `a` units. -/
 def cisAt (a : ℤ) : Option (Iv × Iv) :=
   let k := halvings a
-  let x := (at' a).divNat (2 ^ k)
+  ((at' a).divNat (2 ^ k)).lit fun x =>
   let p := cisSeries x terms
-  let r := 2 * (p.2.1.size + p.2.2.size)
+  litInt (2 * (p.2.1.size + p.2.2.size)) fun r =>
   if x.size ≤ one then some (doubles k (p.1.1.widen r, p.1.2.widen r)) else none
 
 theorem has_cisAt {a : ℤ} {b : Iv × Iv} (h : cisAt a = some b) :
     b.1.Has (Real.cos ((a : ℝ) / one)) ∧ b.2.Has (Real.sin ((a : ℝ) / one)) := by
-  unfold cisAt at h
-  simp only at h
+  simp only [cisAt, lit_eq, litInt_eq] at h
   split at h
   · rename_i hc
     have h := Option.some.inj h
@@ -393,13 +396,13 @@ theorem has_unitDisc {x : ℝ} (h : |x| ≤ 1) : unitDisc.Has x := by
 
 /-- Cosine and sine on an interval, from its middle. -/
 def cis (a : Iv) : Option (Iv × Iv) :=
-  match cisAt a.middle with
+  match litInt a.middle cisAt with
   | some p => some ((p.1.widen a.radius).meet unitDisc, (p.2.widen a.radius).meet unitDisc)
   | none => none
 
 theorem Has.cis {a : Iv} {b : Iv × Iv} {x : ℝ} (hx : a.Has x) (h : a.cis = some b) :
     b.1.Has (Real.cos x) ∧ b.2.Has (Real.sin x) := by
-  unfold Iv.cis at h
+  simp only [Iv.cis, litInt_eq] at h
   split at h
   · rename_i p hp
     cases h
