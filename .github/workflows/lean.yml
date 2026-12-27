@@ -49,12 +49,10 @@ jobs:
       - name: the versions that were used
         run: lake env lean --version
       - run: lake build Aporia
-        id: checker
-      - run: lake build Proofs
-        if: ${{ !cancelled() && steps.checker.outcome == 'success' }}
-      - name: each law on its own
-        if: ${{ !cancelled() && steps.checker.outcome == 'success' }}
-        run: bash laws.sh 150 CarnotEfficiency SoftmaxOverflow RsaRoundTrip HeatEquationStep EulerPrimePolynomial CollatzConjecture HarmonicNumbers HendersonHasselbalch PlanckLaw HorizonDistance NewtonianKineticEnergy SmallAnglePendulum ArchimedesPi FermatPseudoprimes TaylorLagrange
+      - run: lake build Proofs Laws
+      # Fails when a theorem rests on anything but Lean's own three axioms.
+      - name: what all of it rests on
+        run: lake env lean Audit.lean
       - name: compile the text that was given
         if: github.event_name == 'workflow_dispatch' && inputs.text != ''
         env:
@@ -62,6 +60,7 @@ jobs:
         run: |
           printf '%s\n' "$TEXT" > Try.lean
           lake env lean Try.lean
+
   # The agent's tool that asks Lean what a proof rests on, with the real Lean in the box.
   agent:
     name: the agent checks proofs

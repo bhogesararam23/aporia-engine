@@ -97,13 +97,12 @@ fn declared(text: &str) -> Vec<Declared> {
         if private || !plain(name.trim_start_matches("_root_.")) {
             continue;
         }
-        let full = match name.strip_prefix("_root_.") {
-            Some(root) => root.to_string(),
-            None => {
-                let mut parts: Vec<&str> = open.iter().flatten().map(String::as_str).collect();
-                parts.push(&name);
-                parts.join(".")
-            }
+        let full = if let Some(root) = name.strip_prefix("_root_.") {
+            root.to_string()
+        } else {
+            let mut parts: Vec<&str> = open.iter().flatten().map(String::as_str).collect();
+            parts.push(&name);
+            parts.join(".")
         };
         out.push(Declared {
             name: full,
@@ -236,7 +235,7 @@ fn sources(directory: &Path) -> Vec<PathBuf> {
                 if !beside {
                     waiting.push(path);
                 }
-            } else if name.ends_with(".lean") && out.len() < MAX_FILES {
+            } else if path.extension().is_some_and(|e| e == "lean") && out.len() < MAX_FILES {
                 out.push(path);
             }
         }
@@ -373,11 +372,7 @@ impl Tool for FindTheorem {
             by_words(&directory, &words)
         };
         let names: Vec<String> = found.iter().map(|f| f.declared.name.clone()).collect();
-        let lean = Lean {
-            theorem: "",
-            module: "",
-        };
-        let answer = lean.answer(
+        let answer = Lean::answer(
             context,
             &root,
             &directory,

@@ -20,11 +20,12 @@ Measure where a computation can be trusted; no model involved
       executed by the named program, one JSON request and response per line. The two rates
       (default 11, 0 turns the channel off) say how often a point is re-run in f32 and through
       the reference path; the summary lists what each channel did.
-  prove <model.ap> [--reading real|binary64|both] [--boxes N] [--certificate FILE] [--json]
+  prove <model.ap> [--reading real|binary64|both] [--boxes N] [--certificate FILE] [--lean FILE] [--json]
       decide each `require` of a model for every input of its domain, not for samples: proven,
       proven to be broken, or undecided, with the region. `-` reads the model from standard input.
       `real` reads the model as mathematics, `binary64` as the machine calculates. The certificate
-      is the proof in a form that a program of somebody else can check.
+      is the proof in a form that a program of somebody else can check. `--lean` writes the model
+      as statements in Lean, with theorems where Lean's kernel can confirm them.
   examine <model.ap> [--json]  is the statement the one that was meant: in words, with units, where its two
                               sides come closest, and where beyond its range it stops being true
   domains [show|prove] [NAME] laws with a name, from number theory to economics, as models: list them,

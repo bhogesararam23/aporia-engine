@@ -166,27 +166,167 @@ theorem meaning1 (n : ℕ)
   have r := h.2
   simpa only [Ex.eval, Step.exec, x0_103, x1_103, x2_103, x3_103] using r.2.2
 
-theorem claim1_part1 : ∀ n ∈ Set.Icc (1 : ℕ) 150, Rule1 n := by
+theorem claim1_part1 : ∀ n ∈ Set.Icc (1 : ℕ) 19, Rule1 n := by
   intro n h1
   exact meaning1 n <|
-    Program1.bySearch 0 (box := [side (1) (150) 1, Iv.at' 0, Iv.at' 0, Iv.at' 0])
+    Program1.bySearch 0 (box := [side (1) (19) 1, Iv.at' 0, Iv.at' 0, Iv.at' 0])
       (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (Nat.cast_le.2 h1.1)) (le_trans (Nat.cast_le.2 h1.2) (by norm_num))) (inside_cons Iv.has_zero (inside_cons Iv.has_zero (inside_cons Iv.has_zero inside_nil))))
       (whole_nat n (whole_real (whole_real (whole_real whole_nil))))
       (by decide +kernel)
 
-theorem claim1_part2 : ∀ n ∈ Set.Icc (150 : ℕ) 300, Rule1 n := by
+theorem claim1_part2 : ∀ n ∈ Set.Icc (19 : ℕ) 38, Rule1 n := by
   intro n h1
   exact meaning1 n <|
-    Program1.bySearch 0 (box := [side (150) (300) 1, Iv.at' 0, Iv.at' 0, Iv.at' 0])
+    Program1.bySearch 0 (box := [side (19) (38) 1, Iv.at' 0, Iv.at' 0, Iv.at' 0])
+      (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (Nat.cast_le.2 h1.1)) (le_trans (Nat.cast_le.2 h1.2) (by norm_num))) (inside_cons Iv.has_zero (inside_cons Iv.has_zero (inside_cons Iv.has_zero inside_nil))))
+      (whole_nat n (whole_real (whole_real (whole_real whole_nil))))
+      (by decide +kernel)
+
+theorem claim1_part3 : ∀ n ∈ Set.Icc (38 : ℕ) 56, Rule1 n := by
+  intro n h1
+  exact meaning1 n <|
+    Program1.bySearch 0 (box := [side (38) (56) 1, Iv.at' 0, Iv.at' 0, Iv.at' 0])
+      (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (Nat.cast_le.2 h1.1)) (le_trans (Nat.cast_le.2 h1.2) (by norm_num))) (inside_cons Iv.has_zero (inside_cons Iv.has_zero (inside_cons Iv.has_zero inside_nil))))
+      (whole_nat n (whole_real (whole_real (whole_real whole_nil))))
+      (by decide +kernel)
+
+theorem claim1_part4 : ∀ n ∈ Set.Icc (56 : ℕ) 75, Rule1 n := by
+  intro n h1
+  exact meaning1 n <|
+    Program1.bySearch 0 (box := [side (56) (75) 1, Iv.at' 0, Iv.at' 0, Iv.at' 0])
+      (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (Nat.cast_le.2 h1.1)) (le_trans (Nat.cast_le.2 h1.2) (by norm_num))) (inside_cons Iv.has_zero (inside_cons Iv.has_zero (inside_cons Iv.has_zero inside_nil))))
+      (whole_nat n (whole_real (whole_real (whole_real whole_nil))))
+      (by decide +kernel)
+
+theorem claim1_part5 : ∀ n ∈ Set.Icc (75 : ℕ) 93, Rule1 n := by
+  intro n h1
+  exact meaning1 n <|
+    Program1.bySearch 0 (box := [side (75) (93) 1, Iv.at' 0, Iv.at' 0, Iv.at' 0])
+      (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (Nat.cast_le.2 h1.1)) (le_trans (Nat.cast_le.2 h1.2) (by norm_num))) (inside_cons Iv.has_zero (inside_cons Iv.has_zero (inside_cons Iv.has_zero inside_nil))))
+      (whole_nat n (whole_real (whole_real (whole_real whole_nil))))
+      (by decide +kernel)
+
+theorem claim1_part6 : ∀ n ∈ Set.Icc (93 : ℕ) 112, Rule1 n := by
+  intro n h1
+  exact meaning1 n <|
+    Program1.bySearch 0 (box := [side (93) (112) 1, Iv.at' 0, Iv.at' 0, Iv.at' 0])
+      (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (Nat.cast_le.2 h1.1)) (le_trans (Nat.cast_le.2 h1.2) (by norm_num))) (inside_cons Iv.has_zero (inside_cons Iv.has_zero (inside_cons Iv.has_zero inside_nil))))
+      (whole_nat n (whole_real (whole_real (whole_real whole_nil))))
+      (by decide +kernel)
+
+theorem claim1_part7 : ∀ n ∈ Set.Icc (112 : ℕ) 131, Rule1 n := by
+  intro n h1
+  exact meaning1 n <|
+    Program1.bySearch 0 (box := [side (112) (131) 1, Iv.at' 0, Iv.at' 0, Iv.at' 0])
+      (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (Nat.cast_le.2 h1.1)) (le_trans (Nat.cast_le.2 h1.2) (by norm_num))) (inside_cons Iv.has_zero (inside_cons Iv.has_zero (inside_cons Iv.has_zero inside_nil))))
+      (whole_nat n (whole_real (whole_real (whole_real whole_nil))))
+      (by decide +kernel)
+
+theorem claim1_part8 : ∀ n ∈ Set.Icc (131 : ℕ) 150, Rule1 n := by
+  intro n h1
+  exact meaning1 n <|
+    Program1.bySearch 0 (box := [side (131) (150) 1, Iv.at' 0, Iv.at' 0, Iv.at' 0])
+      (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (Nat.cast_le.2 h1.1)) (le_trans (Nat.cast_le.2 h1.2) (by norm_num))) (inside_cons Iv.has_zero (inside_cons Iv.has_zero (inside_cons Iv.has_zero inside_nil))))
+      (whole_nat n (whole_real (whole_real (whole_real whole_nil))))
+      (by decide +kernel)
+
+theorem claim1_part9 : ∀ n ∈ Set.Icc (150 : ℕ) 168, Rule1 n := by
+  intro n h1
+  exact meaning1 n <|
+    Program1.bySearch 0 (box := [side (150) (168) 1, Iv.at' 0, Iv.at' 0, Iv.at' 0])
+      (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (Nat.cast_le.2 h1.1)) (le_trans (Nat.cast_le.2 h1.2) (by norm_num))) (inside_cons Iv.has_zero (inside_cons Iv.has_zero (inside_cons Iv.has_zero inside_nil))))
+      (whole_nat n (whole_real (whole_real (whole_real whole_nil))))
+      (by decide +kernel)
+
+theorem claim1_part10 : ∀ n ∈ Set.Icc (168 : ℕ) 187, Rule1 n := by
+  intro n h1
+  exact meaning1 n <|
+    Program1.bySearch 0 (box := [side (168) (187) 1, Iv.at' 0, Iv.at' 0, Iv.at' 0])
+      (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (Nat.cast_le.2 h1.1)) (le_trans (Nat.cast_le.2 h1.2) (by norm_num))) (inside_cons Iv.has_zero (inside_cons Iv.has_zero (inside_cons Iv.has_zero inside_nil))))
+      (whole_nat n (whole_real (whole_real (whole_real whole_nil))))
+      (by decide +kernel)
+
+theorem claim1_part11 : ∀ n ∈ Set.Icc (187 : ℕ) 206, Rule1 n := by
+  intro n h1
+  exact meaning1 n <|
+    Program1.bySearch 0 (box := [side (187) (206) 1, Iv.at' 0, Iv.at' 0, Iv.at' 0])
+      (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (Nat.cast_le.2 h1.1)) (le_trans (Nat.cast_le.2 h1.2) (by norm_num))) (inside_cons Iv.has_zero (inside_cons Iv.has_zero (inside_cons Iv.has_zero inside_nil))))
+      (whole_nat n (whole_real (whole_real (whole_real whole_nil))))
+      (by decide +kernel)
+
+theorem claim1_part12 : ∀ n ∈ Set.Icc (206 : ℕ) 225, Rule1 n := by
+  intro n h1
+  exact meaning1 n <|
+    Program1.bySearch 0 (box := [side (206) (225) 1, Iv.at' 0, Iv.at' 0, Iv.at' 0])
+      (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (Nat.cast_le.2 h1.1)) (le_trans (Nat.cast_le.2 h1.2) (by norm_num))) (inside_cons Iv.has_zero (inside_cons Iv.has_zero (inside_cons Iv.has_zero inside_nil))))
+      (whole_nat n (whole_real (whole_real (whole_real whole_nil))))
+      (by decide +kernel)
+
+theorem claim1_part13 : ∀ n ∈ Set.Icc (225 : ℕ) 243, Rule1 n := by
+  intro n h1
+  exact meaning1 n <|
+    Program1.bySearch 0 (box := [side (225) (243) 1, Iv.at' 0, Iv.at' 0, Iv.at' 0])
+      (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (Nat.cast_le.2 h1.1)) (le_trans (Nat.cast_le.2 h1.2) (by norm_num))) (inside_cons Iv.has_zero (inside_cons Iv.has_zero (inside_cons Iv.has_zero inside_nil))))
+      (whole_nat n (whole_real (whole_real (whole_real whole_nil))))
+      (by decide +kernel)
+
+theorem claim1_part14 : ∀ n ∈ Set.Icc (243 : ℕ) 262, Rule1 n := by
+  intro n h1
+  exact meaning1 n <|
+    Program1.bySearch 0 (box := [side (243) (262) 1, Iv.at' 0, Iv.at' 0, Iv.at' 0])
+      (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (Nat.cast_le.2 h1.1)) (le_trans (Nat.cast_le.2 h1.2) (by norm_num))) (inside_cons Iv.has_zero (inside_cons Iv.has_zero (inside_cons Iv.has_zero inside_nil))))
+      (whole_nat n (whole_real (whole_real (whole_real whole_nil))))
+      (by decide +kernel)
+
+theorem claim1_part15 : ∀ n ∈ Set.Icc (262 : ℕ) 281, Rule1 n := by
+  intro n h1
+  exact meaning1 n <|
+    Program1.bySearch 0 (box := [side (262) (281) 1, Iv.at' 0, Iv.at' 0, Iv.at' 0])
+      (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (Nat.cast_le.2 h1.1)) (le_trans (Nat.cast_le.2 h1.2) (by norm_num))) (inside_cons Iv.has_zero (inside_cons Iv.has_zero (inside_cons Iv.has_zero inside_nil))))
+      (whole_nat n (whole_real (whole_real (whole_real whole_nil))))
+      (by decide +kernel)
+
+theorem claim1_part16 : ∀ n ∈ Set.Icc (281 : ℕ) 300, Rule1 n := by
+  intro n h1
+  exact meaning1 n <|
+    Program1.bySearch 0 (box := [side (281) (300) 1, Iv.at' 0, Iv.at' 0, Iv.at' 0])
       (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (Nat.cast_le.2 h1.1)) (le_trans (Nat.cast_le.2 h1.2) (by norm_num))) (inside_cons Iv.has_zero (inside_cons Iv.has_zero (inside_cons Iv.has_zero inside_nil))))
       (whole_nat n (whole_real (whole_real (whole_real whole_nil))))
       (by decide +kernel)
 
 theorem claim1 : ∀ n ∈ Set.Icc (1 : ℕ) 300, Rule1 n := by
   intro n h0
-  rcases le_total n 150 with k1 | k1
+  rcases le_total n 19 with k1 | k1
   · exact claim1_part1 n ⟨h0.1, k1⟩
-  exact claim1_part2 n ⟨k1, h0.2⟩
+  rcases le_total n 38 with k2 | k2
+  · exact claim1_part2 n ⟨k1, k2⟩
+  rcases le_total n 56 with k3 | k3
+  · exact claim1_part3 n ⟨k2, k3⟩
+  rcases le_total n 75 with k4 | k4
+  · exact claim1_part4 n ⟨k3, k4⟩
+  rcases le_total n 93 with k5 | k5
+  · exact claim1_part5 n ⟨k4, k5⟩
+  rcases le_total n 112 with k6 | k6
+  · exact claim1_part6 n ⟨k5, k6⟩
+  rcases le_total n 131 with k7 | k7
+  · exact claim1_part7 n ⟨k6, k7⟩
+  rcases le_total n 150 with k8 | k8
+  · exact claim1_part8 n ⟨k7, k8⟩
+  rcases le_total n 168 with k9 | k9
+  · exact claim1_part9 n ⟨k8, k9⟩
+  rcases le_total n 187 with k10 | k10
+  · exact claim1_part10 n ⟨k9, k10⟩
+  rcases le_total n 206 with k11 | k11
+  · exact claim1_part11 n ⟨k10, k11⟩
+  rcases le_total n 225 with k12 | k12
+  · exact claim1_part12 n ⟨k11, k12⟩
+  rcases le_total n 243 with k13 | k13
+  · exact claim1_part13 n ⟨k12, k13⟩
+  rcases le_total n 262 with k14 | k14
+  · exact claim1_part14 n ⟨k13, k14⟩
+  rcases le_total n 281 with k15 | k15
+  · exact claim1_part15 n ⟨k14, k15⟩
+  exact claim1_part16 n ⟨k15, h0.2⟩
 
 /-- `gap >= 0.5772156649` -/
 def Rule2 (n : ℕ) : Prop :=
@@ -346,26 +486,166 @@ theorem meaning2 (n : ℕ)
   have r := h.2
   simpa only [Ex.eval, Step.exec, x0_103, x1_103, x2_103, x3_103] using r.2.2
 
-theorem claim2_part1 : ∀ n ∈ Set.Icc (1 : ℕ) 150, Rule2 n := by
+theorem claim2_part1 : ∀ n ∈ Set.Icc (1 : ℕ) 19, Rule2 n := by
   intro n h1
   exact meaning2 n <|
-    Program2.bySearch 0 (box := [side (1) (150) 1, Iv.at' 0, Iv.at' 0, Iv.at' 0])
+    Program2.bySearch 0 (box := [side (1) (19) 1, Iv.at' 0, Iv.at' 0, Iv.at' 0])
       (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (Nat.cast_le.2 h1.1)) (le_trans (Nat.cast_le.2 h1.2) (by norm_num))) (inside_cons Iv.has_zero (inside_cons Iv.has_zero (inside_cons Iv.has_zero inside_nil))))
       (whole_nat n (whole_real (whole_real (whole_real whole_nil))))
       (by decide +kernel)
 
-theorem claim2_part2 : ∀ n ∈ Set.Icc (150 : ℕ) 300, Rule2 n := by
+theorem claim2_part2 : ∀ n ∈ Set.Icc (19 : ℕ) 38, Rule2 n := by
   intro n h1
   exact meaning2 n <|
-    Program2.bySearch 0 (box := [side (150) (300) 1, Iv.at' 0, Iv.at' 0, Iv.at' 0])
+    Program2.bySearch 0 (box := [side (19) (38) 1, Iv.at' 0, Iv.at' 0, Iv.at' 0])
+      (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (Nat.cast_le.2 h1.1)) (le_trans (Nat.cast_le.2 h1.2) (by norm_num))) (inside_cons Iv.has_zero (inside_cons Iv.has_zero (inside_cons Iv.has_zero inside_nil))))
+      (whole_nat n (whole_real (whole_real (whole_real whole_nil))))
+      (by decide +kernel)
+
+theorem claim2_part3 : ∀ n ∈ Set.Icc (38 : ℕ) 56, Rule2 n := by
+  intro n h1
+  exact meaning2 n <|
+    Program2.bySearch 0 (box := [side (38) (56) 1, Iv.at' 0, Iv.at' 0, Iv.at' 0])
+      (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (Nat.cast_le.2 h1.1)) (le_trans (Nat.cast_le.2 h1.2) (by norm_num))) (inside_cons Iv.has_zero (inside_cons Iv.has_zero (inside_cons Iv.has_zero inside_nil))))
+      (whole_nat n (whole_real (whole_real (whole_real whole_nil))))
+      (by decide +kernel)
+
+theorem claim2_part4 : ∀ n ∈ Set.Icc (56 : ℕ) 75, Rule2 n := by
+  intro n h1
+  exact meaning2 n <|
+    Program2.bySearch 0 (box := [side (56) (75) 1, Iv.at' 0, Iv.at' 0, Iv.at' 0])
+      (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (Nat.cast_le.2 h1.1)) (le_trans (Nat.cast_le.2 h1.2) (by norm_num))) (inside_cons Iv.has_zero (inside_cons Iv.has_zero (inside_cons Iv.has_zero inside_nil))))
+      (whole_nat n (whole_real (whole_real (whole_real whole_nil))))
+      (by decide +kernel)
+
+theorem claim2_part5 : ∀ n ∈ Set.Icc (75 : ℕ) 93, Rule2 n := by
+  intro n h1
+  exact meaning2 n <|
+    Program2.bySearch 0 (box := [side (75) (93) 1, Iv.at' 0, Iv.at' 0, Iv.at' 0])
+      (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (Nat.cast_le.2 h1.1)) (le_trans (Nat.cast_le.2 h1.2) (by norm_num))) (inside_cons Iv.has_zero (inside_cons Iv.has_zero (inside_cons Iv.has_zero inside_nil))))
+      (whole_nat n (whole_real (whole_real (whole_real whole_nil))))
+      (by decide +kernel)
+
+theorem claim2_part6 : ∀ n ∈ Set.Icc (93 : ℕ) 112, Rule2 n := by
+  intro n h1
+  exact meaning2 n <|
+    Program2.bySearch 0 (box := [side (93) (112) 1, Iv.at' 0, Iv.at' 0, Iv.at' 0])
+      (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (Nat.cast_le.2 h1.1)) (le_trans (Nat.cast_le.2 h1.2) (by norm_num))) (inside_cons Iv.has_zero (inside_cons Iv.has_zero (inside_cons Iv.has_zero inside_nil))))
+      (whole_nat n (whole_real (whole_real (whole_real whole_nil))))
+      (by decide +kernel)
+
+theorem claim2_part7 : ∀ n ∈ Set.Icc (112 : ℕ) 131, Rule2 n := by
+  intro n h1
+  exact meaning2 n <|
+    Program2.bySearch 0 (box := [side (112) (131) 1, Iv.at' 0, Iv.at' 0, Iv.at' 0])
+      (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (Nat.cast_le.2 h1.1)) (le_trans (Nat.cast_le.2 h1.2) (by norm_num))) (inside_cons Iv.has_zero (inside_cons Iv.has_zero (inside_cons Iv.has_zero inside_nil))))
+      (whole_nat n (whole_real (whole_real (whole_real whole_nil))))
+      (by decide +kernel)
+
+theorem claim2_part8 : ∀ n ∈ Set.Icc (131 : ℕ) 150, Rule2 n := by
+  intro n h1
+  exact meaning2 n <|
+    Program2.bySearch 0 (box := [side (131) (150) 1, Iv.at' 0, Iv.at' 0, Iv.at' 0])
+      (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (Nat.cast_le.2 h1.1)) (le_trans (Nat.cast_le.2 h1.2) (by norm_num))) (inside_cons Iv.has_zero (inside_cons Iv.has_zero (inside_cons Iv.has_zero inside_nil))))
+      (whole_nat n (whole_real (whole_real (whole_real whole_nil))))
+      (by decide +kernel)
+
+theorem claim2_part9 : ∀ n ∈ Set.Icc (150 : ℕ) 168, Rule2 n := by
+  intro n h1
+  exact meaning2 n <|
+    Program2.bySearch 0 (box := [side (150) (168) 1, Iv.at' 0, Iv.at' 0, Iv.at' 0])
+      (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (Nat.cast_le.2 h1.1)) (le_trans (Nat.cast_le.2 h1.2) (by norm_num))) (inside_cons Iv.has_zero (inside_cons Iv.has_zero (inside_cons Iv.has_zero inside_nil))))
+      (whole_nat n (whole_real (whole_real (whole_real whole_nil))))
+      (by decide +kernel)
+
+theorem claim2_part10 : ∀ n ∈ Set.Icc (168 : ℕ) 187, Rule2 n := by
+  intro n h1
+  exact meaning2 n <|
+    Program2.bySearch 0 (box := [side (168) (187) 1, Iv.at' 0, Iv.at' 0, Iv.at' 0])
+      (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (Nat.cast_le.2 h1.1)) (le_trans (Nat.cast_le.2 h1.2) (by norm_num))) (inside_cons Iv.has_zero (inside_cons Iv.has_zero (inside_cons Iv.has_zero inside_nil))))
+      (whole_nat n (whole_real (whole_real (whole_real whole_nil))))
+      (by decide +kernel)
+
+theorem claim2_part11 : ∀ n ∈ Set.Icc (187 : ℕ) 206, Rule2 n := by
+  intro n h1
+  exact meaning2 n <|
+    Program2.bySearch 0 (box := [side (187) (206) 1, Iv.at' 0, Iv.at' 0, Iv.at' 0])
+      (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (Nat.cast_le.2 h1.1)) (le_trans (Nat.cast_le.2 h1.2) (by norm_num))) (inside_cons Iv.has_zero (inside_cons Iv.has_zero (inside_cons Iv.has_zero inside_nil))))
+      (whole_nat n (whole_real (whole_real (whole_real whole_nil))))
+      (by decide +kernel)
+
+theorem claim2_part12 : ∀ n ∈ Set.Icc (206 : ℕ) 225, Rule2 n := by
+  intro n h1
+  exact meaning2 n <|
+    Program2.bySearch 0 (box := [side (206) (225) 1, Iv.at' 0, Iv.at' 0, Iv.at' 0])
+      (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (Nat.cast_le.2 h1.1)) (le_trans (Nat.cast_le.2 h1.2) (by norm_num))) (inside_cons Iv.has_zero (inside_cons Iv.has_zero (inside_cons Iv.has_zero inside_nil))))
+      (whole_nat n (whole_real (whole_real (whole_real whole_nil))))
+      (by decide +kernel)
+
+theorem claim2_part13 : ∀ n ∈ Set.Icc (225 : ℕ) 243, Rule2 n := by
+  intro n h1
+  exact meaning2 n <|
+    Program2.bySearch 0 (box := [side (225) (243) 1, Iv.at' 0, Iv.at' 0, Iv.at' 0])
+      (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (Nat.cast_le.2 h1.1)) (le_trans (Nat.cast_le.2 h1.2) (by norm_num))) (inside_cons Iv.has_zero (inside_cons Iv.has_zero (inside_cons Iv.has_zero inside_nil))))
+      (whole_nat n (whole_real (whole_real (whole_real whole_nil))))
+      (by decide +kernel)
+
+theorem claim2_part14 : ∀ n ∈ Set.Icc (243 : ℕ) 262, Rule2 n := by
+  intro n h1
+  exact meaning2 n <|
+    Program2.bySearch 0 (box := [side (243) (262) 1, Iv.at' 0, Iv.at' 0, Iv.at' 0])
+      (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (Nat.cast_le.2 h1.1)) (le_trans (Nat.cast_le.2 h1.2) (by norm_num))) (inside_cons Iv.has_zero (inside_cons Iv.has_zero (inside_cons Iv.has_zero inside_nil))))
+      (whole_nat n (whole_real (whole_real (whole_real whole_nil))))
+      (by decide +kernel)
+
+theorem claim2_part15 : ∀ n ∈ Set.Icc (262 : ℕ) 281, Rule2 n := by
+  intro n h1
+  exact meaning2 n <|
+    Program2.bySearch 0 (box := [side (262) (281) 1, Iv.at' 0, Iv.at' 0, Iv.at' 0])
+      (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (Nat.cast_le.2 h1.1)) (le_trans (Nat.cast_le.2 h1.2) (by norm_num))) (inside_cons Iv.has_zero (inside_cons Iv.has_zero (inside_cons Iv.has_zero inside_nil))))
+      (whole_nat n (whole_real (whole_real (whole_real whole_nil))))
+      (by decide +kernel)
+
+theorem claim2_part16 : ∀ n ∈ Set.Icc (281 : ℕ) 300, Rule2 n := by
+  intro n h1
+  exact meaning2 n <|
+    Program2.bySearch 0 (box := [side (281) (300) 1, Iv.at' 0, Iv.at' 0, Iv.at' 0])
       (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (Nat.cast_le.2 h1.1)) (le_trans (Nat.cast_le.2 h1.2) (by norm_num))) (inside_cons Iv.has_zero (inside_cons Iv.has_zero (inside_cons Iv.has_zero inside_nil))))
       (whole_nat n (whole_real (whole_real (whole_real whole_nil))))
       (by decide +kernel)
 
 theorem claim2 : ∀ n ∈ Set.Icc (1 : ℕ) 300, Rule2 n := by
   intro n h0
-  rcases le_total n 150 with k1 | k1
+  rcases le_total n 19 with k1 | k1
   · exact claim2_part1 n ⟨h0.1, k1⟩
-  exact claim2_part2 n ⟨k1, h0.2⟩
+  rcases le_total n 38 with k2 | k2
+  · exact claim2_part2 n ⟨k1, k2⟩
+  rcases le_total n 56 with k3 | k3
+  · exact claim2_part3 n ⟨k2, k3⟩
+  rcases le_total n 75 with k4 | k4
+  · exact claim2_part4 n ⟨k3, k4⟩
+  rcases le_total n 93 with k5 | k5
+  · exact claim2_part5 n ⟨k4, k5⟩
+  rcases le_total n 112 with k6 | k6
+  · exact claim2_part6 n ⟨k5, k6⟩
+  rcases le_total n 131 with k7 | k7
+  · exact claim2_part7 n ⟨k6, k7⟩
+  rcases le_total n 150 with k8 | k8
+  · exact claim2_part8 n ⟨k7, k8⟩
+  rcases le_total n 168 with k9 | k9
+  · exact claim2_part9 n ⟨k8, k9⟩
+  rcases le_total n 187 with k10 | k10
+  · exact claim2_part10 n ⟨k9, k10⟩
+  rcases le_total n 206 with k11 | k11
+  · exact claim2_part11 n ⟨k10, k11⟩
+  rcases le_total n 225 with k12 | k12
+  · exact claim2_part12 n ⟨k11, k12⟩
+  rcases le_total n 243 with k13 | k13
+  · exact claim2_part13 n ⟨k12, k13⟩
+  rcases le_total n 262 with k14 | k14
+  · exact claim2_part14 n ⟨k13, k14⟩
+  rcases le_total n 281 with k15 | k15
+  · exact claim2_part15 n ⟨k14, k15⟩
+  exact claim2_part16 n ⟨k15, h0.2⟩
 
 end Aporia.HarmonicNumbers

@@ -77,6 +77,14 @@ fn most_of_twenty_known_things_are_found() {
             format!(r#"{{"words":[{}]}}"#, words.join(",")),
         ));
     }
+    // A host stops a model that makes the same call again and again, so there is another one in between.
+    let mut calls: Vec<(&str, String)> = calls
+        .chunks(4)
+        .flat_map(|some| {
+            let pause = ("list_files", "{}".to_string());
+            some.iter().cloned().chain([pause])
+        })
+        .collect();
     // What nobody has proven is not found, and no name is made up for it.
     calls.push((
         "find_theorem",

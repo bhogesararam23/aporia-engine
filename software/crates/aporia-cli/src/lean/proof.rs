@@ -215,8 +215,8 @@ impl Reader<'_> {
 /// How often in a row a part may be halved at the most. Only what is close to a border needs so many.
 const DEEPEST: u32 = 20;
 
-/// A calculation that costs more than this is cut into pieces: a few seconds of Lean's kernel, and two gigabytes.
-const PIECE: u64 = 60_000;
+/// A calculation that costs more than this is cut into pieces: about three seconds of Lean's kernel, and a gigabyte or two.
+const PIECE: u64 = 30_000;
 
 /// A stretch of the only input on which the rule is settled.
 struct Stretch {
@@ -242,8 +242,8 @@ fn stretches(told: &Told, proof: &Proof) -> Vec<Stretch> {
         );
         // One ten-thousandth of the range at first, as a power of ten, and more where that is too close to the border.
         // An end that is the border itself, like the 10 of log10(x) <= 1, is left by one step.
-        let ways = (-4..=-2).flat_map(|digits| [(digits, 0.0), (digits, 1.0)]);
-        ways.filter_map(|(digits, back)| {
+        let mut ways = (-4..=-2).flat_map(|digits| [(digits, 0.0), (digits, 1.0)]);
+        ways.find_map(|(digits, back)| {
             let step = ((domain.1 - domain.0).log10().floor() + f64::from(digits)).exp10_exact();
             let end = |v: f64, at_domain: bool, up: bool| {
                 let back = if up { back * step } else { -back * step };
@@ -263,7 +263,6 @@ fn stretches(told: &Told, proof: &Proof) -> Vec<Stretch> {
             told.depth(&[range], holds)?;
             Some(Stretch { holds, range })
         })
-        .next()
     };
     let mut out = Vec::new();
     for run in parts.chunk_by(|a, b| a.verdict == b.verdict) {
@@ -698,9 +697,9 @@ impl Told<'_> {
         } else {
             // Both say the same up to the comparison at their ends.
             let last = ".2".repeat(self.before_the_comparison());
-            let _ = write!(
+            let _ = writeln!(
                 out,
-                "  have opposite := {shown}  exact fun told => absurd told{last} ({} opposite{last})\n",
+                "  have opposite := {shown}  exact fun told => absurd told{last} ({} opposite{last})",
                 self.not()
             );
         }

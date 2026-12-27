@@ -164,8 +164,8 @@ rule   growth <= 1
 That is the stability limit of Euler's method, 2/λ, found by a program that was not told. The same command settles
 inequalities whose two sides touch, sums for every n by induction, how many solutions an equation has, and what a
 differential equation does, and it bounds the rounding errors of the machine. `aporia domains` lists the other laws.
-[Mathematics and proofs](documentation/mathematics.md) says how far this goes, and what [Lean](https://lean-lang.org/) is
-needed for.
+Nobody has to believe this prover: a second program checks its proofs, and [Lean's kernel](software/lean/README.md) has
+confirmed 101 of the 104 laws. [Mathematics and proofs](documentation/mathematics.md) says how far this goes.
 
 The computation can also be a program of yours, in any language, that answers one JSON line per question. The
 agent uses the instrument as one of its tools. Measured against simpler searches it is **not** better at finding

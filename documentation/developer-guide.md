@@ -70,6 +70,8 @@ The crates:
                     a reference evaluator that shares no arithmetic with the runtime
   aporia-proof      interval arithmetic and branch and bound: does a rule hold for every input; its own
                     arithmetic and elementary functions, nothing shared with the runtime
+  (checker/)        a second program that checks the proofs, in Python, without any of this code
+  (lean/)           the same in Lean: a proven checker, the laws as theorems, and proofs by hand
   aporia-properties probes, constraints, divergence, declared relations, inferred patterns,
                     sensitivity
   aporia-evidence   five evidence channels, calibration by excess over typical, correlation-aware

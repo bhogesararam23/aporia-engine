@@ -271,7 +271,6 @@ pub(super) struct Lean<'a> {
 
 impl Lean<'_> {
     fn start(
-        &self,
         context: &ToolContext,
         root: &Path,
         directory: &Path,
@@ -306,7 +305,6 @@ impl Lean<'_> {
 
     /// Compile a text in the project and give back what Lean says to it.
     pub(super) fn answer(
-        &self,
         context: &ToolContext,
         root: &Path,
         directory: &Path,
@@ -321,7 +319,7 @@ impl Lean<'_> {
                 format!("the question to Lean cannot be written: {e}"),
             )
         })?;
-        let answer = self.start(context, root, directory, &["env", "lean", QUESTION_FILE]);
+        let answer = Self::start(context, root, directory, &["env", "lean", QUESTION_FILE]);
         let _ = std::fs::remove_file(&file);
         answer
     }
@@ -334,7 +332,7 @@ impl Lean<'_> {
         directory: &Path,
     ) -> Result<Option<Seen>, ToolFailure> {
         link_packages(context, root, directory);
-        let built = self.start(context, root, directory, &["build", self.module])?;
+        let built = Self::start(context, root, directory, &["build", self.module])?;
         if built.exit_code != Some(0) {
             let mut said = errors(&built);
             let _ = write!(
@@ -347,7 +345,7 @@ impl Lean<'_> {
         let question = QUESTION
             .replace("import MODULE", &format!("import {}", self.module))
             .replace("\"THEOREM\"", &format!("\"{}\"", self.theorem));
-        let answer = self.answer(context, root, directory, &question)?;
+        let answer = Self::answer(context, root, directory, &question)?;
         read(&answer.stdout.text).map_err(|why| {
             ToolFailure::new(ErrorClass::Execution, format!("{}\n{why}", errors(&answer)))
         })
@@ -435,7 +433,7 @@ impl Tool for CheckProof {
                 "this session does not run programs on them, which needs the full box and no network".to_string(),
             ),
             None => Before::Same,
-            Some(copy) => self.before(context, &lean, &copy, &directory),
+            Some(copy) => before(context, &lean, &copy, &directory),
         };
         let (text, proven) = describe(theorem, &now, &before);
         let data = Json::object(vec![
@@ -494,24 +492,22 @@ fn has_changes(context: &mut ToolContext) -> bool {
         .is_some_and(|s| !s.investigation().changes.is_empty())
 }
 
-impl CheckProof {
-    fn before(&self, context: &ToolContext, lean: &Lean, copy: &Path, directory: &Path) -> Before {
-        let root: PathBuf = context.sandbox().root().to_path_buf();
-        let Ok(relative) = directory.strip_prefix(&root) else {
-            return Before::Unknown("the directory is not in the workspace".to_string());
-        };
-        match lean.ask(context, copy, &copy.join(relative)) {
-            Ok(Some(seen)) => Before::Was(seen),
-            Ok(None) => Before::Absent,
-            Err(failure) => {
-                let why = failure
-                    .message
-                    .lines()
-                    .last()
-                    .unwrap_or_default()
-                    .to_string();
-                Before::Unknown(format!("there the module does not build: {why}"))
-            }
+fn before(context: &ToolContext, lean: &Lean, copy: &Path, directory: &Path) -> Before {
+    let root: PathBuf = context.sandbox().root().to_path_buf();
+    let Ok(relative) = directory.strip_prefix(&root) else {
+        return Before::Unknown("the directory is not in the workspace".to_string());
+    };
+    match lean.ask(context, copy, &copy.join(relative)) {
+        Ok(Some(seen)) => Before::Was(seen),
+        Ok(None) => Before::Absent,
+        Err(failure) => {
+            let why = failure
+                .message
+                .lines()
+                .last()
+                .unwrap_or_default()
+                .to_string();
+            Before::Unknown(format!("there the module does not build: {why}"))
         }
     }
 }

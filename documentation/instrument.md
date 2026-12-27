@@ -364,8 +364,8 @@ model with 64-bit integers and reports the overflow.
   and the right sign, and says so under every result that uses it.
 - A model whose values come from a program, or are in binary32, is not followed.
 - The proof depends on this code being right. It is tested by running the programs at points of the proven boxes: the
-  whole corpus, every operation, and hundreds of programs made at random. No proof assistant has checked it. Lean as the
-  judge is the [second milestone](roadmap.md#2-lean-as-the-judge).
+  whole corpus, every operation, and hundreds of programs made at random. It need not be believed alone:
+  [a second program](#a-proof-somebody-else-can-check) and [Lean](#in-lean) check what it says about real numbers.
 
 ## Is it the statement that was meant?
 
@@ -418,8 +418,39 @@ On every push, it has to accept the proofs of all 104 laws and of 42 models of t
 certificates that were damaged so that each claims something false. What it covers is the reading in the real numbers. The
 binary64 half of `aporia prove` has no certificate, and the units are checked by APORIA alone.
 
-Two programs that agree can still make the same mistake, and one of the authors is the same. The next step is a checker
-that is itself proven, in [Lean](roadmap.md#2-lean-as-the-judge).
+Two programs that agree can still make the same mistake, and one of the authors is the same. A checker that is itself proven
+is the next section.
+
+## In Lean
+
+```sh
+aporia prove model.ap --reading real --lean Model.lean
+```
+
+This writes the model as a text for [Lean](https://lean-lang.org) with Mathlib: each rule as a proposition, line by line like the
+model, and below it theorems about where it holds and where it is broken.
+
+```lean
+/-- `entropy_made >= 0` -/
+def Rule1 (efficiency : ℝ) : Prop :=
+  let heat : ℝ := 1000
+  let hot : ℝ := 500
+  let cold : ℝ := 300
+  cold ≠ 0 ∧
+  hot ≠ 0 ∧
+  let entropy_made : ℝ := heat * (1 - efficiency) / cold - heat / hot
+  entropy_made ≥ 0
+
+theorem holds1_1 : ∀ efficiency ∈ Set.Icc (0 : ℝ) 0.39999, Rule1 efficiency := by …
+theorem broken1_2 : ∀ efficiency ∈ Set.Icc (0.40001 : ℝ) 0.6, ¬ Rule1 efficiency := by …
+```
+
+The theorems are not APORIA's word. They call a checker that is [written in Lean and proven there](../software/lean/README.md), and
+Lean's kernel carries it out. Before a theorem is written, the same steps are tried in Rust, so that a file with theorems is one
+that builds. Where bounds are not enough, because the two sides meet, the statement stands alone and is not called a theorem.
+
+All 104 laws of the catalogue are stated that way, and [101 of them are proven](../software/lean/LAWS.md): 80 by the checker and 21 by
+hand. CI builds them and makes sure that they rest on Lean's own three axioms and nothing else.
 
 ## The research question
 

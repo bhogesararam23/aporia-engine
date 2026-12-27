@@ -34,7 +34,7 @@ pub struct Trial<'a> {
     pub finite: bool,
     pub acts: &'a [Act],
     pub whole: &'a [bool],
-    /// Multiplications of whole numbers so far, more or less.
+    /// What Lean's kernel needs for the steps so far, in tenths of a millisecond. Measured on a runner of GitHub.
     pub spent: Cell<u64>,
 }
 
@@ -110,7 +110,7 @@ fn nearest(x: f64) -> f64 {
 
 fn power(a: Interval, n: u32) -> Interval {
     let up = |a: Interval| (0..n).fold(Interval::ONE, |out, _| multiplied(out, a));
-    if n % 2 == 0 {
+    if n.is_multiple_of(2) {
         up(a.abs())
     } else if a.hi <= 0.0 {
         up(a.neg()).neg()
@@ -137,7 +137,7 @@ impl Trial<'_> {
             Term::Pi => elementary::pi(),
             Term::Input(i) => *region.get(*i)?,
             Term::Power(a, n) => {
-                self.pay(u64::from(*n));
+                self.pay(2 * u64::from(*n));
                 power(self.bound(a, region)?, *n)
             }
             Term::Of(name, parts) => {
@@ -149,7 +149,7 @@ impl Trial<'_> {
                 self.of(name, a, b)?
             }
         };
-        self.pay(1);
+        self.pay(3);
         // Too large for binary64 is not too large for Lean.
         (!out.lo.is_nan() && !out.hi.is_nan()).then_some(out)
     }
@@ -157,11 +157,11 @@ impl Trial<'_> {
     fn of(&self, name: &str, a: Interval, b: Option<Interval>) -> Option<Interval> {
         let b = b.unwrap_or(Interval::ONE);
         let log = |x: Interval| {
-            self.pay(300);
+            self.pay(800);
             (x.lo > 0.0).then(|| elementary::ln(x).widened(4))
         };
         let exp = |x: Interval| {
-            self.pay(80);
+            self.pay(200);
             elementary::exp(x).widened(4)
         };
         Some(match name {
@@ -183,14 +183,14 @@ impl Trial<'_> {
                 Interval::new(a.lo - back.lo, a.hi - back.lo)
             }
             "sqrt" => {
-                self.pay(40);
+                self.pay(50);
                 (a.lo >= 0.0).then(|| a.sqrt(E))?
             }
             "exp" => exp(a),
             "log" => log(a)?,
             "rpow" => exp(multiplied(log(a)?, b)),
             "sin" | "cos" | "tan" => {
-                self.pay(90);
+                self.pay(370);
                 let (sin, cos) = (wave(a, elementary::sin), wave(a, elementary::cos));
                 match name {
                     "sin" => sin,
@@ -345,6 +345,7 @@ impl Trial<'_> {
     }
 
     fn round(&self, body: &[(usize, Rc<Term>)], region: &mut [Interval]) -> Option<()> {
+        self.pay(5 + 2 * region.len() as u64);
         for (slot, value) in body {
             region[*slot] = self.bound(value, region)?;
         }

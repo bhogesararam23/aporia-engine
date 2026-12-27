@@ -178,17 +178,14 @@ impl<'a> Script<'a> {
         after: &HashSet<String>,
         which: usize,
     ) -> Option<(String, Act)> {
-        let (times, count) = match super::formula::literal(&l.trip) {
-            Some(v) => {
-                let name = format!("times{}", self.rounds.len() + 1);
-                self.rounds.push((l.span.start, name.clone()));
-                self.fixed.push(v as u32);
-                (format!(".fix {name}"), Rounds::Fixed(v as u32))
-            }
-            None => {
-                let term = self.term(&l.trip)?.0;
-                (format!(".of {}", term.text()), Rounds::Of(term))
-            }
+        let (times, count) = if let Some(v) = super::formula::literal(&l.trip) {
+            let name = format!("times{}", self.rounds.len() + 1);
+            self.rounds.push((l.span.start, name.clone()));
+            self.fixed.push(v as u32);
+            (format!(".fix {name}"), Rounds::Fixed(v as u32))
+        } else {
+            let term = self.term(&l.trip)?.0;
+            (format!(".of {}", term.text()), Rounds::Of(term))
         };
         let mut writer = self.wanted.writer.clone();
         writer.rounds.clone_from(&self.rounds);

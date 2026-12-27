@@ -4,6 +4,7 @@
 //! what the program writes today. `APORIA_WRITE_TABLES=1` writes them.
 
 use std::collections::BTreeMap;
+use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::Mutex;
@@ -65,6 +66,68 @@ fn lean(model: &Path, to: &Path) -> (Option<i32>, String) {
     )
 }
 
+fn ranges(n: usize) -> String {
+    format!("{n} range{}", if n == 1 { "" } else { "s" })
+}
+
+/// Which laws are proven in Lean, and by what.
+fn overview(laws: &BTreeMap<String, String>) -> String {
+    let proofs = software().join("lean/Proofs");
+    let by_hand: String = std::fs::read_dir(proofs)
+        .unwrap()
+        .map(|f| std::fs::read_to_string(f.unwrap().path()).unwrap())
+        .collect();
+    let mut rows = String::new();
+    let mut counts = [0, 0, 0];
+    for (name, text) in laws {
+        // The theorems about ranges, without the pieces of a long calculation.
+        let shown: Vec<&str> = text
+            .lines()
+            .filter_map(|l| l.strip_prefix("theorem "))
+            .filter(|l| {
+                ["claim", "holds", "broken"]
+                    .iter()
+                    .any(|w| l.starts_with(w))
+            })
+            .filter(|l| !l.split(' ').next().unwrap().contains("_part"))
+            .map(|l| l.split(" := by").next().unwrap())
+            .collect();
+        let (kind, what) = if by_hand.contains(&format!("theorem {name}.claim1 ")) {
+            (1, "for every input, by hand".to_string())
+        } else if shown.is_empty() {
+            (2, "stated and not proven".to_string())
+        } else if shown.iter().all(|l| l.starts_with("claim")) {
+            (0, "for every input, by the checker".to_string())
+        } else {
+            let holds = shown.iter().filter(|l| l.starts_with("holds")).count();
+            let broken = shown.iter().filter(|l| l.starts_with("broken")).count();
+            let box_ = if shown.iter().any(|l| l.contains("_box")) {
+                ", each a box"
+            } else {
+                ""
+            };
+            (
+                0,
+                format!(
+                    "holds on {} and is broken on {}{box_}, by the checker",
+                    ranges(holds),
+                    ranges(broken)
+                ),
+            )
+        };
+        counts[kind] += 1;
+        let says = text.lines().nth(1).unwrap_or_default().replace('|', "\\|");
+        let _ = writeln!(rows, "| [`{name}`](Laws/{name}.lean) | {says} | {what} |");
+    }
+    format!(
+        "# The laws in Lean\n\nAll {} laws of the [catalogue](../../documentation/domains.md) are stated in Lean. {} are proven by the checker of this\nproject, {} by hand, and {} are stated and not proven. A law with a border is proven on both sides of it, up to a small\ndistance; with several inputs, on the largest box of each kind. Written by a test (`crates/aporia-cli/tests/lean.rs`).\n\n| law | what it says | what Lean has |\n|---|---|---|\n{rows}",
+        laws.len(),
+        counts[0],
+        counts[1],
+        counts[2]
+    )
+}
+
 #[test]
 fn every_law_is_in_lean_as_the_program_writes_it() {
     let folder = Folder::new("laws");
@@ -89,6 +152,7 @@ fn every_law_is_in_lean_as_the_program_writes_it() {
     });
     let mut made = made.into_inner().unwrap();
     assert!(made.len() > 100);
+    let overview = overview(&made);
     let imports: Vec<String> = made.keys().map(|n| format!("import Laws.{n}")).collect();
     let all = imports.join("\n") + "\n";
     let to = software().join("lean");
@@ -96,7 +160,7 @@ fn every_law_is_in_lean_as_the_program_writes_it() {
     let files = std::mem::take(&mut made)
         .into_iter()
         .map(|(name, text)| (to.join("Laws").join(format!("{name}.lean")), text));
-    for (path, text) in files.chain([(to.join("Laws.lean"), all)]) {
+    for (path, text) in files.chain([(to.join("Laws.lean"), all), (to.join("LAWS.md"), overview)]) {
         if write {
             std::fs::create_dir_all(path.parent().unwrap()).unwrap();
             std::fs::write(&path, text).unwrap();
