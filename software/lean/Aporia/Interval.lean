@@ -1,5 +1,5 @@
 /-
-Bounds of real numbers, as whole numbers of units of 2⁻¹⁹².
+Bounds of real numbers, as whole numbers of units of 2⁻³²⁰.
 
 Everything that is calculated here is calculated by Lean's kernel, on integers. The theorems say that a
 bound that comes out holds for the real number.
@@ -8,8 +8,8 @@ import Mathlib
 
 namespace Aporia
 
-/-- The number of units in 1: 2¹⁹². -/
-def one : ℤ := 6277101735386680763835789423207666416102355444464034512896
+/-- The number of units in 1: 2³²⁰. -/
+def one : ℤ := 2135987035920910082395021706169552114602704522356652769947041607822219725780640550022962086936576
 
 theorem one_pos : (0 : ℝ) < (one : ℝ) := by
   norm_num [one]

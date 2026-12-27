@@ -14,10 +14,9 @@ globs = ["Aporia", "Aporia.Examples"]
 # The laws of the catalogue, written by `aporia prove --lean`.
 [[lean_lib]]
 name = "Laws"
-# At most six gigabytes for each file: too large a proof is an error and does not take the machine down.
-moreLeanArgs = ["-M", "6000"]
-# The proofs name every fact, whether the step needs it or not.
-leanOptions = { weak.linter.unusedSimpArgs = false, weak.linter.unusedVariables = false, weak.linter.unnecessarySeqFocus = false, weak.linter.unusedTactic = false }
+# One theorem after the other, because each may need a gigabyte or two. And the proofs name every fact, whether the step
+# needs it or not.
+leanOptions = { Elab.async = false, weak.linter.unusedSimpArgs = false, weak.linter.unusedVariables = false, weak.linter.unnecessarySeqFocus = false, weak.linter.unusedTactic = false }
 
 # Proofs by hand, for the laws that the checker cannot decide.
 [[lean_lib]]

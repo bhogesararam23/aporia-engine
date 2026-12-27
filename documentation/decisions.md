@@ -307,7 +307,7 @@ box. The other writes a program in Lean that decides a box, proves once that it 
 
 **Decision.** The second. A text of tactics is long, breaks with each version of Mathlib, and says nothing about why it works. The
 checker is about a thousand lines, its correctness is proven once, and a theorem about a law is then a name, a range and a
-number. It works on whole numbers of units of 2⁻¹⁹², because the kernel multiplies whole numbers quickly.
+number. It works on whole numbers of units of 2⁻³²⁰, because the kernel multiplies whole numbers quickly.
 
 **What it cost.** Lean's kernel is made for proofs and not for calculating. It puts off work until a result is looked at, and copies
 what it put off, so the first version filled the memory. Now each bound is worked out at once, a loop with `n` rounds is gone

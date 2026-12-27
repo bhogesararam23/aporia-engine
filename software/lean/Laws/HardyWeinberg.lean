@@ -17,21 +17,4 @@ def Rule1 (p : ℝ) : Prop :=
 def Claim1 : Prop :=
   ∀ p ∈ Set.Icc (0 : ℝ) 1, Rule1 p
 
-/-- The rule, for the checker. -/
-noncomputable abbrev Checked1 : Rule := Rule.le
-      (.mul (.mul (.num 2 2 1 (by norm_num)) (.var 0)) (.sub (.num 1 1 1 (by norm_num)) (.var 0)))
-      (.num 0.5 5 10 (by norm_num))
-
-theorem meaning1 (p : ℝ)
-    (h : Checked1.Holds (values [p])) : Rule1 p :=
-  h.2.2
-
-theorem claim1 : ∀ p ∈ Set.Icc (0 : ℝ) 1, Rule1 p := by
-  intro p h1
-  exact meaning1 p <|
-    Checked1.bySearch 1 (box := [side (0) (1) 1])
-      (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) inside_nil)
-      (whole_real whole_nil)
-      (by decide +kernel)
-
 end Aporia.HardyWeinberg

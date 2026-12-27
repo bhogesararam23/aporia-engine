@@ -125,12 +125,36 @@ theorem meaning1 (n : ℕ)
   refine ⟨by simpa only [Ex.eval, Step.exec, x0_103, x1_103, x2_103, x3_103] using r.2.1.2.2, ?_⟩
   simpa only [Ex.eval, Step.exec, x0_103, x1_103, x2_103, x3_103] using r.2.2
 
-theorem claim1 : ∀ n ∈ Set.Icc (1 : ℕ) 40, Rule1 n := by
+theorem claim1_part1 : ∀ n ∈ Set.Icc (1 : ℕ) 20, Rule1 n := by
   intro n h1
   exact meaning1 n <|
-    Program1.bySearch 6 (box := [side (1) (40) 1, Iv.at' 0, Iv.at' 0, Iv.at' 0])
+    Program1.bySearch 5 (box := [side (1) (20) 1, Iv.at' 0, Iv.at' 0, Iv.at' 0])
       (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (Nat.cast_le.2 h1.1)) (le_trans (Nat.cast_le.2 h1.2) (by norm_num))) (inside_cons Iv.has_zero (inside_cons Iv.has_zero (inside_cons Iv.has_zero inside_nil))))
       (whole_nat n (whole_real (whole_real (whole_real whole_nil))))
       (by decide +kernel)
+
+theorem claim1_part2 : ∀ n ∈ Set.Icc (20 : ℕ) 30, Rule1 n := by
+  intro n h1
+  exact meaning1 n <|
+    Program1.bySearch 4 (box := [side (20) (30) 1, Iv.at' 0, Iv.at' 0, Iv.at' 0])
+      (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (Nat.cast_le.2 h1.1)) (le_trans (Nat.cast_le.2 h1.2) (by norm_num))) (inside_cons Iv.has_zero (inside_cons Iv.has_zero (inside_cons Iv.has_zero inside_nil))))
+      (whole_nat n (whole_real (whole_real (whole_real whole_nil))))
+      (by decide +kernel)
+
+theorem claim1_part3 : ∀ n ∈ Set.Icc (30 : ℕ) 40, Rule1 n := by
+  intro n h1
+  exact meaning1 n <|
+    Program1.bySearch 4 (box := [side (30) (40) 1, Iv.at' 0, Iv.at' 0, Iv.at' 0])
+      (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (Nat.cast_le.2 h1.1)) (le_trans (Nat.cast_le.2 h1.2) (by norm_num))) (inside_cons Iv.has_zero (inside_cons Iv.has_zero (inside_cons Iv.has_zero inside_nil))))
+      (whole_nat n (whole_real (whole_real (whole_real whole_nil))))
+      (by decide +kernel)
+
+theorem claim1 : ∀ n ∈ Set.Icc (1 : ℕ) 40, Rule1 n := by
+  intro n h0
+  rcases le_total n 20 with k1 | k1
+  · exact claim1_part1 n ⟨h0.1, k1⟩
+  rcases le_total n 30 with k2 | k2
+  · exact claim1_part2 n ⟨k1, k2⟩
+  exact claim1_part3 n ⟨k2, h0.2⟩
 
 end Aporia.EulerBound

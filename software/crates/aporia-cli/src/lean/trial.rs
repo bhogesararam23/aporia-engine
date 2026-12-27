@@ -150,6 +150,16 @@ impl Trial<'_> {
             }
         };
         self.pay(3);
+        // Lean's bounds are whole numbers of units of 2^-320, which is little of a product of tiny constants.
+        let exact = matches!(t, Term::Number(_) | Term::Input(_))
+            || (out.is_point() && out.lo.fract() == 0.0);
+        let out = if exact {
+            out
+        } else {
+            let unit = 2_f64.powi(-318);
+            let (lo, hi) = (out.lo - unit, out.hi + unit);
+            Interval::new(lo, hi)
+        };
         // Too large for binary64 is not too large for Lean.
         (!out.lo.is_nan() && !out.hi.is_nan()).then_some(out)
     }

@@ -174,3 +174,100 @@ fn every_law_is_in_lean_as_the_program_writes_it() {
         }
     }
 }
+
+/// The Lean text for a model given as the lines of its body.
+fn written(body: &str) -> (Option<i32>, String, String) {
+    static NUMBER: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+    let number = NUMBER.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let folder = Folder::new(&format!("lean-{number}"));
+    let model = folder.0.join("model.ap");
+    std::fs::write(&model, format!("model m \"\" {{\n{body}\n}}\n")).unwrap();
+    let to = folder.0.join("Model.lean");
+    let (code, said) = lean(&model, &to);
+    (code, std::fs::read_to_string(&to).unwrap_or_default(), said)
+}
+
+/// In Mathlib `x / 0`, `√(-1)` and `log 0` are 0. In a model they are nothing, and the statement says so.
+#[test]
+fn what_lean_gives_a_value_and_a_model_does_not_is_a_condition() {
+    for (formula, condition) in [
+        ("1 / x", "x ≠ 0 ∧"),
+        ("x % (x - 1)", "x - 1 ≠ 0 ∧"),
+        ("sqrt(x)", "0 ≤ x ∧"),
+        ("ln(x)", "0 < x ∧"),
+        ("log2(1 - x)", "0 < 1 - x ∧"),
+        ("log10(x * x)", "0 < x * x ∧"),
+        ("tan(x)", "Real.cos x ≠ 0 ∧"),
+        ("x ^ (-2)", "x ^ 2 ≠ 0 ∧"),
+        ("x ^ 1.5", "0 < x ∧"),
+        ("2 ^ x", "0 < (2 : ℝ) ∧"),
+        ("1 / sqrt2", "(Real.sqrt 2 : ℝ) ≠ 0 ∧"),
+    ] {
+        let (_, text, said) = written(&format!(
+            "input x in [-1, 2]\nlet y = {formula}\nrequire y + x <= 100"
+        ));
+        assert!(
+            text.contains(&format!("  {condition}\n")),
+            "{formula}: {condition}\n{text}\n{said}"
+        );
+    }
+    // What cannot go wrong asks for nothing.
+    let (_, text, _) = written("input x in [-1, 2]\nlet y = x / 2 + sqrt(4)\nrequire y <= 100");
+    let rule = text.split("def Claim1").next().unwrap();
+    assert!(!rule.contains('∧'), "{rule}");
+}
+
+#[test]
+fn a_loop_an_equation_and_a_flow_have_their_words_in_mathlib() {
+    let (_, text, said) = written(
+        "input n : count in [1, 9]\nstate s = 0.0\nloop n {\nadvance s = s + 1 / n\n}\nrequire s <= 2",
+    );
+    for part in [
+        "(∀ round < n,",
+        "(n : ℝ) ≠ 0) ∧",
+        "s)^[n] s",
+        "∀ n ∈ Set.Icc (1 : ℕ) 9, Rule1 n",
+        "theorem claim1",
+    ] {
+        assert!(text.contains(part), "{part}\n{text}\n{said}");
+    }
+    let (_, text, said) = written("input a in [1, 2]\nlet b = a\nsolve x in [0, 9] : x * x = b");
+    assert!(
+        text.contains("{x : ℝ | x ∈ Set.Icc (0 : ℝ) 9 ∧ x * x = b}.ncard = 1"),
+        "{text}{said}"
+    );
+    let (_, text, said) = written(
+        "input a in [1, 2]\nstate x = 1.0\nflow a in 10 steps {\nx' = -x\n}\nrequire x >= 0",
+    );
+    assert!(
+        text.contains("HasDerivWithinAt xAt (-x) (Set.Icc 0 a) t'") && !text.contains("theorem"),
+        "{text}{said}"
+    );
+}
+
+/// A border, a rule that nothing is proven of in Lean, and a file that is there already.
+#[test]
+fn only_what_lean_can_confirm_is_called_a_theorem() {
+    let (code, text, said) = written("input x in [0, 4]\nlet y = x * x\nrequire y <= 2");
+    assert_eq!(code, Some(1));
+    assert!(said.contains("1 rule in Lean, with 2 theorems"), "{said}");
+    assert!(
+        text.contains("theorem holds1_1 : ∀ x ∈ Set.Icc (0 : ℝ) 1.41"),
+        "{text}"
+    );
+    assert!(text.contains("4, ¬ Rule1 x := by"), "{text}");
+    // The two sides meet in the middle of the range, where no bounds are narrow enough.
+    let (_, text, said) = written("input x in [-1, 1.5]\nlet y = x * x * (x + 2)\nrequire y >= 0");
+    assert!(said.contains("with 0 theorems"), "{said}");
+    assert!(
+        text.contains("def Claim1") && !text.contains("theorem"),
+        "{text}"
+    );
+    let folder = Folder::new("lean-twice");
+    let model = software().join("domains/number-theory/gauss-sum.ap");
+    let to = folder.0.join("G.lean");
+    assert_eq!(lean(&model, &to).0, Some(0));
+    let (code, said) = lean(&model, &to);
+    assert_eq!(code, Some(3), "{said}");
+    assert!(said.contains("was not written"), "{said}");
+}

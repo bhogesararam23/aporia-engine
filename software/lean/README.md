@@ -34,7 +34,7 @@ every change, and started by hand on GitHub with a text, it compiles that text a
 
 | file | what is in it |
 |---|---|
-| `Aporia/Interval.lean` | bounds of real numbers as whole numbers of units of 2⁻¹⁹², and why they hold |
+| `Aporia/Interval.lean` | bounds of real numbers as whole numbers of units of 2⁻³²⁰, and why they hold |
 | `Aporia/Elementary.lean` | `exp`, `log`, `sin`, `cos` and π from Taylor's polynomials with their remainders |
 | `Aporia/Decide.lean` | the language `Ex` for formulas, and a search that halves a box until every part is settled |
 | `Aporia/Slope.lean` | rules whose sides come close: where their difference only rises or falls, one end is enough |
