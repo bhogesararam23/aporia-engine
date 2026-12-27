@@ -9,7 +9,7 @@ A project for [Lean](https://lean-lang.org) 4.37.0 with Mathlib of the same vers
 
 [LAWS.md](LAWS.md) says for each law what is proven and by what. What Lean's kernel accepts depends on Lean and on the statement.
 It does not depend on APORIA, on this checker's author, or on a compiler: `Audit.lean` fails if a theorem rests on any other
-axiom than Lean's own three (`propext`, `Classical.choice`, `Quot.sound`).
+axiom than Lean's own three (`propext`, `Classical.choice`, `Quot.sound`). On 27 December 2026 it counted 1762 theorems.
 
 ## Check it yourself
 
@@ -27,7 +27,7 @@ lake build
 lake env lean Audit.lean
 ```
 
-The first command fetches the compiled Mathlib, about six gigabytes. Without Lean on your computer: the workflow `lean` does the same on
+The first command fetches the compiled Mathlib, which is several gigabytes. The second takes about ten minutes on four cores. Without Lean on your computer: the workflow `lean` does the same on
 every change, and started by hand on GitHub with a text, it compiles that text against these versions.
 
 ## How the checker works

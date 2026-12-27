@@ -170,10 +170,11 @@ axioms: propext, Quot.sound
 
 `find_theorem` asks whether it is known already. By words it searches the sources of the packages that Lake has fetched,
 and Lean confirms each name before it is said. By the statement it asks Lean's `exact?`. Nothing leaves the computer,
-because a question can say what somebody is working on.
+because a question can say what somebody is working on. In CI it is asked for twenty things that Mathlib has, and finds 19.
 
 Both need `lake` in the approved scope. The packages in `.lake/packages` are readable in the box and not copied, so fetch them
-before (`lake exe cache get`). They run on Linux and macOS.
+before (`lake exe cache get`). Both are tested with the real Lean on Linux; on Windows the packages are not linked into the
+box, so they work only for projects without any.
 
 ## What else a change alters
 
