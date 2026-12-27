@@ -8,6 +8,8 @@
 *.json text eol=lf
 *.csv text eol=lf
 *.ap  text eol=lf
+*.lean text eol=lf
+lean-toolchain text eol=lf
 *.air text eol=lf
 *.cu  text eol=lf
 *.cuh text eol=lf
