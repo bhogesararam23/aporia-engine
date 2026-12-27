@@ -83,8 +83,9 @@ and milestone 5 goes on beside the first four because people use the agent now. 
 **Finished when** the whole catalogue is a Lean project that builds in CI, each theorem with its axioms listed, and somebody who
 has never run APORIA can check it.
 
-Lean is not installed where this was planned, and nothing of this milestone but #241 can be tried without it. The first
-step is therefore CI with a pinned Lean and Mathlib, and what is written here about the way there may turn out wrong.
+Lean is not installed where this was planned, and only the certificate (#241) and the check of a
+statement (#245) can be built without it. For the rest the first step is CI with a pinned Lean and Mathlib, and what is
+written here about the way there may turn out wrong.
 
 ## 3. From a guess to a theorem
 
