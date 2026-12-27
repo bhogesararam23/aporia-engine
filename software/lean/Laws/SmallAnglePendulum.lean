@@ -28,95 +28,39 @@ theorem meaningOpposite1 (angle : ℝ)
     (h : CheckedOpposite1.Holds (values [angle])) : ¬ Rule1 angle :=
   fun told => absurd told.2 (not_le.2 h.2.2)
 
-theorem broken1_1_part1 : ∀ angle ∈ Set.Icc (0.2441 : ℝ) 0.2558, ¬ Rule1 angle := by
+theorem broken1_1_part1 : ∀ angle ∈ Set.Icc (0.2441 : ℝ) 0.291, ¬ Rule1 angle := by
   intro angle h1
   exact meaningOpposite1 angle <|
-    CheckedOpposite1.bySearch 2 (box := [side (2441) (2558) 10000])
+    CheckedOpposite1.bySearch 4 (box := [side (2441) (2910) 10000])
       (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) inside_nil)
       (whole_real whole_nil)
       (by decide +kernel)
 
-theorem broken1_1_part2 : ∀ angle ∈ Set.Icc (0.2558 : ℝ) 0.2675, ¬ Rule1 angle := by
+theorem broken1_1_part2 : ∀ angle ∈ Set.Icc (0.291 : ℝ) 0.338, ¬ Rule1 angle := by
   intro angle h1
   exact meaningOpposite1 angle <|
-    CheckedOpposite1.bySearch 2 (box := [side (2558) (2675) 10000])
+    CheckedOpposite1.bySearch 3 (box := [side (291) (338) 1000])
       (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) inside_nil)
       (whole_real whole_nil)
       (by decide +kernel)
 
-theorem broken1_1_part3 : ∀ angle ∈ Set.Icc (0.2675 : ℝ) 0.2792, ¬ Rule1 angle := by
+theorem broken1_1_part3 : ∀ angle ∈ Set.Icc (0.338 : ℝ) 0.433, ¬ Rule1 angle := by
   intro angle h1
   exact meaningOpposite1 angle <|
-    CheckedOpposite1.bySearch 1 (box := [side (2675) (2792) 10000])
+    CheckedOpposite1.bySearch 4 (box := [side (338) (433) 1000])
       (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) inside_nil)
       (whole_real whole_nil)
       (by decide +kernel)
 
-theorem broken1_1_part4 : ∀ angle ∈ Set.Icc (0.2792 : ℝ) 0.291, ¬ Rule1 angle := by
+theorem broken1_1_part4 : ∀ angle ∈ Set.Icc (0.433 : ℝ) 0.622, ¬ Rule1 angle := by
   intro angle h1
   exact meaningOpposite1 angle <|
-    CheckedOpposite1.bySearch 1 (box := [side (2792) (2910) 10000])
+    CheckedOpposite1.bySearch 3 (box := [side (433) (622) 1000])
       (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) inside_nil)
       (whole_real whole_nil)
       (by decide +kernel)
 
-theorem broken1_1_part5 : ∀ angle ∈ Set.Icc (0.291 : ℝ) 0.3145, ¬ Rule1 angle := by
-  intro angle h1
-  exact meaningOpposite1 angle <|
-    CheckedOpposite1.bySearch 2 (box := [side (2910) (3145) 10000])
-      (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) inside_nil)
-      (whole_real whole_nil)
-      (by decide +kernel)
-
-theorem broken1_1_part6 : ∀ angle ∈ Set.Icc (0.3145 : ℝ) 0.338, ¬ Rule1 angle := by
-  intro angle h1
-  exact meaningOpposite1 angle <|
-    CheckedOpposite1.bySearch 2 (box := [side (3145) (3380) 10000])
-      (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) inside_nil)
-      (whole_real whole_nil)
-      (by decide +kernel)
-
-theorem broken1_1_part7 : ∀ angle ∈ Set.Icc (0.338 : ℝ) 0.3617, ¬ Rule1 angle := by
-  intro angle h1
-  exact meaningOpposite1 angle <|
-    CheckedOpposite1.bySearch 2 (box := [side (3380) (3617) 10000])
-      (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) inside_nil)
-      (whole_real whole_nil)
-      (by decide +kernel)
-
-theorem broken1_1_part8 : ∀ angle ∈ Set.Icc (0.3617 : ℝ) 0.3855, ¬ Rule1 angle := by
-  intro angle h1
-  exact meaningOpposite1 angle <|
-    CheckedOpposite1.bySearch 1 (box := [side (3617) (3855) 10000])
-      (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) inside_nil)
-      (whole_real whole_nil)
-      (by decide +kernel)
-
-theorem broken1_1_part9 : ∀ angle ∈ Set.Icc (0.3855 : ℝ) 0.433, ¬ Rule1 angle := by
-  intro angle h1
-  exact meaningOpposite1 angle <|
-    CheckedOpposite1.bySearch 2 (box := [side (3855) (4330) 10000])
-      (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) inside_nil)
-      (whole_real whole_nil)
-      (by decide +kernel)
-
-theorem broken1_1_part10 : ∀ angle ∈ Set.Icc (0.433 : ℝ) 0.527, ¬ Rule1 angle := by
-  intro angle h1
-  exact meaningOpposite1 angle <|
-    CheckedOpposite1.bySearch 2 (box := [side (433) (527) 1000])
-      (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) inside_nil)
-      (whole_real whole_nil)
-      (by decide +kernel)
-
-theorem broken1_1_part11 : ∀ angle ∈ Set.Icc (0.527 : ℝ) 0.622, ¬ Rule1 angle := by
-  intro angle h1
-  exact meaningOpposite1 angle <|
-    CheckedOpposite1.bySearch 2 (box := [side (527) (622) 1000])
-      (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) inside_nil)
-      (whole_real whole_nil)
-      (by decide +kernel)
-
-theorem broken1_1_part12 : ∀ angle ∈ Set.Icc (0.622 : ℝ) 1, ¬ Rule1 angle := by
+theorem broken1_1_part5 : ∀ angle ∈ Set.Icc (0.622 : ℝ) 1, ¬ Rule1 angle := by
   intro angle h1
   exact meaningOpposite1 angle <|
     CheckedOpposite1.bySearch 3 (box := [side (622) (1000) 1000])
@@ -126,28 +70,14 @@ theorem broken1_1_part12 : ∀ angle ∈ Set.Icc (0.622 : ℝ) 1, ¬ Rule1 angle
 
 theorem broken1_1 : ∀ angle ∈ Set.Icc (0.2441 : ℝ) 1, ¬ Rule1 angle := by
   intro angle h0
-  rcases le_total angle 0.2558 with k1 | k1
+  rcases le_total angle 0.291 with k1 | k1
   · exact broken1_1_part1 angle ⟨h0.1, k1⟩
-  rcases le_total angle 0.2675 with k2 | k2
+  rcases le_total angle 0.338 with k2 | k2
   · exact broken1_1_part2 angle ⟨k1, k2⟩
-  rcases le_total angle 0.2792 with k3 | k3
+  rcases le_total angle 0.433 with k3 | k3
   · exact broken1_1_part3 angle ⟨k2, k3⟩
-  rcases le_total angle 0.291 with k4 | k4
+  rcases le_total angle 0.622 with k4 | k4
   · exact broken1_1_part4 angle ⟨k3, k4⟩
-  rcases le_total angle 0.3145 with k5 | k5
-  · exact broken1_1_part5 angle ⟨k4, k5⟩
-  rcases le_total angle 0.338 with k6 | k6
-  · exact broken1_1_part6 angle ⟨k5, k6⟩
-  rcases le_total angle 0.3617 with k7 | k7
-  · exact broken1_1_part7 angle ⟨k6, k7⟩
-  rcases le_total angle 0.3855 with k8 | k8
-  · exact broken1_1_part8 angle ⟨k7, k8⟩
-  rcases le_total angle 0.433 with k9 | k9
-  · exact broken1_1_part9 angle ⟨k8, k9⟩
-  rcases le_total angle 0.527 with k10 | k10
-  · exact broken1_1_part10 angle ⟨k9, k10⟩
-  rcases le_total angle 0.622 with k11 | k11
-  · exact broken1_1_part11 angle ⟨k10, k11⟩
-  exact broken1_1_part12 angle ⟨k11, h0.2⟩
+  exact broken1_1_part5 angle ⟨k4, h0.2⟩
 
 end Aporia.SmallAnglePendulum

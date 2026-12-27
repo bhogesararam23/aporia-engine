@@ -39,7 +39,7 @@ theorem meaningOpposite1 (step : ℝ)
 theorem holds1_1 : ∀ step ∈ Set.Icc (0 : ℝ) 0.039999, Rule1 step := by
   intro step h1
   exact meaning1 step <|
-    Checked1.bySearch 1 (box := [side (0000000) (39999) 1000000])
+    Checked1.bySearch 0 (box := [side (0000000) (39999) 1000000])
       (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) inside_nil)
       (whole_real whole_nil)
       (by decide +kernel)

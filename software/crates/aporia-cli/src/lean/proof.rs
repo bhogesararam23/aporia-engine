@@ -215,8 +215,8 @@ impl Reader<'_> {
 /// How often in a row a part may be halved at the most. Only what is close to a border needs so many.
 const DEEPEST: u32 = 20;
 
-/// A calculation that costs more than this is cut into pieces: about three seconds of Lean's kernel, and a gigabyte or two.
-const PIECE: u64 = 30_000;
+/// A calculation that costs more than this is cut into pieces: two or three seconds of Lean's kernel, and a gigabyte or two.
+const PIECE: u64 = 100_000;
 
 /// A stretch of the only input on which the rule is settled.
 struct Stretch {

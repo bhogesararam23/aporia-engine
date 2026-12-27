@@ -39,7 +39,7 @@ theorem meaningOpposite1 (a : ℝ) (b : ℝ)
 theorem holds1_box : ∀ a ∈ Set.Icc (0.5 : ℝ) 1, ∀ b ∈ Set.Icc (0.5 : ℝ) 1, Rule1 a b := by
   intro a h1 b h2
   exact meaning1 a b <|
-    Checked1.bySearch 3 (box := [side (5) (10) 10, side (5) (10) 10])
+    Checked1.bySearch 0 (box := [side (5) (10) 10, side (5) (10) 10])
       (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h2.1)) (le_trans (h2.2) (by norm_num))) inside_nil))
       (whole_real (whole_real whole_nil))
       (by decide +kernel)

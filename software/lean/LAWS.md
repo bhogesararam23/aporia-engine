@@ -1,7 +1,7 @@
 # The laws in Lean
 
-All 104 laws of the [catalogue](../../documentation/domains.md) are stated in Lean. 79 are proven by the checker of this
-project, 21 by hand, and 4 are stated and not proven. A law with a border is proven on both sides of it, up to a small
+All 104 laws of the [catalogue](../../documentation/domains.md) are stated in Lean. 80 are proven by the checker of this
+project, 21 by hand, and 3 are stated and not proven. A law with a border is proven on both sides of it, up to a small
 distance; with several inputs, on the largest box of each kind. Written by a test (`crates/aporia-cli/tests/lean.rs`).
 
 | law | what it says | what Lean has |
@@ -43,7 +43,7 @@ distance; with several inputs, on the largest box of each kind. Written by a tes
 | [`GershgorinCircles`](Laws/GershgorinCircles.lean) | Gershgorin's circle theorem: a matrix whose diagonal entries exceed the rest of their row is never singular | for every input, by the checker |
 | [`GradientDescentStep`](Laws/GradientDescentStep.lean) | The step limit of gradient descent: on a parabola of curvature L the method converges exactly when the step is below 2/L | holds on 1 range and is broken on 1 range, each a box, by the checker |
 | [`HammingBound`](Laws/HammingBound.lean) | The Hamming bound: r check bits can correct one flipped bit in m bits only when 2ʳ is at least m + r + 1 | holds on 1 range and is broken on 1 range, each a box, by the checker |
-| [`HardyWeinberg`](Laws/HardyWeinberg.lean) | The Hardy–Weinberg law: never more than half of a population carries two different versions of a gene | stated and not proven |
+| [`HardyWeinberg`](Laws/HardyWeinberg.lean) | The Hardy–Weinberg law: never more than half of a population carries two different versions of a gene | for every input, by the checker |
 | [`HarmonicNumbers`](Laws/HarmonicNumbers.lean) | Euler's constant and the harmonic numbers: 1 + 1/2 + … + 1/n - ln n lies between 0.5772 and 1 and never falls below Euler's constant | for every input, by the checker |
 | [`HeatEquationStep`](Laws/HeatEquationStep.lean) | Von Neumann's stability condition for the heat equation: the explicit scheme is stable for the shortest wave exactly when D·Δt/Δx² is at most 1/2 | holds on 1 range and is broken on 1 range, by the checker |
 | [`HendersonHasselbalch`](Laws/HendersonHasselbalch.lean) | The Henderson–Hasselbalch equation: an acetate buffer (pKa 4.76) stays between pH 3.76 and 5.76 while the ratio lies between 1/10 and 10 | holds on 1 range and is broken on 2 ranges, by the checker |
