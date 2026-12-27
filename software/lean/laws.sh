@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Compile each law on its own, with a limit on time and memory, and print how long each took.
-# usage: laws.sh [SECONDS] [NAME...]       after `lake build Aporia`
+# usage: laws.sh [SECONDS] [FILE...]      after `lake build Aporia`
 cd "$(dirname "$0")" || exit 2
 limit=${1:-300}
 shift
@@ -14,5 +14,5 @@ one() {
   return $code
 }
 export -f one
-if [ $# -gt 0 ]; then files=("${@/#/Laws/}") && files=("${files[@]/%/.lean}"); else files=(Laws/*.lean); fi
+if [ $# -gt 0 ]; then files=("$@"); else files=(Laws/*.lean); fi
 printf '%s\n' "${files[@]}" | xargs -P 3 -I{} bash -c "one $limit {}"
