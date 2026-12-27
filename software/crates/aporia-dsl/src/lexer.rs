@@ -231,6 +231,24 @@ impl Lexer<'_> {
             .filter(|c| *c != '_')
             .collect();
         let span = Span::new(start as u32, self.pos as u32);
+        if int
+            && !raw
+                .parse::<i64>()
+                .is_ok_and(|v| v as f64 as i128 == i128::from(v))
+        {
+            // It would be rounded, or stop at the largest 64-bit integer, and nobody would know (#260).
+            self.errors.push(
+                Diagnostic::error(
+                    format!("`{raw}` is a whole number with more digits than binary64 holds"),
+                    span,
+                )
+                .with_help(
+                    "write `1e20` for a real number of that size, or a sum such as `10^39 + 3` for a \
+                     whole one",
+                ),
+            );
+            return true;
+        }
         if let Ok(value) = raw.parse::<f64>() {
             self.tokens.push(Token {
                 kind: TokenKind::Number { value, int },
@@ -598,6 +616,32 @@ mod tests {
                 d.items
             );
         }
+    }
+
+    #[test]
+    fn a_whole_number_is_the_one_that_was_written_or_an_error() {
+        for text in ["9007199254740992", "1_000_000_000_000_000", "0"] {
+            assert!(matches!(
+                &kinds(text)[0],
+                TokenKind::Number { int: true, .. }
+            ));
+        }
+        for text in [
+            "9007199254740993",
+            "100000000000000000000",
+            "9223372036854775807",
+        ] {
+            let src = Source::new("t.ap", text);
+            let mut d = Diagnostics::new();
+            let _ = lex(&src, &mut d);
+            assert_eq!(d.error_count(), 1, "{text}: {:?}", d.items);
+            assert!(d.items[0].message.contains(text));
+        }
+        // With a point or an exponent it is a real number, and those are rounded as always.
+        assert!(matches!(
+            &kinds("6.02214076e23")[0],
+            TokenKind::Number { int: false, .. }
+        ));
     }
 
     #[test]

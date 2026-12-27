@@ -9,6 +9,8 @@ those are read later, possibly by another build.
 
 ### Changed behaviour you can see
 
+- **A long whole number is an error and no other number** (#260). `100000000000000000000` in a model was silently read as
+  9223372036854775807, and `9007199254740993` as its neighbour. The message says how to write it.
 - **Inequalities whose two sides meet are proven** (#236). Bernoulli's, Young's and Samuelson's inequality, the entropy of a
   coin and five other laws needed a small margin before, because both sides are equal somewhere. `aporia prove` now decides
   the sign of a polynomial exactly, by Bernstein polynomials, repeated factors and sums of squares, and says which one it
