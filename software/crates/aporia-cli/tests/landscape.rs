@@ -1,5 +1,5 @@
 //! The comparison with other tools is data, and the pages are made from it. `documentation/data/*.json` is what
-//! was read, where and when; the tables of `landscape.md`, `related-research.md` and `frontier.md` have to be what
+//! was read, where and when; the tables of `landscape.md`, `related-research.md`, `frontier.md` and `mathematics.md` have to be what
 //! that data gives. To write them again after a change to the data:
 //!
 //! ```text
@@ -252,10 +252,17 @@ fn made(name: &str) -> String {
     if name == "datasets" {
         return datasets();
     }
-    let group = ["record", "research", "numerics", "reliability", "testing"]
-        .into_iter()
-        .find(|group| *group == name)
-        .unwrap_or_else(|| panic!("no table is called {name}"));
+    let group = [
+        "record",
+        "research",
+        "numerics",
+        "reliability",
+        "testing",
+        "mathematics",
+    ]
+    .into_iter()
+    .find(|group| *group == name)
+    .unwrap_or_else(|| panic!("no table is called {name}"));
     let asked = ["what it does", "what it does not"];
     let columns = [
         "tool",
@@ -354,7 +361,12 @@ fn with_tables(page: &str) -> (String, BTreeSet<String>) {
 #[test]
 fn the_tables_are_what_the_data_says() {
     let mut names = BTreeSet::new();
-    for page in ["landscape.md", "related-research.md", "frontier.md"] {
+    for page in [
+        "landscape.md",
+        "related-research.md",
+        "frontier.md",
+        "mathematics.md",
+    ] {
         let path = documentation().join(page);
         let written = std::fs::read_to_string(&path).expect(page);
         let (wanted, found) = with_tables(&written);

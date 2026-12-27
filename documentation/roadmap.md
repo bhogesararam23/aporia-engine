@@ -1,42 +1,132 @@
 # Roadmap
 
 What comes next, in the order in which it will be done. What is finished, with its evidence, is on a page of its own:
-[what works today](status.md). This file is kept in the repository so that it changes in the same commit as the code; most
-items have an issue with their design, and the tracking issue (#89) points here.
+[what works today](status.md). Every open item has an issue with its design, and the tracking issue (#89) points here. The
+file changes in the same commit as the code.
 
 ## Where it is going
 
-A person has a project that half works. They start `aporia agent` in it, with a model on their own computer if they like.
-It knows the project's own rules, looks at what is there, and says what it would try. They agree. It works in a copy,
-shows what it is doing, says what it expects before it measures, runs the experiments and compares them. At the end they
-hold a change, the measurements behind it, a sentence about what else the change altered, and what is still open; and
-somebody else can run all of it again without trusting the model, the person or us. A month later, when the code changes,
-what was learned is still there and is checked.
+**Any statement that can be calculated, answered so that nobody has to be believed.** It may be a theorem, a formula from
+physics, a result in a paper or a change to a program. The answer has the same parts each time: where it is true, where it
+is not, what that rests on, and how to check it without us.
 
-The middle of that chain works today: the plan, the agreement, the copy, the runs, the comparison and a record that can be
-checked. The two ends do not yet. What is missing decides the order:
+There are two halves, and both exist. The *instrument* finds and proves where a calculation can be trusted. The *agent*
+investigates a project with a language model and records what it did. The plan brings them together, from the ground up:
 
-1. [An answer that can be checked](#1-an-answer-that-can-be-checked), because a wrong change that looks right is the worst
-   thing this program can hand over, and it has done so.
-2. [At home in a project](#2-at-home-in-a-project), because time and context are now lost on finding things out that the
-   project says.
-3. [A session one can steer](#3-a-session-one-can-steer), because a person who cannot see or take back a step has to wait
-   for the end to disagree.
-4. [Experiments, and not only repairs](#4-experiments-and-not-only-repairs), which is what the
-   [charter](product-charter.md) wants APORIA for.
-5. [Knowledge that outlives the session](#5-knowledge-that-outlives-the-session), because an answer that is forgotten has
-   to be found again, and because this is what an agent *and* an instrument can do together.
-6. [Where people already work](#6-where-people-already-work), last, because it multiplies whatever is there by then.
+| | milestone | what it gives |
+|---|---|---|
+| **Mathematics** | [1. Proofs that reach further](#1-proofs-that-reach-further) | what intervals alone cannot settle |
+| | [2. Lean as the judge](#2-lean-as-the-judge) | a proof nobody has to believe us |
+| | [3. From a guess to a theorem](#3-from-a-guess-to-a-theorem) | new statements, and not only checked ones |
+| **The sciences** | [4. Every field that calculates](#4-every-field-that-calculates) | the same for physics, chemistry, biology, engineering, economics |
+| **The agent** | [5. An answer that can be checked](#5-an-answer-that-can-be-checked) | the same for a change to code |
+| | [6. At home in a project](#6-at-home-in-a-project) | less time lost on finding its way |
+| | [7. A session one can steer](#7-a-session-one-can-steer) | seen, corrected and taken back |
+| | [8. Experiments, and not only repairs](#8-experiments-and-not-only-repairs) | improvements told apart from noise |
+| **In use** | [9. Knowledge that outlives the session](#9-knowledge-that-outlives-the-session) | what was learned is checked again |
+| | [10. Where people already work](#10-where-people-already-work) | editors, other agents, a release |
 
-The sandbox, the platforms and the science go on [beside this](#beside-the-milestones) and do not wait for it.
+**Why mathematics first.** All other fields are written in it. One better way to prove an inequality reaches every field at
+once: the 47 fields of the [catalogue](domains.md) came from one prover. And it is where an answer can be finished, because a
+proof can be checked by somebody who trusts nobody. What was read for this is in [mathematics and proofs](mathematics.md).
 
-**How it is decided.** What can be measured first is measured first, on the [field trial](field-trial.md) or on public
-defects, and is not built when the number does not move ([why](decisions.md)). Several items below were found in no
-product as they are described; [the frontier](frontier.md) says which, what comes nearest, and what was tried. A milestone is
-finished when its last line is true, through the real binary, and not when its boxes are ticked. There are no dates: this
-has one maintainer.
+**How it is decided.** What can be measured first is measured first, and is not built when the number does not move
+([why](decisions.md)). Several items were found in no product as they are described; [the frontier](frontier.md) says
+which, what comes nearest, and what was tried. A milestone is finished when its last line is true, through the real binary,
+and not when its boxes are ticked. The order is by what stands on what; a small item of a later milestone may come sooner,
+and milestone 5 goes on beside the first four because people use the agent now. There are no dates: this has one maintainer.
 
-## 1. An answer that can be checked
+## The ground that is there
+
+- [x] **A rule is decided for every input**, by interval arithmetic, the mean value theorem, and branch and bound, for the real
+      numbers and for what IEEE 754 binary64 calculates. The answer is a region ([how](instrument.md#proofs-instead-of-samples)).
+- [x] **[92 laws with their proper names](domains.md) in 47 fields**, 15 of the fields in mathematics, each with an answer worked
+      out by hand that a test compares.
+- [x] **The units of the SI**, all seven base units and 22 named ones, and the constants that are exact by definition, from the
+      ninth SI Brochure.
+- [x] **The agent can prove**, with the tool `prove_model`, in the sandbox.
+- [x] **How a miswritten law is noticed** was [measured](../software/research/mathematics/README.md): if its border is known,
+      8% of the slips pass; if it holds everywhere, 35%.
+
+## 1. Proofs that reach further
+
+*Seven of the 92 laws are proven with a margin, and for 14 the machine's half stays partly undecided.*
+
+- [ ] **Inequalities whose two sides meet** (#236), such as Bernoulli's at x = 0: Bernstein polynomials first, then sums of
+      squares by Putinar's Positivstellensatz. A solver proposes, exact arithmetic checks.
+- [ ] **What the machine calculates** (#237): affine arithmetic, so that rounding errors that cancel do cancel, and the largest
+      error of a calculation as a proven number.
+- [ ] **A solution exists, and is the only one** (#238): the interval Newton operator, Brouwer's fixed-point theorem, and the
+      Newton–Kantorovich theorem for equations that are only solved numerically.
+- [ ] **The equation and not the method** (#239): the solution of a differential equation enclosed, by the Picard–Lindelöf
+      theorem, Taylor's theorem with Lagrange's remainder, and Lohner's method against the wrapping effect.
+- [ ] **All whole numbers** (#240): numbers of any size, modular exponentiation, and mathematical induction over a loop.
+
+**Finished when** Bernoulli's inequality is proven without a margin, the solution of Kepler's equation is proven to be unique,
+1 + 2 + … + n = n(n + 1)/2 is proven for every n, and Simpson's rule is decided for binary64.
+
+## 2. Lean as the judge
+
+*A proof only its own program can read is a claim.*
+
+- [ ] **A proof somebody else can check** (#241): the tree of regions with a reason for each leaf, in a file, and a second small
+      program that shares no code with the first and reads it.
+- [ ] **A model as a statement in Lean** (#242), with Mathlib's real numbers, and with the conditions that Lean's total functions
+      hide (`x / 0 = 0`, `log 0 = 0`).
+- [ ] **Lean checks the certificate** (#243), in the kernel, with the three standard axioms and no other.
+- [ ] **A Lean tool for the agent** (#244) that says what a proof rests on: `sorry`, new axioms, `native_decide`, and whether the
+      statement is still the one a person approved.
+- [ ] **A statement is checked before it is proven** (#245): units, a counterexample, whether it is about anything, and the
+      border where it stops being true.
+- [ ] **Is it known already?** (#246) Mathlib is searched before anything is proven, on this computer.
+
+**Finished when** the whole catalogue is a Lean project that builds in CI, each theorem with its axioms listed, and somebody who
+has never run APORIA can check it.
+
+Lean is not installed where this was planned, and nothing of this milestone but #241 can be tried without it. The first
+step is therefore CI with a pinned Lean and Mathlib, and what is written here about the way there may turn out wrong.
+
+## 3. From a guess to a theorem
+
+*"Counterexample: x = 0.51" ends a conversation. "True up to 1/2" is a theorem.*
+
+- [ ] **A false statement comes back with the region where it is true** (#247), as a hypothesis in a form that a person would
+      write, and proven.
+- [ ] **Finite problems decided completely** (#248): graphs, codes, schedules, Ramsey numbers. A solver for Boolean
+      satisfiability finds the example or writes a refutation in the LRAT format, which is checked.
+- [ ] **A number is recognised** (#249): 1.6449340668… is π²/6. Integer relations by the PSLQ algorithm, with a measure of how
+      surprising the relation is, and twice the digits as the test.
+- [ ] **A closed form is checked** (#250), whoever found it: by differentiating, and by enclosures of both sides. The answer is
+      the interval on which it is right.
+- [ ] **Open problems as the measure** (#251): drawn at random, with the prediction written down first, and every attempt
+      published.
+
+**Finished when** one investigation starts from a guess, refutes it, returns with the right hypothesis, and ends with a theorem
+that Lean's kernel accepts; and when a run on fifty open problems is in the repository, whatever came out of it.
+
+## 4. Every field that calculates
+
+*22 of the 47 fields have one law. That shows that it can be written down, and not that the language is enough.*
+
+- [ ] **Vectors, matrices and complex numbers** (#252), for linear algebra, quantum mechanics, control and statistics.
+- [ ] **Probability distributions as inputs** (#253), with proven bounds of a probability, for statistics, epidemiology and
+      reliability.
+- [ ] **The Buckingham Pi theorem** (#254): the dimensionless groups from the units, so that a border is a Reynolds number and not
+      four numbers.
+- [ ] **Conservation laws and symmetries** (#255) as rules of one line, after Noether's theorem: energy, momentum, mass, charge.
+- [ ] **Reference values from the institutes that keep them** (#256): the CODATA constants with their uncertainties, and
+      NIST's datasets with certified results.
+- [ ] **At least three laws in every field, and the fields that are missing** (#257), mathematics first: complex and functional
+      analysis, topology, group theory, partial differential equations, stochastic processes; then statistical mechanics,
+      plasma and particle physics, astrophysics, materials science, pharmacology, neuroscience, oceanography, hydrology,
+      robotics, aerospace, electrical power and more. What cannot be written down is listed, and decides what the language
+      learns next.
+- [ ] **One real program for each group of fields** (#258), tried against a law through the [adapter](adapter-protocol.md).
+
+**Finished when** there are 200 laws, no field has fewer than three, and six programs that people use were tried and the result
+is on the page, whatever it is.
+
+## 5. An answer that can be checked
 
 *Two of the six repairs in the field trial changed results that had been right, and the report called both a success.*
 
@@ -67,7 +157,7 @@ has one maintainer.
 **Finished when** the two wrong repairs of the field trial are run again and a reader of the report, who has not seen the
 code, can tell that they changed results they should not have.
 
-## 2. At home in a project
+## 6. At home in a project
 
 *A model with a small context spends most of it on finding its way.*
 
@@ -80,10 +170,10 @@ code, can tell that they changed results they should not have.
       ask for something and never grant it.
 - [ ] **Start with the model that is running** (#187): `aporia agent .` finds the local server and lets the person choose.
 
-**Finished when** somebody with a local model starts with a directory and one sentence, and the rate of milestone 1 has
+**Finished when** somebody with a local model starts with a directory and one sentence, and the rate of milestone 5 has
 gone up or the turns to the first plan have gone down.
 
-## 3. A session one can steer
+## 7. A session one can steer
 
 *With a local model a turn takes minutes. The screen says `turn 3`.*
 
@@ -106,7 +196,7 @@ gone up or the turns to the first plan have gone down.
 **Finished when** a session of a hundred turns can be watched, corrected twice, taken back once and brought home, and its
 record still passes its check.
 
-## 4. Experiments, and not only repairs
+## 8. Experiments, and not only repairs
 
 *An improvement that is smaller than the noise is not one.*
 
@@ -136,7 +226,8 @@ record still passes its check.
 - [ ] **A second reader** (#193): a new conversation, or another model, reads the finished change and says what it doubts.
       Beside it, unmarked, it gets copies with a small planted mistake (#207), so that the report can say how many of
       those it found.
-- [ ] **The instrument against the published method nearest to it** (#177), AK-MCS, on the same corpus.
+- [ ] **The instrument against the published method nearest to it** (#177), AK-MCS (active learning with Kriging and Monte Carlo
+      simulation), on the same corpus.
 
 Attempts, second reader and AK-MCS cost time per run. They are built only if they beat one attempt that is
 given the same time.
@@ -144,7 +235,7 @@ given the same time.
 **Finished when** a study with a sweep, a repeated measurement and a rejected idea is done from one objective, and its
 tables can be put into a paper as they are.
 
-## 5. Knowledge that outlives the session
+## 9. Knowledge that outlives the session
 
 *The instrument finds where a computation stops being right, and the next commit does not know.*
 
@@ -166,7 +257,7 @@ tables can be put into a paper as they are.
 **Finished when** a commit that shrinks the valid range of a real numerical function is stopped in CI and told where, and
 somebody with nothing but the record of that session runs its report again on another machine.
 
-## 6. Where people already work
+## 10. Where people already work
 
 - [ ] **Progress and result for programs** (#195): one event per line, with a versioned schema. The rest of this list stands
       on it.
@@ -211,15 +302,19 @@ Open, in order of value:
 - A full build on musl or FreeBSD. The HTTPS provider needs the target's OpenSSL; a vendored one or another TLS library is
   a packaging decision for the owner.
 
-### The science
+### The instrument's own questions
 
-- Take the fusion apart (calibration, the discount for correlated evidence), which E2 did not (E3, E4).
-- What `TRUSTED` means is unresolved after E1.3b, E1.4 and E1.5. The next pre-registration should ask the question about the
-  mechanism that E1.5 could not compute.
-- No ladder has used an external program yet: the adapter is tested and not measured.
-- Regions narrower than a leaf at depth 12 cannot be reached (3 of 9 geometry entries). Decide between a finer policy and
-  reporting per region before the corpus grows.
-- After a boundary in an expression is found, offer a more accurate form of it, with the gain measured.
+What was measured, with the proper name of each experiment, is in [the instrument's page](instrument.md#the-research-question).
+
+- **Which part of combining the witnesses does the work?** Calibration by isotonic regression and the discount for correlated
+  evidence were never taken away one at a time.
+- **What `trusted` means.** Three experiments left it open: labelled regions held failures that no witness had seen. The next one
+  is registered before it runs, and asks whether an evaluation fell inside the region that was missed. Where a proof is
+  possible, the question is gone.
+- **A program that is not ours.** The adapter is tested and was never measured (#258).
+- **Regions narrower than a leaf at depth 12** cannot be reached by sampling, in 3 of 9 entries about geometry. The prover
+  reaches them where it can follow the model.
+- **A more accurate form of an expression**, offered after its border was found, with the gain proven.
 
 ### For the owner
 
@@ -236,6 +331,9 @@ forbid force-pushes and deletion.
 
 ## Left out on purpose
 
+- **A prover of our own for general mathematics.** Lean, Isabelle and Rocq have decades of work in them. What is built here
+  finds regions and writes certificates.
+- **"Proven" for anything a model says is proven.** The word is used for what a program checked, with the name of the program.
 - **What was shown to work and did not here, or not yet.** Repairing just the suspicious lines, a rule for giving up and
   starting again, timing old and new at the same moment, a list of general properties, units for every number. The reasons
   are [on the frontier](frontier.md#proven-and-hardly-used).

@@ -19,6 +19,7 @@ so. New here? Read [getting started](getting-started.md); it has pictures.
 |---|---|
 | [The agent workbench](agent-workbench.md) | the session, the tools, permissions, the sandbox, the record |
 | [The instrument](instrument.md) | `run`, `prove`, `replay`, `report`, `compare` and `bench`, the model language, the research question and its measured answer |
+| [Mathematics and proofs](mathematics.md) | why mathematics comes first, what can be proven here today, what Lean gives and leaves open, and 53 papers |
 | [Fields and laws](domains.md) | 92 laws with a proper name in 47 fields, mathematics first, each proven for every input of its range |
 | [The adapter protocol](adapter-protocol.md) | what a program of yours has to answer, one line of JSON each way, and what every failure means |
 | [Architecture](architecture.md) | how the agent, the instrument and the crates fit together, with diagrams |
@@ -47,7 +48,7 @@ so. New here? Read [getting started](getting-started.md); it has pictures.
 | [CONTRIBUTING](../CONTRIBUTING.md) | the short version: set up, check, open a pull request |
 | [Developer guide](developer-guide.md) | layout, crate edges, checks, how to add things, how these pages and pictures are made |
 | [What works today](status.md) | what is finished, with its evidence, and what the sandbox enforces on each system |
-| [Roadmap](roadmap.md) | what comes next, in order, and what is left out on purpose |
+| [Roadmap](roadmap.md) | what comes next, in order: mathematics and Lean, the sciences, the agent, everyday use; and what is left out on purpose |
 | [CHANGELOG](../CHANGELOG.md) | what changed for a user, and the version of every file format |
 | [SECURITY](../SECURITY.md) | what to report privately, and how |
 
