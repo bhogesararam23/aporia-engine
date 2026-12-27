@@ -48,7 +48,9 @@ jobs:
         run: lake exe cache get
       - name: the versions that were used
         run: lake env lean --version
-      - run: lake build
+      - run: lake build Aporia
+      - name: each law on its own
+        run: bash laws.sh 90
       - name: compile the text that was given
         if: github.event_name == 'workflow_dispatch' && inputs.text != ''
         env:
