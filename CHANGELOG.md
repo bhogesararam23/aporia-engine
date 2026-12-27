@@ -25,7 +25,12 @@ those are read later, possibly by another build.
 - **Formulas with cases** (#269): `if income <= 50000 then 0.2 * income else ...`. Only the side that is taken has to have a value, so
   `if x > 0 then ln(x) else 0` is fine everywhere, for the interpreters, the prover, the second checker and Lean. The prover
   cuts its boxes where a condition changes.
-- **`0 <= y <= 1`** is two rules (#271); it was refused before. `**` is another way to write `^`.
+- **What people write first** (#271). `0 <= y <= 1` is two rules. `θ` is the name `theta` and `Δt` is `Delta_t`; `≤ ≥ ≠ · × − ² ³ ∞` are read
+  as what they are, and `**` as `^`. A letter of another script is refused, because some look like Latin ones. A model may
+  have rules about its inputs and no `let`.
+- **One message for one mistake, at its place** (#272). Of forty small models written the way a newcomer would, each works now
+  or is refused with one message that says what to write: "did you mean `speed`?", "that two numbers are the same is `==`".
+  Warnings pointed at line 1 whatever they were about.
 - **Lean confirms it** (#242, #243). `aporia prove model.ap --reading real --lean Model.lean` writes the rules as statements in
   Lean with Mathlib, and theorems for the ranges on which they hold or are broken. Lean's kernel decides these with
   [a checker](software/lean/README.md) that is written and proven in Lean. All 104 laws are stated, and 101 are proven, on Lean's own

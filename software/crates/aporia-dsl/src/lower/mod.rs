@@ -49,9 +49,21 @@ pub struct Compiled {
     pub written_out: Option<AstModel>,
     /// What the two sides of each rule are counted in.
     pub rule_units: Vec<Unit>,
+    /// Where in the text each instruction comes from.
+    pub places: Vec<Span>,
 }
 
 impl Compiled {
+    fn refused(diagnostics: Diagnostics) -> Self {
+        Self {
+            model: Model::new(""),
+            diagnostics,
+            written_out: None,
+            rule_units: Vec::new(),
+            places: Vec::new(),
+        }
+    }
+
     /// The model, unless something was recorded at error severity.
     #[must_use]
     pub fn into_model(self) -> Option<Model> {
@@ -69,17 +81,26 @@ impl Compiled {
 /// at `diagnostics` first, then run [`aporia_ir::verify`] on the model even when nothing failed —
 /// the verifier is the boundary every backend relies on.
 #[must_use]
-pub fn lower(ast: &AstModel) -> Compiled {
+pub fn lower(ast: AstModel) -> Compiled {
     lower_with(ast, false)
 }
 
-fn lower_with(ast: &AstModel, mixed_scales_allowed: bool) -> Compiled {
+/// Takes the tree, because the one with the units written out is made from it. A copy would be made level
+/// by level, and a chain of ten thousand terms is that deep.
+fn lower_with(mut ast: AstModel, mixed_scales_allowed: bool) -> Compiled {
+    let mut diag = Diagnostics::new();
+    crate::expand::expand(&mut ast, &mut diag);
+    if diag.has_errors() {
+        return Compiled::refused(diag);
+    }
     let mut b = Binder {
         m: Model::new(ast.name.clone()),
         scope: HashMap::new(),
-        diag: Diagnostics::new(),
+        diag,
         block: 0 as BlockId,
         let_count: 0,
+        here: ast.name_span,
+        places: Vec::new(),
         in_loop: false,
         states_will_change: false,
         refused: HashSet::new(),
@@ -88,8 +109,8 @@ fn lower_with(ast: &AstModel, mixed_scales_allowed: bool) -> Compiled {
         mixed_scales_allowed,
     };
     b.m.doc = ast.doc.clone().unwrap_or_default();
-    b.declarations(ast);
-    b.body(ast);
+    b.declarations(&ast);
+    b.body(&ast);
     let written_out = b.written.out(ast);
     let model = b.m;
     let diag = b.diag;
@@ -98,6 +119,7 @@ fn lower_with(ast: &AstModel, mixed_scales_allowed: bool) -> Compiled {
         diagnostics: diag,
         written_out: Some(written_out),
         rule_units: b.rule_units,
+        places: b.places,
     }
 }
 
@@ -115,6 +137,9 @@ struct Binder {
     diag: Diagnostics,
     block: BlockId,
     let_count: usize,
+    /// The place in the text that is being lowered, and the one of each instruction.
+    here: Span,
+    places: Vec<Span>,
     in_loop: bool,
     /// A loop or a flow follows, so a state does not have its last value yet.
     states_will_change: bool,
@@ -142,50 +167,30 @@ fn compile_with(path: &str, text: &str, mixed_scales_allowed: bool) -> Compiled 
     let src = crate::span::Source::new(path, text);
     let mut diag = Diagnostics::new();
     let Some(tokens) = crate::lexer::lex(&src, &mut diag) else {
-        return Compiled {
-            model: Model::new(""),
-            diagnostics: diag,
-            written_out: None,
-            rule_units: Vec::new(),
-        };
+        return Compiled::refused(diag);
     };
-    let Some(mut ast) = crate::parser::parse(&tokens, &mut diag) else {
-        return Compiled {
-            model: Model::new(""),
-            diagnostics: diag,
-            written_out: None,
-            rule_units: Vec::new(),
-        };
+    let Some(ast) = crate::parser::parse(&tokens, &mut diag) else {
+        return Compiled::refused(diag);
     };
-    crate::expand::expand(&mut ast, &mut diag);
-    if diag.has_errors() {
-        return Compiled {
-            model: Model::new(""),
-            diagnostics: diag,
-            written_out: None,
-            rule_units: Vec::new(),
+    let name = ast.name_span;
+    let mut out = lower_with(ast, mixed_scales_allowed);
+    diag.items.append(&mut out.diagnostics.items);
+    // What the verifier finds in a model that was refused already is a consequence.
+    if !diag.has_errors() {
+        let report = verify(&out.model);
+        let place = |at: Option<aporia_ir::Id>| {
+            let known = at.and_then(|i| out.places.get(i as usize).copied());
+            known.unwrap_or(name)
         };
+        for e in report.errors {
+            diag.push(Diagnostic::error(e.message, place(e.at)));
+        }
+        for w in report.warnings {
+            diag.push(Diagnostic::warning(w.message, place(w.at)));
+        }
     }
-    let Compiled {
-        model,
-        diagnostics,
-        written_out,
-        rule_units,
-    } = lower_with(&ast, mixed_scales_allowed);
-    diag.items.extend(diagnostics.items);
-    let report = verify(&model);
-    for e in report.errors {
-        diag.push(Diagnostic::error(e.message, Span::new(0, 0)));
-    }
-    for w in report.warnings {
-        diag.push(Diagnostic::warning(w.message, Span::new(0, 0)));
-    }
-    Compiled {
-        model,
-        diagnostics: diag,
-        written_out,
-        rule_units,
-    }
+    out.diagnostics = diag;
+    out
 }
 
 #[cfg(test)]

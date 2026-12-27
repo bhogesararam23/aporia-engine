@@ -23,7 +23,7 @@ fn a_sum_of_kilometres_and_metres_gets_no_verdict() {
     assert_eq!(status, Some(3), "{text}");
     assert!(!text.contains("PROVEN"), "{text}");
     assert!(
-        text.contains("convert one of them, for example `(... to m)`"),
+        text.contains("convert what is not in it, `(... to m)`"),
         "{text}"
     );
 

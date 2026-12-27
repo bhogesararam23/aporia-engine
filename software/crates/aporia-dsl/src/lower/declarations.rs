@@ -2,7 +2,7 @@
 
 use super::{Binder, Bound};
 use crate::ast::{DomainSyntax, InputDecl, LetDecl, OutputDecl, StateDecl};
-use crate::span::Span;
+use crate::span::{Diagnostic, Span};
 use aporia_ir::{
     Dimension, Domain, InstrKind, Lit, NumType, Operand, Output, OutputId, Param, ParamId, Slot,
     SlotId, Ty,
@@ -32,6 +32,19 @@ impl Binder {
                 ) else {
                     return;
                 };
+                if l.to_bits() == h.to_bits() {
+                    self.diag.push(
+                        Diagnostic::error(
+                            format!("the domain of `{}` is one number, {l}", d.name),
+                            d.span,
+                        )
+                        .with_help(format!(
+                            "a number that does not vary is `const {} = {l}`",
+                            d.name
+                        )),
+                    );
+                    return;
+                }
                 if l >= h {
                     self.error(
                         format!("the domain of `{}` is empty: {l} to {h}", d.name),

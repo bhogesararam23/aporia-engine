@@ -130,7 +130,11 @@ impl Binder {
                     );
                     return Err(());
                 }
-                self.error(format!("`{name}` is not a unit APORIA knows"), *span);
+                let mut found =
+                    Diagnostic::error(format!("`{name}` is not a unit APORIA knows"), *span);
+                found.help = super::nearest(name, crate::units::names())
+                    .map(|near| format!("did you mean `{near}`?"));
+                self.diag.push(found);
                 Err(())
             }
             Expr::Binary { .. } => {
@@ -208,20 +212,23 @@ impl Binder {
             return;
         }
         if !a.same_scale_as(&b) {
+            let factor = a.scale.max(b.scale) / a.scale.min(b.scale);
             let message = format!(
-                "{where_} mixes {} and {}, a factor of {}",
+                "{where_} mixes {} and {}, a factor of {factor}",
                 a.describe(),
                 b.describe(),
-                a.scale / b.scale
             );
+            // Where one of the two was declared, it is the first. Otherwise the plainer one is offered.
+            let plainer = where_.starts_with("the two") && b.scale.ln().abs() < a.scale.ln().abs();
+            let to = if plainer { b } else { a };
             let found = if self.mixed_scales_allowed {
                 Diagnostic::warning(message, span)
             } else {
                 Diagnostic::error(message, span)
             };
             self.diag.push(found.with_help(format!(
-                "convert one of them, for example `(... to {})`",
-                b.describe()
+                "convert what is not in it, `(... to {})`",
+                to.describe()
             )));
         }
     }

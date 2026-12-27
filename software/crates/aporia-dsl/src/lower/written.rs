@@ -23,8 +23,7 @@ pub(super) struct Written {
 }
 
 impl Written {
-    pub fn out(&self, ast: &AstModel) -> AstModel {
-        let mut ast = ast.clone();
+    pub fn out(&self, mut ast: AstModel) -> AstModel {
         for member in &mut ast.members {
             self.member(member);
         }

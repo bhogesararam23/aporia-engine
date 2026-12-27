@@ -1146,7 +1146,7 @@
       "topic": "several attempts",
       "read": "abstract",
       "found": "48 programs by agents fail together on the same hard places. Votes of three still cut the mean number of failures from 387 to 131.",
-      "means_for_us": "Agreement of attempts is a hint and no proof (#224)."
+      "means_for_us": "Agreement of attempts is a hint and no proof (#192)."
     },
     {
       "arxiv": "2607.02808",
@@ -1170,7 +1170,7 @@
       "topic": "asking",
       "read": "abstract",
       "found": "TiCoder: a test with a concrete input is shown, the person says yes or no, and the candidates that disagree go.",
-      "means_for_us": "The question of #203 and #224, for new functions."
+      "means_for_us": "The question of #203 and #192, for new functions."
     },
     {
       "arxiv": "2404.10100",

@@ -24,6 +24,27 @@ pub fn lex(src: &Source, out: &mut Diagnostics) -> Option<Vec<Token>> {
     if failed { None } else { Some(lexer.tokens) }
 }
 
+/// The word for a Greek letter, with a capital for a capital one.
+fn greek_letter(ch: char) -> Option<String> {
+    const WORDS: [&str; 25] = [
+        "alpha", "beta", "gamma", "delta", "epsilon", "zeta", "eta", "theta", "iota", "kappa",
+        "lambda", "mu", "nu", "xi", "omicron", "pi", "rho", "sigma", "sigma", "tau", "upsilon",
+        "phi", "chi", "psi", "omega",
+    ];
+    let code = u32::from(ch);
+    let word = |first: u32| WORDS.get((code - first) as usize).map(|w| (*w).to_string());
+    match code {
+        0x3b1..=0x3c9 => word(0x3b1),
+        0x391..=0x3a9 if code != 0x3a2 => word(0x391).map(|w| w[..1].to_uppercase() + &w[1..]),
+        // The micro sign, and the other shapes of theta, phi and epsilon.
+        0xb5 => Some("mu".to_string()),
+        0x3d1 => Some("theta".to_string()),
+        0x3d5 => Some("phi".to_string()),
+        0x3f5 => Some("epsilon".to_string()),
+        _ => None,
+    }
+}
+
 struct Lexer<'a> {
     text: &'a str,
     pos: usize,
@@ -49,11 +70,13 @@ impl Lexer<'_> {
     fn run(&mut self) {
         let mut at_line_start = true;
         while self.pos < self.text.len() {
+            let end = self.pos as u32;
             if self.skip_trivia() {
                 if !at_line_start {
+                    // The end of this line, and not the beginning of the next one.
                     self.tokens.push(Token {
                         kind: TokenKind::Newline,
-                        span: Span::new(self.pos as u32, self.pos as u32),
+                        span: Span::new(end, end),
                     });
                 }
                 at_line_start = true;
@@ -138,56 +161,98 @@ impl Lexer<'_> {
             b'.' if self.peek(1).is_some_and(|d| d.is_ascii_digit()) => self.number(start),
             b'a'..=b'z' | b'A'..=b'Z' | b'_' => self.word(start),
             other if !other.is_ascii() => {
-                self.non_ascii_word(start);
+                if self.sign(start) {
+                    return true;
+                }
+                if self.char_at(start).and_then(greek_letter).is_some() {
+                    return self.word(start);
+                }
+                self.foreign_letter();
                 true
             }
             other => self.punct(start, other),
         }
     }
 
-    /// A word that begins with a non-ASCII letter: a Greek symbol, a typographic operator, or an
-    /// accented name. Naming the character is far more useful than reporting an invalid byte.
-    fn non_ascii_word(&mut self, start: usize) {
-        let ch = self.char_at(start).unwrap_or('\u{fffd}');
-        self.errors.push(
-            Diagnostic::error(
-                format!("`{ch}` is not a legal character in an identifier"),
-                Span::new(start as u32, (start + ch.len_utf8()) as u32),
-            )
-            .with_help("write the quantity in ASCII, for example `alpha` for the Greek letter"),
-        );
-        self.pos = start + ch.len_utf8();
-        // Swallow whatever ASCII follows so the rest of the line still lexes sensibly.
-        while self
-            .peek(0)
-            .is_some_and(|c| c.is_ascii_alphanumeric() || c == b'_')
-        {
-            self.pos += 1;
-        }
+    /// Signs of mathematics that have a spelling on every keyboard.
+    fn sign(&mut self, start: usize) -> bool {
+        let Some(ch) = self.char_at(start) else {
+            return false;
+        };
+        let end = start + ch.len_utf8();
+        let span = Span::new(start as u32, end as u32);
+        let power = |value: f64| {
+            vec![
+                TokenKind::Punct(Punct::Caret),
+                TokenKind::Number { value, int: true },
+            ]
+        };
+        let kinds = match ch {
+            '\u{2264}' => vec![TokenKind::Punct(Punct::Le)],
+            '\u{2265}' => vec![TokenKind::Punct(Punct::Ge)],
+            '\u{2260}' => vec![TokenKind::Punct(Punct::Ne)],
+            '\u{2248}' => vec![TokenKind::Punct(Punct::Approx)],
+            '\u{b7}' | '\u{d7}' | '\u{22c5}' => vec![TokenKind::Punct(Punct::Star)],
+            '\u{f7}' => vec![TokenKind::Punct(Punct::Slash)],
+            '\u{2212}' => vec![TokenKind::Punct(Punct::Minus)],
+            '\u{221e}' => vec![TokenKind::Ident("inf".to_string())],
+            '\u{b2}' => power(2.0),
+            '\u{b3}' => power(3.0),
+            _ => return false,
+        };
+        self.pos = end;
+        let tokens = kinds.into_iter().map(|kind| Token { kind, span });
+        self.tokens.extend(tokens);
+        true
     }
 
+    /// A letter that is neither ASCII nor Greek. Many of them look like one that is, and two names that look
+    /// the same and are not are the last thing a model needs.
+    fn foreign_letter(&mut self) {
+        let at = self.pos;
+        let ch = self.char_at(at).unwrap_or('\u{fffd}');
+        let help = match ch {
+            '\u{221a}' => "the square root is `sqrt(x)`",
+            '\u{b0}' => "an angle in degrees has the unit `deg`; temperatures are in `K`",
+            '\u{2211}' => "a sum is written `sum(k in 1..10 : 1 / k^2)`",
+            _ => "a name is made of the letters a to z, Greek letters, digits and `_`",
+        };
+        self.errors.push(
+            Diagnostic::error(
+                format!("`{ch}` cannot stand in a model"),
+                Span::new(at as u32, (at + ch.len_utf8()) as u32),
+            )
+            .with_help(help),
+        );
+        self.pos = at + ch.len_utf8();
+    }
+
+    /// A name. A Greek letter is the word for it: `θ` is `theta`, and `Δt` is `Delta_t`, so that a report can
+    /// be typed and searched on any keyboard, and there is one name and not two that look alike.
     fn word(&mut self, start: usize) -> bool {
-        while self
-            .peek(0)
-            .is_some_and(|c| c.is_ascii_alphanumeric() || c == b'_')
-        {
-            self.pos += 1;
-        }
-        if self.peek(0).is_some_and(|c| !c.is_ascii()) {
-            // Almost always a Greek letter or a typographic operator. Name the character: "invalid
-            // byte 0xCE" tells a scientist nothing.
-            let ch = self.char_at(self.pos).unwrap_or('\u{fffd}');
-            self.errors.push(
-                Diagnostic::error(
-                    format!("`{ch}` is not a legal character in an identifier"),
-                    Span::new(self.pos as u32, (self.pos + ch.len_utf8()) as u32),
-                )
-                .with_help("write the quantity in ASCII, for example `alpha` for the Greek letter"),
-            );
+        let mut text = String::new();
+        let mut greek = false;
+        while let Some(ch) = self.char_at(self.pos) {
+            if ch.is_ascii_alphanumeric() || ch == '_' {
+                if greek && ch != '_' {
+                    text.push('_');
+                }
+                greek = false;
+                text.push(ch);
+            } else if let Some(name) = greek_letter(ch) {
+                if !text.is_empty() && !text.ends_with('_') {
+                    text.push('_');
+                }
+                text.push_str(&name);
+                greek = true;
+            } else if ch.is_alphabetic() {
+                self.foreign_letter();
+                return true;
+            } else {
+                break;
+            }
             self.pos += ch.len_utf8();
-            return true;
         }
-        let text = self.text[start..self.pos].to_string();
         let span = Span::new(start as u32, self.pos as u32);
         if text.contains("__") || text.trim_start_matches('_').ends_with('_') {
             self.errors.push(
@@ -387,16 +452,23 @@ impl Lexer<'_> {
             (b'!', _) => {
                 self.error(
                     Span::new(start as u32, (start + 1) as u32),
-                    "`!` only appears as part of `!=`; negation is `not`",
+                    "`!` only appears as part of `!=`; negation is `not`, and n! is `product(k in 1..n : k)`",
                 );
                 return false;
             }
             _ => {
                 let ch = self.char_at(start).unwrap_or('\u{fffd}');
-                self.error(
-                    Span::new(start as u32, (start + ch.len_utf8()) as u32),
-                    format!("unexpected character `{ch}`"),
-                );
+                let span = Span::new(start as u32, (start + ch.len_utf8()) as u32);
+                let mut found = Diagnostic::error(format!("unexpected character `{ch}`"), span);
+                found.help = match ch {
+                    '?' => Some("a formula with cases is written `if a < b then x else y`"),
+                    '|' => Some("the absolute value is `abs(x)`"),
+                    '&' => Some("two conditions are joined with `and`"),
+                    '.' => Some("a decimal number has a digit behind the point"),
+                    _ => None,
+                }
+                .map(str::to_string);
+                self.errors.push(found);
                 return false;
             }
         };
@@ -547,9 +619,20 @@ mod tests {
     }
 
     #[test]
-    fn greek_letters_get_a_specific_message() {
-        let msg = first_error("let \u{03b1} = 1\n");
-        assert!(msg.contains("not a legal character"), "{msg}");
+    fn a_greek_letter_is_the_word_for_it() {
+        for (text, word) in [
+            ("α", "alpha"),
+            ("Ω", "Omega"),
+            ("ς", "sigma"),
+            ("µ", "mu"),
+            ("Δt", "Delta_t"),
+            ("θ_0", "theta_0"),
+            ("θ0", "theta_0"),
+            ("x_μν", "x_mu_nu"),
+            ("ϕ", "phi"),
+        ] {
+            assert_eq!(kinds(text)[0], TokenKind::Ident(word.to_string()), "{text}");
+        }
     }
 
     #[test]

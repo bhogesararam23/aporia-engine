@@ -6,7 +6,7 @@ use crate::ast::{AstModel, Member};
 use crate::builtins;
 use crate::span::{Diagnostic, Span};
 use crate::units::Unit;
-use aporia_ir::{Instr, InstrKind, Lit, NumType, Operand, Ty, Unop};
+use aporia_ir::{ConstraintKind, Instr, InstrKind, Lit, NumType, Operand, Ty, Unop};
 
 impl Binder {
     pub(super) fn error(&mut self, message: impl Into<String>, span: Span) {
@@ -33,6 +33,7 @@ impl Binder {
     pub(super) fn emit(&mut self, ty: Ty, kind: InstrKind) -> Operand {
         let id = self.m.instrs.len() as u32;
         self.m.instrs.push(Instr { ty, kind });
+        self.places.push(self.here);
         self.m.blocks[self.block as usize].instrs.push(id);
         Operand::Node(id)
     }
@@ -136,10 +137,23 @@ impl Binder {
                 self.note_refused(&d.name);
             }
         }
+        // Rules about the inputs alone are a model too. What they compare is its result.
+        if self.m.outputs.is_empty() && !self.m.constraints.is_empty() {
+            for (i, rule) in self.m.constraints.clone().iter().enumerate() {
+                let (ConstraintKind::Cmp { lhs: value, .. } | ConstraintKind::Finite { value }) =
+                    rule.kind;
+                let ty = match value {
+                    Operand::Param(p) => self.m.params[p as usize].ty,
+                    Operand::Node(n) => self.m.instrs[n as usize].ty,
+                    Operand::Slot(_) | Operand::Lit(_) => continue,
+                };
+                self.push_output(&format!("rule_{}", i + 1), ty, value, ast.name_span);
+            }
+        }
         // A model with nothing observed is a model APORIA cannot analyse.
         if self.m.outputs.is_empty() && !self.diag.has_errors() {
             self.error(
-                "this model observes nothing: add a `let` or a `state`",
+                "this model observes nothing: add a `let`, a `state` or a `require`",
                 ast.name_span,
             );
         }

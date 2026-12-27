@@ -54,7 +54,7 @@ pub enum UnOp {
     Not,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Debug, PartialEq)]
 pub enum Expr {
     Lit {
         value: LitValue,
@@ -136,6 +136,29 @@ pub enum Expr {
     },
 }
 
+/// A left-associative chain is copied from its first term on, in a loop: it is as deep as it is long, and the
+/// body of a function may have thousands of terms.
+impl Clone for Expr {
+    fn clone(&self) -> Self {
+        let mut spine = Vec::new();
+        let mut at = self;
+        while let Self::Binary { op, lhs, rhs, span } = at {
+            spine.push((*op, rhs, *span));
+            at = lhs;
+        }
+        let mut out = at.copied_alone();
+        for (op, rhs, span) in spine.into_iter().rev() {
+            out = Self::Binary {
+                op,
+                lhs: Box::new(out),
+                rhs: rhs.clone(),
+                span,
+            };
+        }
+        out
+    }
+}
+
 /// Dropping a tree takes its children apart in a loop. The derived drop would recurse once per level,
 /// and a left-associative chain is as deep as it is long, so a model with ten thousand terms would
 /// overflow the stack of whichever thread freed it.
@@ -196,6 +219,126 @@ impl Drop for Expr {
 }
 
 impl Expr {
+    /// A copy of anything that is not a chain.
+    #[inline(never)]
+    fn copied_alone(&self) -> Self {
+        match self {
+            Self::Lit { value, span } => Self::Lit {
+                value: *value,
+                span: *span,
+            },
+            Self::Ident { name, span } => Self::Ident {
+                name: name.clone(),
+                span: *span,
+            },
+            Self::Unary { op, expr, span } => Self::Unary {
+                op: *op,
+                expr: expr.clone(),
+                span: *span,
+            },
+            Self::Binary { op, lhs, rhs, span } => Self::Binary {
+                op: *op,
+                lhs: lhs.clone(),
+                rhs: rhs.clone(),
+                span: *span,
+            },
+            Self::Compare {
+                cmp,
+                lhs,
+                rhs,
+                span,
+            } => Self::Compare {
+                cmp: *cmp,
+                lhs: lhs.clone(),
+                rhs: rhs.clone(),
+                span: *span,
+            },
+            Self::Call {
+                func,
+                func_span,
+                args,
+                span,
+            } => Self::Call {
+                func: func.clone(),
+                func_span: *func_span,
+                args: args.clone(),
+                span: *span,
+            },
+            Self::If {
+                condition,
+                then,
+                other,
+                span,
+            } => Self::If {
+                condition: condition.clone(),
+                then: then.clone(),
+                other: other.clone(),
+                span: *span,
+            },
+            _ => self.copied_with_unit(),
+        }
+    }
+
+    /// The forms that [`crate::expand`] and the units are about.
+    fn copied_with_unit(&self) -> Self {
+        match self {
+            Self::Quantity {
+                id,
+                value,
+                unit,
+                span,
+            } => Self::Quantity {
+                id: *id,
+                value: *value,
+                unit: unit.clone(),
+                span: *span,
+            },
+            Self::Convert {
+                id,
+                expr,
+                unit,
+                span,
+            } => Self::Convert {
+                id: *id,
+                expr: expr.clone(),
+                unit: unit.clone(),
+                span: *span,
+            },
+            Self::Series {
+                product,
+                index,
+                from,
+                to,
+                body,
+                span,
+            } => Self::Series {
+                product: *product,
+                index: index.clone(),
+                from: from.clone(),
+                to: to.clone(),
+                body: body.clone(),
+                span: *span,
+            },
+            Self::In {
+                expr,
+                unit,
+                what,
+                span,
+            } => Self::In {
+                expr: expr.clone(),
+                unit: unit.clone(),
+                what: what.clone(),
+                span: *span,
+            },
+            Self::Inlined { expr, name, span } => Self::Inlined {
+                expr: expr.clone(),
+                name: name.clone(),
+                span: *span,
+            },
+            other => other.copied_alone(),
+        }
+    }
+
     #[must_use]
     pub fn span(&self) -> Span {
         match self {

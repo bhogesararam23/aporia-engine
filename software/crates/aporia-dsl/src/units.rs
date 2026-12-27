@@ -492,6 +492,13 @@ pub fn rejection(name: &str) -> Option<&'static str> {
         .and_then(|s| s.rejected)
 }
 
+/// Every name that is a unit.
+#[must_use]
+pub fn names() -> Vec<&'static str> {
+    let known = table().into_iter().filter(|s| s.rejected.is_none());
+    known.map(|s| s.name).collect()
+}
+
 #[must_use]
 pub fn is_known(name: &str) -> bool {
     table().iter().any(|s| s.name == name)

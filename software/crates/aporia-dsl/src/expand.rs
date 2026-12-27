@@ -115,31 +115,15 @@ impl Pass<'_> {
                 .with_help("a constant is made of numbers and of constants above it; for a value of the model write `let`"),
             );
         }
-        let span = d.value.span();
         let value = match (d.unit, d.value) {
             (None, value) => value,
             // `const g : m/s^2 = 9.81` is the number with its unit.
-            (Some(unit), mut value) => {
-                if let Expr::Lit {
-                    value: LitValue::Number { value, .. },
-                    ..
-                } = &value
-                {
-                    Expr::Quantity {
-                        id: self.id(),
-                        value: *value,
-                        unit: Box::new(unit),
-                        span,
-                    }
-                } else {
-                    Expr::In {
-                        expr: Box::new(take(&mut value)),
-                        unit: Box::new(unit),
-                        what: format!("the value of `{}`", d.name),
-                        span,
-                    }
-                }
-            }
+            (Some(unit), value) => in_unit(
+                value,
+                Some(unit),
+                format!("the value of `{}`", d.name),
+                self.id(),
+            ),
         };
         self.constants.insert(d.name, value);
     }
@@ -460,7 +444,11 @@ impl Pass<'_> {
         let mut given = HashMap::new();
         for (p, value) in f.params.iter().zip(args.iter_mut()) {
             let what = format!("the argument `{}` of `{name}`", p.name);
-            given.insert(p.name.clone(), in_unit(take(value), p.unit.clone(), what));
+            let id = self.id();
+            given.insert(
+                p.name.clone(),
+                in_unit(take(value), p.unit.clone(), what, id),
+            );
         }
         // The arguments first: one of them may have the name of a constant, and then it is the argument.
         let mut body = self.copied(f.value.clone());
@@ -468,7 +456,12 @@ impl Pass<'_> {
         self.open.push(name.clone());
         self.expr(&mut body);
         self.open.pop();
-        let body = in_unit(body, f.unit.clone(), format!("the value of `{name}`"));
+        let body = in_unit(
+            body,
+            f.unit.clone(),
+            format!("the value of `{name}`"),
+            self.id(),
+        );
         *at = Expr::Inlined {
             expr: Box::new(body),
             name,
@@ -583,8 +576,23 @@ impl Pass<'_> {
 }
 
 /// `value` as an argument or a result with a declared unit.
-fn in_unit(value: Expr, unit: Option<Expr>, what: String) -> Expr {
+///
+/// A plain number is one in that unit, and gets `id` for it.
+fn in_unit(value: Expr, unit: Option<Expr>, what: String, id: u32) -> Expr {
     let span = value.span();
+    if let Expr::Lit {
+        value: LitValue::Number { value: v, .. },
+        ..
+    } = &value
+        && let Some(unit) = unit
+    {
+        return Expr::Quantity {
+            id,
+            value: *v,
+            unit: Box::new(unit),
+            span,
+        };
+    }
     match unit {
         None => value,
         Some(unit) => Expr::In {

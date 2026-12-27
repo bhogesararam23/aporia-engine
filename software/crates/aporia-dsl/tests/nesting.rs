@@ -53,6 +53,18 @@ fn nesting_inside_the_limit_still_compiles() {
         ("sums", nested_sums(depth / 2)),
         ("negations", format!("{}x", "- ".repeat(depth))),
         ("powers", format!("{}x", "x ^ ".repeat(depth))),
+        (
+            "cases",
+            format!("{}x", "if x > 0 then x else ".repeat(depth / 2)),
+        ),
+        (
+            "sums over an index",
+            format!("{}x{}", "sum(k in 1..1 : ".repeat(depth), ")".repeat(depth)),
+        ),
+        (
+            "conversions",
+            format!("{}x{}", "(".repeat(depth), " to 1)".repeat(depth)),
+        ),
     ] {
         assert_eq!(
             outcome(wrap(&expression)),
@@ -220,4 +232,19 @@ fn chains_in_nested_parentheses_add_to_one_edge_and_are_still_bounded() {
         text = format!("({text} + x)");
     }
     assert_eq!(outcome(wrap(&text)), Ok(()));
+}
+
+#[test]
+fn a_long_chain_goes_through_functions_and_units_too() {
+    let terms = |term: &str| vec![term; 3_000].join(" + ");
+    let body = terms("a * 1");
+    let text = format!(
+        "model long \"x\" {{\n fn f(a) = {body}\n input x in [0, 1]\n let y = f(x)\n let z = {}\n}}\n",
+        terms("x to percent + 1 percent").replace("x to percent", "x * 100 percent")
+    );
+    assert_eq!(outcome(text), Ok(()));
+    let chain = vec!["x"; 500].join(" <= ");
+    let text =
+        format!("model long \"x\" {{\n input x in [0, 1]\n let y = x\n require {chain}\n}}\n");
+    assert_eq!(outcome(text), Ok(()));
 }

@@ -16,6 +16,7 @@ impl Binder {
     /// `expected` lets a bare literal adopt the unit of the quantity it is being bound to, which is
     /// what makes `state x : m = 1.0` mean a metre and not one of nothing.
     pub(super) fn expr_in(&mut self, e: &Expr, expected: Option<Unit>) -> Option<Bound> {
+        self.here = e.span();
         match e {
             Expr::Lit { value, .. } => {
                 let b = literal(*value);
@@ -328,6 +329,7 @@ impl Binder {
             BinOp::Pow => Binop::Pow,
             BinOp::And | BinOp::Or => unreachable!("handled above"),
         };
+        self.here = span;
         let (a, b, num) = self.widen(op, l, r, span);
         a?;
         Some(Bound {

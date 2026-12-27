@@ -79,6 +79,9 @@ fn left_edge(e: &Expr) -> usize {
     count
 }
 
+const STATEMENTS: &str = "statements start with input, state, const, fn, let, advance, loop, watch, flow, \
+                          require, solve or check";
+
 /// Which way a comparison goes, for those that can stand in a chain.
 fn direction(cmp: CmpSyntax) -> Option<std::cmp::Ordering> {
     use std::cmp::Ordering::{Equal, Greater, Less};
@@ -175,6 +178,44 @@ impl Parser<'_> {
         }
     }
 
+    /// Put advice under the last message.
+    fn advise(&mut self, help: &str) {
+        if let Some(last) = self.errors.last_mut() {
+            last.help = Some(help.to_string());
+        }
+    }
+
+    /// What to write in the place of a word that other languages have, or else `help`.
+    fn advise_about_this_word(&mut self, help: &str) {
+        let word = match self.peek_kind() {
+            TokenKind::Ident(name) => name.as_str(),
+            _ => "",
+        };
+        let known = match word {
+            "while" | "until" | "repeat" => {
+                "a loop runs a number of times that is known when it begins: `loop 100 { ... }`"
+            }
+            "for" => "a loop that counts is written `loop k in 1..10 { ... }`",
+            "assume" | "given" | "assert" => {
+                "a condition between inputs cannot be stated yet; write one with the other, `let b = a + d`"
+            }
+            "import" | "use" | "include" => {
+                "a file holds one model, and nothing is read from another"
+            }
+            "param" | "parameter" | "var" | "variable" => {
+                "a quantity that varies is `input x in [0, 1]`"
+            }
+            "def" | "function" | "func" => "a function is written `fn f(x) = x^2`",
+            "implies" | "when" | "where" | "unless" => {
+                "a rule is one comparison, or several joined with `and`; put a condition into the value, \
+                 `if c then a else b`"
+            }
+            "return" | "print" => "every `let` is a result, and is printed",
+            _ => help,
+        };
+        self.advise(known);
+    }
+
     fn unexpected(&mut self, expected: &str) -> Bail {
         let kind = self.peek_kind().clone();
         let span = self.peek_span();
@@ -226,6 +267,11 @@ impl Parser<'_> {
             if self.at_eof() {
                 return;
             }
+            // What a line that is not understood has in braces belongs to it.
+            if self.at_punct(Punct::LBrace) {
+                self.skip_braces();
+                continue;
+            }
             if self.at_newline() || self.at_punct(Punct::Semi) {
                 self.bump();
                 return;
@@ -238,12 +284,29 @@ impl Parser<'_> {
         }
     }
 
+    fn skip_braces(&mut self) {
+        let mut open = 0usize;
+        while !self.at_eof() {
+            if self.at_punct(Punct::LBrace) {
+                open += 1;
+            } else if self.at_punct(Punct::RBrace) {
+                open -= 1;
+            }
+            self.bump();
+            if open == 0 {
+                return;
+            }
+        }
+    }
+
     // ------------------------------------------------------------------- model
 
     fn model(&mut self) -> Parsed<AstModel> {
         self.eat_newlines();
         if !self.at_keyword(Keyword::Model) {
-            return Err(self.unexpected("the `model` keyword"));
+            let bail = self.unexpected("the `model` keyword");
+            self.advise_about_this_word("a file begins with `model name \"what it is about\" {`");
+            return Err(bail);
         }
         let start = self.bump().span;
         let (name, name_span) = self.expect_ident()?;
@@ -311,7 +374,7 @@ impl Parser<'_> {
                 let found = k.text();
                 self.errors.push(
                     Diagnostic::error(format!("`{found}` cannot start a statement"), span)
-                        .with_help("statements start with input, state, const, fn, let, advance, loop, watch, flow, require, solve or check"),
+                        .with_help(STATEMENTS),
                 );
                 return Err(Bail);
             }
@@ -321,12 +384,9 @@ impl Parser<'_> {
             None if self.at_word("solve") => Member::Solve(self.solve()?),
             None if self.at_word("flow") => Member::Flow(self.flow()?),
             None => {
-                let kind = self.peek_kind().clone();
-                self.errors.push(Diagnostic::error(
-                    format!("expected a statement, found {}", kind.describe()),
-                    span,
-                ));
-                return Err(Bail);
+                let bail = self.unexpected("a statement");
+                self.advise_about_this_word(STATEMENTS);
+                return Err(bail);
             }
         };
         if inside_loop && member.is_declaration() {
@@ -355,18 +415,16 @@ impl Parser<'_> {
             return Err(Bail);
         }
         // A semicolon is an accepted, if unnecessary, statement end.
-        if self.at_punct(Punct::Semi) {
-            self.bump();
+        if self.eat_punct(Punct::Semi) {
+            return Ok(member);
         }
         if !self.at_newline() && !self.at_eof() && !self.at_punct(Punct::RBrace) {
             let kind = self.peek_kind().clone();
-            self.errors.push(
-                Diagnostic::error(
-                    format!("unexpected {} after the statement", kind.describe()),
-                    self.peek_span(),
-                )
-                .with_help("statements are separated by line breaks"),
-            );
+            self.errors.push(Diagnostic::error(
+                format!("unexpected {} after the statement", kind.describe()),
+                self.peek_span(),
+            ));
+            self.advise_about_this_word("statements are separated by line breaks or `;`");
             return Err(Bail);
         }
         Ok(member)
@@ -386,7 +444,14 @@ impl Parser<'_> {
         let (name, name_span) = self.expect_ident()?;
         let unit = self.annotated_unit()?;
         if !self.at_keyword(Keyword::In) {
-            return Err(self.unexpected("`in` followed by the domain"));
+            let comma = self.at_punct(Punct::Comma);
+            let bail = self.unexpected("`in` followed by the domain");
+            self.advise(if comma {
+                "each input has a line of its own"
+            } else {
+                "an input has a range, `input x in [0, 1]`, or a few values, `in {0, 1}`"
+            });
+            return Err(bail);
         }
         self.bump();
         let domain = self.domain()?;
@@ -407,6 +472,11 @@ impl Parser<'_> {
             let lo = self.expr()?;
             self.expect_punct(Punct::Comma)?;
             let hi = self.expr()?;
+            if self.at_punct(Punct::RParen) {
+                let bail = self.unexpected("`]`");
+                self.advise("both ends belong to a range; end a little below the one to leave out");
+                return Err(bail);
+            }
             self.expect_punct(Punct::RBracket)?;
             return Ok(DomainSyntax::Interval { lo, hi });
         }
@@ -419,7 +489,12 @@ impl Parser<'_> {
             self.expect_punct(Punct::RBrace)?;
             return Ok(DomainSyntax::Choices(items));
         }
-        Err(self.unexpected("a domain: `[low, high]` or `{a, b, c}`"))
+        let half_open = self.at_punct(Punct::LParen);
+        let bail = self.unexpected("a domain: `[low, high]` or `{a, b, c}`");
+        if half_open {
+            self.advise("both ends belong to a range; begin a little above the one to leave out, `[1e-9, 1]`");
+        }
+        Err(bail)
     }
 
     fn state_decl(&mut self) -> Parsed<StateDecl> {
@@ -589,6 +664,7 @@ impl Parser<'_> {
     }
 
     /// `if c then a else b`, with the `if` read already.
+    #[inline(never)]
     fn cases(&mut self, start: Span) -> Parsed<Expr> {
         let saved = self.depth;
         self.descend()?;
@@ -643,6 +719,7 @@ impl Parser<'_> {
     }
 
     /// `sum(k in 1..10 : 1 / k^2)`, with the name read already.
+    #[inline(never)]
     fn series(&mut self, product: bool, start: Span) -> Parsed<Expr> {
         self.expect_punct(Punct::LParen)?;
         let (name, name_span) = self.expect_ident()?;
@@ -801,6 +878,11 @@ impl Parser<'_> {
     fn require(&mut self) -> Parsed<RequireStmt> {
         let start = self.bump().span;
         let value = self.expr()?;
+        if self.at_punct(Punct::Equals) {
+            let bail = self.unexpected("a comparison");
+            self.advise("`=` gives a name to a value; that two numbers are the same is `==`");
+            return Err(bail);
+        }
         let kind = if self.at_keyword(Keyword::In) {
             self.bump();
             self.expect_punct(Punct::LBracket)?;
@@ -1002,16 +1084,19 @@ impl Parser<'_> {
     fn expr(&mut self) -> Parsed<Expr> {
         let saved = self.depth;
         self.descend()?;
-        let parsed = self.or_expr().and_then(|e| self.converted(e));
+        let mut parsed = self.or_expr();
+        if self.at_word("to")
+            && let Ok(e) = parsed
+        {
+            parsed = self.converted(e);
+        }
         self.depth = saved;
         parsed
     }
 
     /// `expression to unit`, which binds looser than every operator.
+    #[inline(never)]
     fn converted(&mut self, e: Expr) -> Parsed<Expr> {
-        if !self.at_word("to") {
-            return Ok(e);
-        }
         self.bump();
         let unit = self.mul_expr()?;
         let span = e.span().merge(unit.span());
@@ -1027,20 +1112,30 @@ impl Parser<'_> {
     ///
     /// It has no space inside. `2 m / t` divides by a quantity, and `2 m/s` is a speed; a `/` belongs to
     /// the unit only when it stands close and the name of a unit follows it.
+    #[inline(never)]
     fn unit_of_a_number(&mut self) -> Parsed<Option<Expr>> {
         let TokenKind::Ident(name) = self.peek_kind().clone() else {
             return Ok(None);
         };
-        if ["to", "within", "steps", "has", "then", "else"].contains(&name.as_str()) {
+        if ["to", "within", "steps", "has", "then", "else", "implies"].contains(&name.as_str()) {
             return Ok(None);
         }
         if !units::is_known(&name) {
             let span = self.peek_span();
-            self.errors.push(
-                Diagnostic::error(format!("`{name}` is not a unit"), span).with_help(format!(
-                    "a number is followed by its unit; for a product write `* {name}`"
-                )),
-            );
+            let help = if ["i", "j"].contains(&name.as_str()) {
+                "there are no complex numbers here: write the real and the imaginary part as two \
+                 quantities"
+                    .to_string()
+            } else {
+                match crate::lower::nearest(&name, units::names()) {
+                    Some(near) => format!("did you mean `{near}`? For a product write `* {name}`"),
+                    None => {
+                        format!("a number is followed by its unit; for a product write `* {name}`")
+                    }
+                }
+            };
+            self.errors
+                .push(Diagnostic::error(format!("`{name}` is not a unit"), span).with_help(help));
             return Err(Bail);
         }
         let mut unit = self.unit_factor()?;
@@ -1162,13 +1257,26 @@ impl Parser<'_> {
         let op_span = self.bump().span;
         let rhs = self.add_expr()?;
         let span = lhs.span().merge(rhs.span()).merge(op_span);
-        let mut last = rhs.clone();
-        let mut out = Expr::Compare {
+        let first = Expr::Compare {
             cmp,
             lhs: Box::new(lhs),
             rhs: Box::new(rhs),
             span,
         };
+        if self.comparison_here().is_some() {
+            return self.chained(first, cmp);
+        }
+        Ok(first)
+    }
+
+    /// The rest of `a < b <= c`. Apart from the common case, which is on the stack once per bracket.
+    #[inline(never)]
+    fn chained(&mut self, first: Expr, cmp: CmpSyntax) -> Parsed<Expr> {
+        let Expr::Compare { rhs, .. } = &first else {
+            return Ok(first);
+        };
+        let mut last = (**rhs).clone();
+        let mut out = first;
         let mut steps = 0;
         while let Some(next) = self.comparison_here() {
             if direction(cmp).is_none() || direction(cmp) != direction(next) {
@@ -1182,11 +1290,12 @@ impl Parser<'_> {
             self.bump();
             self.chain_step(&mut steps)?;
             let rhs = self.add_expr()?;
+            let span = last.span().merge(rhs.span());
             let link = Expr::Compare {
                 cmp: next,
                 lhs: Box::new(std::mem::replace(&mut last, rhs.clone())),
                 rhs: Box::new(rhs),
-                span: span.merge(last.span()),
+                span,
             };
             let span = out.span().merge(link.span());
             out = Expr::Binary {
@@ -1362,10 +1471,13 @@ impl Parser<'_> {
                 }
                 Ok(Expr::Ident { name, span })
             }
-            other => Err(self.unexpected(&format!(
-                "a number, a name or `(`, found {}",
-                other.describe()
-            ))),
+            other => {
+                let bail = self.unexpected("a number, a name or `(`");
+                if other == TokenKind::Punct(Punct::LBracket) {
+                    self.advise("there are no lists here: give each entry a name of its own");
+                }
+                Err(bail)
+            }
         }
     }
 

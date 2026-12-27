@@ -10,7 +10,7 @@
       "nearest": "none found in a product; research prototypes list the differing tests",
       "measured": "for about half of the changes that alter only some results, a rule of two conditions is at least 90% right and finds at least 90%",
       "plan": {
-        "milestone": 5,
+        "milestone": 9,
         "issue": 200
       },
       "searches": [
@@ -40,7 +40,7 @@
       "nearest": "rules people add to an agent themselves, by a hook that refuses edits before a failing reproduction (2026)",
       "measured": "no",
       "plan": {
-        "milestone": 5,
+        "milestone": 9,
         "issue": 202
       },
       "searches": [
@@ -73,7 +73,7 @@
       "nearest": "none found",
       "measured": "no",
       "plan": {
-        "milestone": 7,
+        "milestone": 10,
         "issue": 203
       },
       "searches": [
@@ -106,7 +106,7 @@
       "nearest": "none found",
       "measured": "no",
       "plan": {
-        "milestone": 7,
+        "milestone": 10,
         "issue": 204
       },
       "searches": [
@@ -134,7 +134,7 @@
       "nearest": "none found that shows the text",
       "measured": "no; to be measured before it is built",
       "plan": {
-        "milestone": 7,
+        "milestone": 10,
         "issue": 205
       },
       "searches": [
@@ -162,7 +162,7 @@
       "nearest": "a plugin for Claude Code that freezes a plan before the run (2026)",
       "measured": "no",
       "plan": {
-        "milestone": 8,
+        "milestone": 11,
         "issue": 206
       },
       "searches": [
@@ -196,8 +196,8 @@
       "nearest": "done by hand: a set of planted defects, scored once",
       "measured": "no; to be measured before it is built",
       "plan": {
-        "milestone": 8,
-        "issue": 207
+        "milestone": 11,
+        "issue": 193
       },
       "searches": [
         "inject known bugs to test AI code reviewer attention seeded defects canary measure reviewer reliability per session agent 2026"
@@ -218,7 +218,7 @@
       "nearest": "none found",
       "measured": "it can be drawn; random points and the nearest one are right on 94 to 99% of the area, and today's instrument leaves more than a quarter of it undecided in most runs",
       "plan": {
-        "milestone": 9,
+        "milestone": 12,
         "issue": 201
       },
       "searches": [
@@ -241,7 +241,7 @@
       "nearest": "PhaseProbe: finds a boundary along one parameter and keeps it as a test; it passes or fails, and does not say that a range has shrunk",
       "measured": "no",
       "plan": {
-        "milestone": 9,
+        "milestone": 12,
         "issue": 209
       },
       "searches": [
@@ -270,7 +270,7 @@
       "nearest": "the same plugin, for manuscripts; PhaseProbe replays its own findings",
       "measured": "no",
       "plan": {
-        "milestone": 9,
+        "milestone": 12,
         "issue": 208
       },
       "searches": [
@@ -309,7 +309,7 @@
       "nearest": "none found",
       "measured": "one candidate signal was tried and is weak, see below",
       "plan": {
-        "milestone": 9,
+        "milestone": 12,
         "issue": 210
       },
       "searches": [
@@ -390,7 +390,7 @@
       "nearest": "CrossHair has the command for Python; no agent was found that runs it on its own change",
       "measured": "finds 139 of 153 defects; with the sweep 53 or 54 of the 57 that one example does not show, where the sweep alone finds 43 or 44",
       "plan": {
-        "milestone": 5,
+        "milestone": 9,
         "issue": 218
       },
       "searches": [
@@ -423,7 +423,7 @@
       "nearest": "research on fuzzers; none found in an agent",
       "measured": "broken by 2 to 6 of about 860 changes, so it holds; it speaks of the inputs that were made and not of all, and 33 times a defect stayed silent to the end",
       "plan": {
-        "milestone": 5,
+        "milestone": 9,
         "issue": 212
       },
       "searches": [
@@ -456,7 +456,7 @@
       "nearest": "slopcut (MIT), a command for sessions of Claude Code and others",
       "measured": "no; the tool reports its own measurements",
       "plan": {
-        "milestone": 5,
+        "milestone": 9,
         "issue": 213
       },
       "searches": [
@@ -483,7 +483,7 @@
       "nearest": "research on ranking language models; none found for timing programs or in an agent",
       "measured": "looking after each of 100 pairs finds a difference that is not there in 24% of the sessions; with the bet in 3%",
       "plan": {
-        "milestone": 8,
+        "milestone": 11,
         "issue": 214
       },
       "searches": [
@@ -511,7 +511,7 @@
       "nearest": "benchmarks do it, and people by hand; none found that an agent offers for the person's own data",
       "measured": "when nothing can be found, 300 attempts reach 63% on the used data and 50% on sealed ones",
       "plan": {
-        "milestone": 8,
+        "milestone": 11,
         "issue": 215
       },
       "searches": [
@@ -551,7 +551,7 @@
       "nearest": "in the procedures of some simulation groups, and agents that write the test; none found where the host judges the result",
       "measured": "of 12 planted mistakes the order finds 12, one ordinary grid 6, \"it settles\" 3",
       "plan": {
-        "milestone": 8,
+        "milestone": 11,
         "issue": 216
       },
       "searches": [
@@ -583,7 +583,7 @@
       "nearest": "OpenTimestamps and time-stamping services, used by hand; none found in an agent",
       "measured": "no",
       "plan": {
-        "milestone": 9,
+        "milestone": 12,
         "issue": 217
       },
       "searches": [
@@ -786,7 +786,7 @@
       "nearest": "Verificarlo and PyTracer measure the rounding; none found that uses it to sort the differences a change made",
       "measured": "without a tolerance to choose: all of 12 mistakes found, and 2 of 13 harmless rewrites called different; with 1e-9 it is 9 and 2",
       "plan": {
-        "milestone": 5,
+        "milestone": 9,
         "issue": 223
       },
       "searches": [
@@ -816,7 +816,7 @@
       "nearest": "plans that a person reads and approves",
       "measured": "no; to be measured before it is built",
       "plan": {
-        "milestone": 7,
+        "milestone": 10,
         "issue": 229
       },
       "searches": [
@@ -849,7 +849,7 @@
       "nearest": "HESP, a controller for security alerts that accepts only verdicts backed by evidence",
       "measured": "no",
       "plan": {
-        "milestone": 8,
+        "milestone": 11,
         "issue": 227
       },
       "searches": [
@@ -888,7 +888,7 @@
       "nearest": "Branchpoint forks a running analysis; a value for how unusual a path is (2026)",
       "measured": "with nothing to find, the best of 24 ways to analyse finds something in 19% of the studies, one way in 5%",
       "plan": {
-        "milestone": 8,
+        "milestone": 11,
         "issue": 225
       },
       "searches": [
@@ -920,8 +920,8 @@
       "nearest": "TiCoder, for writing new functions",
       "measured": "one question is enough in 47 to 48% of the cases, and in 27 to 28% with any input that differs",
       "plan": {
-        "milestone": 8,
-        "issue": 224
+        "milestone": 11,
+        "issue": 192
       },
       "searches": [
         "LLM code generation multiple candidates distinguishing input ask user one question to select intended program interactive disambiguation TiCoder 2026",
@@ -954,7 +954,7 @@
       "nearest": "SciCheck chooses the parts to check after the commitment",
       "measured": "no",
       "plan": {
-        "milestone": 8,
+        "milestone": 11,
         "issue": 228
       },
       "searches": [
@@ -981,7 +981,7 @@
       "nearest": "projectmem warns before a file is edited; Copilot checks the lines a note cites",
       "measured": "no",
       "plan": {
-        "milestone": 9,
+        "milestone": 12,
         "issue": 226
       },
       "searches": [
@@ -1150,7 +1150,7 @@
       "nearest": "the Bernstein library for PVS approximates such regions for polynomials; PACE changes a conjecture by reasoning; none found that hands back the missing hypothesis, proven, for calculations with elementary functions and units",
       "measured": "the region is there: 59 of the 104 laws have one, and it agrees with the textbook; the sentence is not",
       "plan": {
-        "milestone": 3,
+        "milestone": 7,
         "issue": 247
       },
       "searches": [
@@ -1207,7 +1207,7 @@
       "nearest": "packages that list the groups for declared units; methods that find them in data; none found that draws where a model fails in them",
       "measured": "no",
       "plan": {
-        "milestone": 4,
+        "milestone": 8,
         "issue": 254
       },
       "searches": [
@@ -1239,7 +1239,7 @@
       "nearest": "used by the authors of statistics packages; none found that tries them on code an agent wrote",
       "measured": "no",
       "plan": {
-        "milestone": 4,
+        "milestone": 8,
         "issue": 256
       },
       "searches": [

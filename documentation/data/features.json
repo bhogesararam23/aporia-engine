@@ -8,7 +8,7 @@
       "others": "`AGENTS.md`: Codex, Gemini CLI, OpenCode, goose, Aider and others; Claude Code",
       "aporia": "no; the model finds the file or does not",
       "plan": {
-        "milestone": 6,
+        "milestone": 10,
         "issues": [
           181
         ]
@@ -32,7 +32,7 @@
       "others": "Aider lints what it edits; OpenCode and Qwen Code can use language servers; Claude Code by hooks",
       "aporia": "says which names an edit took away and what the documentation says about them; runs no checker",
       "plan": {
-        "milestone": 5,
+        "milestone": 9,
         "issues": [
           180
         ]
@@ -66,7 +66,7 @@
       "others": "Aider: signatures from the whole repository within a token budget",
       "aporia": "searches text and reads files; scans top-level definitions for its own warnings only",
       "plan": {
-        "milestone": 6,
+        "milestone": 10,
         "issues": [
           182
         ]
@@ -85,7 +85,7 @@
       "others": "Cline",
       "aporia": "reads the file as text, pictures and all",
       "plan": {
-        "milestone": 6,
+        "milestone": 10,
         "issues": [
           183
         ]
@@ -130,7 +130,7 @@
       "others": "Gemini CLI: trusted folders, off by default",
       "aporia": "a project's files switch nothing on; there is no settings file yet",
       "plan": {
-        "milestone": 6,
+        "milestone": 10,
         "issues": [
           184
         ]
@@ -149,7 +149,7 @@
       "others": "Claude Code, OpenCode, Cline, Gemini CLI, Aider",
       "aporia": "works in a copy and keeps the originals; no step in between",
       "plan": {
-        "milestone": 7,
+        "milestone": 10,
         "issues": [
           185
         ]
@@ -183,7 +183,7 @@
       "others": "Claude Code, Copilot CLI, OpenHands",
       "aporia": "no",
       "plan": {
-        "milestone": 7,
+        "milestone": 10,
         "issues": [
           186
         ]
@@ -212,7 +212,7 @@
       "others": "OpenHands and Copilot CLI: a condensed history",
       "aporia": "cuts the oldest outputs; the record keeps everything",
       "plan": {
-        "milestone": 7,
+        "milestone": 10,
         "issues": [
           188
         ]
@@ -236,7 +236,7 @@
       "others": "Cline: recommends, downloads and sets up; OpenCode finds a server",
       "aporia": "`aporia doctor` finds servers and lists models; the session has to be told",
       "plan": {
-        "milestone": 6,
+        "milestone": 10,
         "issues": [
           187
         ]
@@ -260,7 +260,7 @@
       "others": "Aider: a commit for each edit",
       "aporia": "a patch, after asking; `git apply` is up to the person",
       "plan": {
-        "milestone": 7,
+        "milestone": 10,
         "issues": [
           189
         ]
@@ -279,7 +279,7 @@
       "others": "Codex CLI, Claude Code; OpenHands has a critic (experimental)",
       "aporia": "no",
       "plan": {
-        "milestone": 8,
+        "milestone": 11,
         "issues": [
           193
         ]
@@ -308,7 +308,7 @@
       "others": "Qwen Code: Agent Arena (experimental); AIDE",
       "aporia": "no",
       "plan": {
-        "milestone": 8,
+        "milestone": 11,
         "issues": [
           192
         ]
@@ -332,7 +332,7 @@
       "others": "Claude Code: notes it writes itself; Cline: Memory Bank",
       "aporia": "records stay and can be read; a new session does not use them",
       "plan": {
-        "milestone": 8,
+        "milestone": 11,
         "issues": [
           194
         ]
@@ -356,7 +356,7 @@
       "others": "Codex, Claude Code, Qwen Code",
       "aporia": "exit statuses, and a JSON file at the end",
       "plan": {
-        "milestone": 10,
+        "milestone": 13,
         "issues": [
           195
         ]
@@ -385,7 +385,7 @@
       "others": "through the Agent Client Protocol: OpenCode, goose, Gemini CLI, Qwen Code, Cline, OpenHands; Codex and Claude by adapters",
       "aporia": "no",
       "plan": {
-        "milestone": 10,
+        "milestone": 13,
         "issues": [
           196
         ]
@@ -404,7 +404,7 @@
       "others": "Codex, Claude Code, Gemini CLI, Qwen Code, OpenCode, goose, Cline, OpenHands",
       "aporia": "no",
       "plan": {
-        "milestone": 10,
+        "milestone": 13,
         "issues": [
           197,
           198
@@ -444,7 +444,7 @@
       "others": "`SKILL.md`: Claude Code, Codex, Gemini CLI, Qwen Code, OpenCode, goose, Cline, OpenHands",
       "aporia": "no",
       "plan": {
-        "milestone": 10,
+        "milestone": 13,
         "issues": [
           199
         ]
@@ -493,7 +493,7 @@
       "others": "Codex, Gemini CLI, OpenCode",
       "aporia": "no; programs can be given named hosts",
       "plan": {
-        "milestone": 10,
+        "milestone": 13,
         "issues": [
           198
         ]

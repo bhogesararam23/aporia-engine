@@ -156,9 +156,6 @@ pub fn compile_model(path: &str, text: String) -> Result<Loaded, String> {
                 .join("\n")
         ));
     }
-    for w in &report.warnings {
-        notices.push(format!("warning: {w}"));
-    }
     Ok(Loaded {
         text: text_for_archive,
         name: model.name.clone(),

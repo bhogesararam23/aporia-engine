@@ -157,12 +157,39 @@ NATURE_UNITS = {
 }
 
 
+GREEK = ("alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigma sigma tau "
+         "upsilon phi chi psi omega").split()
+LETTERS = {chr(0x3B1 + i): w for i, w in enumerate(GREEK)}
+LETTERS |= {chr(0x391 + i): w.capitalize() for i, w in enumerate(GREEK) if i != 17}
+LETTERS |= {"\xb5": "mu", "\u03d1": "theta", "\u03d5": "phi", "\u03f5": "epsilon"}
+SIGNS = {"\u2264": "<=", "\u2265": ">=", "\u2260": "!=", "\u2248": "~", "\xb7": "*", "\xd7": "*", "\u22c5": "*",
+         "\xf7": "/", "\u2212": "-", "\u221e": "inf", "\xb2": "^2", "\xb3": "^3"}
+
+
+def spelled(text):
+    """The text with the letters and signs that are on no keyboard spelled out: \u03b8 is `theta`, \u0394t is `Delta_t`."""
+    out, greek = [], False
+    inside = lambda c: c.isascii() and (c.isalnum() or c == "_")
+    for c in text:
+        if c in LETTERS:
+            if out and inside(out[-1][-1]) and out[-1][-1] != "_":
+                out.append("_")
+            out.append(LETTERS[c])
+        else:
+            if greek and inside(c) and c != "_":
+                out.append("_")
+            out.append(SIGNS.get(c, c))
+        greek = c in LETTERS
+    return "".join(out)
+
+
 class Reader:
     """Recursive descent over the tokens. An expression is a tuple whose first entry says what it is."""
 
     def __init__(self, text):
         self.tokens, self.places = [], []
         depth = 0
+        text = spelled(text)
         for m in TOKEN.finditer(text):
             kind, word = m.lastgroup, m.group()
             if kind == "other":
@@ -231,6 +258,8 @@ class Reader:
             self.lines()
             if self.eat("}"):
                 return body
+            if self.eat(";"):
+                continue
             word = self.name()
             if word == "input":
                 name, unit = self.name(), self.unit()

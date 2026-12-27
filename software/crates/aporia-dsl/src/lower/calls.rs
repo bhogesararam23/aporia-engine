@@ -23,6 +23,7 @@ impl Binder {
         for arg in args {
             a.push(self.expr(arg)?);
         }
+        self.here = span;
         let dimensionless_out = Unit::dimensionless();
         match func {
             "abs" => {

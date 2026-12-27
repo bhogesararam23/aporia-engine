@@ -89,7 +89,7 @@ impl Binder {
         }
         self.block = outer;
         self.in_loop = was_in_loop;
-        if self.m.blocks[body as usize].instrs.is_empty() {
+        if self.m.blocks[body as usize].instrs.is_empty() && !self.diag.has_errors() {
             self.warning("this loop body does nothing", l.span);
         }
         self.emit(
