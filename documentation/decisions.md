@@ -306,6 +306,25 @@ prover, the certificate, the second checker and the exporter to Lean would each 
 **Decision.** They are written out in the syntax tree before anything else sees the model, and the tests ask that the short form gives
 the same instructions as the long one, bit for bit. A formula with cases is the exception: no other instruction can say it.
 
+## A rule is a list of comparisons of which one has to hold
+
+**Context.** `or`, `implies`, `not` and `assume` could each have been a thing of its own in six places: the lowering, the runs, the prover, the
+certificate, the second checker and the text in Lean.
+
+**Decision.** Every formula of comparisons has a conjunctive normal form, so a rule becomes several, and each of them is a list of
+comparisons of which one has to hold. That an input does not meet an assumption is one more entry in that list. The prover then
+has one question for a box: does one of these hold on all of it?
+
+**What it costs.** `x != 0 implies y > 1` is reported as two rules. And a comparison with something that has no value is false, which is
+not the comparison turned around, so an entry can be denied and is not rewritten.
+
+## What a model uses is copied, and not referred to
+
+**Context.** A law of the catalogue may change, and a file beside the model as well. A digest would show that an old result cannot be repeated.
+
+**Decision.** The text of what is used goes behind the model, into the archive and the certificate. So it can be repeated, and the second checker
+needs no other file. The price is a longer text.
+
 ## Mathematics first
 
 **The question.** The roadmap had six milestones about the agent. The owner asked for mathematics as the ground of everything

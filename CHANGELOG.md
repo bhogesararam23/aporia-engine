@@ -9,6 +9,15 @@ those are read later, possibly by another build.
 
 ### Changed behaviour you can see
 
+- **[Conditions between inputs](documentation/language.md#conditions)** (#274). `assume a <= b` limits every rule to the inputs for which it is true. A
+  proof writes the condition into the inputs, a run draws again and says how often, and a model whose assumptions nobody meets is refused.
+- **`or`, `implies`, `not`, `!=`, and ranges `(0, 1]` and `[0, inf)`** (#275). `require x > 0 implies ln(x) <= x - 1` needs the logarithm only where there is
+  one. A statement can be about every number: Heron's formula is proven for every triangle.
+- **[`use`](documentation/language.md#another-model-in-this-one)** (#276): the constants, functions and `let` lines of a law of the catalogue, or of a file
+  beside the model, as `beam.area(3 m, 4 m)`. Their text goes into the archive and the certificate.
+- **Seven more laws** that could not be stated before (#257): Heron, Chebyshev's sum inequality, Nesbitt, Schur, the harmonic mean, the irrationality
+  of √2 and Fermat's last theorem for cubes. Lean confirms all seven, and 148 of 151 laws.
+- `aporia run` refuses a range without an end, and text behind a model that is no other model is an error.
 - **A rule is said back with its brackets** (#297). `a * (a - b)` was named `a*a-b`, also by `aporia examine`, which is there to show what a
   statement says. The verdicts were about the right rule.
 - **A false statement could be proven** (#296). For a function of a quotient whose numerator is one input, such as `ln(y / (x - y))`, the

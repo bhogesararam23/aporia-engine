@@ -6,7 +6,8 @@ of functions, units and constants are compared with those in the program, so the
 
 - [A model in five minutes](#a-model-in-five-minutes)
 - [Quantities](#quantities) · [Units](#units) · [Formulas](#formulas) · [Functions](#functions)
-- [Steps](#steps) · [Rules](#rules) · [Relations between runs](#relations-between-runs)
+- [Steps](#steps) · [Rules](#rules) · [Conditions](#conditions) · [Relations between runs](#relations-between-runs)
+- [Another model in this one](#another-model-in-this-one)
 - [Equations and differential equations](#equations-and-differential-equations)
 - [A program of yours instead of formulas](#a-program-of-yours-instead-of-formulas)
 - [What a number means](#what-a-number-means)
@@ -54,7 +55,7 @@ model stop "a car that reacts in one second stops within 50 m" {
 ```
 
 **Something was not accepted?** The message says what to write instead. More models to start from: `aporia domains` lists
-[144 laws](domains.md), and `aporia domains show NAME` prints one.
+[151 laws](domains.md), and `aporia domains show NAME` prints one.
 
 ## Quantities
 
@@ -62,6 +63,8 @@ model stop "a car that reacts in one second stops within 50 m" {
 |---|---|
 | `const g = 9.81 m/s^2` | a number that is known when the model is read. It is made of numbers and constants above it |
 | `input x : m in [0, 5]` | varies between two ends, which both belong to the range |
+| `input x : m in (0, 5]` | the same without the 0 |
+| `input x : m in [0, inf)` | every number from zero on. `aporia prove` can answer for all of them; `aporia run` draws samples and needs an end |
 | `input n : count in [1, 40]` | varies over the whole numbers |
 | `input r in {0.5, 1, 2}` | takes one of a few values, at least two |
 | `let y : m = 2 * x` | is calculated. The unit is optional, and is compared with the one that comes out |
@@ -71,7 +74,8 @@ A text in quotes behind a line describes it. A comment begins with `#` or `//` a
 One statement per line, or several with `;` between them. Inside `(` and `[` a line may be broken anywhere.
 
 **Names** are made of letters, digits and `_`. A Greek letter *is* the word for it: `θ` and `theta` are the same name, `Δt` is `Delta_t`,
-`π` is `pi`. Letters of other scripts are refused, because some look like Latin ones.
+`π` is `pi`. Letters of other scripts are refused, because some look like Latin ones. A dot stands only between
+[another model](#another-model-in-this-one) and a name in it.
 
 ```aporia proven
 input θ : rad in [0, π/2]
@@ -248,8 +252,87 @@ There is no `while`. A loop whose length depends on what it calculates can run f
 | `require y in [0, 5]` | the same |
 | `require y == 3` | equal up to one part in a thousand million, or as `within 1e-6` says. `~` is the same |
 | `require finite(y)` | `y` never becomes infinite or "not a number" |
+| `require y < 1 or x > 3` | at least one of them, for every input |
+| `require x > 3 implies y < 1` | the second wherever the first is true, and nothing elsewhere |
+| `require n^2 != 2 * m^2` | never the same number |
 
 A text behind a rule is its name in the report. A `require` before a loop is about the state as it is there.
+
+`and`, `or`, `not ( … )` and `implies` can be put together. `implies` binds less than all of them, and `a implies b implies c` is
+`a implies (b implies c)`. What stands behind it needs a value only where its premise is true:
+
+```aporia proven
+input x in [-1, 1]
+require x > 0 implies ln(x) <= x - 1
+```
+
+- In such a rule `==` and `!=` mean exactly the same number and not nearly the same.
+- A comparison with something that has no value is not true, and `!=` is no exception.
+- A rule that amounts to several is reported as several: `x != 0 implies y > 1` is one for `x < 0` and one for `x > 0`.
+
+## Conditions
+
+`assume` says what is known about the inputs together. Every rule is then about those inputs only:
+
+```aporia proven
+model triangle "what stands under the root of Heron's formula is not negative" {
+  input a : m in (0, inf)
+  input b : m in (0, inf)
+  input c : m in (0, inf)
+  assume a <= b + c and b <= a + c and c <= a + b
+  let s = (a + b + c) / 2
+  require s * (s - a) * (s - b) * (s - c) >= 0
+}
+```
+
+That is a statement about every triangle there is, and it is proven as one.
+
+- An assumption is an inequality between formulas of the inputs, or several with `and`. It may use `let` lines above it that need
+  no state. What is true of a *result* is a rule and not an assumption.
+- It applies to the whole model, wherever it stands outside of a loop.
+- `aporia run` draws again when a point does not meet it, and says how often.
+- Where no input that meets all of them is found, the model is refused. Every rule about nothing is true.
+
+```aporia refused an assumption is one inequality, or several joined
+input x in [0, 1]
+input y in [0, 1]
+assume x <= y or x <= 0.5
+require x * y <= 1
+```
+
+## Another model in this one
+
+`use` brings in what another model defines, with the name of that model and a dot in front. A model is a function from its inputs to
+its `let` lines, so each of these is a function here, with the inputs there as its arguments, in their order:
+
+```text
+model floor "a steel beam under a person bends by less than a 300th of its span" {
+  use "parts/beam.ap"
+  input span : m in [1, 4]
+  let stiffness = (beam.steel to N/m^2) * (beam.second_moment(50 mm, 100 mm) to m^4)
+  let sag = 1 kN * span^3 / (48 * stiffness)
+  require sag <= span / 300
+}
+```
+
+with `parts/beam.ap`:
+
+```aporia
+model beam "a beam of rectangular section" {
+  const steel = 210 GPa
+  input width : mm in [10, 200]
+  input height : mm in [10, 400]
+  let second_moment = width * height^3 / 12
+}
+```
+
+- `use heron_formula` takes a law of the [catalogue](domains.md), by its name with `_`. `use "parts/beam.ap"` takes a file from the folder of
+  the model or below it, and nothing else on the computer. The model in a file that is used has the name of the file.
+- Constants, functions and `let` lines can be used. What comes out of a state or a loop cannot, because it is no formula.
+- **Nothing that was proven there is taken over.** Its rules are about its ranges, and `beam.second_moment` can be called outside of them.
+- What is used becomes part of the text that is archived and written into a certificate. When the file or the law changes later, an
+  old result does not change with it.
+- Other models can also stand behind the first one in the same file.
 
 ## Relations between runs
 
@@ -324,11 +407,7 @@ that begins with `1` only whole numbers fit: begin with `1.0` for real ones, unl
 
 Each of these is refused with a message, and has an issue with a plan:
 
-- a condition between inputs, `assume a <= b` ([#274](https://github.com/bhogesararam23/aporia-engine/issues/274)). Meanwhile write one
-  with the other: `let b = a + d`;
-- `or` and `implies` in a rule, and ranges that are open or have no end ([#275](https://github.com/bhogesararam23/aporia-engine/issues/275));
 - vectors, matrices, lists and complex numbers ([#252](https://github.com/bhogesararam23/aporia-engine/issues/252));
-- a law or a file inside another one ([#276](https://github.com/bhogesararam23/aporia-engine/issues/276));
 - probabilities of an input ([#253](https://github.com/bhogesararam23/aporia-engine/issues/253)).
 
 ## Grammar
@@ -336,8 +415,10 @@ Each of these is refused with a message, and has an issue with a plan:
 Words in capitals are parts of the grammar, the others are written as they stand. `{ x }*` is any number of them, and `[ x ]` one or none.
 
 ```text
+FILE      = MODEL { MODEL }*
 MODEL     = model NAME [TEXT] "{" { LINE }* "}"
-LINE      = const NAME [: UNIT] = EXPR
+LINE      = use NAME | use TEXT
+          | const NAME [: UNIT] = EXPR
           | fn NAME ( [ NAME [: UNIT] { , NAME [: UNIT] }* ] ) [: UNIT] = EXPR
           | input NAME [: UNIT] in RANGE [TEXT]
           | output NAME [: UNIT]
@@ -345,11 +426,13 @@ LINE      = const NAME [: UNIT] = EXPR
           | let NAME [: UNIT] = EXPR
           | loop [ NAME in EXPR .. ] EXPR "{" { STEP }* "}"
           | flow EXPR [ in NUMBER steps ] "{" { let NAME = EXPR | NAME ' = EXPR }* "}"
-          | require EXPR [ in "[" EXPR , EXPR "]" ] [ within EXPR ] [TEXT]
+          | ( require | assume ) RULE [ in ENDS ] [ within EXPR ] [TEXT]
           | solve NAME [: UNIT] in "[" EXPR , EXPR "]" : EXPR = EXPR [ has NUMBER solutions ] [TEXT]
           | check NAME ( NAME [ wrt NAME | wrt "(" NAME , NAME ")" ] [ , EXPR ] ) [TEXT]
 STEP      = let NAME [: UNIT] = EXPR | advance NAME = EXPR | watch [ NAME = ] EXPR | loop ...
-RANGE     = "[" EXPR , EXPR "]" | "{" EXPR { , EXPR }* "}"
+RULE      = EXPR { implies EXPR }*
+RANGE     = ENDS | "{" EXPR { , EXPR }* "}"
+ENDS      = ( "[" | "(" ) EXPR , EXPR ( "]" | ")" )
 EXPR      = OR [ to UNIT ]
 OR        = AND { or AND }*
 AND       = COMPARE { and COMPARE }*

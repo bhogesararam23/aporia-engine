@@ -50,7 +50,7 @@ milestone may come sooner. There are no dates: this has one maintainer.
 
 - [x] **A rule is decided for every input**, by interval arithmetic, the mean value theorem, and branch and bound, for the real
       numbers and for what IEEE 754 binary64 calculates. The answer is a region ([how](instrument.md#proofs-instead-of-samples)).
-- [x] **[144 laws with their proper names](domains.md) in 54 fields**, 15 of the fields in mathematics, each with an answer worked
+- [x] **[151 laws with their proper names](domains.md) in 54 fields**, 15 of the fields in mathematics, each with an answer worked
       out by hand that a test compares.
 - [x] **The units of the SI**, all seven base units and 22 named ones, and the constants that are exact by definition, from the
       ninth SI Brochure.
@@ -87,11 +87,11 @@ catalogue, and `aporia domains prove` shows it.
 
 - [x] **A proof somebody else can check** (#241): [a certificate](instrument.md#a-proof-somebody-else-can-check) with the tree of
       regions and a reason for each leaf, and a second program in another language that shares no code with the first. It
-      accepts the proofs of all 144 laws and refuses every damaged one.
+      accepts the proofs of all 151 laws and refuses every damaged one.
 - [x] **A model as a statement in Lean** (#242): [`aporia prove --lean`](instrument.md#in-lean), with Mathlib's real numbers, and with
-      the conditions that Lean's total functions hide (`x / 0 = 0`, `log 0 = 0`). All 144 laws are stated.
+      the conditions that Lean's total functions hide (`x / 0 = 0`, `log 0 = 0`). All 151 laws are stated.
 - [x] **Lean checks it** (#243), in the kernel, with the three standard axioms and no other: a checker that is written and proven in
-      Lean decides 118 laws, and 23 have a proof by hand. Three are stated and not proven.
+      Lean decides 118 laws, and 30 have a proof by hand. Three are stated and not proven.
 - [x] **A Lean tool for the agent** (#244): [`check_proof`](agent-workbench.md#proofs-in-lean) says what a proof rests on: `sorry`, new
       axioms, the compiler, and whether the statement is still that of the original files.
 - [x] **A statement is checked before it is proven** (#245): [`aporia examine`](instrument.md#is-it-the-statement-that-was-meant)
@@ -119,15 +119,20 @@ smaller; the certificate is for the second program (#241).
 - [x] **What people write first** (#271): `0 <= y <= 1`, `**`, `≤`, `θ`; and where it stays refused, the word that is meant.
 - [x] **Messages that help** (#272): one for each mistake, at its place, with the name that was probably meant.
 - [x] **[A reference of the language](language.md)** (#273), whose examples are run by a test.
-- [ ] **Conditions between inputs** (#274): `assume a <= b`, which needs the condition inside the proof.
-- [ ] **`or`, `implies`, half-open and unbounded ranges** (#275).
-- [ ] **A law used inside another model** (#276), with the digest of the text that was used.
+- [x] **[Conditions between inputs](language.md#conditions)** (#274): `assume a <= b`. The condition is written into the inputs, `b = a + d`, and
+      of the sides of a triangle that makes Ravi's substitution.
+- [x] **`or`, `implies`, `!=`, half-open and unbounded ranges** (#275). Heron's formula is proven for every triangle, and not for those
+      with sides up to 10.
+- [x] **[A law used inside another model](language.md#another-model-in-this-one)** (#276). Not a digest but the text itself goes into the
+      archive and the certificate, so an old result can be repeated when the file is gone.
 
 Vectors and matrices (#252) are in milestone 8, because the fields that need them are there.
 
 **Finished when** each of the 40 models of the newcomer either works, or is refused with one message that says what to write;
-all 40 are tests; and no model that adds two scales can reach a verdict. That much is true. Open are
-the three lines above.
+all 40 are tests; and no model that adds two scales can reach a verdict.
+
+It is finished. 17 of the 40 work, and 6 did at the beginning. What cannot be written yet is
+[a short list](language.md#what-cannot-be-written). Lean gets every new form as a statement, and proves the ones with a condition by hand only (#295).
 
 ## 4. Usable in ten minutes
 
@@ -222,7 +227,7 @@ that Lean's kernel accepts; and when a run on fifty open problems is in the repo
 - [ ] **Conservation laws and symmetries** (#255) as rules of one line, after Noether's theorem: energy, momentum, mass, charge.
 - [ ] **Reference values from the institutes that keep them** (#256): the CODATA constants with their uncertainties, and
       NIST's datasets with certified results.
-- [ ] **200 laws, each accepted by Lean, and at least three in every field** (#257). There are 144, and 141 of them are proven
+- [ ] **200 laws, each accepted by Lean, and at least three in every field** (#257). There are 151, and 148 of them are proven
       in Lean. The fields that are missing, mathematics first: complex and functional
       analysis, topology, group theory, partial differential equations, stochastic processes; then statistical mechanics,
       plasma and particle physics, astrophysics, materials science, pharmacology, neuroscience, oceanography, hydrology,

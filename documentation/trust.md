@@ -80,6 +80,19 @@ An assembly kernel can be read by none of the programs in the table above. So th
 contract, the two are compared bit for bit on Intel and ARM, no answer depends on which one ran, and
 `APORIA_KERNEL=reference` turns the kernel off.
 
+## What the second reader is for
+
+In December 2026 `aporia prove` was found to have proven [a false statement](https://github.com/bhogesararam23/aporia-engine/issues/296): `ln(y / (x - y)) > y` on a small
+box, where it is false at x = 0.9, y = 0.5. A formula for a derivative was wrong for one kind of quotient, and had been since it
+was written. Three things are worth knowing about it:
+
+- **The second checker refused the proof.** It has its own way to the derivative. Nobody had asked it, because no law and no model of the
+  corpus has a quotient of that kind. Whoever writes a certificate and has it checked would have seen it.
+- **A random test found it,** the first one that put a quotient with two different inputs under a logarithm. The older one had tried
+  hundreds of thousands of points and never made that. There is a test for that kind now, with 336 such rules.
+- So a proof that matters is worth the second command: `aporia prove model.ap --certificate proof.json`, and then
+  `python3 software/checker/aporia_check.py proof.json model.ap`.
+
 ## Which language for what
 
 More languages are no aim of their own: each one is a compiler to install and a reader who has to know it. One comes in when
@@ -88,7 +101,7 @@ it can do something that Rust cannot, or when a second program in *another* lang
 | language | what for | today |
 |---|---|---|
 | Rust | the engine, the prover, the agent, the sandbox | all of it |
-| Lean | statements and proofs that nobody has to believe us | 144 laws, 141 proven |
+| Lean | statements and proofs that nobody has to believe us | 151 laws, 148 proven |
 | Python | the second checker, on purpose without a line in common | one file |
 | assembly | sums of products of intervals, with the processor's own rounding | [two kernels](../software/crates/aporia-kernel/src), x86-64 and AArch64 |
 | C | what CBMC reads, and what every other language can call | [the four rounded operations](../software/verification/README.md) |
@@ -99,7 +112,7 @@ it can do something that Rust cannot, or when a second program in *another* lang
 
 **Tried on ourselves.** 40 models of a few lines were written the way somebody would who knows mathematics or physics and has
 read no documentation: `let y = if x > 0 { x } else { -x }`, `9.81 m/s^2`, `0 <= y <= 1`, `log(x)`, `θ`. Six worked. The others
-met a syntax error, mostly one that did not say what to write. The forty are a test now: 13 work, and each of the others is
+met a syntax error, mostly one that did not say what to write. The forty are a test now: 17 work, and each of the others is
 refused with one message, at its line, that says what to write. One thing was worse than an error: `km + m` compiled, with a
 warning, and `prove` then said PROVEN for a wrong number ([#266](https://github.com/bhogesararam23/aporia-engine/issues/266)). It is refused now.
 
