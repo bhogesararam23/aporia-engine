@@ -1951,8 +1951,10 @@ class Region:
     """What the inputs are on a box, for the formulas: mostly each is a variable with a range. Where an inequality is
     known between them one of them is written as the others and a distance that is not negative."""
 
-    def __init__(self, ranges, left_out, taken, distances):
+    def __init__(self, ranges, left_out, taken, distances, known=()):
         self.ranges, self.left_out, self.taken, self.distances = ranges, left_out, taken, distances
+        # Polynomials that are not negative here, or with True more than zero, and that are not written in.
+        self.known = known
 
     @staticmethod
     def of_box(box, left_out=None):
@@ -1965,7 +1967,11 @@ class Region:
 
     def face(self, i, end):
         put = lambda all_, x: [*all_[:i], x, *all_[i + 1 :]]
-        return Region(put(self.ranges, (end, end)), put(self.left_out, (False, False)), self.taken, self.distances)
+        left_out = put(self.left_out, (False, False))
+        return Region(put(self.ranges, (end, end)), left_out, self.taken, self.distances, self.known)
+
+    def knowing(self, p, strict):
+        return Region(self.ranges, self.left_out, self.taken, self.distances, (*self.known, (p, strict)))
 
     def given(self, p, strict, i):
         """The region where p >= 0 (or p > 0), with input i written as what follows from p being a distance d."""
@@ -1983,7 +1989,8 @@ class Region:
         taken.setdefault(i, is_)
         out = self.face(i, 0)
         out.ranges[i], out.left_out[i] = (0, most), (strict, False)
-        return Region(out.ranges, out.left_out, taken, self.distances | {i})
+        known = tuple((p_with(q, i, is_), more) for q, more in self.known)
+        return Region(out.ranges, out.left_out, taken, self.distances | {i}, known)
 
 
 class Algebra:
@@ -2003,6 +2010,14 @@ class Algebra:
         self.signs = list(signs)
         self.atoms, self.known_as, self.meanings = {}, [], {}
         self.instead = {}
+        self.known_signs = [(self.at_the_points(p), strict) for p, strict in self.region.known]
+
+    def at_the_points(self, p):
+        for v in p_variables(p):
+            lo, hi = self.sides[v]
+            if lo == hi and v not in self.endless:
+                p = p_with(p, v, p_number(lo))
+        return p
 
     def number(self, v):
         return (p_number(Fraction(v)), p_number(1))
@@ -2012,12 +2027,7 @@ class Algebra:
             if self.instead[i] is None:
                 raise Unknown("the number of rounds may not be used here")
             return (self.instead[i], p_number(1))
-        out = self.region.taken.get(i, p_variable(i))
-        for v in p_variables(out):
-            lo, hi = self.sides[v]
-            if lo == hi and v not in self.endless:
-                out = p_with(out, v, p_number(lo))
-        return (out, p_number(1))
+        return (self.at_the_points(self.region.taken.get(i, p_variable(i))), p_number(1))
 
     def quantity(self, bounds):
         """A new variable."""
@@ -2068,11 +2078,41 @@ class Algebra:
                 return p
         return p
 
+    def shares(self, p, known):
+        """p = c * known + rest, for every c that lets a term of `known` disappear."""
+        known = self.reduced(known)
+        for c in {p[m] / there for m, there in known.items() if m and m in p}:
+            yield c, p_add(p, known, -c)
+
     def bounds(self, p):
-        return p_bounds(p, self.ranges)
+        """The bounds of a polynomial, and what is known of it: `x y >= 1` says so for `x y`, whatever the box."""
+        low, high = p_bounds(p, self.ranges)
+        for known, _ in self.known_signs:
+            for c, rest in self.shares(p, known):
+                if set(rest) <= {()}:
+                    a, b = exact(rest.get((), Fraction(0)))
+                    if c > 0 and low < a <= high:
+                        low = a
+                    if c < 0 and low <= b < high:
+                        high = b
+        return low, high
 
     def sign(self, p, parts=64):
         p = self.reduced(p)
+        s = self.plain_sign(p, parts)
+        if s in ("+", "-"):
+            return s
+        for known, strict in self.known_signs:
+            for c, rest in self.shares(p, known):
+                there = self.plain_sign(rest, parts) if rest else "0"
+                if there and (there == "0" or there[-1] == ("+" if c > 0 else "-") or there[0] == ("+" if c > 0 else "-")):
+                    s = ("+" if c > 0 else "-") if strict or there in ("+", "-") else ("0+" if c > 0 else "0-")
+                    if len(s) == 1:
+                        return s
+        return s
+
+    def plain_sign(self, p, parts):
+        """The sign from the box alone. What is known is used once, on the whole, or it would be used on itself."""
         s = self.weak_sign(p, parts)
         if s in ("0+", "0-") and any(map(any, self.region.left_out)) and self.strictly(p, parts):
             return s[1]
@@ -2130,7 +2170,7 @@ class Algebra:
         for power in range(max(dict(m).get(free[0], 0) for m in moved) + 1):
             part = {tuple(x for x in m if x[0] != free[0]): c for m, c in moved.items()
                     if dict(m).get(free[0], 0) == power}
-            s = self.sign(part, parts) if part else "0"
+            s = self.plain_sign(self.reduced(part), parts) if part else "0"
             s = s or self.by_square(part)
             if s is None:
                 return None
@@ -2151,7 +2191,7 @@ class Algebra:
                     powers = dict(m)
                     powers[v] -= low
                     rest[tuple(sorted((w, n) for w, n in powers.items() if n))] = c
-                s = self.sign(rest)
+                s = self.plain_sign(self.reduced(rest), 64)
                 return {"+": "0+", "-": "0-"}.get(s, s)
         return None
 
@@ -2220,7 +2260,8 @@ class Algebra:
 
     def root(self, a):
         under = self.reduced(p_mul(*a))
-        if self.sign(under) not in ("+", "0+", "0"):
+        s = self.sign(under)
+        if s not in ("+", "0+", "0"):
             raise Unknown("the square root of what may be negative")
         c = self.known((under, p_number(1)))
         if c is not None:
@@ -2236,8 +2277,10 @@ class Algebra:
                 return self.binary("/", self.call("abs", [(half, p_number(1))]), (a[1], p_number(1)))
         key = ("sqrt", tuple(sorted(under.items())))
         if key not in self.atoms:
-            which = self.quantity(root(p_bounds(under, self.ranges)))
+            which = self.quantity(root(self.bounds(under)))
             self.atoms[key] = which
+            if s == "+":
+                self.known_signs.append((p_variable(which), True))
             self.meanings[which] = ("sqrt", [(under, p_number(1))])
             alone = p_variables(under)
             if len(alone) == 1 and under == p_variable(alone[0]):
@@ -2493,9 +2536,10 @@ def by_formula(model, rule, goal, region, help_):
             raise Unknown("no difference with a sign")
         gap = run.gap(goal)
         verdict = of_sign(algebra, algebra.reduced(gap[0]), op, help_)
-        if verdict is None:
+        # On the way to an end of the box what is known may stop being true.
+        if verdict is None and not region.known:
             return by_the_end(model, rule, goal, region, help_, algebra, gap)
-        return verdict != denied
+        return None if verdict is None else verdict != denied
 
     return with_signs(attempt)
 
@@ -2655,10 +2699,11 @@ def given_the_others(model, rule, goals, region, help_):
                 return False
         form = not_negative(model, rule, others[0], region)
         if form:
-            p, strict = form
-            for i in p_variables(p):
-                there = region.given(p_add({}, p, -1), not strict, i)
-                if there and written_in(goal, others[1:], there):
+            p, strict = p_add({}, form[0], -1), not form[1]
+            linear = [there for i in p_variables(p) if (there := region.given(p, strict, i))]
+            # `x^2 + y^2 <= 4` cannot be written into an input. It is known all the same.
+            for there in linear or [region.knowing(p, strict)]:
+                if written_in(goal, others[1:], there):
                     return True
         return written_in(goal, others[1:], region)
 

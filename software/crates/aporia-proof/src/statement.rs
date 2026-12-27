@@ -267,11 +267,24 @@ fn one_end(
 /// The inputs that make no difference to a rule: its two sides are the same whatever they are.
 #[must_use]
 pub fn without_effect(model: &Model, rule: usize) -> Vec<usize> {
+    let used = reached(model, rule).0;
+    (0..used.len()).filter(|i| !used[*i]).collect()
+}
+
+/// The instructions that a rule needs, in the order of the program.
+#[must_use]
+pub fn uses_of(model: &Model, rule: usize) -> std::collections::BTreeSet<u32> {
+    reached(model, rule).1
+}
+
+/// The inputs and the instructions that a rule is made of.
+fn reached(model: &Model, rule: usize) -> (Vec<bool>, std::collections::BTreeSet<u32>) {
     let mut used = vec![false; model.params.len()];
+    let mut nodes = std::collections::BTreeSet::new();
     let mut waiting: Vec<aporia_ir::Operand> = Vec::new();
     match model.constraints.get(rule).map(|c| &c.kind) {
         Some(kind) => waiting.extend(kind.operands().into_iter().copied()),
-        None => return Vec::new(),
+        None => return (vec![true; model.params.len()], nodes),
     }
     // What an assumption is about makes a difference to every rule.
     for assumption in &model.assumptions {
@@ -285,6 +298,7 @@ pub fn without_effect(model: &Model, rule: usize) -> Vec<usize> {
             aporia_ir::Operand::Lit(_) => {}
             aporia_ir::Operand::Param(i) => used[i as usize] = true,
             aporia_ir::Operand::Node(id) => {
+                nodes.insert(id);
                 if seen.insert(u64::from(id)) {
                     waiting.extend(operands(model, id));
                 }
@@ -312,7 +326,7 @@ pub fn without_effect(model: &Model, rule: usize) -> Vec<usize> {
             }
         }
     }
-    (0..used.len()).filter(|i| !used[*i]).collect()
+    (used, nodes)
 }
 
 fn operands(model: &Model, id: u32) -> Vec<aporia_ir::Operand> {

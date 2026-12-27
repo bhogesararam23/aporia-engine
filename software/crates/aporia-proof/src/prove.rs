@@ -10,6 +10,7 @@ use crate::evaluate::{Follow, Goal, Judged, assumed_ends, ends, goals, judge, to
 use crate::exact::with_budget;
 use crate::induction::{Induction, for_every_number};
 use crate::interval::{Interval, Reading::Exact};
+use crate::why;
 use crate::{Reading, evaluate, solutions};
 use aporia_ir::{CmpOp, Domain, Meaning, Model, NumType, Param};
 use std::collections::{BTreeSet, BinaryHeap};
@@ -246,6 +247,8 @@ pub enum Node {
 #[derive(Clone, Debug)]
 pub struct Proof {
     pub rule: String,
+    /// Which rule of the model it is.
+    pub index: usize,
     pub reading: Reading,
     /// The boxes. Together they are the declared domain.
     pub parts: Vec<Part>,
@@ -262,6 +265,8 @@ pub struct Proof {
     pub judged: usize,
     /// Why undecided boxes could not be judged, beyond being too wide.
     pub reasons: BTreeSet<&'static str>,
+    /// A point at which the rule is false, when no box is broken as a whole: `abs(x) > 0` is false at one number.
+    pub counterexample: Option<Vec<f64>>,
     /// The rule holds beyond the domain as well: for every whole number in the place of this input.
     pub induction: Option<Induction>,
     /// What the parts were decided with.
@@ -423,7 +428,9 @@ pub fn prove(
     }
     search.proof.starts = search.proof.tree.len();
     search.run(limits);
-    Ok(search.finish())
+    let mut proof = search.finish();
+    proof.counterexample = why::counterexample(model, rule, &proof);
+    Ok(proof)
 }
 
 /// What a look at a box came to.
@@ -486,6 +493,7 @@ impl<'a> Search<'a> {
                     .constraints
                     .get(rule)
                     .map_or_else(String::new, |c| c.name.clone()),
+                index: rule,
                 reading,
                 parts: Vec::new(),
                 tree: Vec::new(),
@@ -498,6 +506,7 @@ impl<'a> Search<'a> {
                 reasons: BTreeSet::new(),
                 methods: BTreeSet::new(),
                 induction: None,
+                counterexample: None,
                 assumed_library: false,
             },
             tries: ALGEBRA_TRIES,
@@ -840,6 +849,17 @@ impl<'a> Search<'a> {
             CmpOp::Le => (gap.hi <= 0.0, gap.lo > 0.0),
             CmpOp::Gt => (gap.lo > 0.0, gap.hi <= 0.0),
             CmpOp::Ge => (gap.lo >= 0.0, gap.hi < 0.0),
+            // `|lhs - rhs| <= tolerance * max(|rhs|, 1)`, where the machine rounds the difference and the product
+            // once each. Whether they are far enough apart is not decided this way.
+            CmpOp::EqApprox if self.reading == Reading::Computed => {
+                let tolerance = if claim.tolerance == 0.0 {
+                    1e-9
+                } else {
+                    claim.tolerance
+                };
+                let far = gap.lo.abs().max(gap.hi.abs());
+                (far * (1.0 + 1e-15) <= tolerance * (1.0 - 1e-15), false)
+            }
             CmpOp::EqApprox => (false, false),
         };
         match (yes, no) {

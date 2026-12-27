@@ -102,6 +102,8 @@ pub struct Region {
     /// The variables that stand for a distance already. Writing another one in for them would forget that they are
     /// not negative.
     distances: Vec<bool>,
+    /// Forms that are not negative here, or with `true` more than zero, and that are not written in.
+    known: Vec<(Form, bool)>,
 }
 
 impl Region {
@@ -111,6 +113,7 @@ impl Region {
             ends,
             taken: vec![None; inputs.len()],
             distances: vec![false; inputs.len()],
+            known: Vec::new(),
         };
         for i in 0..inputs.len() {
             let range = inputs[i];
@@ -159,6 +162,9 @@ impl Region {
             };
             *taken = Some(before.with(input, &is)?);
         }
+        for (form, _) in &mut out.known {
+            *form = form.with(input, &is)?;
+        }
         let most = form.enclosed(&self.ranges).hi;
         if most.is_nan() || most < 0.0 {
             return None;
@@ -167,6 +173,13 @@ impl Region {
         out.ends[input] = [strict, false];
         out.distances[input] = true;
         Some(out)
+    }
+
+    /// The same box, on which `form >= 0` is known. With `strict` it is more than zero.
+    fn knowing(&self, form: Form, strict: bool) -> Self {
+        let mut out = self.clone();
+        out.known.push((form, strict));
+        out
     }
 }
 
@@ -182,7 +195,8 @@ pub fn decide(model: &Model, goal: &Goal, region: &Region) -> (Attempt, Help) {
     } else {
         Attempt::NotAlgebra
     });
-    if attempt != Attempt::Open {
+    // On the way to an end of the box what is known may stop being true.
+    if attempt != Attempt::Open || !region.known.is_empty() {
         return (attempt, run.help);
     }
     at_an_end(&mut run, goal, region).unwrap_or((Attempt::Open, none))
@@ -254,6 +268,20 @@ pub fn given_the_others(
     None
 }
 
+/// That a goal does not hold, as a form of the inputs that is not negative, or with `true` more than zero.
+fn denial(model: &Model, goal: &Goal, region: &Region) -> Option<(Form, bool)> {
+    let mut run = Algebra::new(model, region)?;
+    // Only what the condition is made of is calculated. Whether `sqrt(x - y)` exists is what `x >= y` is to say.
+    if !model.slots.is_empty() {
+        run.block(0)?;
+    }
+    let (form, strict) = wanted(&mut run, goal)?;
+    let further = run.ranges.len() > run.inputs;
+    // Only what is about the inputs themselves can be written into them.
+    let plain = form.variables().iter().all(|v| *v < run.inputs);
+    (plain && (!further || run.relations.is_empty())).then(|| (form.neg(), !strict))
+}
+
 fn written_in(
     model: &Model,
     goal: &Goal,
@@ -271,18 +299,23 @@ fn written_in(
             _ => None,
         };
     };
-    let mut run = Algebra::new(model, region)?;
-    run.block(0)?;
-    let form = wanted(&mut run, next);
-    let further = run.ranges.len() > run.inputs;
-    // Only what is about the inputs themselves can be written into them.
-    let form = form.filter(|(form, _)| form.variables().iter().all(|v| *v < run.inputs));
-    if let Some((form, strict)) = form.filter(|_| !further || run.relations.is_empty()) {
+    if let Some((form, strict)) = denial(model, next, region) {
+        let mut linear = false;
         for input in form.variables() {
             // Where the goal holds nothing has to be shown, so it is taken not to.
-            if let Some(narrower) = region.with(&form.neg(), !strict, input)
-                && let Some(mut found) = written_in(model, goal, rest, &narrower, ways)
-            {
+            let Some(narrower) = region.with(&form, strict, input) else {
+                continue;
+            };
+            linear = true;
+            if let Some(mut found) = written_in(model, goal, rest, &narrower, ways) {
+                found.0 = found.0.max(Method::Given);
+                return Some(found);
+            }
+        }
+        // `x^2 + y^2 <= 4` cannot be written into an input. It is known all the same.
+        if !linear {
+            let there = region.knowing(form, strict);
+            if let Some(mut found) = written_in(model, goal, rest, &there, ways) {
                 found.0 = found.0.max(Method::Given);
                 return Some(found);
             }
@@ -290,6 +323,22 @@ fn written_in(
     }
     // What is not needed may be left out.
     written_in(model, goal, rest, region, ways)
+}
+
+/// `form = factor * known + rest`, for every factor that lets a term of `known` disappear.
+fn shares(form: &Form, known: &Form) -> Vec<(Rational, Form)> {
+    let mut out: Vec<(Rational, Form)> = Vec::new();
+    for (monomial, there) in known.terms().filter(|(m, _)| !m.is_empty()) {
+        let same = form.terms().find(|(m, _)| *m == monomial);
+        let factor = same.and_then(|(_, here)| here.over(there));
+        if let Some(factor) = factor
+            && out.iter().all(|(f, _)| *f != factor)
+        {
+            let rest = form.minus(&known.scaled(&factor));
+            out.push((factor, rest));
+        }
+    }
+    out
 }
 
 /// Where the left side minus the right side only rises, or only falls, with an input, the goal is
@@ -394,6 +443,7 @@ pub struct Algebra<'a> {
     /// See [`Region`].
     taken: Vec<Option<Form>>,
     ends: Vec<[bool; 2]>,
+    known: Vec<(Form, bool)>,
     pub help: Help,
     steps: u64,
 }
@@ -418,6 +468,7 @@ impl<'a> Algebra<'a> {
             instead: None,
             taken: region.taken.clone(),
             ends: region.ends.clone(),
+            known: Vec::new(),
             help: Help::default(),
             steps: 0,
         };
@@ -428,6 +479,10 @@ impl<'a> Algebra<'a> {
             };
         }
         out.help.variables.clear();
+        for (form, strict) in &region.known {
+            let form = out.at_the_points(form)?;
+            out.known.push((form, *strict));
+        }
         for slot in &model.slots {
             let start = out.operand(&slot.init)?;
             out.slots.push(start);
@@ -642,7 +697,67 @@ impl<'a> Algebra<'a> {
 
     pub fn sign(&self, form: &Form, parts: usize) -> Option<Sign> {
         let form = self.reduced(form)?;
-        self.strictly(&form, self.sign_or_zero(&form, parts), parts)
+        let plain = |form: &Form| self.strictly(form, self.sign_or_zero(form, parts), parts);
+        let found = plain(&form);
+        if self.known.is_empty() || matches!(found, Some(Sign::Positive | Sign::Negative)) {
+            return found;
+        }
+        self.with_what_is_known(&form, plain).or(found)
+    }
+
+    /// The sign of `c * known + rest`, where the rest has the same one.
+    fn with_what_is_known(
+        &self,
+        form: &Form,
+        plain: impl Fn(&Form) -> Option<Sign>,
+    ) -> Option<Sign> {
+        let mut weak = None;
+        for (known, strict) in &self.known {
+            for (factor, rest) in shares(form, &self.reduced(known)?) {
+                let up = !factor.is_negative();
+                let never_zero = if rest.is_zero() {
+                    *strict
+                } else {
+                    match (plain(&rest), up) {
+                        (Some(Sign::Positive), true) | (Some(Sign::Negative), false) => true,
+                        (Some(Sign::NotNegative), true) | (Some(Sign::NotPositive), false) => {
+                            *strict
+                        }
+                        _ => continue,
+                    }
+                };
+                match (up, never_zero) {
+                    (true, true) => return Some(Sign::Positive),
+                    (false, true) => return Some(Sign::Negative),
+                    (true, false) => weak = Some(Sign::NotNegative),
+                    (false, false) => weak = Some(Sign::NotPositive),
+                }
+            }
+        }
+        weak
+    }
+
+    /// The bounds of a form, and what is known about it: `x y >= 1` says so for `x y`, whatever the box.
+    fn bounds(&self, form: &Form) -> Interval {
+        let mut out = form.enclosed(&self.ranges);
+        for (known, _) in &self.known {
+            let Some(known) = self.reduced(known) else {
+                continue;
+            };
+            for (factor, rest) in shares(form, &known) {
+                let Some(number) = rest.as_number() else {
+                    continue;
+                };
+                let there = number.enclosed();
+                let known = if factor.is_negative() {
+                    Interval::new(f64::NEG_INFINITY, there.hi)
+                } else {
+                    Interval::new(there.lo, f64::INFINITY)
+                };
+                out = out.meet(&known);
+            }
+        }
+        out
     }
 
     /// A form that is zero at most where an input is at an end that is left out is never zero.
@@ -753,8 +868,8 @@ impl<'a> Algebra<'a> {
     }
 
     fn enclosed(&self, q: &Quotient) -> Option<Interval> {
-        let top = self.reduced(&q.top)?.enclosed(&self.ranges);
-        let bottom = self.reduced(&q.bottom)?.enclosed(&self.ranges);
+        let top = self.bounds(&self.reduced(&q.top)?);
+        let bottom = self.bounds(&self.reduced(&q.bottom)?);
         top.div(&bottom, Reading::Exact)
     }
 
@@ -880,12 +995,11 @@ impl<'a> Algebra<'a> {
     /// `sqrt(top / bottom) = sqrt(top * bottom) / bottom`.
     fn root(&mut self, a: &Quotient) -> Option<Quotient> {
         let under = self.reduced(&a.top.times(&a.bottom)?)?;
-        if !matches!(
-            self.sign(&under, PARTS_ON_THE_WAY)?,
-            Sign::Positive | Sign::NotNegative
-        ) {
-            return None;
-        }
+        let positive = match self.sign(&under, PARTS_ON_THE_WAY)? {
+            Sign::Positive => true,
+            Sign::NotNegative => false,
+            _ => return None,
+        };
         // The root of a square is known up to its sign.
         let (square, rest) = under.without_squares()?;
         let mut out = match rest.as_number() {
@@ -910,10 +1024,13 @@ impl<'a> Algebra<'a> {
             let which = if let Some(known) = known {
                 known
             } else {
-                let range = under.enclosed(&self.ranges).sqrt(Reading::Exact);
+                let range = self.bounds(&under).sqrt(Reading::Exact);
                 let which = self.quantity(range)?;
                 self.functions
                     .insert(which, (Unop::Sqrt, Quotient::of(under.clone())));
+                if positive {
+                    self.known.push((Form::variable(which), true));
+                }
                 let plain = under.variables();
                 match plain[..] {
                     // sqrt(x) = s says x = s^2, which makes a polynomial of x sqrt(x).
@@ -1325,8 +1442,13 @@ impl<'a> Algebra<'a> {
             CmpOp::EqApprox => return None,
         };
         let judge = |s: Option<Sign>| compared(op, false, s);
-        let first = self.sign_on_sides(form, PARTS_ON_THE_WAY);
-        if let Some(truth) = judge(self.strictly(form, first, PARTS_ON_THE_WAY)) {
+        let first = if self.known.is_empty() {
+            let first = self.sign_on_sides(form, PARTS_ON_THE_WAY);
+            self.strictly(form, first, PARTS_ON_THE_WAY)
+        } else {
+            self.sign(form, PARTS_ON_THE_WAY)
+        };
+        if let Some(truth) = judge(first) {
             return Some((truth, Method::Bernstein));
         }
         if let Some((form, turned)) = self.without_a_root(form) {

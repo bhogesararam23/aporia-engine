@@ -30,6 +30,7 @@ mod solutions;
 mod squares;
 mod statement;
 mod value;
+mod why;
 
 pub use algebra::Help;
 pub use evaluate::{EXTERNAL, FLOW, PASSES, SINGLE, STEPS, WHOLE};
@@ -42,3 +43,4 @@ pub use prove::{
 };
 pub use squares::Summand;
 pub use statement::{Beyond, Closest, beyond, closest, without_effect};
+pub use why::{Narrower, Why, narrower, why, without_value};
