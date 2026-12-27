@@ -1,0 +1,5 @@
+model birthday_attack "The birthday attack: a hash of 64 bits has the same value for two of n messages with a chance of at most 1% up to 609 million messages" {
+  input messages in [1e6, 1e9]
+  let chance = 1 - exp(-messages^2 / 2.0^65)
+  require chance <= 0.01
+}

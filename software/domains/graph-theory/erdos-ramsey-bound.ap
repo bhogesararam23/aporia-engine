@@ -1,0 +1,6 @@
+model erdos_ramsey_bound "Erdős's lower bound of a Ramsey number: chance alone colours the edges between 100 people so that no 10 of them all know, or all do not know, each other, and says nothing for 101" {
+  input people : count in [10, 200]
+  let groups = product(i in 0..9 : (people - i) / (i + 1))
+  let expected = groups * 2^-44
+  require expected < 1
+}

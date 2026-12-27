@@ -3,7 +3,7 @@
 A project for [Lean](https://lean-lang.org) 4.37.0 with Mathlib of the same version. It holds
 
 - **a checker** for rules about real numbers, written in Lean and proven there (`Aporia/`),
-- **the 104 laws** of the [catalogue](../../documentation/domains.md) as statements in Lean, with their theorems (`Laws/`, written by
+- **the 144 laws** of the [catalogue](../../documentation/domains.md) as statements in Lean, with their theorems (`Laws/`, written by
   `aporia prove --lean`), and
 - **proofs by hand** for the laws that bounds cannot decide (`Proofs/`).
 

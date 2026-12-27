@@ -11,7 +11,7 @@ systematic review: "none found" means by the searches [listed on the frontier](f
 
 Every other field in this repository is written in it. A model of a bridge, an epidemic or an orbit is a set of formulas
 with a range, and a question about it is an inequality. Whatever makes one inequality provable makes it provable in all of
-them. The 47 fields of the [catalogue](domains.md) came from one prover, and none of them needed a line of code of its own.
+them. The 54 fields of the [catalogue](domains.md) came from one prover, and none of them needed a line of code of its own.
 
 And it is the one field in which an answer can be *finished*. An experiment can be repeated and a program can be tested
 again; a proof can be checked by somebody who trusts nobody.
@@ -30,7 +30,7 @@ method and an example.
 | do it for the real numbers and, apart from that, for what IEEE 754 binary64 calculates | find the single binary64 numbers for which a rule that is true for the real numbers is false |
 | say how many solutions an equation has, and enclose the solution of a differential equation | do that for several equations with several unknowns (#261), or for partial differential equations |
 | refuse a rule whose two sides have different units | work out a sum of squares, an invariant or a substitution that it was not built for |
-| be tried on 104 laws with a known answer, be checked by a second program, and be confirmed by Lean's kernel | have its binary64 half checked by anybody else |
+| be tried on 144 laws with a known answer, be checked by a second program, and be confirmed by Lean's kernel | have its binary64 half checked by anybody else |
 
 ## What Lean is, and what it leaves open
 

@@ -1,0 +1,6 @@
+model transmission_loss "Joule's law on a power line: 10 MW through 5 Ω lose at most 1% from 70.7 kV on" {
+  input voltage : kV in [10, 200]
+  let current = 10 MW / voltage to A
+  let lost = current^2 * 5 Ohm to MW
+  require lost <= 0.1 MW
+}

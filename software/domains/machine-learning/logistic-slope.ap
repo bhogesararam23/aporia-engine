@@ -1,0 +1,6 @@
+model logistic_slope "The slope of the logistic function: it is never more than 1/4, so each such layer makes a gradient at least four times smaller" {
+  input x in [-20, 20]
+  let e = exp(-x)
+  let slope = e / (1 + e)^2
+  require slope <= 1/4
+}

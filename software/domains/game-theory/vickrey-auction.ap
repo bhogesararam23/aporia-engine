@@ -1,0 +1,9 @@
+model vickrey_auction "Vickrey's auction: who pays the second highest bid does best to bid what the thing is worth" {
+  input worth : count in [0, 12]
+  input bid : count in [0, 12]
+  input other : count in [0, 12]
+  fn gain(offer, worth, other) = if offer > other then worth - other else 0
+  let honest = gain(worth, worth, other)
+  let clever = gain(bid, worth, other)
+  require honest >= clever
+}

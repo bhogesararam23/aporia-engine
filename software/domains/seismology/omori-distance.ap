@@ -1,0 +1,7 @@
+model omori_distance "Omori's formula: an earthquake is within 100 km when its two waves arrive at most 11.9 s apart" {
+  input delay : s in [0, 30]
+  const fast = 6 km/s
+  const slow = 3.5 km/s
+  let distance = delay * fast * slow / (fast - slow)
+  require distance <= 100 km
+}

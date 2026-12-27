@@ -1,0 +1,6 @@
+model somigliana_gravity "The gravity formula of 1980: gravity reaches its standard value of 9.80665 m/s² at a latitude of 45.5°" {
+  input latitude : deg in [0, 90]
+  let angle = latitude to rad
+  let gravity = 9.780327 m/s^2 * (1 + 0.0053024 * sin(angle)^2 - 0.0000058 * sin(2 * angle)^2)
+  require gravity >= 9.80665 m/s^2
+}

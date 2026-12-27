@@ -1,0 +1,6 @@
+model gustafson_law "Gustafson's law: 64 processors do 60 times the work in the same time while at most 6.35% of it stays serial" {
+  input serial in [0, 0.1]
+  const processors = 64
+  let speedup = processors - serial * (processors - 1)
+  require speedup >= 60
+}

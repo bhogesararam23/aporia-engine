@@ -1,0 +1,5 @@
+model kelly_criterion "Kelly's criterion: who wins 60% of even bets grows poorer all the same when more than 39% is staked each time" {
+  input staked in [0.01, 0.9]
+  let growth = 0.6 * ln(1 + staked) + 0.4 * ln(1 - staked)
+  require growth >= 0
+}

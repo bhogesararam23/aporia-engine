@@ -1,0 +1,7 @@
+model exhaustive_key_search "Exhaustive key search: a million million guesses a second need longer than the age of the universe from 100 bits on" {
+  input bits : count in [56, 256]
+  const rate = 1e12 Hz
+  const age = 4.36e17 s
+  let time = 2^(bits - 1) / rate
+  require time >= age
+}

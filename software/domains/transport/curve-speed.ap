@@ -1,0 +1,6 @@
+model curve_speed "The limiting speed in a curve: a car holds a dry curve of 50 m radius up to 67 km/h" {
+  input speed : km/h in [10, 110]
+  const gravity = 9.80665 m/s^2
+  let needed = (speed to m/s)^2 / 50 m
+  require needed <= 0.7 * gravity
+}

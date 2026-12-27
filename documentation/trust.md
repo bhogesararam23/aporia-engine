@@ -86,7 +86,7 @@ it can do something that Rust cannot, or when a second program in *another* lang
 | language | what for | today |
 |---|---|---|
 | Rust | the engine, the prover, the agent, the sandbox | all of it |
-| Lean | statements and proofs that nobody has to believe us | 104 laws, 101 proven |
+| Lean | statements and proofs that nobody has to believe us | 144 laws, 141 proven |
 | Python | the second checker, on purpose without a line in common | one file |
 | assembly | the rounding mode; later the kernels that carry it | an experiment |
 | C | what CBMC reads, and what every other language can call | [from #282 on](https://github.com/bhogesararam23/aporia-engine/issues/282) |

@@ -9,6 +9,10 @@ those are read later, possibly by another build.
 
 ### Changed behaviour you can see
 
+- **40 more laws, and seven more fields** (#257): 144 laws in 54 fields, among them Mantel's theorem, Erdős's bound of a Ramsey
+  number, Vickrey's auction, the Shannon–Hartley theorem, Erlang's loss formula, Wien's law and the rocket equation. Lean
+  confirms 141 of them. New are astrophysics, aerospace, oceanography, hydrology, pharmacology, electrical engineering and
+  materials science.
 - **Kilometres and metres no longer add up** (#266). `a + b` with `a : km` and `b : m` compiled with a warning, and `aporia prove`
   then said PROVEN about a wrong number. Two scales of one dimension are an error now, on both sides of an operator, of a
   comparison, of a declaration and of an `advance`. The conversion is written, `(a to m) + b`, and is exact in the real
@@ -18,6 +22,9 @@ those are read later, possibly by another build.
 - **Constants, functions, sums and numbered loops** (#268, #270). `const g = 9.81 m/s^2`, `fn kinetic(m : kg, v : m/s) : J = m * v^2 / 2`,
   `sum(k in 1..10 : 1/k^2)`, `product(...)` and `loop k in 1..n { ... }`. They are written out before anything else reads the
   model, so a proof, its certificate and the statement in Lean are those of the long form.
+- **Formulas with cases** (#269): `if income <= 50000 then 0.2 * income else ...`. Only the side that is taken has to have a value, so
+  `if x > 0 then ln(x) else 0` is fine everywhere, for the interpreters, the prover, the second checker and Lean. The prover
+  cuts its boxes where a condition changes.
 - **`0 <= y <= 1`** is two rules (#271); it was refused before. `**` is another way to write `^`.
 - **Lean confirms it** (#242, #243). `aporia prove model.ap --reading real --lean Model.lean` writes the rules as statements in
   Lean with Mathlib, and theorems for the ranges on which they hold or are broken. Lean's kernel decides these with

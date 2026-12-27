@@ -1,0 +1,5 @@
+model sound_distance_law "The inverse distance law of sound: a machine of 94 dB in one metre is below 60 dB from 50 m on" {
+  input distance : m in [1, 100]
+  let level = 94 - 20 * log10(distance / 1 m)
+  require level <= 60
+}

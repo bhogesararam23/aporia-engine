@@ -110,7 +110,7 @@ every labelled region, a minimised case re-executed at its own witnesses, and ho
   binary64 calculates it stays undecided in any case, and is often false for single numbers.
 - **Induction is tried and not searched for.** It finds closed forms that are polynomials, and rules that carry themselves
   from one round to the next. It does not look for a stronger rule, and says nothing when it fails.
-- **The catalogue shows what the instrument can follow, not what a field needs.** 21 of the 47 fields have one law. No law of
+- **The catalogue shows what the instrument can follow, not what a field needs.** 7 of the 54 fields have one law. No law of
   topology, group theory or complex analysis is in it, and none is about a partial differential equation.
 - **A differential equation is followed for a while and from a narrow box.** The enclosure of a wide range of starts grows until
   it says nothing, and boxes are cut until the limit of work is reached. A right side with a corner (`abs`, `min`) where the

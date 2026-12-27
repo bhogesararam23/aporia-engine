@@ -1,0 +1,5 @@
+model quantisation_noise "The quantisation noise of Bennett: a full sine wave stands at least 96 dB above the rounding noise from 16 bits on" {
+  input bits : count in [8, 24]
+  let ratio = 20 * log10(2^bits * sqrt(1.5))
+  require ratio >= 96
+}

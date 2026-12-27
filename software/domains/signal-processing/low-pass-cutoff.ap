@@ -1,0 +1,8 @@
+model low_pass_cutoff "The cut-off frequency of an RC filter: 1 kΩ and 100 nF let at least 1/√2 of a tone through up to 1592 Hz" {
+  input tone : Hz in [0, 2000]
+  const resistance = 1 kOhm
+  const capacity = 100 nF
+  let turn = 2 * pi * tone * resistance * capacity to 1
+  let gain = 1 / sqrt(1 + turn^2)
+  require gain >= sqrt(0.5)
+}

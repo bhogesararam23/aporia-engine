@@ -1,0 +1,5 @@
+model manning_formula "Manning's formula: water in a channel with a hydraulic radius of 1 m and a roughness of 0.03 flows at most 2 m/s up to a slope of 0.36%" {
+  input slope in [0, 0.01]
+  let speed = 1 / 0.03 * sqrt(slope)
+  require speed <= 2
+}

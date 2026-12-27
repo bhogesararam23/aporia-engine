@@ -50,7 +50,7 @@ milestone may come sooner. There are no dates: this has one maintainer.
 
 - [x] **A rule is decided for every input**, by interval arithmetic, the mean value theorem, and branch and bound, for the real
       numbers and for what IEEE 754 binary64 calculates. The answer is a region ([how](instrument.md#proofs-instead-of-samples)).
-- [x] **[104 laws with their proper names](domains.md) in 47 fields**, 15 of the fields in mathematics, each with an answer worked
+- [x] **[144 laws with their proper names](domains.md) in 54 fields**, 15 of the fields in mathematics, each with an answer worked
       out by hand that a test compares.
 - [x] **The units of the SI**, all seven base units and 22 named ones, and the constants that are exact by definition, from the
       ninth SI Brochure.
@@ -205,7 +205,7 @@ that Lean's kernel accepts; and when a run on fifty open problems is in the repo
 
 ## 8. Every field that calculates
 
-*21 of the 47 fields have one law. That shows that it can be written down, and not that the language is enough.*
+*7 of the 54 fields have one law. That shows that it can be written down, and not that the language is enough.*
 
 - [ ] **Vectors, matrices and complex numbers** (#252), for linear algebra, quantum mechanics, control and statistics.
 - [ ] **Systems of equations, and the solution as a value** (#261): several unknowns by the Krawczyk operator and Brouwer's
@@ -217,7 +217,7 @@ that Lean's kernel accepts; and when a run on fifty open problems is in the repo
 - [ ] **Conservation laws and symmetries** (#255) as rules of one line, after Noether's theorem: energy, momentum, mass, charge.
 - [ ] **Reference values from the institutes that keep them** (#256): the CODATA constants with their uncertainties, and
       NIST's datasets with certified results.
-- [ ] **200 laws, each accepted by Lean, and at least three in every field** (#257). There are 104, and 101 of them are proven
+- [ ] **200 laws, each accepted by Lean, and at least three in every field** (#257). There are 144, and 141 of them are proven
       in Lean. The fields that are missing, mathematics first: complex and functional
       analysis, topology, group theory, partial differential equations, stochastic processes; then statistical mechanics,
       plasma and particle physics, astrophysics, materials science, pharmacology, neuroscience, oceanography, hydrology,

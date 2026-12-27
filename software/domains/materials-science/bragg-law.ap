@@ -1,0 +1,5 @@
+model bragg_law "Bragg's law: copper's X-rays of 0.154 nm are reflected by layers only when these lie at least 0.077 nm apart" {
+  input spacing : nm in [0.05, 0.3]
+  let sine = 0.154 nm / (2 * spacing)
+  require sine <= 1
+}

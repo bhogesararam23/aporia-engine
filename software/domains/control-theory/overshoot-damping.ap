@@ -1,0 +1,5 @@
+model overshoot_damping "The overshoot of a damped oscillator: a loop goes at most 5% past its target from a damping ratio of 0.69 on" {
+  input damping in [0.1, 0.9]
+  let overshoot = exp(-pi * damping / sqrt(1 - damping^2))
+  require overshoot <= 0.05
+}

@@ -1,0 +1,5 @@
+model tsunami_speed "The speed of a long wave: a tsunami runs at 200 m/s or faster where the sea is deeper than 4079 m" {
+  input depth : km in [0.1, 8]
+  let speed = sqrt(9.80665 m/s^2 * (depth to m))
+  require speed >= 200 m/s
+}
