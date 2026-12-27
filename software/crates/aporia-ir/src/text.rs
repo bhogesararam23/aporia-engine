@@ -427,18 +427,17 @@ fn parse_flow(fs: &[String]) -> Option<Meaning> {
     let [_, body, duration, rates @ ..] = fs else {
         return None;
     };
-    let pairs = rates.chunks_exact(2);
-    if !pairs.remainder().is_empty() {
+    let (pairs, []) = rates.as_chunks::<2>() else {
         return None;
-    }
-    let rate = |pair: &[String]| {
-        let slot = pair[0].strip_prefix('s')?.parse().ok()?;
-        Some((slot, parse_operand(&pair[1]).ok()?))
+    };
+    let rate = |[slot, rate]: &[String; 2]| {
+        let slot = slot.strip_prefix('s')?.parse().ok()?;
+        Some((slot, parse_operand(rate).ok()?))
     };
     Some(Meaning::Flow {
         body: body.parse().ok()?,
         duration: parse_operand(duration).ok()?,
-        rates: pairs.map(rate).collect::<Option<_>>()?,
+        rates: pairs.iter().map(rate).collect::<Option<_>>()?,
     })
 }
 

@@ -659,3 +659,23 @@ fn a_flow_is_a_method_and_an_equation() {
         assert!(told.contains(why), "{wrong:?}: {told}");
     }
 }
+
+#[test]
+fn a_damaged_note_about_a_loop_is_not_read() {
+    let m = ok(
+        "model t \"\" {\n input a in [1, 2]\n state x = 1.0\n flow a in 5 steps {\n x' = -x\n }\n}\n",
+    );
+    let text = aporia_ir::to_text(&m);
+    let line = text.lines().find(|l| l.starts_with("flow ")).unwrap();
+    for wrong in [
+        line.rsplit_once(' ').unwrap().0,
+        &line.replace(" s0 ", " x0 "),
+        "flow",
+        "equation 1",
+    ] {
+        assert!(
+            aporia_ir::from_text(&text.replace(line, wrong)).is_err(),
+            "{wrong}"
+        );
+    }
+}
