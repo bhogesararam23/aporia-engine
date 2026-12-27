@@ -136,7 +136,7 @@ theorem Has.invPos {a : Iv} {x : ℝ} (hx : a.Has x) (h : 0 < a.lo) : 0 < x ∧ 
   have hs := one_pos
   have hl : (0 : ℝ) < (a.lo : ℝ) := by exact_mod_cast h
   have hxs : 0 < x * one := hl.trans_le h1
-  have hpos : 0 < x := pos_of_mul_pos_of_pos_right hxs hs.le
+  have hpos : 0 < x := (mul_pos_iff_of_pos_right hs).1 hxs
   have hh : (0 : ℝ) < (a.hi : ℝ) := hxs.trans_le h2
   have hh' : 0 < a.hi := by exact_mod_cast hh
   refine ⟨hpos, ?_, ?_⟩
@@ -193,8 +193,7 @@ theorem Has.abs {a : Iv} {x : ℝ} (hx : a.Has x) : a.abs.Has |x| := by
       have h' : (a.hi : ℝ) ≤ 0 := by exact_mod_cast h
       have : x ≤ 0 := by
         by_contra hc
-        push_neg at hc
-        have := mul_pos hc hs
+        have := mul_pos (not_le.1 hc) hs
         linarith [hx.2]
       rw [abs_of_nonpos this]
       exact hx.neg
@@ -279,10 +278,12 @@ def rootStep : ℕ → ℕ → ℕ → ℕ
 
 def rootGuess (n : ℕ) : ℕ := if n = 0 then 0 else rootStep 12 n (2 ^ (n.log2 / 2 + 1))
 
+/-- The guess, or one less where it is too large. -/
+def rootDown (n : ℕ) : ℕ := if rootGuess n * rootGuess n ≤ n then rootGuess n else rootGuess n - 1
+
 def sqrt (a : Iv) : Option Iv :=
-  let l : ℕ := rootGuess (a.lo * one).toNat
+  let l : ℕ := rootDown (a.lo * one).toNat
   let h : ℕ := rootGuess (a.hi * one).toNat + 1
-  let l : ℕ := if (l * l : ℤ) ≤ a.lo * one then l else l - 1
   if 0 ≤ a.lo ∧ (l * l : ℤ) ≤ a.lo * one ∧ a.hi * one ≤ (h * h : ℤ) then some ⟨l, h⟩ else none
 
 theorem has_root {l h : ℕ} {a : Iv} {x : ℝ} (hx : a.Has x) (h0 : 0 ≤ a.lo)
