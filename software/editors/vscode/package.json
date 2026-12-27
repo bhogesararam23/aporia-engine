@@ -1,0 +1,51 @@
+{
+  "name": "aporia",
+  "displayName": "Aporia",
+  "description": "Models of quantities and what should be true of them, proven while you type.",
+  "version": "0.1.0",
+  "publisher": "bhogesararam23",
+  "license": "MIT",
+  "repository": { "type": "git", "url": "https://github.com/bhogesararam23/aporia-engine" },
+  "engines": { "vscode": "^1.75.0" },
+  "categories": ["Programming Languages", "Formatters"],
+  "main": "./extension.js",
+  "activationEvents": ["onLanguage:aporia"],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": true,
+      "description": "It only reads the text of a model. The program it starts is set for the whole machine and never by a folder."
+    },
+    "virtualWorkspaces": false
+  },
+  "contributes": {
+    "languages": [
+      {
+        "id": "aporia",
+        "aliases": ["Aporia"],
+        "extensions": [".ap"],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      { "language": "aporia", "scopeName": "source.aporia", "path": "./syntaxes/aporia.tmLanguage.json" }
+    ],
+    "configuration": {
+      "title": "Aporia",
+      "properties": {
+        "aporia.path": {
+          "type": "string",
+          "default": "aporia",
+          "scope": "machine",
+          "description": "The program. It has to be on the PATH, or give the whole path."
+        },
+        "aporia.prove": {
+          "type": "boolean",
+          "default": true,
+          "scope": "window",
+          "description": "Prove the rules a moment after you stop typing."
+        }
+      }
+    }
+  },
+  "scripts": { "test": "node test.js" }
+}

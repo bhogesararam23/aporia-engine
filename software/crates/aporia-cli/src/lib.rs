@@ -29,6 +29,7 @@ pub mod demo;
 pub mod doctor;
 pub mod flags;
 pub mod investigate;
+pub mod language_server;
 mod records;
 pub mod replay;
 pub mod report;
@@ -37,5 +38,5 @@ pub mod sandbox;
 mod session;
 mod terminal;
 
-pub use aporia_verdict::{check, domains, examine, new, prove, refuse};
+pub use aporia_verdict::{check, domains, examine, fmt, new, prove, refuse};
 pub use run::Exit;

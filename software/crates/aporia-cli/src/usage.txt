@@ -5,6 +5,8 @@ Start here
   demo                        a complete investigation of a small project; its model is a script
   new <name>                  write a first model, commented and proven as it stands, to change into your own
   check <model.ap>...         does it compile: nothing is proven and nothing is run
+  fmt [--check] <model.ap>... write models down in their one form: indentation and spaces, nothing else
+  language-server             messages, proofs while you type, names, formatting: an editor starts it
   sandbox <dir> -- <program> [args]
                               run one command in the box an investigation's programs run in
 
@@ -49,6 +51,6 @@ exit: 0 clean (or archives identical, or every rule proven),
       4 the program stopped answering (the map above is incomplete),
       5 archive integrity failure, 6 archive intact but the run did not reproduce,
       7 the run finished and the archive could not be written,
-      8 the two archives differ, 9 the two archives agree on what could be compared,
+      8 the two archives differ, or a model is not in its one form (fmt --check), 9 the two archives agree on what could be compared,
         or a proof left something undecided,
       10 plan refused, 11 provider failure, 12 budget exhausted, 13 record write failure

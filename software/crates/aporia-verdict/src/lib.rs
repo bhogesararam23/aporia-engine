@@ -10,8 +10,11 @@
 mod certificate;
 pub mod check;
 pub mod domains;
+pub mod editor;
 pub mod examine;
 pub mod explain;
+pub mod fmt;
+pub mod grammar;
 mod lean;
 pub mod model;
 pub mod new;

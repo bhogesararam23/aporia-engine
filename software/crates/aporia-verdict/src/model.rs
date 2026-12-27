@@ -86,6 +86,8 @@ pub struct Loaded {
     pub rule_units: Vec<aporia_dsl::units::Unit>,
     /// Where in `text` each instruction comes from.
     pub places: Vec<aporia_dsl::span::Span>,
+    /// The line of each rule in `text`.
+    pub rule_places: Vec<aporia_dsl::span::Span>,
     /// The other models that the text uses, and where they came from. They are a part of `text`.
     pub used: Vec<String>,
 }
@@ -95,14 +97,23 @@ pub struct Loaded {
 pub fn load_model(path: &Path) -> Result<Loaded, String> {
     let text = std::fs::read_to_string(path)
         .map_err(|e| format!("cannot read {}: {e}", path.display()))?;
-    let beside = path.parent().map_or(Path::new("."), |p| {
-        if p.as_os_str().is_empty() {
-            Path::new(".")
-        } else {
-            p
-        }
-    });
-    compile_with(&path.display().to_string(), text, Some(beside))
+    compile_beside(path, text)
+}
+
+/// The same for a text that is not in the file, or not yet: `use "beam.ap"` looks in the folder of `path`.
+///
+/// # Errors
+/// What the compiler has against it.
+pub fn compile_beside(path: &Path, text: String) -> Result<Loaded, String> {
+    compile_with(&path.display().to_string(), text, Some(folder(path)))
+}
+
+/// The folder that a file is in.
+#[must_use]
+pub fn folder(path: &Path) -> &Path {
+    path.parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or(Path::new("."))
 }
 
 /// Lower the text of a model that came from `path`, or from somewhere else that has a name.
@@ -110,15 +121,40 @@ pub fn compile_model(path: &str, text: String) -> Result<Loaded, String> {
     compile_with(path, text, None)
 }
 
-/// `beside` is the folder in which `use "beam.ap"` may look.
-fn compile_with(path: &str, text: String, beside: Option<&Path>) -> Result<Loaded, String> {
+/// A text as the compiler sees it, with what it uses behind it and everything that is wrong with it.
+#[derive(Debug)]
+pub struct Read {
+    pub source: aporia_dsl::span::Source,
+    pub compiled: aporia_dsl::lower::Compiled,
+    pub used: Vec<String>,
+}
+
+/// Compile a text and keep what is wrong with it, for an editor.
+///
+/// # Errors
+/// When a file that it uses cannot be read.
+pub fn read(path: &str, text: String, beside: Option<&Path>) -> Result<Read, String> {
     let (text, used) = crate::uses::gather(path, text, beside)?;
     let named = Path::new(path)
         .file_name()
         .map_or_else(|| "model.ap".to_string(), |n| n.display().to_string());
     let source = aporia_dsl::span::Source::new(&named, text);
-    let text_for_archive = source.text().to_string();
     let compiled = aporia_dsl::lower::compile(&named, source.text());
+    Ok(Read {
+        source,
+        compiled,
+        used,
+    })
+}
+
+/// `beside` is the folder in which `use "beam.ap"` may look.
+fn compile_with(path: &str, text: String, beside: Option<&Path>) -> Result<Loaded, String> {
+    let Read {
+        source,
+        compiled,
+        used,
+    } = read(path, text, beside)?;
+    let text_for_archive = source.text().to_string();
     if compiled.diagnostics.has_errors() {
         return Err(format!(
             "{path} did not compile:\n{}",
@@ -133,6 +169,7 @@ fn compile_with(path: &str, text: String, beside: Option<&Path>) -> Result<Loade
     }
     let rule_units = compiled.rule_units.clone();
     let places = compiled.places.clone();
+    let rule_places = compiled.rule_places.clone();
     let model = compiled
         .into_model()
         .ok_or_else(|| format!("{path} produced no model"))?;
@@ -155,6 +192,7 @@ fn compile_with(path: &str, text: String, beside: Option<&Path>) -> Result<Loade
         notices,
         rule_units,
         places,
+        rule_places,
         used,
     })
 }

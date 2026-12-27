@@ -59,6 +59,26 @@ aporia check model.ap other.ap
 It compiles each file and says what is wrong with it, and neither proves nor runs anything. The status is `0` if all of them
 compile and `3` if one does not.
 
+## `aporia fmt`
+
+```sh
+aporia fmt model.ap other.ap
+aporia fmt --check model.ap
+aporia fmt - < model.ap
+```
+
+It writes each file down in the one form that a model has: two spaces for each block, one around `=`, `:` and a comparison, at most
+one empty line, and comments of neighbouring lines below each other. It changes nothing else, and says so if it cannot: the words are
+compared before and after, and so is the compiled model. A space around `*` and `/` stays as it is, because `2 m/s` and `2 m / t` mean
+different things. With `--check` nothing is written, and the status is `8` if a file has another form. `-` reads standard input
+and writes standard output.
+
+## `aporia language-server`
+
+An editor starts it. It speaks the [Language Server Protocol](https://microsoft.github.io/language-server-protocol/) over standard input and
+output: messages of the compiler, whether each rule is proven a moment after you stop typing, the unit and the meaning of what is
+under the cursor, names to complete, and formatting. [Editors](editors.md) says how to set yours up.
+
 ## `aporia sandbox`
 
 ```sh
