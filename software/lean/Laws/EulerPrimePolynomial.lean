@@ -77,21 +77,28 @@ def Broken1 (n : ℕ) : Prop :=
   let smallest : ℝ := state'.2
   smallest < 1
 
-theorem holds1_1 : ∀ n ∈ Set.Icc (0 : ℕ) 39, Rule1 n := by
-  intro n h1
-  have h := Program.bySearch
-    ⟨.seq (.set 1 (.add (.add (.mul (.var 0) (.var 0)) (.var 0)) (.num 41 41 1 (by norm_num))))
+/-- The steps and the rule at their end, for the checker. -/
+noncomputable def Program_holds1_1 : Program :=
+  ⟨.seq (.set 1 (.add (.add (.mul (.var 0) (.var 0)) (.var 0)) (.num 41 41 1 (by norm_num))))
       (.seq (.set 2 (.num 1 1 1 (by norm_num)))
       (.seq (.set 3 (.num 1 1 1 (by norm_num)))
       (.seq (.loop (.fix 50) Body1_4)
       (.skip)))),
      Rule.le
       (.num 1 1 1 (by norm_num))
-      (.var 3)⟩ 6
-    (box := [side (0) (39) 1, Iv.at' 0, Iv.at' 0, Iv.at' 0, Iv.at' 0])
+      (.var 3)⟩
+
+theorem checked_holds1_1 :
+    search (finish [true, false, false, false, false] Program_holds1_1.rule Program_holds1_1.step) [true, false, false, false, false] 6
+      [side (0) (39) 1, Iv.at' 0, Iv.at' 0, Iv.at' 0, Iv.at' 0] = true := by
+  decide +kernel
+
+theorem holds1_1 : ∀ n ∈ Set.Icc (0 : ℕ) 39, Rule1 n := by
+  intro n h1
+  have h := Program_holds1_1.bySearch 6
     (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (Nat.cast_le.2 h1.1)) (le_trans (Nat.cast_le.2 h1.2) (by norm_num))) (inside_cons Iv.has_zero (inside_cons Iv.has_zero (inside_cons Iv.has_zero (inside_cons Iv.has_zero inside_nil)))))
     (whole_nat n (whole_real (whole_real (whole_real (whole_real whole_nil)))))
-    (by decide +kernel)
+    checked_holds1_1
   have x0_0 : values [(n : ℝ), 0, 0, 0, 0] 0 = (n : ℝ) := rfl
   generalize values [(n : ℝ), 0, 0, 0, 0] = w0 at h x0_0
   unfold Rule1
@@ -193,21 +200,28 @@ theorem holds1_1 : ∀ n ∈ Set.Icc (0 : ℕ) 39, Rule1 n := by
   have r := h.2
   simpa only [Ex.eval, Step.exec, x0_103, x1_103, x2_103, x3_103] using r.2.2
 
-theorem oppositebroken1_2 : ∀ n ∈ Set.Icc (40 : ℕ) 41, Broken1 n := by
-  intro n h1
-  have h := Program.bySearch
-    ⟨.seq (.set 1 (.add (.add (.mul (.var 0) (.var 0)) (.var 0)) (.num 41 41 1 (by norm_num))))
+/-- The steps and the rule at their end, for the checker. -/
+noncomputable def Program_oppositebroken1_2 : Program :=
+  ⟨.seq (.set 1 (.add (.add (.mul (.var 0) (.var 0)) (.var 0)) (.num 41 41 1 (by norm_num))))
       (.seq (.set 2 (.num 1 1 1 (by norm_num)))
       (.seq (.set 3 (.num 1 1 1 (by norm_num)))
       (.seq (.loop (.fix 50) Body1_4)
       (.skip)))),
      Rule.lt
       (.var 3)
-      (.num 1 1 1 (by norm_num))⟩ 1
-    (box := [side (40) (41) 1, Iv.at' 0, Iv.at' 0, Iv.at' 0, Iv.at' 0])
+      (.num 1 1 1 (by norm_num))⟩
+
+theorem checked_oppositebroken1_2 :
+    search (finish [true, false, false, false, false] Program_oppositebroken1_2.rule Program_oppositebroken1_2.step) [true, false, false, false, false] 1
+      [side (40) (41) 1, Iv.at' 0, Iv.at' 0, Iv.at' 0, Iv.at' 0] = true := by
+  decide +kernel
+
+theorem oppositebroken1_2 : ∀ n ∈ Set.Icc (40 : ℕ) 41, Broken1 n := by
+  intro n h1
+  have h := Program_oppositebroken1_2.bySearch 1
     (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (Nat.cast_le.2 h1.1)) (le_trans (Nat.cast_le.2 h1.2) (by norm_num))) (inside_cons Iv.has_zero (inside_cons Iv.has_zero (inside_cons Iv.has_zero (inside_cons Iv.has_zero inside_nil)))))
     (whole_nat n (whole_real (whole_real (whole_real (whole_real whole_nil)))))
-    (by decide +kernel)
+    checked_oppositebroken1_2
   have x0_0 : values [(n : ℝ), 0, 0, 0, 0] 0 = (n : ℝ) := rfl
   generalize values [(n : ℝ), 0, 0, 0, 0] = w0 at h x0_0
   unfold Broken1
@@ -313,21 +327,28 @@ theorem broken1_2 : ∀ n ∈ Set.Icc (40 : ℕ) 41, ¬ Rule1 n := by
   intro n h1 told
   exact absurd told.2 (not_le.2 (oppositebroken1_2 _ h1).2)
 
-theorem holds1_3 : ∀ n ∈ Set.Icc (42 : ℕ) 43, Rule1 n := by
-  intro n h1
-  have h := Program.bySearch
-    ⟨.seq (.set 1 (.add (.add (.mul (.var 0) (.var 0)) (.var 0)) (.num 41 41 1 (by norm_num))))
+/-- The steps and the rule at their end, for the checker. -/
+noncomputable def Program_holds1_3 : Program :=
+  ⟨.seq (.set 1 (.add (.add (.mul (.var 0) (.var 0)) (.var 0)) (.num 41 41 1 (by norm_num))))
       (.seq (.set 2 (.num 1 1 1 (by norm_num)))
       (.seq (.set 3 (.num 1 1 1 (by norm_num)))
       (.seq (.loop (.fix 50) Body1_4)
       (.skip)))),
      Rule.le
       (.num 1 1 1 (by norm_num))
-      (.var 3)⟩ 1
-    (box := [side (42) (43) 1, Iv.at' 0, Iv.at' 0, Iv.at' 0, Iv.at' 0])
+      (.var 3)⟩
+
+theorem checked_holds1_3 :
+    search (finish [true, false, false, false, false] Program_holds1_3.rule Program_holds1_3.step) [true, false, false, false, false] 1
+      [side (42) (43) 1, Iv.at' 0, Iv.at' 0, Iv.at' 0, Iv.at' 0] = true := by
+  decide +kernel
+
+theorem holds1_3 : ∀ n ∈ Set.Icc (42 : ℕ) 43, Rule1 n := by
+  intro n h1
+  have h := Program_holds1_3.bySearch 1
     (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (Nat.cast_le.2 h1.1)) (le_trans (Nat.cast_le.2 h1.2) (by norm_num))) (inside_cons Iv.has_zero (inside_cons Iv.has_zero (inside_cons Iv.has_zero (inside_cons Iv.has_zero inside_nil)))))
     (whole_nat n (whole_real (whole_real (whole_real (whole_real whole_nil)))))
-    (by decide +kernel)
+    checked_holds1_3
   have x0_0 : values [(n : ℝ), 0, 0, 0, 0] 0 = (n : ℝ) := rfl
   generalize values [(n : ℝ), 0, 0, 0, 0] = w0 at h x0_0
   unfold Rule1
@@ -429,21 +450,28 @@ theorem holds1_3 : ∀ n ∈ Set.Icc (42 : ℕ) 43, Rule1 n := by
   have r := h.2
   simpa only [Ex.eval, Step.exec, x0_103, x1_103, x2_103, x3_103] using r.2.2
 
-theorem oppositebroken1_4 : ∀ n ∈ Set.Icc (44 : ℕ) 44, Broken1 n := by
-  intro n h1
-  have h := Program.bySearch
-    ⟨.seq (.set 1 (.add (.add (.mul (.var 0) (.var 0)) (.var 0)) (.num 41 41 1 (by norm_num))))
+/-- The steps and the rule at their end, for the checker. -/
+noncomputable def Program_oppositebroken1_4 : Program :=
+  ⟨.seq (.set 1 (.add (.add (.mul (.var 0) (.var 0)) (.var 0)) (.num 41 41 1 (by norm_num))))
       (.seq (.set 2 (.num 1 1 1 (by norm_num)))
       (.seq (.set 3 (.num 1 1 1 (by norm_num)))
       (.seq (.loop (.fix 50) Body1_4)
       (.skip)))),
      Rule.lt
       (.var 3)
-      (.num 1 1 1 (by norm_num))⟩ 0
-    (box := [side (44) (44) 1, Iv.at' 0, Iv.at' 0, Iv.at' 0, Iv.at' 0])
+      (.num 1 1 1 (by norm_num))⟩
+
+theorem checked_oppositebroken1_4 :
+    search (finish [true, false, false, false, false] Program_oppositebroken1_4.rule Program_oppositebroken1_4.step) [true, false, false, false, false] 0
+      [side (44) (44) 1, Iv.at' 0, Iv.at' 0, Iv.at' 0, Iv.at' 0] = true := by
+  decide +kernel
+
+theorem oppositebroken1_4 : ∀ n ∈ Set.Icc (44 : ℕ) 44, Broken1 n := by
+  intro n h1
+  have h := Program_oppositebroken1_4.bySearch 0
     (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (Nat.cast_le.2 h1.1)) (le_trans (Nat.cast_le.2 h1.2) (by norm_num))) (inside_cons Iv.has_zero (inside_cons Iv.has_zero (inside_cons Iv.has_zero (inside_cons Iv.has_zero inside_nil)))))
     (whole_nat n (whole_real (whole_real (whole_real (whole_real whole_nil)))))
-    (by decide +kernel)
+    checked_oppositebroken1_4
   have x0_0 : values [(n : ℝ), 0, 0, 0, 0] 0 = (n : ℝ) := rfl
   generalize values [(n : ℝ), 0, 0, 0, 0] = w0 at h x0_0
   unfold Broken1
@@ -549,21 +577,28 @@ theorem broken1_4 : ∀ n ∈ Set.Icc (44 : ℕ) 44, ¬ Rule1 n := by
   intro n h1 told
   exact absurd told.2 (not_le.2 (oppositebroken1_4 _ h1).2)
 
-theorem holds1_5 : ∀ n ∈ Set.Icc (45 : ℕ) 48, Rule1 n := by
-  intro n h1
-  have h := Program.bySearch
-    ⟨.seq (.set 1 (.add (.add (.mul (.var 0) (.var 0)) (.var 0)) (.num 41 41 1 (by norm_num))))
+/-- The steps and the rule at their end, for the checker. -/
+noncomputable def Program_holds1_5 : Program :=
+  ⟨.seq (.set 1 (.add (.add (.mul (.var 0) (.var 0)) (.var 0)) (.num 41 41 1 (by norm_num))))
       (.seq (.set 2 (.num 1 1 1 (by norm_num)))
       (.seq (.set 3 (.num 1 1 1 (by norm_num)))
       (.seq (.loop (.fix 50) Body1_4)
       (.skip)))),
      Rule.le
       (.num 1 1 1 (by norm_num))
-      (.var 3)⟩ 2
-    (box := [side (45) (48) 1, Iv.at' 0, Iv.at' 0, Iv.at' 0, Iv.at' 0])
+      (.var 3)⟩
+
+theorem checked_holds1_5 :
+    search (finish [true, false, false, false, false] Program_holds1_5.rule Program_holds1_5.step) [true, false, false, false, false] 2
+      [side (45) (48) 1, Iv.at' 0, Iv.at' 0, Iv.at' 0, Iv.at' 0] = true := by
+  decide +kernel
+
+theorem holds1_5 : ∀ n ∈ Set.Icc (45 : ℕ) 48, Rule1 n := by
+  intro n h1
+  have h := Program_holds1_5.bySearch 2
     (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (Nat.cast_le.2 h1.1)) (le_trans (Nat.cast_le.2 h1.2) (by norm_num))) (inside_cons Iv.has_zero (inside_cons Iv.has_zero (inside_cons Iv.has_zero (inside_cons Iv.has_zero inside_nil)))))
     (whole_nat n (whole_real (whole_real (whole_real (whole_real whole_nil)))))
-    (by decide +kernel)
+    checked_holds1_5
   have x0_0 : values [(n : ℝ), 0, 0, 0, 0] 0 = (n : ℝ) := rfl
   generalize values [(n : ℝ), 0, 0, 0, 0] = w0 at h x0_0
   unfold Rule1
@@ -665,21 +700,28 @@ theorem holds1_5 : ∀ n ∈ Set.Icc (45 : ℕ) 48, Rule1 n := by
   have r := h.2
   simpa only [Ex.eval, Step.exec, x0_103, x1_103, x2_103, x3_103] using r.2.2
 
-theorem oppositebroken1_6 : ∀ n ∈ Set.Icc (49 : ℕ) 49, Broken1 n := by
-  intro n h1
-  have h := Program.bySearch
-    ⟨.seq (.set 1 (.add (.add (.mul (.var 0) (.var 0)) (.var 0)) (.num 41 41 1 (by norm_num))))
+/-- The steps and the rule at their end, for the checker. -/
+noncomputable def Program_oppositebroken1_6 : Program :=
+  ⟨.seq (.set 1 (.add (.add (.mul (.var 0) (.var 0)) (.var 0)) (.num 41 41 1 (by norm_num))))
       (.seq (.set 2 (.num 1 1 1 (by norm_num)))
       (.seq (.set 3 (.num 1 1 1 (by norm_num)))
       (.seq (.loop (.fix 50) Body1_4)
       (.skip)))),
      Rule.lt
       (.var 3)
-      (.num 1 1 1 (by norm_num))⟩ 0
-    (box := [side (49) (49) 1, Iv.at' 0, Iv.at' 0, Iv.at' 0, Iv.at' 0])
+      (.num 1 1 1 (by norm_num))⟩
+
+theorem checked_oppositebroken1_6 :
+    search (finish [true, false, false, false, false] Program_oppositebroken1_6.rule Program_oppositebroken1_6.step) [true, false, false, false, false] 0
+      [side (49) (49) 1, Iv.at' 0, Iv.at' 0, Iv.at' 0, Iv.at' 0] = true := by
+  decide +kernel
+
+theorem oppositebroken1_6 : ∀ n ∈ Set.Icc (49 : ℕ) 49, Broken1 n := by
+  intro n h1
+  have h := Program_oppositebroken1_6.bySearch 0
     (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (Nat.cast_le.2 h1.1)) (le_trans (Nat.cast_le.2 h1.2) (by norm_num))) (inside_cons Iv.has_zero (inside_cons Iv.has_zero (inside_cons Iv.has_zero (inside_cons Iv.has_zero inside_nil)))))
     (whole_nat n (whole_real (whole_real (whole_real (whole_real whole_nil)))))
-    (by decide +kernel)
+    checked_oppositebroken1_6
   have x0_0 : values [(n : ℝ), 0, 0, 0, 0] 0 = (n : ℝ) := rfl
   generalize values [(n : ℝ), 0, 0, 0, 0] = w0 at h x0_0
   unfold Broken1
@@ -785,21 +827,28 @@ theorem broken1_6 : ∀ n ∈ Set.Icc (49 : ℕ) 49, ¬ Rule1 n := by
   intro n h1 told
   exact absurd told.2 (not_le.2 (oppositebroken1_6 _ h1).2)
 
-theorem holds1_7 : ∀ n ∈ Set.Icc (50 : ℕ) 50, Rule1 n := by
-  intro n h1
-  have h := Program.bySearch
-    ⟨.seq (.set 1 (.add (.add (.mul (.var 0) (.var 0)) (.var 0)) (.num 41 41 1 (by norm_num))))
+/-- The steps and the rule at their end, for the checker. -/
+noncomputable def Program_holds1_7 : Program :=
+  ⟨.seq (.set 1 (.add (.add (.mul (.var 0) (.var 0)) (.var 0)) (.num 41 41 1 (by norm_num))))
       (.seq (.set 2 (.num 1 1 1 (by norm_num)))
       (.seq (.set 3 (.num 1 1 1 (by norm_num)))
       (.seq (.loop (.fix 50) Body1_4)
       (.skip)))),
      Rule.le
       (.num 1 1 1 (by norm_num))
-      (.var 3)⟩ 0
-    (box := [side (50) (50) 1, Iv.at' 0, Iv.at' 0, Iv.at' 0, Iv.at' 0])
+      (.var 3)⟩
+
+theorem checked_holds1_7 :
+    search (finish [true, false, false, false, false] Program_holds1_7.rule Program_holds1_7.step) [true, false, false, false, false] 0
+      [side (50) (50) 1, Iv.at' 0, Iv.at' 0, Iv.at' 0, Iv.at' 0] = true := by
+  decide +kernel
+
+theorem holds1_7 : ∀ n ∈ Set.Icc (50 : ℕ) 50, Rule1 n := by
+  intro n h1
+  have h := Program_holds1_7.bySearch 0
     (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (Nat.cast_le.2 h1.1)) (le_trans (Nat.cast_le.2 h1.2) (by norm_num))) (inside_cons Iv.has_zero (inside_cons Iv.has_zero (inside_cons Iv.has_zero (inside_cons Iv.has_zero inside_nil)))))
     (whole_nat n (whole_real (whole_real (whole_real (whole_real whole_nil)))))
-    (by decide +kernel)
+    checked_holds1_7
   have x0_0 : values [(n : ℝ), 0, 0, 0, 0] 0 = (n : ℝ) := rfl
   generalize values [(n : ℝ), 0, 0, 0, 0] = w0 at h x0_0
   unfold Rule1

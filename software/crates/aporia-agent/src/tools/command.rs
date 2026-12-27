@@ -310,7 +310,11 @@ impl Asked {
         context: &ToolContext,
         workspace: &Path,
     ) -> Result<ExecSpec, ToolFailure> {
-        let limits = ResourceLimits::standard(self.timeout_ms);
+        let mut limits = ResourceLimits::standard(self.timeout_ms);
+        if ["lake", "lean"].contains(&self.argv[0].as_str()) {
+            // Lean sets aside far more memory than it uses, and starts no thread when that is refused.
+            limits.memory_bytes = limits.memory_bytes.map(|bytes| bytes.saturating_mul(8));
+        }
         let mut spec = ExecSpec::new(self.argv.clone())
             .with_timeout(self.timeout_ms)
             .with_limits(limits, context.instrument())

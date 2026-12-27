@@ -35,10 +35,9 @@ noncomputable def Body1_4 : Step :=
   .seq (.set 2 (.rem (.mul (.var 2) (.var 1)) (.num 33 33 1 (by norm_num))))
   (.skip)
 
-theorem claim1 : ∀ message ∈ Set.Icc (0 : ℕ) 32, Rule1 message := by
-  intro message h1
-  have h := Program.bySearch
-    ⟨.seq (.set 1 (.num 1 1 1 (by norm_num)))
+/-- The steps and the rule at their end, for the checker. -/
+noncomputable def Program_claim1 : Program :=
+  ⟨.seq (.set 1 (.num 1 1 1 (by norm_num)))
       (.seq (.loop (.fix 3) Body1_2)
       (.seq (.set 2 (.num 1 1 1 (by norm_num)))
       (.seq (.loop (.fix 7) Body1_4)
@@ -46,11 +45,19 @@ theorem claim1 : ∀ message ∈ Set.Icc (0 : ℕ) 32, Rule1 message := by
       (.skip))))),
      Rule.le
       (.var 3)
-      (.num 0 0 1 (by norm_num))⟩ 6
-    (box := [side (0) (32) 1, Iv.at' 0, Iv.at' 0, Iv.at' 0])
+      (.num 0 0 1 (by norm_num))⟩
+
+theorem checked_claim1 :
+    search (finish [true, false, false, false] Program_claim1.rule Program_claim1.step) [true, false, false, false] 6
+      [side (0) (32) 1, Iv.at' 0, Iv.at' 0, Iv.at' 0] = true := by
+  decide +kernel
+
+theorem claim1 : ∀ message ∈ Set.Icc (0 : ℕ) 32, Rule1 message := by
+  intro message h1
+  have h := Program_claim1.bySearch 6
     (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (Nat.cast_le.2 h1.1)) (le_trans (Nat.cast_le.2 h1.2) (by norm_num))) (inside_cons Iv.has_zero (inside_cons Iv.has_zero (inside_cons Iv.has_zero inside_nil))))
     (whole_nat message (whole_real (whole_real (whole_real whole_nil))))
-    (by decide +kernel)
+    checked_claim1
   have x0_0 : values [(message : ℝ), 0, 0, 0] 0 = (message : ℝ) := rfl
   generalize values [(message : ℝ), 0, 0, 0] = w0 at h x0_0
   unfold Rule1

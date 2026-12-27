@@ -533,6 +533,10 @@ impl Told<'_> {
     }
 }
 
+fn input_is_whole(model: &AstModel, i: usize) -> bool {
+    input(model, i).1
+}
+
 /// The pieces of a theorem.
 struct Shown<'a> {
     name: &'a str,
@@ -559,9 +563,24 @@ impl Told<'_> {
         };
         let applied = s.rule.replacen(&format!("Rule{number}"), &goal, 1);
         let facts = &followed.facts;
+        // What the kernel calculates has a theorem of its own. The rest is about what the calculation means.
+        let program = format!("Program_{name}");
+        let whole: Vec<&str> = (0..followed.slots)
+            .map(|slot| {
+                let input = self.wanted.inputs.get(slot);
+                let whole = input.is_some_and(|i| input_is_whole(self.model, *i));
+                if whole { "true" } else { "false" }
+            })
+            .collect();
+        let whole = whole.join(", ");
         let mut out = format!(
-            "theorem {name} : {}{applied} := by\n  intro{}\n  have h := Program.bySearch\n    ⟨{},\n     {}⟩ {}\n    (box := [{}])\n    {}\n    {}\n    (by decide +kernel)\n",
-            s.given, s.intro, followed.step, s.comparison, s.depth, s.boxes, s.inside, s.whole
+            "/-- The steps and the rule at their end, for the checker. -/\nnoncomputable def {program} : Program :=\n  ⟨{},\n     {}⟩\n\ntheorem checked_{name} :\n    search (finish [{whole}] {program}.rule {program}.step) [{whole}] {}\n      [{}] = true := by\n  decide +kernel\n\n",
+            followed.step, s.comparison, s.depth, s.boxes
+        );
+        let _ = write!(
+            out,
+            "theorem {name} : {}{applied} := by\n  intro{}\n  have h := {program}.bySearch {}\n    {}\n    {}\n    checked_{name}\n",
+            s.given, s.intro, s.depth, s.inside, s.whole
         );
         let mut inputs = String::new();
         for (slot, i) in self.wanted.inputs.iter().enumerate() {
