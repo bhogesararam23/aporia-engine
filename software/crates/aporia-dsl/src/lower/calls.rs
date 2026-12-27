@@ -44,22 +44,12 @@ impl Binder {
             }
             "sqrt" | "cbrt" => {
                 let u = a[0].unit;
-                let lowered = if func == "sqrt" {
-                    u.dim.sqrt()
-                } else {
-                    u.dim.cbrt()
-                };
-                let Some(dim) = lowered else {
+                let Some(unit) = u.root(if func == "sqrt" { 2 } else { 3 }) else {
                     self.error(
                         format!("the unit {} has no clean {func}", u.describe()),
                         span,
                     );
                     return None;
-                };
-                let scale = if func == "sqrt" {
-                    u.scale.sqrt()
-                } else {
-                    u.scale.cbrt()
                 };
                 let op = if func == "sqrt" {
                     Unop::Sqrt
@@ -67,13 +57,9 @@ impl Binder {
                     Unop::Cbrt
                 };
                 Some(Bound {
-                    value: self.emit(Ty::float(dim), InstrKind::Un { op, a: a[0].value }),
+                    value: self.emit(Ty::float(unit.dim), InstrKind::Un { op, a: a[0].value }),
                     num: NumType::F64,
-                    unit: Unit {
-                        dim,
-                        scale,
-                        integral: false,
-                    },
+                    unit,
                 })
             }
             "exp" | "ln" | "log2" | "log10" | "sin" | "cos" | "tan" | "asin" | "acos" | "atan"
@@ -162,11 +148,7 @@ impl Binder {
             "pow" => {
                 let unit = match int_value(&a[1]) {
                     Some(k) => a[0].unit.pow(k),
-                    None => Unit {
-                        dim: aporia_ir::Dimension::unknown(),
-                        scale: 1.0,
-                        integral: false,
-                    },
+                    None => Unit::unknown(),
                 };
                 let (x, y, num) = self.widen(BinOp::Pow, a[0], a[1], span);
                 x?;

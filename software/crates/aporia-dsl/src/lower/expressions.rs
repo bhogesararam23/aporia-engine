@@ -1,5 +1,6 @@
 //! Expressions: operators, widening and comparison.
 
+use super::fold::Known;
 use super::util::{int_value, literal, op_name};
 use super::{Binder, Bound};
 use crate::ast::{BinOp, CmpSyntax, Expr, LitValue, UnOp};
@@ -33,7 +34,7 @@ impl Binder {
                 if let Some(b) = self.lookup(name) {
                     Some(b)
                 } else {
-                    self.error(format!("`{name}` is not defined here"), *span);
+                    self.unknown_name(name, *span);
                     None
                 }
             }
@@ -95,6 +96,21 @@ impl Binder {
             Expr::Call {
                 func, args, span, ..
             } => self.call(func, args, *span),
+            Expr::Quantity {
+                id, value, unit, ..
+            } => {
+                let own = self.unit_of_a_number(unit)?;
+                let quantity = Known {
+                    value: *value,
+                    whole: false,
+                    unit: Some(own),
+                };
+                // Where a unit is declared, the number is worked out in it here and now.
+                let unit = expected.filter(|u| u.dim == own.dim).unwrap_or(own);
+                self.written.numbers.insert(*id, quantity.number_in(&unit));
+                Some(quantity.bound(unit))
+            }
+            Expr::Convert { .. } => self.conversion(e),
         }
     }
 
@@ -207,11 +223,7 @@ impl Binder {
                     ),
                     span,
                 );
-                    Unit {
-                        dim: aporia_ir::Dimension::unknown(),
-                        scale: 1.0,
-                        integral: false,
-                    }
+                    Unit::unknown()
                 }
             }
             BinOp::And | BinOp::Or => unreachable!("handled above"),

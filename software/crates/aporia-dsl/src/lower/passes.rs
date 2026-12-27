@@ -1,5 +1,6 @@
 //! The binder's plumbing (errors, emission, lookup) and its two passes over a model.
 
+use super::util::nearest;
 use super::{Binder, Bound};
 use crate::ast::{AstModel, Member};
 use crate::builtins;
@@ -14,6 +15,19 @@ impl Binder {
 
     pub(super) fn warning(&mut self, message: impl Into<String>, span: Span) {
         self.diag.push(Diagnostic::warning(message, span));
+    }
+
+    /// A name nobody declared, or one whose declaration was refused: about that one enough was said.
+    pub(super) fn unknown_name(&mut self, name: &str, span: Span) {
+        if self.refused.contains(name) {
+            return;
+        }
+        let mut names: Vec<&str> = self.scope.keys().map(String::as_str).collect();
+        names.extend(builtins::NAMED_CONSTANTS.iter().map(|c| c.0));
+        names.extend(builtins::PHYSICAL_CONSTANTS.iter().map(|c| c.0));
+        let mut found = Diagnostic::error(format!("`{name}` is not defined here"), span);
+        found.help = nearest(name, names).map(|near| format!("did you mean `{near}`?"));
+        self.diag.push(found);
     }
 
     pub(super) fn emit(&mut self, ty: Ty, kind: InstrKind) -> Operand {
@@ -68,6 +82,9 @@ impl Binder {
                 Member::Output(d) => self.output(d),
                 _ => {}
             }
+            if let Some(name) = member.declares() {
+                self.note_refused(name);
+            }
         }
         // A model either computes its outputs or declares them external. Both at once is refused,
         // and the reason is a lie waiting to happen: the analysis path executes a model as a whole,
@@ -115,13 +132,24 @@ impl Binder {
                 Member::Input(_) | Member::State(_) | Member::Output(_) => {}
                 other => self.statement(other),
             }
+            if let Member::Let(d) = member {
+                self.note_refused(&d.name);
+            }
         }
         // A model with nothing observed is a model APORIA cannot analyse.
-        if self.m.outputs.is_empty() {
+        if self.m.outputs.is_empty() && !self.diag.has_errors() {
             self.error(
                 "this model observes nothing: add a `let` or a `state`",
                 ast.name_span,
             );
+        }
+    }
+
+    /// After a declaration: when it did not bind its name, an error has been reported, and the lines that
+    /// use the name are not to blame.
+    pub(super) fn note_refused(&mut self, name: &str) {
+        if !self.scope.contains_key(name) {
+            self.refused.insert(name.to_string());
         }
     }
 

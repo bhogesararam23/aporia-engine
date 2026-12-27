@@ -11,9 +11,13 @@
 //! refused with a reason. Becquerel and hertz are both 1/s, and gray and sievert are both J/kg: the
 //! SI keeps them apart by what they are used for, and a dimension cannot see that.
 //!
-//! Symbols are an explicit table, not a productive prefix system. `cm` and `km` are listed, `kN`
-//! is not, and the error says to write `1000*N`. Inventing prefixes on derived units invites
-//! collisions (`mS` is milli-siemens or metre-second?) and buys nothing an author cannot write out.
+//! Symbols are an explicit table, not a productive prefix system. `km`, `kN` and `MPa` are listed because
+//! people write them; `mS` is not, because it could be a millisiemens or a metre-second. A name that is
+//! not in the table is refused, and never taken apart.
+//!
+//! A scale is kept as a quotient of two numbers besides its value. A kilometre per hour is 1000 / 3600 of
+//! a metre per second, and no binary64 number is that. With the quotient a conversion multiplies and
+//! divides by whole numbers, so it is exact in the real numbers and rounds at most twice in binary64.
 
 use crate::span::{Diagnostic, Diagnostics, Severity, Span};
 use aporia_ir::{AMOUNT, CURRENT, Dimension, LENGTH, LUMINOUS, MASS, TEMPERATURE, TIME};
@@ -24,6 +28,8 @@ pub struct Unit {
     pub dim: Dimension,
     /// Multiply a value expressed in this unit by `scale` to get the SI base value.
     pub scale: f64,
+    /// The scale once more, as `ratio.0 / ratio.1`.
+    ratio: (f64, f64),
     /// Set by `count`, the only unit that marks a quantity as integral.
     pub integral: bool,
 }
@@ -41,6 +47,7 @@ impl Unit {
         Self {
             dim: Dimension::dimensionless(),
             scale: 1.0,
+            ratio: (1.0, 1.0),
             integral: false,
         }
     }
@@ -50,6 +57,7 @@ impl Unit {
         Self {
             dim,
             scale: 1.0,
+            ratio: (1.0, 1.0),
             integral: false,
         }
     }
@@ -63,6 +71,7 @@ impl Unit {
     pub const COUNT: Self = Self {
         dim: Dimension::dimensionless(),
         scale: 1.0,
+        ratio: (1.0, 1.0),
         integral: true,
     };
 
@@ -71,6 +80,7 @@ impl Unit {
         Self {
             dim: self.dim.mul(&other.dim),
             scale: self.scale * other.scale,
+            ratio: (self.ratio.0 * other.ratio.0, self.ratio.1 * other.ratio.1),
             integral: false,
         }
     }
@@ -80,6 +90,7 @@ impl Unit {
         Self {
             dim: self.dim.div(&other.dim),
             scale: self.scale / other.scale,
+            ratio: (self.ratio.0 * other.ratio.1, self.ratio.1 * other.ratio.0),
             integral: false,
         }
     }
@@ -89,8 +100,79 @@ impl Unit {
         Self {
             dim: self.dim.pow(k),
             scale: self.scale.powi(k),
+            ratio: if k < 0 {
+                (self.ratio.1.powi(-k), self.ratio.0.powi(-k))
+            } else {
+                (self.ratio.0.powi(k), self.ratio.1.powi(k))
+            },
             integral: false,
         }
+    }
+
+    /// `scale` times the coherent unit of `dim`.
+    #[must_use]
+    pub fn scaled(dim: Dimension, scale: f64) -> Self {
+        // 0.001 is no binary64 number. What was meant is 1 / 1000, which is two of them.
+        let inverse = (1.0 / scale).round();
+        #[expect(
+            clippy::float_cmp,
+            reason = "the question is whether it is that number"
+        )]
+        let ratio = if scale.abs() < 1.0 && inverse.abs() < 1e15 && 1.0 / inverse == scale {
+            (1.0, inverse)
+        } else {
+            (scale, 1.0)
+        };
+        Self {
+            dim,
+            scale,
+            ratio,
+            integral: false,
+        }
+    }
+
+    /// The unit whose square (`root` = 2) or cube (3) this is, if there is one.
+    #[must_use]
+    pub fn root(&self, root: u32) -> Option<Self> {
+        let (dim, of): (_, fn(f64) -> f64) = match root {
+            2 => (self.dim.sqrt()?, f64::sqrt),
+            _ => (self.dim.cbrt()?, f64::cbrt),
+        };
+        Some(Self {
+            dim,
+            scale: of(self.scale),
+            ratio: (of(self.ratio.0), of(self.ratio.1)),
+            integral: false,
+        })
+    }
+
+    /// Nothing is known about it.
+    #[must_use]
+    pub fn unknown() -> Self {
+        Self {
+            dim: Dimension::unknown(),
+            ..Self::dimensionless()
+        }
+    }
+
+    /// What a number in this unit is multiplied by, and then divided by, to be in `other`. The unit has
+    /// to be of the same dimension.
+    #[must_use]
+    pub fn factors_to(&self, other: &Self) -> (f64, f64) {
+        if self.same_scale_as(other) {
+            return (1.0, 1.0);
+        }
+        let (mut up, mut down) = (self.ratio.0 * other.ratio.1, self.ratio.1 * other.ratio.0);
+        let whole = |v: f64| v.fract() == 0.0 && v.abs() < 9e15;
+        if whole(up) && whole(down) {
+            let (mut a, mut b) = (up, down);
+            while b != 0.0 {
+                (a, b) = (b, a % b);
+            }
+            up /= a;
+            down /= a;
+        }
+        (up, down)
     }
 
     /// A unit that carries no dimension at all, which is what trigonometric and exponential
@@ -124,7 +206,48 @@ impl Unit {
         if self.scale == 1.0 {
             return self.dim.to_canonical();
         }
+        if let Some(name) = self.symbol() {
+            return name;
+        }
         format!("{} (x{})", self.dim.to_canonical(), self.scale)
+    }
+
+    /// Behind a number: ` km/h`, or nothing for a plain number.
+    #[must_use]
+    pub fn suffix(&self) -> String {
+        if self.integral || (self.is_dimensionless() && self.same_scale_as(&Self::dimensionless()))
+        {
+            return String::new();
+        }
+        format!(" {}", self.describe())
+    }
+
+    /// How somebody would write it: a symbol of the table, or one over another, such as `km/h`.
+    fn symbol(&self) -> Option<String> {
+        let table = table();
+        let known = || {
+            table
+                .iter()
+                .filter(|s| s.rejected.is_none() && !s.unit.integral)
+        };
+        let same = |u: &Self| u.dim == self.dim && u.same_scale_as(self);
+        if let Some(found) = known().find(|s| same(&s.unit)) {
+            return Some(found.name.to_string());
+        }
+        for k in [2, 3] {
+            if let Some(found) = known().find(|s| same(&s.unit.pow(k))) {
+                return Some(format!("{}^{k}", found.name));
+            }
+        }
+        let per = ["s", "min", "h", "day", "cm", "mm", "L", "g", "mol"];
+        for below in per.iter().filter_map(|n| known().find(|s| s.name == *n)) {
+            if let Some(found) =
+                known().find(|s| !s.unit.dim.is_dimensionless() && same(&s.unit.div(&below.unit)))
+            {
+                return Some(format!("{}/{}", found.name, below.name));
+            }
+        }
+        None
     }
 }
 
@@ -145,6 +268,7 @@ struct Symbol {
 const MACRO_BASE: Unit = Unit {
     dim: Dimension::dimensionless(),
     scale: 1.0,
+    ratio: (1.0, 1.0),
     integral: false,
 };
 
@@ -152,6 +276,7 @@ const MACRO_BASE: Unit = Unit {
 fn table() -> Vec<Symbol> {
     let mut all = base_units();
     all.extend(named_units());
+    all.extend(multiples());
     all.extend(other_units());
     all
 }
@@ -239,6 +364,64 @@ fn named_units() -> Vec<Symbol> {
     all
 }
 
+/// Multiples of the named units that are written every day. A list, so that no name is ever guessed.
+fn multiples() -> Vec<Symbol> {
+    let (one, s) = (Unit::dimensionless(), Unit::base(TIME, 1));
+    let (m, kg) = (Unit::base(LENGTH, 1), Unit::base(MASS, 1));
+    let ampere = Unit::base(CURRENT, 1);
+    let newton = kg.mul(&m).div(&s.pow(2));
+    let pascal = newton.div(&m.pow(2));
+    let joule = newton.mul(&m);
+    let watt = joule.div(&s);
+    let volt = watt.div(&ampere);
+    let ohm = volt.div(&ampere);
+    let farad = ampere.mul(&s).div(&volt);
+    let tesla = volt.mul(&s).div(&m.pow(2));
+    let hertz = one.div(&s);
+    let electronvolt = 1.602_176_634e-19;
+    [
+        ("kHz", hertz, 1e3),
+        ("MHz", hertz, 1e6),
+        ("GHz", hertz, 1e9),
+        ("kN", newton, 1e3),
+        ("MN", newton, 1e6),
+        ("hPa", pascal, 1e2),
+        ("kPa", pascal, 1e3),
+        ("MPa", pascal, 1e6),
+        ("GPa", pascal, 1e9),
+        ("bar", pascal, 1e5),
+        ("kJ", joule, 1e3),
+        ("MJ", joule, 1e6),
+        ("GJ", joule, 1e9),
+        ("kWh", joule, 3.6e6),
+        ("keV", joule, electronvolt * 1e3),
+        ("MeV", joule, electronvolt * 1e6),
+        ("GeV", joule, electronvolt * 1e9),
+        ("mW", watt, 1e-3),
+        ("kW", watt, 1e3),
+        ("MW", watt, 1e6),
+        ("GW", watt, 1e9),
+        ("mV", volt, 1e-3),
+        ("kV", volt, 1e3),
+        ("mA", ampere, 1e-3),
+        ("uA", ampere, 1e-6),
+        ("kA", ampere, 1e3),
+        ("kOhm", ohm, 1e3),
+        ("MOhm", ohm, 1e6),
+        ("uF", farad, 1e-6),
+        ("nF", farad, 1e-9),
+        ("pF", farad, 1e-12),
+        ("mT", tesla, 1e-3),
+        ("mmol", Unit::base(AMOUNT, 1), 1e-3),
+        ("kmol", Unit::base(AMOUNT, 1), 1e3),
+        ("mL", m.pow(3), 1e-6),
+        ("ug", kg, 1e-9),
+    ]
+    .into_iter()
+    .map(|(name, unit, factor)| sym(name, Unit::scaled(unit.dim, factor)))
+    .collect()
+}
+
 /// Units outside the SI that are accepted for use with it, and those that are only counts.
 fn other_units() -> Vec<Symbol> {
     vec![
@@ -253,10 +436,8 @@ fn other_units() -> Vec<Symbol> {
         sym("au", scaled(LENGTH, 1, 149_597_870_700.0)),
         sym("eV", {
             let speed = Unit::base(LENGTH, 1).div(&Unit::base(TIME, 1));
-            Unit {
-                scale: 1.602_176_634e-19,
-                ..Unit::base(MASS, 1).mul(&speed.pow(2))
-            }
+            let joule = Unit::base(MASS, 1).mul(&speed.pow(2));
+            Unit::scaled(joule.dim, 1.602_176_634e-19)
         }),
         // An angle has no dimension but is not free of scale, and that distinction earns its keep.
         sym("deg", scaled_dimensionless(std::f64::consts::PI / 180.0)),
@@ -286,19 +467,11 @@ fn rejected(name: &'static str, why: &'static str) -> Symbol {
 }
 
 fn scaled(index: usize, e: i8, factor: f64) -> Unit {
-    Unit {
-        dim: Dimension::base(index, e),
-        scale: factor,
-        integral: false,
-    }
+    Unit::scaled(Dimension::base(index, e), factor)
 }
 
 fn scaled_dimensionless(factor: f64) -> Unit {
-    Unit {
-        dim: Dimension::dimensionless(),
-        scale: factor,
-        integral: false,
-    }
+    Unit::scaled(Dimension::dimensionless(), factor)
 }
 
 /// Look up a unit symbol. `None` means the symbol is not in the table.
@@ -396,6 +569,45 @@ mod tests {
         let p = lookup("percent").unwrap();
         assert!(p.is_dimensionless());
         assert_eq!(p.scale, 0.01);
+    }
+
+    #[test]
+    fn a_conversion_is_a_quotient_of_whole_numbers() {
+        let per = |a: &str, b: &str| lookup(a).unwrap().div(&lookup(b).unwrap());
+        for (from, to, factors) in [
+            (lookup("km").unwrap(), lookup("m").unwrap(), (1000.0, 1.0)),
+            (lookup("mm").unwrap(), lookup("m").unwrap(), (1.0, 1000.0)),
+            (per("km", "h"), per("m", "s"), (5.0, 18.0)),
+            (per("m", "s"), per("km", "h"), (18.0, 5.0)),
+            (
+                lookup("mm").unwrap().pow(2),
+                lookup("m").unwrap().pow(2),
+                (1.0, 1e6),
+            ),
+            (
+                lookup("m").unwrap().pow(-2),
+                lookup("mm").unwrap().pow(-2),
+                (1.0, 1e6),
+            ),
+            (
+                lookup("percent").unwrap(),
+                Unit::dimensionless(),
+                (1.0, 100.0),
+            ),
+            (lookup("m").unwrap(), lookup("metre").unwrap(), (1.0, 1.0)),
+        ] {
+            assert_eq!(from.factors_to(&to), factors, "{from:?} to {to:?}");
+        }
+    }
+
+    #[test]
+    fn a_unit_is_named_as_somebody_would_write_it() {
+        let per = |a: &str, b: &str| lookup(a).unwrap().div(&lookup(b).unwrap());
+        assert_eq!(lookup("km").unwrap().describe(), "km");
+        assert_eq!(per("km", "h").describe(), "km/h");
+        assert_eq!(lookup("mm").unwrap().pow(2).describe(), "mm^2");
+        assert_eq!(lookup("kPa").unwrap().describe(), "kPa");
+        assert_eq!(per("mol", "L").describe(), "mol/L");
     }
 
     #[test]

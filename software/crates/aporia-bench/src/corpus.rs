@@ -8,7 +8,7 @@
 
 use crate::outln;
 use crate::truth::{Truth, grid, index_point};
-use aporia_dsl::lower::compile;
+use aporia_dsl::lower::compile_as_before;
 use aporia_ir::Model;
 use aporia_properties::{constraints, divergence};
 use aporia_runtime::{ExecConfig, Observation, interp};
@@ -123,7 +123,7 @@ fn load_entry(family: &str, name: &str, dir: &Path) -> Result<Entry, String> {
     let truth_value = aporia_store::Json::parse(&truth_text)
         .map_err(|e| format!("{}: {e}", truth_path.display()))?;
     let truth = Truth::from_json(&truth_value).map_err(|e| format!("{name}: {e}"))?;
-    let compiled = compile(&model_path.display().to_string(), &source);
+    let compiled = compile_as_before(&model_path.display().to_string(), &source);
     let located = aporia_dsl::span::Source::new(model_path.display().to_string(), source.clone());
     let reported = compiled
         .diagnostics

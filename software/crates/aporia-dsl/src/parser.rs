@@ -19,6 +19,7 @@ use crate::ast::{
 use crate::builtins;
 use crate::span::{Diagnostic, Diagnostics, Span};
 use crate::token::{Keyword, Punct, Token, TokenKind};
+use crate::units;
 
 /// A statement or expression that could not be parsed. The diagnostic is already recorded; this
 /// just unwinds to the next recovery point.
@@ -57,6 +58,7 @@ pub fn parse(tokens: &[Token], out: &mut Diagnostics) -> Option<AstModel> {
         i: 0,
         errors: Vec::new(),
         depth: 0,
+        ids: 0,
     };
     let model = p.model();
     out.items.append(&mut p.errors);
@@ -83,6 +85,8 @@ struct Parser<'a> {
     errors: Vec<Diagnostic>,
     /// Current nesting, bounded by [`MAX_NESTING`].
     depth: usize,
+    /// How many numbers with a unit and conversions there were.
+    ids: u32,
 }
 
 impl Parser<'_> {
@@ -855,9 +859,118 @@ impl Parser<'_> {
     fn expr(&mut self) -> Parsed<Expr> {
         let saved = self.depth;
         self.descend()?;
-        let parsed = self.or_expr();
+        let parsed = self.or_expr().and_then(|e| self.converted(e));
         self.depth = saved;
         parsed
+    }
+
+    /// `expression to unit`, which binds looser than every operator.
+    fn converted(&mut self, e: Expr) -> Parsed<Expr> {
+        if !self.at_word("to") {
+            return Ok(e);
+        }
+        self.bump();
+        let unit = self.mul_expr()?;
+        let span = e.span().merge(unit.span());
+        Ok(Expr::Convert {
+            id: self.id(),
+            expr: Box::new(e),
+            unit: Box::new(unit),
+            span,
+        })
+    }
+
+    /// The unit behind a number: `9.81 m/s^2`, `4 J/(mol*K)`, or nothing.
+    ///
+    /// It has no space inside. `2 m / t` divides by a quantity, and `2 m/s` is a speed; a `/` belongs to
+    /// the unit only when it stands close and the name of a unit follows it.
+    fn unit_of_a_number(&mut self) -> Parsed<Option<Expr>> {
+        let TokenKind::Ident(name) = self.peek_kind().clone() else {
+            return Ok(None);
+        };
+        if ["to", "within", "steps", "has"].contains(&name.as_str()) {
+            return Ok(None);
+        }
+        if !units::is_known(&name) {
+            let span = self.peek_span();
+            self.errors.push(
+                Diagnostic::error(format!("`{name}` is not a unit"), span).with_help(format!(
+                    "a number is followed by its unit; for a product write `* {name}`"
+                )),
+            );
+            return Err(Bail);
+        }
+        let mut unit = self.unit_factor()?;
+        loop {
+            let op = if self.at_punct(Punct::Star) {
+                BinOp::Mul
+            } else if self.at_punct(Punct::Slash) {
+                BinOp::Div
+            } else {
+                break;
+            };
+            let next = match &self.look(1).kind {
+                TokenKind::Ident(n) => units::is_known(n),
+                TokenKind::Punct(Punct::LParen) => {
+                    matches!(&self.look(2).kind, TokenKind::Ident(n) if units::is_known(n))
+                }
+                _ => false,
+            };
+            if !(next && self.close(0) && self.close(1)) {
+                break;
+            }
+            self.bump();
+            let rhs = if self.at_punct(Punct::LParen) {
+                self.bump();
+                let inner = self.mul_expr()?;
+                self.expect_punct(Punct::RParen)?;
+                inner
+            } else {
+                self.unit_factor()?
+            };
+            let span = unit.span().merge(rhs.span());
+            unit = Expr::Binary {
+                op,
+                lhs: Box::new(unit),
+                rhs: Box::new(rhs),
+                span,
+            };
+        }
+        Ok(Some(unit))
+    }
+
+    /// A name with an exponent, `s^2`.
+    fn unit_factor(&mut self) -> Parsed<Expr> {
+        let (name, span) = self.expect_ident()?;
+        let base = Expr::Ident { name, span };
+        if !(self.at_punct(Punct::Caret) && self.close(0)) {
+            return Ok(base);
+        }
+        self.bump();
+        let exponent = self.unary_expr()?;
+        let span = span.merge(exponent.span());
+        Ok(Expr::Binary {
+            op: BinOp::Pow,
+            lhs: Box::new(base),
+            rhs: Box::new(exponent),
+            span,
+        })
+    }
+
+    fn id(&mut self) -> u32 {
+        self.ids += 1;
+        self.ids
+    }
+
+    /// The token `ahead` places further on.
+    fn look(&self, ahead: usize) -> &Token {
+        &self.toks[(self.i + ahead).min(self.toks.len() - 1)]
+    }
+
+    /// Does the token `ahead` places further on follow the one before it without a space?
+    fn close(&self, ahead: usize) -> bool {
+        let at = self.i + ahead;
+        at > 0 && self.toks[at - 1].span.end == self.look(ahead).span.start
     }
 
     fn or_expr(&mut self) -> Parsed<Expr> {
@@ -1035,6 +1148,15 @@ impl Parser<'_> {
         match self.peek_kind().clone() {
             TokenKind::Number { value, int } => {
                 self.bump();
+                if let Some(unit) = self.unit_of_a_number()? {
+                    let span = span.merge(unit.span());
+                    return Ok(Expr::Quantity {
+                        id: self.id(),
+                        value,
+                        unit: Box::new(unit),
+                        span,
+                    });
+                }
                 Ok(Expr::Lit {
                     value: LitValue::Number { value, int },
                     span,

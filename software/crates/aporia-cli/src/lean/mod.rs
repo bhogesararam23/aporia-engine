@@ -37,13 +37,10 @@ pub enum Says {
     },
 }
 
-/// The syntax tree of a model that has been compiled before.
+/// The syntax tree of a model that has been compiled before, with its units worked out.
 fn read(text: &str) -> Result<AstModel, String> {
-    let source = aporia_dsl::span::Source::new("model.ap", text);
-    let mut notes = aporia_dsl::span::Diagnostics::new();
-    let tokens = aporia_dsl::lexer::lex(&source, &mut notes);
-    tokens
-        .and_then(|t| aporia_dsl::parser::parse(&t, &mut notes))
+    aporia_dsl::lower::compile("model.ap", text)
+        .written_out
         .ok_or_else(|| "the text of the model cannot be read again".to_string())
 }
 

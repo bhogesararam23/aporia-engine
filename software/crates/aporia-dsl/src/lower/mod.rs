@@ -5,14 +5,15 @@
 //! would build an intermediate typed tree only to walk it again, with the same facts stored twice
 //! and free to drift apart.
 //!
-//! How a finding is graded is the interesting part of the design, so it is stated once here:
+//! Units are checked here, and a mistake in one is always an error:
 //!
-//! - A **dimension** mismatch is an error. `m + s` is never intended.
-//! - A **scale** mismatch is a warning. `km/h` and `m/s` are the same kind of quantity, and a
-//!   factor of 3.6 between them is very often a deliberate conversion. Refusing conversions would
-//!   make the checker something authors work around; staying silent about them would discard the
-//!   one static signal that catches the "unit and dimension mistakes" fault class. So the message
-//!   names both units and the factor, and the author decides.
+//! - Another **dimension**: `m + s` is never intended.
+//! - Another **scale**: `km/h` and `m/s` are the same kind of quantity and differ by a factor of 3.6. This
+//!   was a warning until a sum of kilometres and metres was *proven* with the wrong number (#266). A
+//!   conversion that is meant is written, `speed to m/s`.
+//!
+//! The corpus has one entry about exactly this mistake, with published measurements. It is still read as it
+//! was, by [`compile_as_before`].
 //!
 //! A numeric literal written where a unit was declared adopts that unit, which is what makes
 //! `state x : m = 1.0` mean one metre rather than one of nothing.
@@ -29,18 +30,24 @@ mod relations;
 mod statements;
 mod units;
 mod util;
+mod written;
 
 use crate::ast::AstModel;
 use crate::span::{Diagnostic, Diagnostics, Span};
 use crate::units::Unit;
 use aporia_ir::{BlockId, Model, NumType, Operand, verify};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 /// The result of compiling a model.
 #[derive(Debug)]
 pub struct Compiled {
     pub model: Model,
     pub diagnostics: Diagnostics,
+    /// The syntax tree with every unit worked out: plain numbers, factors and operators. What reads a
+    /// model from its text has to read this one, or it would read another model.
+    pub written_out: Option<AstModel>,
+    /// What the two sides of each rule are counted in.
+    pub rule_units: Vec<Unit>,
 }
 
 impl Compiled {
@@ -62,6 +69,10 @@ impl Compiled {
 /// the verifier is the boundary every backend relies on.
 #[must_use]
 pub fn lower(ast: &AstModel) -> Compiled {
+    lower_with(ast, false)
+}
+
+fn lower_with(ast: &AstModel, mixed_scales_allowed: bool) -> Compiled {
     let mut b = Binder {
         m: Model::new(ast.name.clone()),
         scope: HashMap::new(),
@@ -70,15 +81,22 @@ pub fn lower(ast: &AstModel) -> Compiled {
         let_count: 0,
         in_loop: false,
         states_will_change: false,
+        refused: HashSet::new(),
+        written: written::Written::default(),
+        rule_units: Vec::new(),
+        mixed_scales_allowed,
     };
     b.m.doc = ast.doc.clone().unwrap_or_default();
     b.declarations(ast);
     b.body(ast);
+    let written_out = b.written.out(ast);
     let model = b.m;
     let diag = b.diag;
     Compiled {
         model,
         diagnostics: diag,
+        written_out: Some(written_out),
+        rule_units: b.rule_units,
     }
 }
 
@@ -99,25 +117,51 @@ struct Binder {
     in_loop: bool,
     /// A loop or a flow follows, so a state does not have its last value yet.
     states_will_change: bool,
+    /// What the units came to.
+    written: written::Written,
+    rule_units: Vec<Unit>,
+    /// Names whose declaration was refused.
+    refused: HashSet<String>,
+    /// Report two scales of one dimension as a warning, as it was before #266.
+    mixed_scales_allowed: bool,
 }
 
 /// Compile a `.ap` source in one call: lex, parse, lower, verify.
 pub fn compile(path: &str, text: &str) -> Compiled {
+    compile_with(path, text, false)
+}
+
+/// Compile an entry of the corpus, where `km + m` is only warned about: for one entry that mistake is the
+/// subject, and its measurements are published.
+pub fn compile_as_before(path: &str, text: &str) -> Compiled {
+    compile_with(path, text, true)
+}
+
+fn compile_with(path: &str, text: &str, mixed_scales_allowed: bool) -> Compiled {
     let src = crate::span::Source::new(path, text);
     let mut diag = Diagnostics::new();
     let Some(tokens) = crate::lexer::lex(&src, &mut diag) else {
         return Compiled {
             model: Model::new(""),
             diagnostics: diag,
+            written_out: None,
+            rule_units: Vec::new(),
         };
     };
     let Some(ast) = crate::parser::parse(&tokens, &mut diag) else {
         return Compiled {
             model: Model::new(""),
             diagnostics: diag,
+            written_out: None,
+            rule_units: Vec::new(),
         };
     };
-    let Compiled { model, diagnostics } = lower(&ast);
+    let Compiled {
+        model,
+        diagnostics,
+        written_out,
+        rule_units,
+    } = lower_with(&ast, mixed_scales_allowed);
     diag.items.extend(diagnostics.items);
     let report = verify(&model);
     for e in report.errors {
@@ -129,6 +173,8 @@ pub fn compile(path: &str, text: &str) -> Compiled {
     Compiled {
         model,
         diagnostics: diag,
+        written_out,
+        rule_units,
     }
 }
 

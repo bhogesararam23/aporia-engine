@@ -87,6 +87,22 @@ pub enum Expr {
         args: Vec<Expr>,
         span: Span,
     },
+    /// `9.81 m/s^2`: a number written with its unit.
+    ///
+    /// `id` is different for each of them in a model, also where the same text is used twice.
+    Quantity {
+        id: u32,
+        value: f64,
+        unit: Box<Expr>,
+        span: Span,
+    },
+    /// `distance to km`: the same quantity, counted in another unit.
+    Convert {
+        id: u32,
+        expr: Box<Expr>,
+        unit: Box<Expr>,
+        span: Span,
+    },
 }
 
 /// Dropping a tree takes its children apart in a loop. The derived drop would recurse once per level,
@@ -109,6 +125,15 @@ impl Drop for Expr {
                     into.push(std::mem::replace(&mut **rhs, leaf(*span)));
                 }
                 Expr::Call { args, .. } => into.append(args),
+                Expr::Quantity { unit, span, .. } => {
+                    into.push(std::mem::replace(&mut **unit, leaf(*span)));
+                }
+                Expr::Convert {
+                    expr, unit, span, ..
+                } => {
+                    into.push(std::mem::replace(&mut **expr, leaf(*span)));
+                    into.push(std::mem::replace(&mut **unit, leaf(*span)));
+                }
             }
         }
         let mut pending = Vec::new();
@@ -128,6 +153,8 @@ impl Expr {
             | Self::Unary { span, .. }
             | Self::Binary { span, .. }
             | Self::Compare { span, .. }
+            | Self::Quantity { span, .. }
+            | Self::Convert { span, .. }
             | Self::Call { span, .. } => *span,
         }
     }
@@ -140,8 +167,8 @@ impl Expr {
         let mut pending = vec![self];
         while let Some(e) = pending.pop() {
             match e {
-                Self::Lit { .. } | Self::Ident { .. } => {}
-                Self::Unary { expr, .. } => pending.push(expr),
+                Self::Lit { .. } | Self::Ident { .. } | Self::Quantity { .. } => {}
+                Self::Unary { expr, .. } | Self::Convert { expr, .. } => pending.push(expr),
                 Self::Binary { lhs, rhs, op, .. } => {
                     if *op == BinOp::And || *op == BinOp::Or {
                         return false;
@@ -388,6 +415,17 @@ impl Member {
             Self::Solve(s) => s.span,
             Self::Flow(s) => s.span,
             Self::Check(s) => s.span,
+        }
+    }
+
+    /// The name an input, a state or an output brings into the model.
+    #[must_use]
+    pub fn declares(&self) -> Option<&str> {
+        match self {
+            Self::Input(d) => Some(&d.name),
+            Self::State(d) => Some(&d.name),
+            Self::Output(d) => Some(&d.name),
+            _ => None,
         }
     }
 

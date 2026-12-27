@@ -27,8 +27,8 @@ impl Binder {
         let domain = match &d.domain {
             DomainSyntax::Interval { lo, hi } => {
                 let (Some(l), Some(h)) = (
-                    self.constant(lo, "a domain bound"),
-                    self.constant(hi, "a domain bound"),
+                    self.constant_in(lo, "a domain bound", unit),
+                    self.constant_in(hi, "a domain bound", unit),
                 ) else {
                     return;
                 };
@@ -44,7 +44,7 @@ impl Binder {
             DomainSyntax::Choices(items) => {
                 let mut vals = Vec::with_capacity(items.len());
                 for item in items {
-                    let Some(v) = self.constant(item, "a choice") else {
+                    let Some(v) = self.constant_in(item, "a choice", unit) else {
                         return;
                     };
                     vals.push(v);

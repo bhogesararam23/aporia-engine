@@ -28,8 +28,8 @@ impl Binder {
         }
         let unit = self.unit_expr(s.unit.as_ref(), s.span).unwrap_or_default();
         let (Some(lo), Some(hi)) = (
-            self.constant(&s.lo, "a bound"),
-            self.constant(&s.hi, "a bound"),
+            self.constant_in(&s.lo, "a bound", unit),
+            self.constant_in(&s.hi, "a bound", unit),
         ) else {
             return;
         };
@@ -92,6 +92,7 @@ impl Binder {
                 rhs: Operand::Lit(Lit::F64(f64::from(s.count))),
                 tolerance: 1e-9,
             },
+            Unit::dimensionless(),
         );
         self.m.meanings.push(Meaning::Equation {
             body,

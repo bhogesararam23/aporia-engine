@@ -2,7 +2,6 @@
 
 use super::Binder;
 use crate::ast::{AdvanceStmt, LoopStmt, WatchStmt};
-use crate::units::Unit;
 use aporia_ir::{InstrKind, NumType, Trace, Ty, Unop};
 
 impl Binder {
@@ -22,11 +21,8 @@ impl Binder {
             return;
         };
         let slot_ty = self.m.slots[slot as usize].ty;
-        let expected = Unit {
-            dim: slot_ty.dim,
-            scale: 1.0,
-            integral: slot_ty.num == NumType::I64,
-        };
+        // The unit the state was declared with, and not only its dimension.
+        let expected = self.scope.get(&s.name).map(|b| b.unit).unwrap_or_default();
         let Some(value) = self.expr_in(&s.value, Some(expected)) else {
             return;
         };

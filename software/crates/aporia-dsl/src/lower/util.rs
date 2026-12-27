@@ -1,5 +1,6 @@
 //! Small helpers over the syntax and over bound values.
 
+use super::fold::Known;
 use super::{Binder, Bound};
 use crate::ast::{BinOp, CmpSyntax, Expr, LitValue, RequireStmt, UnOp};
 use crate::builtins;
@@ -31,9 +32,32 @@ fn plain_number(scope: &HashMap<String, Bound>, e: &Expr) -> bool {
 }
 
 impl Binder {
+    /// The number with the unit `id`, counted in another unit.
+    fn counted_in(&mut self, id: u32, b: &Bound, unit: Unit) -> Bound {
+        let Operand::Lit(lit) = b.value else {
+            return *b;
+        };
+        let known = Known {
+            value: lit.as_f64().unwrap_or(f64::NAN),
+            whole: false,
+            unit: Some(b.unit),
+        };
+        self.written.numbers.insert(id, known.number_in(&unit));
+        known.bound(unit)
+    }
+
     /// Give a plain literal the unit of the quantity it met, so the comparison afterwards means
     /// something. Only one side may adopt: two literals are both pure numbers and nothing changes.
-    pub(super) fn adopt_units(&self, a: &Expr, left: &mut Bound, b: &Expr, right: &mut Bound) {
+    pub(super) fn adopt_units(&mut self, a: &Expr, left: &mut Bound, b: &Expr, right: &mut Bound) {
+        // `distance <= 5 km` with a distance in metres: a number with a unit is counted in the unit of
+        // the quantity it meets, which is exact up to one rounding of a constant.
+        if left.unit.dim == right.unit.dim && !left.unit.same_scale_as(&right.unit) {
+            if let Expr::Quantity { id, .. } = b {
+                *right = self.counted_in(*id, right, left.unit);
+            } else if let Expr::Quantity { id, .. } = a {
+                *left = self.counted_in(*id, left, right.unit);
+            }
+        }
         let a_plain = plain_number(&self.scope, a);
         let b_plain = plain_number(&self.scope, b);
         if a_plain && !b_plain && !right.unit.dim.is_unknown() && !right.unit.is_dimensionless() {
@@ -153,6 +177,8 @@ pub(super) fn name_of(e: &Expr) -> String {
             )
         }
         Expr::Compare { .. } => "comparison".to_string(),
+        Expr::Quantity { value, unit, .. } => format!("{value} {}", name_of(unit)),
+        Expr::Convert { expr, unit, .. } => format!("({} to {})", name_of(expr), name_of(unit)),
     }
 }
 
@@ -192,4 +218,46 @@ pub(super) fn require_name(r: &RequireStmt, value: &Expr) -> String {
         Some(d) => d.clone(),
         None => summary(value),
     }
+}
+
+/// The name out of `known` that was probably meant: one slip of the keyboard away, or two in a long word.
+pub(crate) fn nearest<'a>(
+    written: &str,
+    known: impl IntoIterator<Item = &'a str>,
+) -> Option<&'a str> {
+    let allowed = match written.chars().count() {
+        0..=2 => return None,
+        3..=5 => 1,
+        _ => 2,
+    };
+    let mut best: Option<(usize, &str)> = None;
+    for name in known {
+        let slips = distance(&written.to_lowercase(), &name.to_lowercase());
+        let better = best.is_none_or(|(least, held)| (slips, name) < (least, held));
+        if slips <= allowed && better {
+            best = Some((slips, name));
+        }
+    }
+    best.map(|(_, name)| name)
+}
+
+/// Damerau and Levenshtein: letters added, left out, exchanged, or swapped with their neighbour.
+fn distance(a: &str, b: &str) -> usize {
+    let (a, b): (Vec<char>, Vec<char>) = (a.chars().collect(), b.chars().collect());
+    let mut rows = vec![(0..=b.len()).collect::<Vec<usize>>()];
+    for i in 1..=a.len() {
+        let mut row = vec![i];
+        for j in 1..=b.len() {
+            let changed = usize::from(a[i - 1] != b[j - 1]);
+            let mut least = (rows[i - 1][j] + 1)
+                .min(row[j - 1] + 1)
+                .min(rows[i - 1][j - 1] + changed);
+            if i > 1 && j > 1 && a[i - 1] == b[j - 2] && a[i - 2] == b[j - 1] {
+                least = least.min(rows[i - 2][j - 2] + 1);
+            }
+            row.push(least);
+        }
+        rows.push(row);
+    }
+    rows[a.len()][b.len()]
 }

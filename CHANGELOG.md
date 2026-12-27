@@ -9,6 +9,12 @@ those are read later, possibly by another build.
 
 ### Changed behaviour you can see
 
+- **Kilometres and metres no longer add up** (#266). `a + b` with `a : km` and `b : m` compiled with a warning, and `aporia prove`
+  then said PROVEN about a wrong number. Two scales of one dimension are an error now, on both sides of an operator, of a
+  comparison, of a declaration and of an `advance`. The conversion is written, `(a to m) + b`, and is exact in the real
+  numbers: `v to m/s` of a speed in km/h is `v * 5 / 18`.
+- **Numbers with units** (#267): `9.81 m/s^2`, `require d <= 25 m`, `input v : m/s in [0, 50 km/h]`. 37 more units have a name, among
+  them kN, kPa, kWh, kHz and keV. `aporia examine` says a speed in km/h back as km/h; it said m/s before.
 - **Lean confirms it** (#242, #243). `aporia prove model.ap --reading real --lean Model.lean` writes the rules as statements in
   Lean with Mathlib, and theorems for the ranges on which they hold or are broken. Lean's kernel decides these with
   [a checker](software/lean/README.md) that is written and proven in Lean. All 104 laws are stated, and 101 are proven, on Lean's own

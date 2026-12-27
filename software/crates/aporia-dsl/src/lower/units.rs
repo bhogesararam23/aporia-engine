@@ -1,12 +1,106 @@
 //! Unit annotations: resolving them and comparing what two sides carry.
 
-use super::Binder;
 use super::util::{int_literal, op_name};
+use super::{Binder, Bound};
 use crate::ast::{BinOp, Expr, LitValue};
 use crate::span::{Diagnostic, Span};
 use crate::units::Unit;
+use aporia_ir::{Binop, InstrKind, Lit, NumType, Operand, Ty, Unop};
 
 impl Binder {
+    /// The unit behind a number. The name next to the number can only be a unit; in `2 m/s` the `s` could
+    /// also be a quantity of the model with that name, and then the line means two things.
+    pub(super) fn unit_of_a_number(&mut self, unit: &Expr) -> Option<Unit> {
+        let mut first = unit;
+        let mut pending = Vec::new();
+        while let Expr::Binary { lhs, rhs, .. } = first {
+            pending.push(&**rhs);
+            first = lhs;
+        }
+        while let Some(e) = pending.pop() {
+            match e {
+                Expr::Ident { name, span } if self.scope.contains_key(name) => {
+                    self.diag.push(
+                        Diagnostic::error(
+                            format!("`{name}` is a unit here, and it is a quantity of this model"),
+                            *span,
+                        )
+                        .with_help(format!(
+                            "for the quantity put spaces around the operator, `/ {name}`; for the \
+                             unit give the quantity another name"
+                        )),
+                    );
+                    return None;
+                }
+                Expr::Binary { lhs, rhs, .. } => pending.extend([&**lhs, &**rhs]),
+                _ => {}
+            }
+        }
+        self.resolve_unit(unit).ok()
+    }
+
+    /// The same quantity counted in `to`. The dimensions have to agree already.
+    pub(super) fn convert(&mut self, from: Bound, to: Unit) -> Bound {
+        let (up, down) = from.unit.factors_to(&to);
+        let mut value = from.value;
+        for (op, factor) in [(Binop::Mul, up), (Binop::Div, down)] {
+            if factor.to_bits() == 1f64.to_bits() {
+                continue;
+            }
+            if from.num == NumType::I64 && value == from.value {
+                value = self.emit(
+                    Ty::float(to.dim),
+                    InstrKind::Un {
+                        op: Unop::Cast(NumType::F64),
+                        a: value,
+                    },
+                );
+            }
+            value = self.emit(
+                Ty::float(to.dim),
+                InstrKind::Bin {
+                    op,
+                    a: value,
+                    b: Operand::Lit(Lit::F64(factor)),
+                },
+            );
+        }
+        let num = if value == from.value {
+            from.num
+        } else {
+            NumType::F64
+        };
+        Bound {
+            value,
+            num,
+            unit: to,
+        }
+    }
+
+    /// `expression to unit`
+    pub(super) fn conversion(&mut self, e: &Expr) -> Option<Bound> {
+        let Expr::Convert {
+            id,
+            expr,
+            unit,
+            span,
+        } = e
+        else {
+            return None;
+        };
+        let to = self.resolve_unit(unit).ok()?;
+        let from = self.expr(expr)?;
+        if from.unit.dim != to.dim {
+            let (a, b) = (from.unit.describe(), to.describe());
+            self.error(format!("{a} cannot be converted to {b}"), *span);
+            return None;
+        }
+        self.written
+            .conversions
+            .insert(*id, from.unit.factors_to(&to));
+        Some(self.convert(from, to))
+    }
+
     /// Resolve a unit annotation. `None` annotation is `None`; a bad one records the error.
     /// `at` is where the enclosing declaration starts; a bad unit reports at the unit expression
     /// itself, which is the part the author needs to see.
@@ -17,11 +111,9 @@ impl Binder {
     pub(super) fn resolve_unit(&mut self, e: &Expr) -> Result<Unit, ()> {
         match e {
             Expr::Lit { value, .. } => match value {
-                LitValue::Number { value, .. } => Ok(Unit {
-                    dim: aporia_ir::Dimension::dimensionless(),
-                    scale: *value,
-                    integral: false,
-                }),
+                LitValue::Number { value, .. } => {
+                    Ok(Unit::scaled(aporia_ir::Dimension::dimensionless(), *value))
+                }
                 LitValue::Bool(_) => {
                     self.error("a unit cannot be a boolean", e.span());
                     Err(())
@@ -83,12 +175,8 @@ impl Binder {
             }
             Expr::Call { func, args, .. } if func == "sqrt" && args.len() == 1 => {
                 let u = self.resolve_unit(&args[0])?;
-                if let Some(dim) = u.dim.sqrt() {
-                    Ok(Unit {
-                        dim,
-                        scale: u.scale.sqrt(),
-                        integral: false,
-                    })
+                if let Some(root) = u.root(2) {
+                    Ok(root)
                 } else {
                     self.error(
                         format!("the unit {} has no square root", u.describe()),
@@ -107,7 +195,7 @@ impl Binder {
         }
     }
 
-    /// See the module documentation for why dimensions are errors and scales are warnings.
+    /// See the module documentation for why both are errors.
     pub(super) fn compare_units(&mut self, a: Unit, b: Unit, span: Span, where_: &str) {
         if a.dim.is_unknown() || b.dim.is_unknown() {
             return;
@@ -120,20 +208,21 @@ impl Binder {
             return;
         }
         if !a.same_scale_as(&b) {
-            self.diag.push(
-                Diagnostic::warning(
-                    format!(
-                        "{where_} mixes {} and {}, a factor of {}",
-                        a.describe(),
-                        b.describe(),
-                        a.scale / b.scale
-                    ),
-                    span,
-                )
-                .with_help(
-                    "a deliberate conversion is fine; this is here so an accidental one is visible",
-                ),
+            let message = format!(
+                "{where_} mixes {} and {}, a factor of {}",
+                a.describe(),
+                b.describe(),
+                a.scale / b.scale
             );
+            let found = if self.mixed_scales_allowed {
+                Diagnostic::warning(message, span)
+            } else {
+                Diagnostic::error(message, span)
+            };
+            self.diag.push(found.with_help(format!(
+                "convert one of them, for example `(... to {})`",
+                b.describe()
+            )));
         }
     }
 }

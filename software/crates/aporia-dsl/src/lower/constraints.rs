@@ -3,6 +3,7 @@
 use super::Binder;
 use super::util::{name_of, require_name, suggest_negation};
 use crate::ast::{BinOp, CmpSyntax, Expr, RequireKind, RequireStmt, UnOp};
+use crate::units::Unit;
 use aporia_ir::{CmpOp, Constraint, ConstraintId, ConstraintKind, Lit, Operand, Origin};
 
 impl Binder {
@@ -16,28 +17,32 @@ impl Binder {
             RequireKind::InRange { value, lo, hi } => {
                 let Some(b) = self.expr(value) else { return };
                 let b = self.as_it_is_now(b);
-                let (Some(l), Some(h)) =
-                    (self.constant(lo, "a bound"), self.constant(hi, "a bound"))
-                else {
+                let (Some(l), Some(h)) = (
+                    self.constant_in(lo, "a bound", b.unit),
+                    self.constant_in(hi, "a bound", b.unit),
+                ) else {
                     return;
                 };
+                let subject = r.doc.clone().unwrap_or_else(|| name_of(value));
                 self.push_constraint(
-                    &format!("{} >= {l}", r.doc.clone().unwrap_or_else(|| name_of(value))),
+                    &format!("{} >= {}", subject, end_name(lo, l)),
                     ConstraintKind::Cmp {
                         lhs: b.value,
                         cmp: CmpOp::Ge,
                         rhs: Operand::Lit(Lit::F64(l)),
                         tolerance: 0.0,
                     },
+                    b.unit,
                 );
                 self.push_constraint(
-                    &format!("{} <= {h}", r.doc.clone().unwrap_or_else(|| name_of(value))),
+                    &format!("{} <= {}", subject, end_name(hi, h)),
                     ConstraintKind::Cmp {
                         lhs: b.value,
                         cmp: CmpOp::Le,
                         rhs: Operand::Lit(Lit::F64(h)),
                         tolerance: 0.0,
                     },
+                    b.unit,
                 );
             }
         }
@@ -119,13 +124,13 @@ impl Binder {
                     }
                 };
                 let name = require_name(r, value);
-                self.push_constraint(&name, kind);
+                self.push_constraint(&name, kind, l.unit);
             }
             Expr::Call { func, args, .. } if func == "finite" && args.len() == 1 => {
                 let Some(v) = self.expr(&args[0]) else { return };
                 let v = self.as_it_is_now(v);
                 let name = require_name(r, value);
-                self.push_constraint(&name, ConstraintKind::Finite { value: v.value });
+                self.push_constraint(&name, ConstraintKind::Finite { value: v.value }, v.unit);
             }
             Expr::Unary {
                 op: UnOp::Not,
@@ -155,7 +160,9 @@ impl Binder {
         }
     }
 
-    pub(super) fn push_constraint(&mut self, name: &str, kind: ConstraintKind) {
+    /// `unit` is what both sides are counted in.
+    pub(super) fn push_constraint(&mut self, name: &str, kind: ConstraintKind, unit: Unit) {
+        self.rule_units.push(unit);
         let id = self.m.constraints.len() as ConstraintId;
         self.m.constraints.push(Constraint {
             id,
@@ -163,5 +170,13 @@ impl Binder {
             kind,
             origin: Origin::Declared,
         });
+    }
+}
+
+/// The end of a range as it is written, when it is written with a unit.
+fn end_name(e: &Expr, value: f64) -> String {
+    match e {
+        Expr::Quantity { .. } => name_of(e),
+        _ => format!("{value}"),
     }
 }

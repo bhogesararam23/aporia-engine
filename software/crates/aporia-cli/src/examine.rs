@@ -6,7 +6,7 @@
 
 use crate::refuse::unknown_flag;
 use crate::run::{Exit, Loaded, load_model};
-use aporia_ir::{ConstraintKind, Domain, Model, NumType, Operand};
+use aporia_ir::{ConstraintKind, Domain, Model, NumType};
 use aporia_proof::{
     Beyond, Closest, Limits, Proof, Reading, beyond, closest, prove, without_effect,
 };
@@ -76,7 +76,7 @@ pub fn command(flags: &[String], out: &mut dyn Write, err: &mut dyn Write) -> Ex
     let text = if as_json {
         json(&loaded, &seen).to_pretty()
     } else {
-        describe(&loaded.model, &seen)
+        describe(&loaded, &seen)
     };
     let _ = write!(out, "{text}");
     if seen.iter().all(|s| s.proof.everywhere()) {
@@ -123,12 +123,12 @@ fn number(v: f64) -> String {
 }
 
 fn unit(model: &Model, input: usize) -> String {
-    let ty = model.params[input].ty;
-    if ty.num == NumType::I64 || ty.dim.is_dimensionless() {
-        String::new()
-    } else {
-        format!(" {}", ty.dim)
+    let param = &model.params[input];
+    if param.ty.num == NumType::I64 {
+        return String::new();
     }
+    // Kilometres per hour are not metres per second, and the sentence is there to be believed.
+    aporia_dsl::units::Unit::scaled(param.ty.dim, param.to_si).suffix()
 }
 
 /// "for every speed from 20 to 50 m/s and every whole n from 1 to 9"
@@ -174,26 +174,21 @@ fn place(model: &Model, at: &[f64]) -> String {
     each.join(", ")
 }
 
-/// The dimension of the left side, which is that of the right one, or the model would not compile.
-fn measured(model: &Model, rule: usize) -> Option<String> {
-    let ConstraintKind::Cmp { lhs, rhs, .. } = &model.constraints[rule].kind else {
+/// What the two sides of a rule are counted in, which the compiler made sure is the same.
+fn measured(loaded: &Loaded, rule: usize) -> Option<String> {
+    let ConstraintKind::Cmp { .. } = loaded.model.constraints[rule].kind else {
         return None;
     };
-    let of = |o: &Operand| match o {
-        Operand::Param(i) => Some(model.params[*i as usize].ty.dim),
-        Operand::Slot(i) => Some(model.slots[*i as usize].ty.dim),
-        Operand::Node(i) => Some(model.instrs[*i as usize].ty.dim),
-        Operand::Lit(_) => None,
-    };
-    let dim = of(lhs).or_else(|| of(rhs))?;
-    Some(if dim.is_dimensionless() {
+    let unit = loaded.rule_units.get(rule)?.suffix();
+    Some(if unit.is_empty() {
         "both sides are plain numbers".to_string()
     } else {
-        format!("both sides are measured in {dim}")
+        format!("both sides are measured in{unit}")
     })
 }
 
-fn describe(model: &Model, seen: &[Seen]) -> String {
+fn describe(loaded: &Loaded, seen: &[Seen]) -> String {
+    let model = &loaded.model;
     let mut out = String::new();
     let _ = writeln!(out, "model  {}  {}", model.name, model.doc);
     for (rule, seen) in seen.iter().enumerate() {
@@ -203,7 +198,7 @@ fn describe(model: &Model, seen: &[Seen]) -> String {
             "\nrule   {name}\n  says      {}: {name}",
             sentence(model)
         );
-        if let Some(units) = measured(model, rule) {
+        if let Some(units) = measured(loaded, rule) {
             let _ = writeln!(out, "  units     {units}");
         }
         verdict(&mut out, model, seen);
@@ -365,7 +360,7 @@ fn json(loaded: &Loaded, seen: &[Seen]) -> Json {
             ("says", Json::text(sentence(model))),
             (
                 "units",
-                measured(model, rule).map_or(Json::Null, Json::text),
+                measured(loaded, rule).map_or(Json::Null, Json::text),
             ),
             ("everywhere", Json::Bool(seen.proof.everywhere())),
             ("holds", Json::Num(seen.proof.holds)),
