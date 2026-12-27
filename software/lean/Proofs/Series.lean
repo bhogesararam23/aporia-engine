@@ -6,6 +6,9 @@ import Laws.CassiniIdentity
 import Laws.FermatLittleTheorem
 import Laws.GaussSum
 import Laws.GeometricSeries
+import Laws.LargestExactWholeNumber
+import Laws.LogisticGrowth
+import Laws.NewtonRaphsonSquareRoot
 import Laws.NicomachusTheorem
 
 namespace Aporia
@@ -66,6 +69,88 @@ theorem BernoulliInequality.claim1 : BernoulliInequality.Claim1 := by
   show 1 + (n : ℝ) * x ≤ (fun p : ℝ => p * (1 + x))^[n] 1
   rw [key]
   exact one_add_mul_le_pow (by linarith [hx.1]) n
+
+/-- In the real numbers there is no largest one: the loop's result makes no difference. -/
+theorem LargestExactWholeNumber.claim1 : LargestExactWholeNumber.Claim1 := by
+  intro n _
+  show (fun x : ℝ => x + x)^[n] 1 + 1 - (fun x : ℝ => x + x)^[n] 1 ≥ 1
+  rw [add_sub_cancel_left]
+
+theorem LogisticGrowth.claim1 : LogisticGrowth.Claim1 := by
+  intro start hs rate hr
+  have key := iterate_invariant (g := fun n : ℝ => n + rate * n * (1 - n)) (J := fun _ n => 0 ≤ n ∧ n ≤ 1) (a := start)
+    ⟨by have := hs.1; norm_num at this; linarith, hs.2⟩
+    (by
+      rintro m n ⟨h0, h1⟩
+      have p : 0 ≤ n * (1 - n) := mul_nonneg h0 (by linarith)
+      have q : rate * (n * (1 - n)) ≤ 0.5 * (n * (1 - n)) := mul_le_mul_of_nonneg_right hr.2 p
+      have r : 0 ≤ rate * (n * (1 - n)) := mul_nonneg hr.1 p
+      constructor
+      · simp only; nlinarith
+      · simp only; norm_num at q; nlinarith [sq_nonneg (1 - n)]) 5
+  exact key.2
+
+/-- One step of Heron's iteration halves the distance to √2 at least, and from the second step on squares it. -/
+theorem heron {x d : ℝ} (hx : 1 ≤ x) (hd : |x - √2| ≤ d) (h : d ≤ 2) :
+    1 ≤ 0.5 * (x + 2 / x) ∧ |0.5 * (x + 2 / x) - √2| ≤ d ^ 2 / 2 := by
+  have s : √2 * √2 = 2 := Real.mul_self_sqrt (by norm_num)
+  have p : 0 < √2 := Real.sqrt_pos.2 (by norm_num)
+  have s1 : 1 ≤ √2 := by nlinarith
+  have x0 : 0 < x := by linarith
+  have e : 0.5 * (x + 2 / x) - √2 = (x - √2) ^ 2 / (2 * x) := by
+    field_simp
+    nlinarith
+  have q : (x - √2) ^ 2 ≤ d ^ 2 := by
+    rw [← sq_abs (x - √2)]
+    exact pow_le_pow_left₀ (abs_nonneg _) hd 2
+  have b : 0 ≤ (x - √2) ^ 2 / (2 * x) := by positivity
+  have c : (x - √2) ^ 2 / (2 * x) ≤ d ^ 2 / 2 := by
+    rw [div_le_div_iff₀ (by positivity) (by norm_num)]
+    nlinarith [sq_nonneg (x - √2), sq_nonneg d]
+  constructor
+  · linarith
+  · rw [e, abs_of_nonneg b]; exact c
+
+theorem NewtonRaphsonSquareRoot.claim1 : NewtonRaphsonSquareRoot.Claim1 := by
+  intro start hs
+  have s : √2 * √2 = 2 := Real.mul_self_sqrt (by norm_num)
+  have p : 0 < √2 := Real.sqrt_pos.2 (by norm_num)
+  have l : 1.41 ≤ √2 := by norm_num; nlinarith
+  have u : √2 ≤ 1.42 := by norm_num; nlinarith
+  have h0 : |start - √2| ≤ 1.6 := by
+    rw [abs_le]; norm_num at l u ⊢; constructor <;> linarith [hs.1, hs.2]
+  have s1 := heron hs.1 h0 (by norm_num)
+  have d1 : |0.5 * (start + 2 / start) - √2| ≤ 0.8 := by
+    have e : 0.5 * (start + 2 / start) - √2 = (start - √2) ^ 2 / (2 * start) := by
+      have : 0 < start := by linarith [hs.1]
+      field_simp
+      nlinarith
+    rw [e, abs_of_nonneg (by have := hs.1; positivity)]
+    rw [div_le_iff₀ (by linarith [hs.1])]
+    norm_num at l u ⊢
+    nlinarith [hs.1, hs.2, mul_nonneg (sub_nonneg.2 hs.1) (sub_nonneg.2 hs.2)]
+  have s2 := heron s1.1 d1 (by norm_num)
+  have s3 := heron s2.1 s2.2 (by norm_num)
+  have s4 := heron s3.1 s3.2 (by norm_num)
+  have s5 := heron s4.1 s4.2 (by norm_num)
+  have s6 := heron s5.1 s5.2 (by norm_num)
+  refine ⟨?_, ?_⟩
+  · intro round hr
+    have pos : ∀ n : ℕ, 1 ≤ (fun x : ℝ => 0.5 * (x + 2 / x))^[n] start ∧
+        |(fun x : ℝ => 0.5 * (x + 2 / x))^[n] start - √2| ≤ 2 := by
+      intro n
+      induction n with
+      | zero => exact ⟨hs.1, h0.trans (by norm_num)⟩
+      | succ n ih =>
+        rw [Function.iterate_succ_apply']
+        have k := heron ih.1 ih.2 le_rfl
+        exact ⟨k.1, k.2.trans (by norm_num)⟩
+    have := (pos round).1
+    show (fun x : ℝ => 0.5 * (x + 2 / x))^[round] start ≠ 0
+    linarith
+  · show |0.5 * (0.5 * (0.5 * (0.5 * (0.5 * (0.5 * (start + 2 / start) + 2 / (0.5 * (start + 2 / start))) + 2 / _) + 2 / _) + 2 / _) + 2 / _) - √2| ≤ _
+    refine s6.2.trans ?_
+    norm_num
 
 /-- The remainder of whole numbers is the one that is known for them. -/
 theorem remainder_nat (x : ℕ) {p : ℕ} (hp : 0 < p) : remainder (x : ℝ) (p : ℝ) = ((x % p : ℕ) : ℝ) := by

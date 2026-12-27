@@ -18,23 +18,4 @@ def Rule1 (x : ℝ) : Prop :=
 def Claim1 : Prop :=
   ∀ x ∈ Set.Icc (-0.9 : ℝ) 10, Rule1 x
 
-theorem claim1 : ∀ x ∈ Set.Icc (-0.9 : ℝ) 10, Rule1 x := by
-  intro x h1
-  have h : (Rule.le
-      (.num 0 0 1 (by norm_num))
-      (.sub (.var 0) (.log (.add (.num 1 1 1 (by norm_num)) (.var 0))))).Holds (values [x]) :=
-    Rule.byTree _
-    (.cut 0 (1 * 2 ^ 82)
-    (.cut 0 (1 * 2 ^ 81)
-    (.cut 0 (0 * 2 ^ 0)
-    (.leaf 11)
-    (.leaf 11))
-    (.leaf 6))
-    (.leaf 6))
-    (box := [side (-9) (100) 10])
-    (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) inside_nil)
-    (whole_real whole_nil)
-    (by decide +kernel)
-  exact ⟨h.2.1.2.2, h.2.2⟩
-
 end Aporia.LogarithmTangent

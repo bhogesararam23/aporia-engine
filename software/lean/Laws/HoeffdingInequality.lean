@@ -22,8 +22,7 @@ theorem holds1_box : ∀ observations ∈ Set.Icc (512 : ℝ) 1000, ∀ error �
   have h : (Rule.le
       (.mul (.num 2 2 1 (by norm_num)) (.exp (.mul (.mul (.neg (.num 2 2 1 (by norm_num))) (.var 0)) (.pow (.var 1) 2))))
       (.num 0.05 5 100 (by norm_num))).Holds (values [observations, error]) :=
-    Rule.byTree _
-    (.leaf 6)
+    Rule.bySearch _ 0
     (box := [side (512) (1000) 1, side (125) (200) 1000])
     (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h2.1)) (le_trans (h2.2) (by norm_num))) inside_nil))
     (whole_real (whole_real whole_nil))
@@ -35,8 +34,7 @@ theorem broken1_box : ∀ observations ∈ Set.Icc (10 : ℝ) 256, ∀ error ∈
   have h : (Rule.lt
       (.num 0.05 5 100 (by norm_num))
       (.mul (.num 2 2 1 (by norm_num)) (.exp (.mul (.mul (.neg (.num 2 2 1 (by norm_num))) (.var 0)) (.pow (.var 1) 2))))).Holds (values [observations, error]) :=
-    Rule.byTree _
-    (.leaf 6)
+    Rule.bySearch _ 0
     (box := [side (10) (256) 1, side (200) (625) 10000])
     (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h2.1)) (le_trans (h2.2) (by norm_num))) inside_nil))
     (whole_real (whole_real whole_nil))

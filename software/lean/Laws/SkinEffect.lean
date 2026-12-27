@@ -27,20 +27,7 @@ theorem holds1_1 : ∀ frequency ∈ Set.Icc (50 : ℝ) 4255, Rule1 frequency :=
   have h : (Rule.le
       (.num 0.001 1 1000 (by norm_num))
       (.sqrt (.div (.num 0.0000000168 168 10000000000 (by norm_num)) (.mul (.mul .pi (.var 0)) (.num 125663706127e-17 125663706127 100000000000000000 (by norm_num)))))).Holds (values [frequency]) :=
-    Rule.byTree _
-    (.cut 0 (531 * 2 ^ 83)
-    (.cut 0 (33 * 2 ^ 87)
-    (.cut 0 (1 * 2 ^ 92)
-    (.leaf 6)
-    (.leaf 6))
-    (.cut 0 (265 * 2 ^ 84)
-    (.leaf 6)
-    (.leaf 6)))
-    (.cut 0 (2127 * 2 ^ 81)
-    (.cut 0 (1063 * 2 ^ 82)
-    (.leaf 6)
-    (.leaf 6))
-    (.leaf 6)))
+    Rule.bySearch _ 0
     (box := [side (50) (4255) 1])
     (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) inside_nil)
     (whole_real whole_nil)
@@ -52,20 +39,7 @@ theorem broken1_2 : ∀ frequency ∈ Set.Icc (4256 : ℝ) 20000, ¬ Rule1 frequ
   have h : (Rule.lt
       (.sqrt (.div (.num 0.0000000168 168 10000000000 (by norm_num)) (.mul (.mul .pi (.var 0)) (.num 125663706127e-17 125663706127 100000000000000000 (by norm_num)))))
       (.num 0.001 1 1000 (by norm_num))).Holds (values [frequency]) :=
-    Rule.byTree _
-    (.cut 0 (5 * 2 ^ 90)
-    (.cut 0 (17 * 2 ^ 88)
-    (.cut 0 (67 * 2 ^ 86)
-    (.leaf 6)
-    (.leaf 6))
-    (.cut 0 (9 * 2 ^ 89)
-    (.leaf 6)
-    (.leaf 6)))
-    (.cut 0 (1 * 2 ^ 93)
-    (.cut 0 (3 * 2 ^ 91)
-    (.leaf 6)
-    (.leaf 6))
-    (.leaf 6)))
+    Rule.bySearch _ 0
     (box := [side (4256) (20000) 1])
     (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) inside_nil)
     (whole_real whole_nil)

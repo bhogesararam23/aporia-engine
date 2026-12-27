@@ -22,8 +22,7 @@ theorem holds1_box : ∀ p ∈ Set.Icc (3 : ℕ) 3, ∀ q ∈ Set.Icc (3 : ℕ) 
   have h : (Rule.lt
       (.num 0 0 1 (by norm_num))
       (.sub (.mul (.num 2 2 1 (by norm_num)) (.add (.var 0) (.var 1))) (.mul (.var 0) (.var 1)))).Holds (values [(p : ℝ), (q : ℝ)]) :=
-    Rule.byTree _
-    (.leaf 11)
+    Rule.bySearch _ 0
     (box := [side (3) (3) 1, side (3) (4) 1])
     (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (Nat.cast_le.2 h1.1)) (le_trans (Nat.cast_le.2 h1.2) (by norm_num))) (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (Nat.cast_le.2 h2.1)) (le_trans (Nat.cast_le.2 h2.2) (by norm_num))) inside_nil))
     (whole_nat p (whole_nat q whole_nil))
@@ -35,8 +34,7 @@ theorem broken1_box : ∀ p ∈ Set.Icc (6 : ℕ) 8, ∀ q ∈ Set.Icc (3 : ℕ)
   have h : (Rule.le
       (.sub (.mul (.num 2 2 1 (by norm_num)) (.add (.var 0) (.var 1))) (.mul (.var 0) (.var 1)))
       (.num 0 0 1 (by norm_num))).Holds (values [(p : ℝ), (q : ℝ)]) :=
-    Rule.byTree _
-    (.leaf 11)
+    Rule.bySearch _ 0
     (box := [side (6) (8) 1, side (3) (8) 1])
     (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (Nat.cast_le.2 h1.1)) (le_trans (Nat.cast_le.2 h1.2) (by norm_num))) (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (Nat.cast_le.2 h2.1)) (le_trans (Nat.cast_le.2 h2.2) (by norm_num))) inside_nil))
     (whole_nat p (whole_nat q whole_nil))

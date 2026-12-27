@@ -25,14 +25,7 @@ theorem holds1_1 : ∀ albedo ∈ Set.Icc (0 : ℝ) 0.07227, Rule1 albedo := by
   have h : (Rule.le
       (.mul (.num 5670374419184429e-23 5670374419184429 100000000000000000000000 (by norm_num)) (.pow (.num 273.15 27315 100 (by norm_num)) 4))
       (.div (.mul (.num 1361 1361 1 (by norm_num)) (.sub (.num 1 1 1 (by norm_num)) (.var 0))) (.num 4 4 1 (by norm_num)))).Holds (values [albedo]) :=
-    Rule.byTree _
-    (.cut 0 (9 * 2 ^ 73)
-    (.cut 0 (1 * 2 ^ 76)
-    (.leaf 6)
-    (.leaf 6))
-    (.cut 0 (37 * 2 ^ 71)
-    (.leaf 6)
-    (.leaf 6)))
+    Rule.bySearch _ 0
     (box := [side (000000) (7227) 100000])
     (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) inside_nil)
     (whole_real whole_nil)
@@ -44,34 +37,7 @@ theorem broken1_2 : ∀ albedo ∈ Set.Icc (0.07228 : ℝ) 0.9, ¬ Rule1 albedo 
   have h : (Rule.lt
       (.div (.mul (.num 1361 1361 1 (by norm_num)) (.sub (.num 1 1 1 (by norm_num)) (.var 0))) (.num 4 4 1 (by norm_num)))
       (.mul (.num 5670374419184429e-23 5670374419184429 100000000000000000000000 (by norm_num)) (.pow (.num 273.15 27315 100 (by norm_num)) 4))).Holds (values [albedo]) :=
-    Rule.byTree _
-    (.cut 0 (75 * 2 ^ 70)
-    (.cut 0 (593 * 2 ^ 67)
-    (.cut 0 (2369 * 2 ^ 65)
-    (.cut 0 (4737 * 2 ^ 64)
-    (.leaf 6)
-    (.leaf 6))
-    (.cut 0 (1185 * 2 ^ 66)
-    (.leaf 6)
-    (.leaf 6)))
-    (.cut 0 (149 * 2 ^ 69)
-    (.cut 0 (297 * 2 ^ 68)
-    (.leaf 6)
-    (.leaf 6))
-    (.leaf 6)))
-    (.cut 0 (1 * 2 ^ 77)
-    (.cut 0 (5 * 2 ^ 74)
-    (.cut 0 (19 * 2 ^ 72)
-    (.leaf 6)
-    (.leaf 6))
-    (.cut 0 (3 * 2 ^ 75)
-    (.leaf 6)
-    (.leaf 6)))
-    (.cut 0 (1 * 2 ^ 79)
-    (.cut 0 (1 * 2 ^ 78)
-    (.leaf 6)
-    (.leaf 6))
-    (.leaf 6))))
+    Rule.bySearch _ 0
     (box := [side (7228) (90000) 100000])
     (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) inside_nil)
     (whole_real whole_nil)

@@ -20,16 +20,13 @@ def Rule1 (resistance : ℝ) : Prop :=
 def Claim1 : Prop :=
   ∀ resistance ∈ Set.Icc (0 : ℝ) 1000, Rule1 resistance
 
-theorem broken1_1 : ∀ resistance ∈ Set.Icc (0 : ℝ) 192, ¬ Rule1 resistance := by
+theorem broken1_1 : ∀ resistance ∈ Set.Icc (0 : ℝ) 199.9, ¬ Rule1 resistance := by
   intro resistance h1 told
   have h : (Rule.lt
       (.sub (.pow (.var 0) 2) (.div (.mul (.num 4 4 1 (by norm_num)) (.num 0.01 1 100 (by norm_num))) (.num 0.000001 1 1000000 (by norm_num))))
       (.num 0 0 1 (by norm_num))).Holds (values [resistance]) :=
-    Rule.byTree _
-    (.cut 0 (1 * 2 ^ 87)
-    (.leaf 6)
-    (.leaf 6))
-    (box := [side (0) (192) 1])
+    Rule.bySearch _ 0
+    (box := [side (00) (1999) 10])
     (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) inside_nil)
     (whole_real whole_nil)
     (by decide +kernel)
@@ -40,28 +37,7 @@ theorem holds1_2 : ∀ resistance ∈ Set.Icc (200.1 : ℝ) 1000, Rule1 resistan
   have h : (Rule.le
       (.num 0 0 1 (by norm_num))
       (.sub (.pow (.var 0) 2) (.div (.mul (.num 4 4 1 (by norm_num)) (.num 0.01 1 100 (by norm_num))) (.num 0.000001 1 1000000 (by norm_num))))).Holds (values [resistance]) :=
-    Rule.byTree _
-    (.cut 0 (51 * 2 ^ 82)
-    (.cut 0 (401 * 2 ^ 79)
-    (.cut 0 (801 * 2 ^ 78)
-    (.cut 0 (1601 * 2 ^ 77)
-    (.leaf 6)
-    (.leaf 6))
-    (.leaf 6))
-    (.cut 0 (101 * 2 ^ 81)
-    (.cut 0 (201 * 2 ^ 80)
-    (.leaf 6)
-    (.leaf 6))
-    (.leaf 6)))
-    (.cut 0 (1 * 2 ^ 88)
-    (.cut 0 (7 * 2 ^ 85)
-    (.cut 0 (13 * 2 ^ 84)
-    (.leaf 6)
-    (.leaf 6))
-    (.leaf 6))
-    (.cut 0 (1 * 2 ^ 89)
-    (.leaf 6)
-    (.leaf 6))))
+    Rule.bySearch _ 0
     (box := [side (2001) (10000) 10])
     (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) inside_nil)
     (whole_real whole_nil)

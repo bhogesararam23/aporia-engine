@@ -26,28 +26,7 @@ theorem holds1_1 : ∀ radius ∈ Set.Icc (7000000 : ℝ) 42164000, Rule1 radius
   have h : (Rule.le
       (.mul (.mul (.num 2 2 1 (by norm_num)) .pi) (.sqrt (.div (.pow (.var 0) 3) (.num 398600441800000 398600441800000 1 (by norm_num)))))
       (.num 86164.0905 861640905 10000 (by norm_num))).Holds (values [radius]) :=
-    Rule.byTree _
-    (.cut 0 (10293 * 2 ^ 92)
-    (.cut 0 (321 * 2 ^ 97)
-    (.cut 0 (5 * 2 ^ 103)
-    (.cut 0 (1 * 2 ^ 105)
-    (.leaf 6)
-    (.leaf 6))
-    (.leaf 6))
-    (.cut 0 (2573 * 2 ^ 94)
-    (.cut 0 (643 * 2 ^ 96)
-    (.leaf 6)
-    (.leaf 6))
-    (.leaf 6)))
-    (.cut 0 (82351 * 2 ^ 89)
-    (.cut 0 (41175 * 2 ^ 90)
-    (.cut 0 (20587 * 2 ^ 91)
-    (.leaf 6)
-    (.leaf 6))
-    (.leaf 6))
-    (.cut 0 (164703 * 2 ^ 88)
-    (.leaf 6)
-    (.leaf 6))))
+    Rule.bySearch _ 0
     (box := [side (7000000) (42164000) 1])
     (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) inside_nil)
     (whole_real whole_nil)
@@ -59,20 +38,7 @@ theorem broken1_2 : ∀ radius ∈ Set.Icc (42165000 : ℝ) 50000000, ¬ Rule1 r
   have h : (Rule.lt
       (.num 86164.0905 861640905 10000 (by norm_num))
       (.mul (.mul (.num 2 2 1 (by norm_num)) .pi) (.sqrt (.div (.pow (.var 0) 3) (.num 398600441800000 398600441800000 1 (by norm_num)))))).Holds (values [radius]) :=
-    Rule.byTree _
-    (.cut 0 (41 * 2 ^ 100)
-    (.cut 0 (161 * 2 ^ 98)
-    (.cut 0 (1287 * 2 ^ 95)
-    (.leaf 6)
-    (.leaf 6))
-    (.cut 0 (81 * 2 ^ 99)
-    (.leaf 6)
-    (.leaf 6)))
-    (.cut 0 (11 * 2 ^ 102)
-    (.cut 0 (21 * 2 ^ 101)
-    (.leaf 6)
-    (.leaf 6))
-    (.leaf 6)))
+    Rule.bySearch _ 0
     (box := [side (42165000) (50000000) 1])
     (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) inside_nil)
     (whole_real whole_nil)

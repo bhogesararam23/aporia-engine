@@ -26,24 +26,7 @@ theorem holds1_1 : ∀ throat_speed ∈ Set.Icc (2 : ℝ) 14.224, Rule1 throat_s
   have h : (Rule.le
       (.num 2339 2339 1 (by norm_num))
       (.add (.num 101325 101325 1 (by norm_num)) (.mul (.mul (.num 0.5 5 10 (by norm_num)) (.num 998.2 9982 10 (by norm_num))) (.sub (.pow (.num 2 2 1 (by norm_num)) 2) (.pow (.var 0) 2))))).Holds (values [throat_speed]) :=
-    Rule.byTree _
-    (.cut 0 (227 * 2 ^ 76)
-    (.cut 0 (7 * 2 ^ 81)
-    (.cut 0 (3 * 2 ^ 82)
-    (.cut 0 (1 * 2 ^ 83)
-    (.leaf 6)
-    (.leaf 6))
-    (.leaf 6))
-    (.cut 0 (113 * 2 ^ 77)
-    (.leaf 6)
-    (.leaf 6)))
-    (.cut 0 (3641 * 2 ^ 72)
-    (.cut 0 (455 * 2 ^ 75)
-    (.leaf 6)
-    (.leaf 6))
-    (.cut 0 (14565 * 2 ^ 70)
-    (.leaf 6)
-    (.leaf 6))))
+    Rule.bySearch _ 0
     (box := [side (2000) (14224) 1000])
     (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) inside_nil)
     (whole_real whole_nil)
@@ -55,20 +38,7 @@ theorem broken1_2 : ∀ throat_speed ∈ Set.Icc (14.225 : ℝ) 30, ¬ Rule1 thr
   have h : (Rule.lt
       (.add (.num 101325 101325 1 (by norm_num)) (.mul (.mul (.num 0.5 5 10 (by norm_num)) (.num 998.2 9982 10 (by norm_num))) (.sub (.pow (.num 2 2 1 (by norm_num)) 2) (.pow (.var 0) 2))))
       (.num 2339 2339 1 (by norm_num))).Holds (values [throat_speed]) :=
-    Rule.byTree _
-    (.cut 0 (29 * 2 ^ 79)
-    (.cut 0 (911 * 2 ^ 74)
-    (.cut 0 (1821 * 2 ^ 73)
-    (.leaf 6)
-    (.leaf 6))
-    (.cut 0 (57 * 2 ^ 78)
-    (.leaf 6)
-    (.leaf 6)))
-    (.cut 0 (1 * 2 ^ 84)
-    (.cut 0 (15 * 2 ^ 80)
-    (.leaf 6)
-    (.leaf 6))
-    (.leaf 6)))
+    Rule.bySearch _ 0
     (box := [side (14225) (30000) 1000])
     (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) inside_nil)
     (whole_real whole_nil)

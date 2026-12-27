@@ -50,7 +50,7 @@ def Broken1 (n : ℕ) : Prop :=
 
 theorem oppositebroken1_1 : ∀ n ∈ Set.Icc (1 : ℕ) 22, Broken1 n := by
   intro n h1
-  have h := Program.byTree
+  have h := Program.bySearch
     ⟨.seq (.set 1 (.num 0 0 1 (by norm_num)))
       (.seq (.set 2 (.num 1 1 1 (by norm_num)))
       (.seq (.loop (.of (.var 0)) Body1_3)
@@ -58,8 +58,7 @@ theorem oppositebroken1_1 : ∀ n ∈ Set.Icc (1 : ℕ) 22, Broken1 n := by
       (.skip)))),
      Rule.lt
       (.var 3)
-      (.num 0.5 5 10 (by norm_num))⟩
-    (.cutWhole 0 11 (.cutWhole 0 6 (.cutWhole 0 3 (.cutWhole 0 2 (.cutWhole 0 1 (.leaf 6) (.leaf 6)) (.leaf 6)) (.cutWhole 0 5 (.cutWhole 0 4 (.leaf 6) (.leaf 6)) (.leaf 6))) (.cutWhole 0 9 (.cutWhole 0 8 (.cutWhole 0 7 (.leaf 6) (.leaf 6)) (.leaf 6)) (.cutWhole 0 10 (.leaf 6) (.leaf 6)))) (.cutWhole 0 17 (.cutWhole 0 14 (.cutWhole 0 13 (.cutWhole 0 12 (.leaf 6) (.leaf 6)) (.leaf 6)) (.cutWhole 0 16 (.cutWhole 0 15 (.leaf 6) (.leaf 6)) (.leaf 6))) (.cutWhole 0 20 (.cutWhole 0 19 (.cutWhole 0 18 (.leaf 6) (.leaf 6)) (.leaf 6)) (.cutWhole 0 21 (.leaf 6) (.leaf 6)))))
+      (.num 0.5 5 10 (by norm_num))⟩ 0
     (box := [side (1) (22) 1, Iv.at' 0, Iv.at' 0, Iv.at' 0])
     (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (Nat.cast_le.2 h1.1)) (le_trans (Nat.cast_le.2 h1.2) (by norm_num))) (inside_cons Iv.has_zero (inside_cons Iv.has_zero (inside_cons Iv.has_zero inside_nil))))
     (whole_nat n (whole_real (whole_real (whole_real whole_nil))))
@@ -132,7 +131,7 @@ theorem broken1_1 : ∀ n ∈ Set.Icc (1 : ℕ) 22, ¬ Rule1 n := by
 
 theorem holds1_2 : ∀ n ∈ Set.Icc (23 : ℕ) 50, Rule1 n := by
   intro n h1
-  have h := Program.byTree
+  have h := Program.bySearch
     ⟨.seq (.set 1 (.num 0 0 1 (by norm_num)))
       (.seq (.set 2 (.num 1 1 1 (by norm_num)))
       (.seq (.loop (.of (.var 0)) Body1_3)
@@ -140,8 +139,7 @@ theorem holds1_2 : ∀ n ∈ Set.Icc (23 : ℕ) 50, Rule1 n := by
       (.skip)))),
      Rule.le
       (.num 0.5 5 10 (by norm_num))
-      (.var 3)⟩
-    (.cutWhole 0 36 (.cutWhole 0 29 (.cutWhole 0 26 (.cutWhole 0 24 (.cutWhole 0 23 (.leaf 6) (.leaf 6)) (.cutWhole 0 25 (.leaf 6) (.leaf 6))) (.cutWhole 0 28 (.cutWhole 0 27 (.leaf 6) (.leaf 6)) (.leaf 6))) (.cutWhole 0 33 (.cutWhole 0 31 (.cutWhole 0 30 (.leaf 6) (.leaf 6)) (.cutWhole 0 32 (.leaf 6) (.leaf 6))) (.cutWhole 0 35 (.cutWhole 0 34 (.leaf 6) (.leaf 6)) (.leaf 6)))) (.cutWhole 0 43 (.cutWhole 0 40 (.cutWhole 0 38 (.cutWhole 0 37 (.leaf 6) (.leaf 6)) (.cutWhole 0 39 (.leaf 6) (.leaf 6))) (.cutWhole 0 42 (.cutWhole 0 41 (.leaf 6) (.leaf 6)) (.leaf 6))) (.cutWhole 0 47 (.cutWhole 0 45 (.cutWhole 0 44 (.leaf 6) (.leaf 6)) (.cutWhole 0 46 (.leaf 6) (.leaf 6))) (.cutWhole 0 49 (.cutWhole 0 48 (.leaf 6) (.leaf 6)) (.leaf 6)))))
+      (.var 3)⟩ 0
     (box := [side (23) (50) 1, Iv.at' 0, Iv.at' 0, Iv.at' 0])
     (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (Nat.cast_le.2 h1.1)) (le_trans (Nat.cast_le.2 h1.2) (by norm_num))) (inside_cons Iv.has_zero (inside_cons Iv.has_zero (inside_cons Iv.has_zero inside_nil))))
     (whole_nat n (whole_real (whole_real (whole_real whole_nil))))

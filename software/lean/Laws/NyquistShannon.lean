@@ -21,62 +21,12 @@ def Rule1 (frequency : ℝ) : Prop :=
 def Claim1 : Prop :=
   ∀ frequency ∈ Set.Icc (0 : ℝ) 40000, Rule1 frequency
 
-theorem holds1_1 : ∀ frequency ∈ Set.Icc (0 : ℝ) 23999, Rule1 frequency := by
-  intro frequency h1
-  have h : (Rule.le
-      (.abs (.sub (.abs (.sub (.var 0) (.mul (.num 48000 48000 1 (by norm_num)) (.round (.div (.var 0) (.num 48000 48000 1 (by norm_num))))))) (.var 0)))
-      (.num 0.000001 1 1000000 (by norm_num))).Holds (values [frequency]) :=
-    Rule.byTree _
-    (.cut 0 (187 * 2 ^ 87)
-    (.cut 0 (11 * 2 ^ 91)
-    (.cut 0 (5 * 2 ^ 92)
-    (.cut 0 (1 * 2 ^ 94)
-    (.leaf 11)
-    (.leaf 11))
-    (.leaf 11))
-    (.cut 0 (93 * 2 ^ 88)
-    (.cut 0 (23 * 2 ^ 90)
-    (.leaf 11)
-    (.leaf 11))
-    (.leaf 11)))
-    (.cut 0 (2999 * 2 ^ 83)
-    (.cut 0 (1499 * 2 ^ 84)
-    (.cut 0 (749 * 2 ^ 85)
-    (.leaf 11)
-    (.leaf 11))
-    (.leaf 11))
-    (.cut 0 (11999 * 2 ^ 81)
-    (.cut 0 (5999 * 2 ^ 82)
-    (.leaf 11)
-    (.leaf 11))
-    (.leaf 11))))
-    (box := [side (0) (23999) 1])
-    (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) inside_nil)
-    (whole_real whole_nil)
-    (by decide +kernel)
-  exact ⟨h.1.1.2.2.2.2, h.2.2⟩
-
-theorem broken1_2 : ∀ frequency ∈ Set.Icc (24001 : ℝ) 40000, ¬ Rule1 frequency := by
+theorem broken1_1 : ∀ frequency ∈ Set.Icc (24001 : ℝ) 40000, ¬ Rule1 frequency := by
   intro frequency h1 told
   have h : (Rule.lt
       (.num 0.000001 1 1000000 (by norm_num))
       (.abs (.sub (.abs (.sub (.var 0) (.mul (.num 48000 48000 1 (by norm_num)) (.round (.div (.var 0) (.num 48000 48000 1 (by norm_num))))))) (.var 0)))).Holds (values [frequency]) :=
-    Rule.byTree _
-    (.cut 0 (1501 * 2 ^ 84)
-    (.cut 0 (6001 * 2 ^ 82)
-    (.cut 0 (12001 * 2 ^ 81)
-    (.leaf 6)
-    (.leaf 6))
-    (.cut 0 (3001 * 2 ^ 83)
-    (.leaf 6)
-    (.leaf 6)))
-    (.cut 0 (47 * 2 ^ 89)
-    (.cut 0 (751 * 2 ^ 85)
-    (.leaf 6)
-    (.leaf 6))
-    (.cut 0 (3 * 2 ^ 93)
-    (.leaf 6)
-    (.leaf 6))))
+    Rule.bySearch _ 0
     (box := [side (24001) (40000) 1])
     (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) inside_nil)
     (whole_real whole_nil)

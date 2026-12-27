@@ -22,8 +22,7 @@ theorem claim1 : ∀ a ∈ Set.Icc (-1 : ℝ) 1, ∀ b ∈ Set.Icc (-1 : ℝ) 1,
   have h : (Rule.lt
       (.num 0 0 1 (by norm_num))
       (.add (.sub (.mul (.var 3) (.sub (.mul (.var 3) (.var 3)) (.mul (.var 2) (.var 2)))) (.mul (.var 0) (.sub (.mul (.var 0) (.var 3)) (.mul (.var 1) (.var 2))))) (.mul (.var 1) (.sub (.mul (.var 0) (.var 2)) (.mul (.var 1) (.var 3)))))).Holds (values [a, b, c, d]) :=
-    Rule.byTree _
-    (.leaf 6)
+    Rule.bySearch _ 0
     (box := [side (-1) (1) 1, side (-1) (1) 1, side (-1) (1) 1, side (25) (40) 10])
     (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h2.1)) (le_trans (h2.2) (by norm_num))) (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h3.1)) (le_trans (h3.2) (by norm_num))) (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h4.1)) (le_trans (h4.2) (by norm_num))) inside_nil))))
     (whole_real (whole_real (whole_real (whole_real whole_nil))))

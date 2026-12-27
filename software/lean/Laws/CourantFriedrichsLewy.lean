@@ -22,8 +22,7 @@ theorem holds1_box : ∀ courant ∈ Set.Icc (0.01 : ℝ) 1, ∀ angle ∈ Set.I
   have h : (Rule.le
       (.mul (.mul (.mul (.neg (.num 2 2 1 (by norm_num))) (.var 0)) (.sub (.num 1 1 1 (by norm_num)) (.var 0))) (.sub (.num 1 1 1 (by norm_num)) (.cos (.var 1))))
       (.num 0 0 1 (by norm_num))).Holds (values [courant, angle]) :=
-    Rule.byTree _
-    (.leaf 6)
+    Rule.bySearch _ 0
     (box := [side (1) (100) 100, side (10) (314) 100])
     (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h2.1)) (le_trans (h2.2) (by norm_num))) inside_nil))
     (whole_real (whole_real whole_nil))
@@ -35,8 +34,7 @@ theorem broken1_box : ∀ courant ∈ Set.Icc (1.25 : ℝ) 1.5, ∀ angle ∈ Se
   have h : (Rule.lt
       (.num 0 0 1 (by norm_num))
       (.mul (.mul (.mul (.neg (.num 2 2 1 (by norm_num))) (.var 0)) (.sub (.num 1 1 1 (by norm_num)) (.var 0))) (.sub (.num 1 1 1 (by norm_num)) (.cos (.var 1))))).Holds (values [courant, angle]) :=
-    Rule.byTree _
-    (.leaf 6)
+    Rule.bySearch _ 0
     (box := [side (125) (150) 100, side (1) (2) 1])
     (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h2.1)) (le_trans (h2.2) (by norm_num))) inside_nil))
     (whole_real (whole_real whole_nil))

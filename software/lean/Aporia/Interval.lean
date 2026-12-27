@@ -1,5 +1,5 @@
 /-
-Bounds of real numbers, as whole numbers of units of 2⁻⁸⁰.
+Bounds of real numbers, as whole numbers of units of 2⁻¹⁹².
 
 Everything that is calculated here is calculated by Lean's kernel, on integers. The theorems say that a
 bound that comes out holds for the real number.
@@ -8,8 +8,8 @@ import Mathlib
 
 namespace Aporia
 
-/-- The number of units in 1: 2⁸⁰. -/
-def one : ℤ := 1208925819614629174706176
+/-- The number of units in 1: 2¹⁹². -/
+def one : ℤ := 6277101735386680763835789423207666416102355444464034512896
 
 theorem one_pos : (0 : ℝ) < (one : ℝ) := by
   norm_num [one]
@@ -129,9 +129,42 @@ theorem mul_between {a b c d x y : ℝ} (h1 : a ≤ x) (h2 : x ≤ b) (h3 : c �
   exact ⟨(min_le_min (side a).1 (side b).1).trans low.1,
     low.2.trans (max_le_max (side a).2 (side b).2)⟩
 
+/-- Whether `a ≤ b`, from the sign of the difference. -/
+def leb (a b : ℤ) : Bool :=
+  match b - a with
+  | .ofNat _ => true
+  | .negSucc _ => false
+
+theorem leb_iff (a b : ℤ) : leb a b = true ↔ a ≤ b := by
+  unfold leb
+  split
+  · rename_i n h
+    simp only [true_iff]
+    have : 0 ≤ b - a := by rw [h]; exact Int.natCast_nonneg n
+    linarith
+  · rename_i n h
+    have : b - a < 0 := by rw [h]; exact Int.negSucc_lt_zero n
+    simp only [Bool.false_eq_true, false_iff, not_le]
+    linarith
+
+def smaller (a b : ℤ) : ℤ := if leb a b = true then a else b
+def larger (a b : ℤ) : ℤ := if leb a b = true then b else a
+
+theorem smaller_eq (a b : ℤ) : smaller a b = min a b := by
+  unfold smaller
+  split
+  · rename_i h; rw [min_eq_left ((leb_iff a b).1 h)]
+  · rename_i h; rw [min_eq_right (le_of_lt (not_le.1 fun k => h ((leb_iff a b).2 k)))]
+
+theorem larger_eq (a b : ℤ) : larger a b = max a b := by
+  unfold larger
+  split
+  · rename_i h; rw [max_eq_right ((leb_iff a b).1 h)]
+  · rename_i h; rw [max_eq_left (le_of_lt (not_le.1 fun k => h ((leb_iff a b).2 k)))]
+
 def mul (a b : Iv) : Iv :=
   litInt (a.lo * b.lo) fun p => litInt (a.lo * b.hi) fun q => litInt (a.hi * b.lo) fun r => litInt (a.hi * b.hi) fun s =>
-    ⟨down (min (min p q) (min r s)) one, up (max (max p q) (max r s)) one⟩
+    ⟨down (smaller (smaller p q) (smaller r s)) one, up (larger (larger p q) (larger r s)) one⟩
 
 theorem Has.mul {a b : Iv} {x y : ℝ} (hx : a.Has x) (hy : b.Has y) : (a.mul b).Has (x * y) := by
   obtain ⟨h1, h2⟩ := hx
@@ -140,7 +173,7 @@ theorem Has.mul {a b : Iv} {x y : ℝ} (hx : a.Has x) (hy : b.Has y) : (a.mul b)
   have key := mul_between h1 h2 h3 h4
   have e : x * one * (y * one) = x * y * one * one := by ring
   rw [e] at key
-  simp only [Iv.mul, litInt_eq]
+  simp only [Iv.mul, litInt_eq, smaller_eq, larger_eq]
   constructor
   · have h := down_le (min (min (a.lo * b.lo) (a.lo * b.hi)) (min (a.hi * b.lo) (a.hi * b.hi))) one_pos'
     push_cast at h

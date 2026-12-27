@@ -26,20 +26,7 @@ theorem broken1_1 : ∀ distance ∈ Set.Icc (1 : ℝ) 7.071, ¬ Rule1 distance 
   have h : (Rule.lt
       (.num 0.00002 2 100000 (by norm_num))
       (.mul (.num 0.001 1 1000 (by norm_num)) (.pow (.div (.num 1 1 1 (by norm_num)) (.var 0)) 2))).Holds (values [distance]) :=
-    Rule.byTree _
-    (.cut 0 (113 * 2 ^ 76)
-    (.cut 0 (3 * 2 ^ 81)
-    (.cut 0 (1 * 2 ^ 82)
-    (.leaf 6)
-    (.leaf 6))
-    (.cut 0 (7 * 2 ^ 80)
-    (.leaf 6)
-    (.leaf 6)))
-    (.cut 0 (14481 * 2 ^ 69)
-    (.cut 0 (905 * 2 ^ 73)
-    (.leaf 6)
-    (.leaf 6))
-    (.leaf 6)))
+    Rule.bySearch _ 0
     (box := [side (1000) (7071) 1000])
     (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) inside_nil)
     (whole_real whole_nil)
@@ -51,30 +38,7 @@ theorem holds1_2 : ∀ distance ∈ Set.Icc (7.0711 : ℝ) 10, Rule1 distance :=
   have h : (Rule.le
       (.mul (.num 0.001 1 1000 (by norm_num)) (.pow (.div (.num 1 1 1 (by norm_num)) (.var 0)) 2))
       (.num 0.00002 2 100000 (by norm_num))).Holds (values [distance]) :=
-    Rule.byTree _
-    (.cut 0 (453 * 2 ^ 74)
-    (.cut 0 (7241 * 2 ^ 70)
-    (.cut 0 (57927 * 2 ^ 67)
-    (.cut 0 (115853 * 2 ^ 66)
-    (.leaf 6)
-    (.leaf 6))
-    (.leaf 6))
-    (.cut 0 (1811 * 2 ^ 72)
-    (.cut 0 (3621 * 2 ^ 71)
-    (.leaf 6)
-    (.leaf 6))
-    (.leaf 6)))
-    (.cut 0 (29 * 2 ^ 78)
-    (.cut 0 (57 * 2 ^ 77)
-    (.cut 0 (227 * 2 ^ 75)
-    (.leaf 6)
-    (.leaf 6))
-    (.leaf 6))
-    (.cut 0 (1 * 2 ^ 83)
-    (.cut 0 (15 * 2 ^ 79)
-    (.leaf 6)
-    (.leaf 6))
-    (.leaf 6))))
+    Rule.bySearch _ 0
     (box := [side (70711) (100000) 10000])
     (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) inside_nil)
     (whole_real whole_nil)

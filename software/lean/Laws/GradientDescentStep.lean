@@ -22,8 +22,7 @@ theorem holds1_box : ∀ curvature ∈ Set.Icc (1 : ℝ) 5, ∀ step ∈ Set.Icc
   have h : (Rule.lt
       (.mul (.var 0) (.var 1))
       (.num 2 2 1 (by norm_num))).Holds (values [curvature, step]) :=
-    Rule.byTree _
-    (.leaf 6)
+    Rule.bySearch _ 0
     (box := [side (1) (5) 1, side (000) (25) 100])
     (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h2.1)) (le_trans (h2.2) (by norm_num))) inside_nil))
     (whole_real (whole_real whole_nil))
@@ -35,8 +34,7 @@ theorem broken1_box : ∀ curvature ∈ Set.Icc (4 : ℝ) 5, ∀ step ∈ Set.Ic
   have h : (Rule.le
       (.num 2 2 1 (by norm_num))
       (.mul (.var 0) (.var 1))).Holds (values [curvature, step]) :=
-    Rule.byTree _
-    (.leaf 6)
+    Rule.bySearch _ 0
     (box := [side (4) (5) 1, side (5) (10) 10])
     (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h2.1)) (le_trans (h2.2) (by norm_num))) inside_nil))
     (whole_real (whole_real whole_nil))

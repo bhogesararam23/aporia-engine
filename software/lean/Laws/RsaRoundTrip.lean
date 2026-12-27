@@ -37,7 +37,7 @@ noncomputable def Body1_4 : Step :=
 
 theorem claim1 : ∀ message ∈ Set.Icc (0 : ℕ) 32, Rule1 message := by
   intro message h1
-  have h := Program.byTree
+  have h := Program.bySearch
     ⟨.seq (.set 1 (.num 1 1 1 (by norm_num)))
       (.seq (.loop (.fix 3) Body1_2)
       (.seq (.set 2 (.num 1 1 1 (by norm_num)))
@@ -46,8 +46,7 @@ theorem claim1 : ∀ message ∈ Set.Icc (0 : ℕ) 32, Rule1 message := by
       (.skip))))),
      Rule.le
       (.var 3)
-      (.num 0 0 1 (by norm_num))⟩
-    (.cutWhole 0 16 (.cutWhole 0 8 (.cutWhole 0 4 (.cutWhole 0 2 (.cutWhole 0 1 (.cutWhole 0 0 (.leaf 6) (.leaf 6)) (.leaf 6)) (.cutWhole 0 3 (.leaf 6) (.leaf 6))) (.cutWhole 0 6 (.cutWhole 0 5 (.leaf 6) (.leaf 6)) (.cutWhole 0 7 (.leaf 6) (.leaf 6)))) (.cutWhole 0 12 (.cutWhole 0 10 (.cutWhole 0 9 (.leaf 6) (.leaf 6)) (.cutWhole 0 11 (.leaf 6) (.leaf 6))) (.cutWhole 0 14 (.cutWhole 0 13 (.leaf 6) (.leaf 6)) (.cutWhole 0 15 (.leaf 6) (.leaf 6))))) (.cutWhole 0 24 (.cutWhole 0 20 (.cutWhole 0 18 (.cutWhole 0 17 (.leaf 6) (.leaf 6)) (.cutWhole 0 19 (.leaf 6) (.leaf 6))) (.cutWhole 0 22 (.cutWhole 0 21 (.leaf 6) (.leaf 6)) (.cutWhole 0 23 (.leaf 6) (.leaf 6)))) (.cutWhole 0 28 (.cutWhole 0 26 (.cutWhole 0 25 (.leaf 6) (.leaf 6)) (.cutWhole 0 27 (.leaf 6) (.leaf 6))) (.cutWhole 0 30 (.cutWhole 0 29 (.leaf 6) (.leaf 6)) (.cutWhole 0 31 (.leaf 6) (.leaf 6))))))
+      (.num 0 0 1 (by norm_num))⟩ 6
     (box := [side (0) (32) 1, Iv.at' 0, Iv.at' 0, Iv.at' 0])
     (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (Nat.cast_le.2 h1.1)) (le_trans (Nat.cast_le.2 h1.2) (by norm_num))) (inside_cons Iv.has_zero (inside_cons Iv.has_zero (inside_cons Iv.has_zero inside_nil))))
     (whole_nat message (whole_real (whole_real (whole_real whole_nil))))

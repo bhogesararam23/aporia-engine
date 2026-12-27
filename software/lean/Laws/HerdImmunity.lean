@@ -22,8 +22,7 @@ theorem holds1_box : ∀ reproduction ∈ Set.Icc (1 : ℝ) 6, ∀ immune ∈ Se
   have h : (Rule.le
       (.mul (.var 0) (.sub (.num 1 1 1 (by norm_num)) (.var 1)))
       (.num 1 1 1 (by norm_num))).Holds (values [reproduction, immune]) :=
-    Rule.byTree _
-    (.leaf 6)
+    Rule.bySearch _ 0
     (box := [side (1) (6) 1, side (875) (1000) 1000])
     (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h2.1)) (le_trans (h2.2) (by norm_num))) inside_nil))
     (whole_real (whole_real whole_nil))
@@ -35,8 +34,7 @@ theorem broken1_box : ∀ reproduction ∈ Set.Icc (4 : ℝ) 6, ∀ immune ∈ S
   have h : (Rule.lt
       (.num 1 1 1 (by norm_num))
       (.mul (.var 0) (.sub (.num 1 1 1 (by norm_num)) (.var 1)))).Holds (values [reproduction, immune]) :=
-    Rule.byTree _
-    (.leaf 6)
+    Rule.bySearch _ 0
     (box := [side (4) (6) 1, side (00) (5) 10])
     (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h2.1)) (le_trans (h2.2) (by norm_num))) inside_nil))
     (whole_real (whole_real whole_nil))

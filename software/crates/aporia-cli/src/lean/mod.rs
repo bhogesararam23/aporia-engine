@@ -5,14 +5,16 @@
 //! Mathlib every function is total: `x / 0`, `√(-1)` and `log 0` are 0. In a model they are nothing, and a rule
 //! that needs one of them does not hold. So the statement says as well that nothing of the kind happens.
 //!
-//! The proof hands the cuts that `aporia prove` found to a checker that is written in Lean and proven there
-//! (`proof`, and `software/lean/Aporia`). Where that is not enough the statement stands alone, as a
-//! definition, and is not called a theorem.
+//! The proof is left to a checker that is written in Lean and proven there (`proof`, and
+//! `software/lean/Aporia`). What it is asked for is where `aporia prove` found the rule to hold or to be
+//! broken, and only what a trial run says it can confirm (`trial`). Elsewhere the statement stands
+//! alone, as a definition, and is not called a theorem.
 
 mod formula;
 mod proof;
 mod rounds;
 mod statement;
+mod trial;
 
 use crate::run::Loaded;
 use aporia_dsl::ast::{AstModel, Expr, Member, RequireKind};

@@ -7,6 +7,7 @@
 use super::formula::escaped;
 use super::proof::{Reader, Term, Told};
 use super::statement::{Needed, taken_apart};
+use super::trial::{Act, Rounds};
 use aporia_dsl::ast::{AstModel, Expr, Member};
 use std::collections::{HashMap, HashSet};
 use std::fmt::Write as _;
@@ -18,6 +19,8 @@ pub struct Followed {
     pub bodies: String,
     /// The program as a term of `Step`.
     pub step: String,
+    /// The same once more, for a trial.
+    pub acts: Vec<Act>,
     /// How many slots there are, with those of the inputs.
     pub slots: usize,
     /// The steps of the proof, from `h : Program.Holds w …`, up to the rule itself.
@@ -25,6 +28,9 @@ pub struct Followed {
     /// What is known about it, for `simp`.
     pub facts: String,
 }
+
+/// The assignments of one round: slots and what they get.
+type Assignments = Vec<(usize, Rc<Term>)>;
 
 struct Script<'a> {
     model: &'a AstModel,
@@ -124,8 +130,12 @@ impl<'a> Script<'a> {
     }
 
     /// The body of a loop as a term.
-    fn body(&mut self, lines: &[(&'a Member, HashSet<String>)]) -> Option<(String, usize)> {
+    fn body(
+        &mut self,
+        lines: &[(&'a Member, HashSet<String>)],
+    ) -> Option<(String, usize, Assignments)> {
         let mut out = String::new();
+        let mut acts = Vec::new();
         let mut conditions = 0;
         for (line, _) in lines {
             let (name, value) = assignment(line)?;
@@ -133,10 +143,11 @@ impl<'a> Script<'a> {
             conditions += ways.len();
             let slot = self.slot(name);
             let _ = write!(out, ".seq (.set {slot} {})\n  (", term.text());
+            acts.push((slot, term));
         }
         out.push_str(".skip");
         out.push_str(&")".repeat(lines.len()));
-        Some((out, conditions))
+        Some((out, conditions, acts))
     }
 
     /// The names that come out of a loop, with the slots that hold them.
@@ -160,13 +171,16 @@ impl<'a> Script<'a> {
         l: &'a aporia_dsl::ast::LoopStmt,
         after: &HashSet<String>,
         which: usize,
-    ) -> Option<String> {
+    ) -> Option<(String, Act)> {
         let parts = taken_apart(&self.wanted.writer, l, after).ok()?;
-        let times = match super::formula::literal(&l.trip) {
-            Some(v) => format!(".fix {v}"),
-            None => format!(".of {}", self.term(&l.trip)?.0.text()),
+        let (times, count) = match super::formula::literal(&l.trip) {
+            Some(v) => (format!(".fix {v}"), Rounds::Fixed(v as u32)),
+            None => {
+                let term = self.term(&l.trip)?.0;
+                (format!(".of {}", term.text()), Rounds::Of(term))
+            }
         };
-        let (body, conditions) = self.body(&parts.body)?;
+        let (body, conditions, acts) = self.body(&parts.body)?;
         let name = format!("Body{}_{which}", self.number);
         let _ = write!(
             self.bodies,
@@ -241,7 +255,7 @@ impl<'a> Script<'a> {
         self.line(&format!("intro {}", parts.label()));
         self.same(&still);
         self.unpacked(&states);
-        Some(format!(".loop ({times}) {name}"))
+        Some((format!(".loop ({times}) {name}"), Act::Loop(count, acts)))
     }
 
     /// What has to be true in every round, for a round of which nothing is known but its number.
@@ -333,12 +347,14 @@ pub fn follow<'a>(told: &Told<'a>, reader: Reader<'a>) -> Option<(Followed, Read
         };
         script.known.push((slot, name));
     }
-    let mut steps = Vec::new();
+    let (mut steps, mut acts) = (Vec::new(), Vec::new());
     for (at, after) in told.wanted.lines.iter().zip(&told.wanted.live) {
         script.line("obtain ⟨f, h⟩ := h.peel");
         let member = &script.model.members[*at];
         if let Member::Loop(l) = member {
-            steps.push(script.repeat(l, after, steps.len() + 1)?);
+            let (step, act) = script.repeat(l, after, steps.len() + 1)?;
+            steps.push(step);
+            acts.push(act);
             continue;
         }
         let (name, value) = assignment(member)?;
@@ -346,6 +362,7 @@ pub fn follow<'a>(told: &Told<'a>, reader: Reader<'a>) -> Option<(Followed, Read
         script.assign(name, value, "h", &mut None)?;
         let slot = script.slot(name);
         steps.push(format!(".set {slot} {}", term.text()));
+        acts.push(Act::Set(slot, term));
     }
     let mut step = String::new();
     for s in &steps {
@@ -358,6 +375,7 @@ pub fn follow<'a>(told: &Told<'a>, reader: Reader<'a>) -> Option<(Followed, Read
         Followed {
             bodies: script.bodies,
             step,
+            acts,
             slots: script.slots.len(),
             proof: script.out,
             facts,

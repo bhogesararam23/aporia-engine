@@ -27,8 +27,7 @@ theorem broken1_1 : ∀ step ∈ Set.Icc (1 : ℕ) 4, ¬ Rule1 step := by
   have h : (Rule.lt
       (.num 2 2 1 (by norm_num))
       (.min (.abs (.sub (.mul (.num 100 100 1 (by norm_num)) (.var 0)) (.mul (.num 1200 1200 1 (by norm_num)) (.div (.log (.div (.num 4 4 1 (by norm_num)) (.num 3 3 1 (by norm_num)))) (.log (.num 2 2 1 (by norm_num))))))) (.abs (.sub (.mul (.num 100 100 1 (by norm_num)) (.var 0)) (.mul (.num 1200 1200 1 (by norm_num)) (.div (.log (.div (.num 3 3 1 (by norm_num)) (.num 2 2 1 (by norm_num)))) (.log (.num 2 2 1 (by norm_num))))))))).Holds (values [(step : ℝ)]) :=
-    Rule.byTree _
-    (.cutWhole 0 3 (.leaf 6) (.leaf 6))
+    Rule.bySearch _ 0
     (box := [side (1) (4) 1])
     (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (Nat.cast_le.2 h1.1)) (le_trans (Nat.cast_le.2 h1.2) (by norm_num))) inside_nil)
     (whole_nat step whole_nil)
@@ -40,8 +39,7 @@ theorem holds1_2 : ∀ step ∈ Set.Icc (5 : ℕ) 5, Rule1 step := by
   have h : (Rule.le
       (.min (.abs (.sub (.mul (.num 100 100 1 (by norm_num)) (.var 0)) (.mul (.num 1200 1200 1 (by norm_num)) (.div (.log (.div (.num 4 4 1 (by norm_num)) (.num 3 3 1 (by norm_num)))) (.log (.num 2 2 1 (by norm_num))))))) (.abs (.sub (.mul (.num 100 100 1 (by norm_num)) (.var 0)) (.mul (.num 1200 1200 1 (by norm_num)) (.div (.log (.div (.num 3 3 1 (by norm_num)) (.num 2 2 1 (by norm_num)))) (.log (.num 2 2 1 (by norm_num))))))))
       (.num 2 2 1 (by norm_num))).Holds (values [(step : ℝ)]) :=
-    Rule.byTree _
-    (.leaf 6)
+    Rule.bySearch _ 0
     (box := [side (5) (5) 1])
     (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (Nat.cast_le.2 h1.1)) (le_trans (Nat.cast_le.2 h1.2) (by norm_num))) inside_nil)
     (whole_nat step whole_nil)
@@ -53,8 +51,7 @@ theorem broken1_3 : ∀ step ∈ Set.Icc (6 : ℕ) 6, ¬ Rule1 step := by
   have h : (Rule.lt
       (.num 2 2 1 (by norm_num))
       (.min (.abs (.sub (.mul (.num 100 100 1 (by norm_num)) (.var 0)) (.mul (.num 1200 1200 1 (by norm_num)) (.div (.log (.div (.num 4 4 1 (by norm_num)) (.num 3 3 1 (by norm_num)))) (.log (.num 2 2 1 (by norm_num))))))) (.abs (.sub (.mul (.num 100 100 1 (by norm_num)) (.var 0)) (.mul (.num 1200 1200 1 (by norm_num)) (.div (.log (.div (.num 3 3 1 (by norm_num)) (.num 2 2 1 (by norm_num)))) (.log (.num 2 2 1 (by norm_num))))))))).Holds (values [(step : ℝ)]) :=
-    Rule.byTree _
-    (.leaf 6)
+    Rule.bySearch _ 0
     (box := [side (6) (6) 1])
     (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (Nat.cast_le.2 h1.1)) (le_trans (Nat.cast_le.2 h1.2) (by norm_num))) inside_nil)
     (whole_nat step whole_nil)
@@ -66,8 +63,7 @@ theorem holds1_4 : ∀ step ∈ Set.Icc (7 : ℕ) 7, Rule1 step := by
   have h : (Rule.le
       (.min (.abs (.sub (.mul (.num 100 100 1 (by norm_num)) (.var 0)) (.mul (.num 1200 1200 1 (by norm_num)) (.div (.log (.div (.num 4 4 1 (by norm_num)) (.num 3 3 1 (by norm_num)))) (.log (.num 2 2 1 (by norm_num))))))) (.abs (.sub (.mul (.num 100 100 1 (by norm_num)) (.var 0)) (.mul (.num 1200 1200 1 (by norm_num)) (.div (.log (.div (.num 3 3 1 (by norm_num)) (.num 2 2 1 (by norm_num)))) (.log (.num 2 2 1 (by norm_num))))))))
       (.num 2 2 1 (by norm_num))).Holds (values [(step : ℝ)]) :=
-    Rule.byTree _
-    (.leaf 6)
+    Rule.bySearch _ 0
     (box := [side (7) (7) 1])
     (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (Nat.cast_le.2 h1.1)) (le_trans (Nat.cast_le.2 h1.2) (by norm_num))) inside_nil)
     (whole_nat step whole_nil)
@@ -79,8 +75,7 @@ theorem broken1_5 : ∀ step ∈ Set.Icc (8 : ℕ) 11, ¬ Rule1 step := by
   have h : (Rule.lt
       (.num 2 2 1 (by norm_num))
       (.min (.abs (.sub (.mul (.num 100 100 1 (by norm_num)) (.var 0)) (.mul (.num 1200 1200 1 (by norm_num)) (.div (.log (.div (.num 4 4 1 (by norm_num)) (.num 3 3 1 (by norm_num)))) (.log (.num 2 2 1 (by norm_num))))))) (.abs (.sub (.mul (.num 100 100 1 (by norm_num)) (.var 0)) (.mul (.num 1200 1200 1 (by norm_num)) (.div (.log (.div (.num 3 3 1 (by norm_num)) (.num 2 2 1 (by norm_num)))) (.log (.num 2 2 1 (by norm_num))))))))).Holds (values [(step : ℝ)]) :=
-    Rule.byTree _
-    (.cutWhole 0 9 (.cutWhole 0 8 (.leaf 6) (.leaf 6)) (.leaf 6))
+    Rule.bySearch _ 0
     (box := [side (8) (11) 1])
     (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (Nat.cast_le.2 h1.1)) (le_trans (Nat.cast_le.2 h1.2) (by norm_num))) inside_nil)
     (whole_nat step whole_nil)

@@ -22,8 +22,7 @@ theorem claim1 : ∀ x ∈ Set.Icc (0.001 : ℝ) 1.57, Rule1 x := by
   have h : (Rule.le
       (.sin (.var 0))
       (.var 0)).Holds (values [x]) :=
-    Rule.byTree _
-    (.leaf 11)
+    Rule.bySearch _ 0
     (box := [side (1) (1570) 1000])
     (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) inside_nil)
     (whole_real whole_nil)
@@ -33,7 +32,7 @@ theorem claim1 : ∀ x ∈ Set.Icc (0.001 : ℝ) 1.57, Rule1 x := by
 /-- `sine >= chord` -/
 def Rule2 (x : ℝ) : Prop :=
   let sine : ℝ := Real.sin x
-  Real.pi ≠ 0 ∧
+  (Real.pi : ℝ) ≠ 0 ∧
   let chord : ℝ := 2 / Real.pi * x
   sine ≥ chord
 
@@ -46,12 +45,7 @@ theorem claim2 : ∀ x ∈ Set.Icc (0.001 : ℝ) 1.57, Rule2 x := by
   have h : (Rule.le
       (.mul (.div (.num 2 2 1 (by norm_num)) .pi) (.var 0))
       (.sin (.var 0))).Holds (values [x]) :=
-    Rule.byTree _
-    (.cut 0 (1 * 2 ^ 80)
-    (.cut 0 (1 * 2 ^ 79)
-    (.leaf 11)
-    (.leaf 11))
-    (.leaf 11))
+    Rule.bySearch _ 3
     (box := [side (1) (1570) 1000])
     (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) inside_nil)
     (whole_real whole_nil)

@@ -23,52 +23,20 @@ theorem broken1_1 : ∀ magnitude ∈ Set.Icc (5 : ℝ) 5.9999, ¬ Rule1 magnitu
   have h : (Rule.lt
       (.rpow (.num 10 10 1 (by norm_num)) (.mul (.num 1.5 15 10 (by norm_num)) (.sub (.var 0) (.num 4 4 1 (by norm_num)))))
       (.num 1000 1000 1 (by norm_num))).Holds (values [magnitude]) :=
-    Rule.byTree _
-    (.cut 0 (767 * 2 ^ 73)
-    (.cut 0 (95 * 2 ^ 76)
-    (.cut 0 (23 * 2 ^ 78)
-    (.cut 0 (11 * 2 ^ 79)
-    (.leaf 6)
-    (.leaf 6))
-    (.cut 0 (47 * 2 ^ 77)
-    (.leaf 6)
-    (.leaf 6)))
-    (.cut 0 (383 * 2 ^ 74)
-    (.cut 0 (191 * 2 ^ 75)
-    (.leaf 6)
-    (.leaf 6))
-    (.leaf 6)))
-    (.cut 0 (12287 * 2 ^ 69)
-    (.cut 0 (3071 * 2 ^ 71)
-    (.cut 0 (1535 * 2 ^ 72)
-    (.leaf 6)
-    (.leaf 6))
-    (.cut 0 (6143 * 2 ^ 70)
-    (.leaf 6)
-    (.leaf 6)))
-    (.cut 0 (49151 * 2 ^ 67)
-    (.cut 0 (24575 * 2 ^ 68)
-    (.leaf 6)
-    (.leaf 6))
-    (.leaf 6))))
+    Rule.bySearch _ 0
     (box := [side (50000) (59999) 10000])
     (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) inside_nil)
     (whole_real whole_nil)
     (by decide +kernel)
   exact absurd told.2 (not_le.2 h.2.2)
 
-theorem holds1_2 : ∀ magnitude ∈ Set.Icc (6 : ℝ) 9, Rule1 magnitude := by
+theorem holds1_2 : ∀ magnitude ∈ Set.Icc (6.0001 : ℝ) 9, Rule1 magnitude := by
   intro magnitude h1
   have h : (Rule.le
       (.num 1000 1000 1 (by norm_num))
       (.rpow (.num 10 10 1 (by norm_num)) (.mul (.num 1.5 15 10 (by norm_num)) (.sub (.var 0) (.num 4 4 1 (by norm_num)))))).Holds (values [magnitude]) :=
-    Rule.byTree _
-    (.cut 0 (1 * 2 ^ 83)
-    (.cut 0 (7 * 2 ^ 80)
-    (.leaf 11)
-    (.leaf 6))
-    (.leaf 6))
-    (box := [side (6) (9) 1])
+    Rule.bySearch _ 0
+    (box := [side (60001) (90000) 10000])
     (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) inside_nil)
     (whole_real whole_nil)
     (by decide +kernel)

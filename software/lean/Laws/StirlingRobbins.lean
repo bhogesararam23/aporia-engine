@@ -50,7 +50,7 @@ noncomputable def Body1_3 : Step :=
 
 theorem claim1 : ∀ n ∈ Set.Icc (1 : ℕ) 60, Rule1 n := by
   intro n h1
-  have h := Program.byTree
+  have h := Program.bySearch
     ⟨.seq (.set 1 (.num 0 0 1 (by norm_num)))
       (.seq (.set 2 (.num 0 0 1 (by norm_num)))
       (.seq (.loop (.of (.var 0)) Body1_3)
@@ -59,8 +59,7 @@ theorem claim1 : ∀ n ∈ Set.Icc (1 : ℕ) 60, Rule1 n := by
       (.skip))))),
      Rule.lt
       (.var 4)
-      (.div (.num 1 1 1 (by norm_num)) (.mul (.num 12 12 1 (by norm_num)) (.var 0)))⟩
-    (.cutWhole 0 30 (.cutWhole 0 15 (.cutWhole 0 8 (.cutWhole 0 4 (.cutWhole 0 2 (.cutWhole 0 1 (.leaf 6) (.leaf 6)) (.cutWhole 0 3 (.leaf 6) (.leaf 6))) (.cutWhole 0 6 (.cutWhole 0 5 (.leaf 6) (.leaf 6)) (.cutWhole 0 7 (.leaf 6) (.leaf 6)))) (.cutWhole 0 12 (.cutWhole 0 10 (.cutWhole 0 9 (.leaf 6) (.leaf 6)) (.cutWhole 0 11 (.leaf 6) (.leaf 6))) (.cutWhole 0 14 (.cutWhole 0 13 (.leaf 6) (.leaf 6)) (.leaf 6)))) (.cutWhole 0 23 (.cutWhole 0 19 (.cutWhole 0 17 (.cutWhole 0 16 (.leaf 6) (.leaf 6)) (.cutWhole 0 18 (.leaf 6) (.leaf 6))) (.cutWhole 0 21 (.cutWhole 0 20 (.leaf 6) (.leaf 6)) (.cutWhole 0 22 (.leaf 6) (.leaf 6)))) (.cutWhole 0 27 (.cutWhole 0 25 (.cutWhole 0 24 (.leaf 6) (.leaf 6)) (.cutWhole 0 26 (.leaf 6) (.leaf 6))) (.cutWhole 0 29 (.cutWhole 0 28 (.leaf 6) (.leaf 6)) (.leaf 6))))) (.cutWhole 0 45 (.cutWhole 0 38 (.cutWhole 0 34 (.cutWhole 0 32 (.cutWhole 0 31 (.leaf 6) (.leaf 6)) (.cutWhole 0 33 (.leaf 6) (.leaf 6))) (.cutWhole 0 36 (.cutWhole 0 35 (.leaf 6) (.leaf 6)) (.cutWhole 0 37 (.leaf 6) (.leaf 6)))) (.cutWhole 0 42 (.cutWhole 0 40 (.cutWhole 0 39 (.leaf 6) (.leaf 6)) (.cutWhole 0 41 (.leaf 6) (.leaf 6))) (.cutWhole 0 44 (.cutWhole 0 43 (.leaf 6) (.leaf 6)) (.leaf 6)))) (.cutWhole 0 53 (.cutWhole 0 49 (.cutWhole 0 47 (.cutWhole 0 46 (.leaf 6) (.leaf 6)) (.cutWhole 0 48 (.leaf 6) (.leaf 6))) (.cutWhole 0 51 (.cutWhole 0 50 (.leaf 6) (.leaf 6)) (.cutWhole 0 52 (.leaf 6) (.leaf 6)))) (.cutWhole 0 57 (.cutWhole 0 55 (.cutWhole 0 54 (.leaf 6) (.leaf 6)) (.cutWhole 0 56 (.leaf 6) (.leaf 6))) (.cutWhole 0 59 (.cutWhole 0 58 (.leaf 6) (.leaf 6)) (.leaf 6))))))
+      (.div (.num 1 1 1 (by norm_num)) (.mul (.num 12 12 1 (by norm_num)) (.var 0)))⟩ 0
     (box := [side (1) (60) 1, Iv.at' 0, Iv.at' 0, Iv.at' 0, Iv.at' 0])
     (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (Nat.cast_le.2 h1.1)) (le_trans (Nat.cast_le.2 h1.2) (by norm_num))) (inside_cons Iv.has_zero (inside_cons Iv.has_zero (inside_cons Iv.has_zero (inside_cons Iv.has_zero inside_nil)))))
     (whole_nat n (whole_real (whole_real (whole_real (whole_real whole_nil)))))
@@ -206,7 +205,7 @@ noncomputable def Body2_3 : Step :=
 
 theorem claim2 : ∀ n ∈ Set.Icc (1 : ℕ) 60, Rule2 n := by
   intro n h1
-  have h := Program.byTree
+  have h := Program.bySearch
     ⟨.seq (.set 1 (.num 0 0 1 (by norm_num)))
       (.seq (.set 2 (.num 0 0 1 (by norm_num)))
       (.seq (.loop (.of (.var 0)) Body2_3)
@@ -215,8 +214,7 @@ theorem claim2 : ∀ n ∈ Set.Icc (1 : ℕ) 60, Rule2 n := by
       (.skip))))),
      Rule.lt
       (.div (.num 1 1 1 (by norm_num)) (.add (.mul (.num 12 12 1 (by norm_num)) (.var 0)) (.num 1 1 1 (by norm_num))))
-      (.var 4)⟩
-    (.cutWhole 0 30 (.cutWhole 0 15 (.cutWhole 0 8 (.cutWhole 0 4 (.cutWhole 0 2 (.cutWhole 0 1 (.leaf 6) (.leaf 6)) (.cutWhole 0 3 (.leaf 6) (.leaf 6))) (.cutWhole 0 6 (.cutWhole 0 5 (.leaf 6) (.leaf 6)) (.cutWhole 0 7 (.leaf 6) (.leaf 6)))) (.cutWhole 0 12 (.cutWhole 0 10 (.cutWhole 0 9 (.leaf 6) (.leaf 6)) (.cutWhole 0 11 (.leaf 6) (.leaf 6))) (.cutWhole 0 14 (.cutWhole 0 13 (.leaf 6) (.leaf 6)) (.leaf 6)))) (.cutWhole 0 23 (.cutWhole 0 19 (.cutWhole 0 17 (.cutWhole 0 16 (.leaf 6) (.leaf 6)) (.cutWhole 0 18 (.leaf 6) (.leaf 6))) (.cutWhole 0 21 (.cutWhole 0 20 (.leaf 6) (.leaf 6)) (.cutWhole 0 22 (.leaf 6) (.leaf 6)))) (.cutWhole 0 27 (.cutWhole 0 25 (.cutWhole 0 24 (.leaf 6) (.leaf 6)) (.cutWhole 0 26 (.leaf 6) (.leaf 6))) (.cutWhole 0 29 (.cutWhole 0 28 (.leaf 6) (.leaf 6)) (.leaf 6))))) (.cutWhole 0 45 (.cutWhole 0 38 (.cutWhole 0 34 (.cutWhole 0 32 (.cutWhole 0 31 (.leaf 6) (.leaf 6)) (.cutWhole 0 33 (.leaf 6) (.leaf 6))) (.cutWhole 0 36 (.cutWhole 0 35 (.leaf 6) (.leaf 6)) (.cutWhole 0 37 (.leaf 6) (.leaf 6)))) (.cutWhole 0 42 (.cutWhole 0 40 (.cutWhole 0 39 (.leaf 6) (.leaf 6)) (.cutWhole 0 41 (.leaf 6) (.leaf 6))) (.cutWhole 0 44 (.cutWhole 0 43 (.leaf 6) (.leaf 6)) (.leaf 6)))) (.cutWhole 0 53 (.cutWhole 0 49 (.cutWhole 0 47 (.cutWhole 0 46 (.leaf 6) (.leaf 6)) (.cutWhole 0 48 (.leaf 6) (.leaf 6))) (.cutWhole 0 51 (.cutWhole 0 50 (.leaf 6) (.leaf 6)) (.cutWhole 0 52 (.leaf 6) (.leaf 6)))) (.cutWhole 0 57 (.cutWhole 0 55 (.cutWhole 0 54 (.leaf 6) (.leaf 6)) (.cutWhole 0 56 (.leaf 6) (.leaf 6))) (.cutWhole 0 59 (.cutWhole 0 58 (.leaf 6) (.leaf 6)) (.leaf 6))))))
+      (.var 4)⟩ 0
     (box := [side (1) (60) 1, Iv.at' 0, Iv.at' 0, Iv.at' 0, Iv.at' 0])
     (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (Nat.cast_le.2 h1.1)) (le_trans (Nat.cast_le.2 h1.2) (by norm_num))) (inside_cons Iv.has_zero (inside_cons Iv.has_zero (inside_cons Iv.has_zero (inside_cons Iv.has_zero inside_nil)))))
     (whole_nat n (whole_real (whole_real (whole_real (whole_real whole_nil)))))

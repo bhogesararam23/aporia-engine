@@ -9,6 +9,7 @@ import Laws.FermatLittleTheorem40Digits
 import Laws.HardyWeinberg
 import Laws.InequalityOfMeans
 import Laws.IsoperimetricInequality
+import Laws.LogarithmTangent
 import Laws.LyapunovDampedOscillator
 import Laws.MotzkinPolynomial
 import Laws.ProjectileRange
@@ -132,6 +133,13 @@ theorem LyapunovDampedOscillator.claim1 : LyapunovDampedOscillator.Claim1 := by
   intro x _ v _
   show v * (-x - 0.3 * v) + x * v ≤ 0
   nlinarith [sq_nonneg v]
+
+theorem LogarithmTangent.claim1 : LogarithmTangent.Claim1 := by
+  intro x hx
+  have h : 0 < 1 + x := by have := hx.1; norm_num at this; linarith
+  refine ⟨h, ?_⟩
+  show x - Real.log (1 + x) ≥ 0
+  linarith [Real.log_le_sub_one_of_pos h]
 
 /-- The powers are worked out by repeated squaring modulo the prime. -/
 theorem FermatLittleTheorem40Digits.claim1 : FermatLittleTheorem40Digits.Claim1 := by

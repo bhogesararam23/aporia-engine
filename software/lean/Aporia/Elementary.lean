@@ -62,7 +62,7 @@ theorem has_zero : (at' 0).Has 0 := by
   constructor <;> simp [at']
 
 /-- How often a number of units has to be halved to be below 2⁻⁶. -/
-def halvings (a : ℤ) : ℕ := a.natAbs.log2 + 7 - 80
+def halvings (a : ℤ) : ℕ := a.natAbs.log2 + 7 - 192
 
 /-! ### The exponential function -/
 
@@ -202,12 +202,12 @@ def logStep (a : ℤ) : ℕ → ℤ → ℤ
     | none => g
 
 /-- About `log 2`, in units. -/
-def log2Units : ℤ := 837963523372001241319907
+def log2Units : ℤ := 4350955369971217654477563090224794165364344896676135745069
 
-def logGuess (a : ℤ) : ℤ := logStep a 3 (((a.natAbs.log2 : ℤ) - 80) * log2Units + 423124036865120211147161)
+def logGuess (a : ℤ) : ℤ := logStep a 3 (((a.natAbs.log2 : ℤ) - 192) * log2Units + 2196985607385338267342526298122683245635824405562412079513)
 
 /-- Room for what is rounded in the check. -/
-def slack (a : ℤ) : ℤ := 1048576 + 1048576 * one / a
+def slack (a : ℤ) : ℤ := 5444517870735015415413993718908291383296 + 5444517870735015415413993718908291383296 * one / a
 
 /-- The bounds are right because `exp` of them is on the right side. -/
 def log (a : Iv) : Option Iv :=

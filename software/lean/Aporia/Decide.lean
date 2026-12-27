@@ -366,7 +366,7 @@ def Rule.onBox (r : Rule) (box : List Iv) : Bool :=
   match r with
   | .le a b =>
     match a.bound box, b.bound box with
-    | some p, some q => decide (p.hi ≤ q.lo)
+    | some p, some q => Iv.leb p.hi q.lo
     | _, _ => false
   | .lt a b =>
     match a.bound box, b.bound box with
@@ -384,7 +384,7 @@ theorem Rule.onBox_sound {box : List Iv} {v : ℕ → ℝ} (hv : Inside box v) (
     · rename_i p q hp hq
       have ha := a.bound_sound hv hp
       have hb := b.bound_sound hv hq
-      have hc : (p.hi : ℝ) ≤ q.lo := by exact_mod_cast of_decide_eq_true h
+      have hc : (p.hi : ℝ) ≤ q.lo := by exact_mod_cast (Iv.leb_iff _ _).1 h
       exact ⟨ha.1, hb.1, le_of_mul_le_mul_right (ha.2.2.trans (hc.trans hb.2.1)) hs⟩
     · cases h
   | lt a b =>
@@ -402,14 +402,6 @@ theorem Rule.onBox_sound {box : List Iv} {v : ℕ → ℝ} (hv : Inside box v) (
     exact (a.bound_sound hv hp).1
 
 /-! ### Cutting -/
-
-/-- How a box is cut: input number `i` at `m` units, and how each half goes on. A whole number is cut behind the whole
-number `m`, and the numbers in between are nobody's. A leaf says how often the checker may
-halve on its own where the bounds are too wide. -/
-inductive Tree where
-  | leaf (more : ℕ)
-  | cut (i : ℕ) (m : ℤ) (l r : Tree)
-  | cutWhole (i : ℕ) (m : ℤ) (l r : Tree)
 
 /-- The two halves of a box. -/
 def lower (box : List Iv) (i : ℕ) (m : ℤ) : List Iv := box.modify i fun a => ⟨a.lo, m⟩
@@ -470,6 +462,16 @@ theorem inside_cut_whole {box : List Iv} {v : ℕ → ℝ} (hv : Inside box v) {
       rw [hz]; push_cast; exact mul_le_mul_of_nonneg_right h' hs.le
     exact Or.inr (inside_modify hv fun a ha => ⟨k, ha.2⟩)
 
+/-- What follows, with every interval of the box worked out. -/
+def litBox {α : Type*} : List Iv → (List Iv → α) → α
+  | [], k => k []
+  | a :: rest, k => a.lit fun a => litBox rest fun rest => k (a :: rest)
+
+theorem litBox_eq {α : Type*} (box : List Iv) : ∀ k : List Iv → α, litBox box k = k box := by
+  induction box with
+  | nil => intro k; rfl
+  | cons a rest ih => intro k; simp only [litBox, Iv.lit_eq, ih]
+
 /-- Halve the widest input until `f` settles every part, at most `n` times in a row. A whole number is cut between two
 whole numbers. -/
 def search (f : List Iv → Bool) (whole : List Bool) : ℕ → List Iv → Bool
@@ -479,10 +481,10 @@ def search (f : List Iv → Bool) (whole : List Bool) : ℕ → List Iv → Bool
       (let i := widest box
       if whole[i]? = some true then
         litInt (middleOf box i / one) fun m =>
-          search f whole n (lower box i (m * one)) && search f whole n (upper box i ((m + 1) * one))
+          litBox (lower box i (m * one)) (search f whole n) && litBox (upper box i ((m + 1) * one)) (search f whole n)
       else
         litInt (middleOf box i) fun m =>
-          search f whole n (lower box i m) && search f whole n (upper box i m))
+          litBox (lower box i m) (search f whole n) && litBox (upper box i m) (search f whole n))
 
 theorem search_sound {f : List Iv → Bool} {whole : List Bool} {P : (ℕ → ℝ) → Prop}
     (hf : ∀ {box v}, Inside box v → Whole whole v → f box = true → P v) {v : ℕ → ℝ} (hw : Whole whole v) (n : ℕ) :
@@ -491,7 +493,7 @@ theorem search_sound {f : List Iv → Bool} {whole : List Bool} {P : (ℕ → �
   | zero => intro box hv h; exact hf hv hw h
   | succ n ih =>
     intro box hv h
-    simp only [search, Bool.or_eq_true, litInt_eq] at h
+    simp only [search, Bool.or_eq_true, litInt_eq, litBox_eq] at h
     rcases h with h | h
     · exact hf hv hw h
     · split at h
@@ -504,33 +506,6 @@ theorem search_sound {f : List Iv → Bool} {whole : List Bool} {P : (ℕ → �
         rcases inside_cut hv (widest box) (middleOf box (widest box)) with k | k
         · exact ih k h.1
         · exact ih k h.2
-
-/-- `f` settles every part. -/
-def Tree.check (f : List Iv → Bool) (whole : List Bool) : Tree → List Iv → Bool
-  | leaf n, box => search f whole n box
-  | cut i m a b, box => a.check f whole (lower box i m) && b.check f whole (upper box i m)
-  | cutWhole i m a b, box =>
-    decide (whole[i]? = some true) &&
-      (a.check f whole (lower box i (m * one)) && b.check f whole (upper box i ((m + 1) * one)))
-
-/-- What `f` is right about on each part is true on the whole box. -/
-theorem Tree.check_sound {f : List Iv → Bool} {whole : List Bool} {P : (ℕ → ℝ) → Prop}
-    (hf : ∀ {box v}, Inside box v → Whole whole v → f box = true → P v) (t : Tree) :
-    ∀ {box : List Iv} {v : ℕ → ℝ}, Inside box v → Whole whole v → t.check f whole box = true → P v := by
-  induction t with
-  | leaf n => intro box v hv hw h; exact search_sound hf hw n hv h
-  | cut i m a b iha ihb =>
-    intro box v hv hw h
-    simp only [Tree.check, Bool.and_eq_true] at h
-    rcases inside_cut hv i m with k | k
-    · exact iha k hw h.1
-    · exact ihb k hw h.2
-  | cutWhole i m a b iha ihb =>
-    intro box v hv hw h
-    simp only [Tree.check, Bool.and_eq_true, decide_eq_true_eq] at h
-    rcases inside_cut_whole hv (hw i h.1) m with k | k
-    · exact iha k hw h.2.1
-    · exact ihb k hw h.2.2
 
 /-! ### Inputs with their names -/
 

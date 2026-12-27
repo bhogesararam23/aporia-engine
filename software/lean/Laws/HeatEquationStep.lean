@@ -26,36 +26,23 @@ theorem holds1_1 : ∀ step ∈ Set.Icc (0 : ℝ) 0.4999, Rule1 step := by
   have h : (Rule.le
       (.neg (.num 1 1 1 (by norm_num)))
       (.sub (.num 1 1 1 (by norm_num)) (.mul (.num 4 4 1 (by norm_num)) (.div (.mul (.num 0.0001 1 10000 (by norm_num)) (.var 0)) (.pow (.num 0.01 1 100 (by norm_num)) 2))))).Holds (values [step]) :=
-    Rule.byTree _
-    (.cut 0 (127 * 2 ^ 72)
-    (.cut 0 (15 * 2 ^ 75)
-    (.cut 0 (3 * 2 ^ 77)
-    (.cut 0 (1 * 2 ^ 78)
-    (.leaf 6)
-    (.leaf 6))
-    (.cut 0 (7 * 2 ^ 76)
-    (.leaf 6)
-    (.leaf 6)))
-    (.cut 0 (63 * 2 ^ 73)
-    (.cut 0 (31 * 2 ^ 74)
-    (.leaf 6)
-    (.leaf 6))
-    (.leaf 6)))
-    (.cut 0 (1023 * 2 ^ 69)
-    (.cut 0 (511 * 2 ^ 70)
-    (.cut 0 (255 * 2 ^ 71)
-    (.leaf 6)
-    (.leaf 6))
-    (.leaf 6))
-    (.cut 0 (4095 * 2 ^ 67)
-    (.cut 0 (2047 * 2 ^ 68)
-    (.leaf 6)
-    (.leaf 6))
-    (.leaf 6))))
+    Rule.bySearch _ 0
     (box := [side (00000) (4999) 10000])
     (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) inside_nil)
     (whole_real whole_nil)
     (by decide +kernel)
   exact ⟨h.2.1.2.2.2.2, h.2.2⟩
+
+theorem broken1_2 : ∀ step ∈ Set.Icc (0.5001 : ℝ) 1, ¬ Rule1 step := by
+  intro step h1 told
+  have h : (Rule.lt
+      (.sub (.num 1 1 1 (by norm_num)) (.mul (.num 4 4 1 (by norm_num)) (.div (.mul (.num 0.0001 1 10000 (by norm_num)) (.var 0)) (.pow (.num 0.01 1 100 (by norm_num)) 2))))
+      (.neg (.num 1 1 1 (by norm_num)))).Holds (values [step]) :=
+    Rule.bySearch _ 0
+    (box := [side (5001) (10000) 10000])
+    (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) inside_nil)
+    (whole_real whole_nil)
+    (by decide +kernel)
+  exact absurd told.2 (not_le.2 h.2.2)
 
 end Aporia.HeatEquationStep

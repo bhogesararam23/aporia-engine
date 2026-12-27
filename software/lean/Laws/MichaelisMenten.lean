@@ -19,45 +19,25 @@ def Rule1 (substrate : ℝ) : Prop :=
 def Claim1 : Prop :=
   ∀ substrate ∈ Set.Icc (0 : ℝ) 20, Rule1 substrate
 
-theorem holds1_1 : ∀ substrate ∈ Set.Icc (9.001 : ℝ) 10, Rule1 substrate := by
-  intro substrate h1
-  have h : (Rule.le
-      (.num 0.9 9 10 (by norm_num))
-      (.div (.var 0) (.add (.num 1 1 1 (by norm_num)) (.var 0)))).Holds (values [substrate]) :=
-    Rule.byTree _
-    (.cut 0 (289 * 2 ^ 75)
-    (.cut 0 (1153 * 2 ^ 73)
-    (.cut 0 (2305 * 2 ^ 72)
-    (.cut 0 (4609 * 2 ^ 71)
-    (.leaf 11)
-    (.leaf 11))
-    (.leaf 11))
-    (.cut 0 (577 * 2 ^ 74)
-    (.leaf 11)
-    (.leaf 11)))
-    (.cut 0 (37 * 2 ^ 78)
-    (.cut 0 (73 * 2 ^ 77)
-    (.cut 0 (145 * 2 ^ 76)
-    (.leaf 11)
-    (.leaf 11))
-    (.leaf 11))
-    (.cut 0 (19 * 2 ^ 79)
-    (.leaf 11)
-    (.leaf 11))))
-    (box := [side (9001) (10000) 1000])
+theorem broken1_1 : ∀ substrate ∈ Set.Icc (0 : ℝ) 8.999, ¬ Rule1 substrate := by
+  intro substrate h1 told
+  have h : (Rule.lt
+      (.div (.var 0) (.add (.num 1 1 1 (by norm_num)) (.var 0)))
+      (.num 0.9 9 10 (by norm_num))).Holds (values [substrate]) :=
+    Rule.bySearch _ 4
+    (box := [side (0000) (8999) 1000])
     (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) inside_nil)
     (whole_real whole_nil)
     (by decide +kernel)
-  exact ⟨h.2.1.2.2, h.2.2⟩
+  exact absurd told.2 (not_le.2 h.2.2)
 
-theorem holds1_2 : ∀ substrate ∈ Set.Icc (16 : ℝ) 20, Rule1 substrate := by
+theorem holds1_2 : ∀ substrate ∈ Set.Icc (9.001 : ℝ) 20, Rule1 substrate := by
   intro substrate h1
   have h : (Rule.le
       (.num 0.9 9 10 (by norm_num))
       (.div (.var 0) (.add (.num 1 1 1 (by norm_num)) (.var 0)))).Holds (values [substrate]) :=
-    Rule.byTree _
-    (.leaf 11)
-    (box := [side (16) (20) 1])
+    Rule.bySearch _ 4
+    (box := [side (9001) (20000) 1000])
     (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) inside_nil)
     (whole_real whole_nil)
     (by decide +kernel)

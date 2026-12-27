@@ -8,8 +8,9 @@ use super::Says;
 use super::formula::{constant, decimal, escaped, literal};
 use super::rounds::{Followed, follow};
 use super::statement::{Needed, applied, input, quantified};
+use super::trial::Trial;
 use aporia_dsl::ast::{AstModel, BinOp, DomainSyntax, Expr, LitValue, Member, UnOp};
-use aporia_proof::{Method, Node, Part, Proof};
+use aporia_proof::{Interval, Method, Part, Proof};
 use std::collections::HashMap;
 use std::fmt::Write as _;
 use std::rc::Rc;
@@ -211,130 +212,77 @@ impl Reader<'_> {
     }
 }
 
-/// `v` in units of 2⁻⁸⁰, rounded down where it is finer.
-fn units(v: f64) -> String {
-    let bits = v.abs().to_bits();
-    let exponent = i32::try_from(bits >> 52).unwrap_or(0);
-    let fraction = bits & ((1 << 52) - 1);
-    let (mut digits, mut power) = if exponent == 0 {
-        (fraction, -1074)
-    } else {
-        (fraction | 1 << 52, exponent - 1075)
-    };
-    while digits != 0 && digits % 2 == 0 {
-        digits /= 2;
-        power += 1;
-    }
-    power += 80;
-    if power < 0 {
-        digits = digits.checked_shr(power.unsigned_abs()).unwrap_or(0);
-        power = 0;
-    }
-    let sign = if v < 0.0 { "-" } else { "" };
-    format!("({sign}{digits} * 2 ^ {power})")
-}
+/// How often in a row a part may be halved at the most. Only what is close to a border needs so many.
+const DEEPEST: u32 = 20;
 
-/// How often the checker may halve a part once more: its bounds are wider than those of the prover, and it has
-/// no slopes.
-fn more(part: &Part) -> u32 {
-    match part.by {
-        Some(Method::Intervals) => 6,
-        _ => 11,
-    }
-}
-
-/// The tree of the cuts as it is in the proof, for a rule that holds everywhere.
-fn tree(proof: &Proof, at: usize, order: &[usize], whole: &[bool]) -> Option<String> {
-    Some(match &proof.tree[at] {
-        Node::Part(part) => format!("(.leaf {})", more(&proof.parts[*part])),
-        Node::Cut {
-            input,
-            at: place,
-            halves,
-        } => {
-            let i = order.iter().position(|o| o == input);
-            let first = tree(proof, halves[0], order, whole)?;
-            let second = tree(proof, halves[1], order, whole)?;
-            match i {
-                // An input that makes no difference is not in the box, and neither half needs to know.
-                None => first,
-                Some(i) if whole[i] => format!("(.cutWhole {i} {place} {first} {second})"),
-                Some(i) => format!("(.cut {i} {}\n    {first}\n    {second})", units(*place)),
-            }
-        }
-    })
-}
-
-/// A tree over places that are in order, as flat as it can be.
-fn balanced(places: &[(f64, u32)], last: u32, whole: bool) -> String {
-    if places.is_empty() {
-        return format!("(.leaf {last})");
-    }
-    let middle = places.len() / 2;
-    let (place, before) = places[middle];
-    let first = balanced(&places[..middle], before, whole);
-    let second = balanced(&places[middle + 1..], last, whole);
-    if whole {
-        format!("(.cutWhole 0 {place} {first} {second})")
-    } else {
-        format!("(.cut 0 {}\n    {first}\n    {second})", units(place))
-    }
-}
-
-/// A stretch of the only input on which the rule is settled, with the places of its cuts.
+/// A stretch of the only input on which the rule is settled.
 struct Stretch {
     holds: bool,
     range: (f64, f64),
-    tree: String,
+    depth: u32,
 }
 
-/// The stretches of an input on which the rule holds or is broken, with ends that can be read.
-fn stretches(proof: &Proof, i: usize) -> Vec<Stretch> {
+/// The stretches of an input on which the rule holds or is broken and Lean can see it, with ends that can
+/// be read.
+fn stretches(told: &Told, proof: &Proof) -> Vec<Stretch> {
     let mut parts: Vec<&Part> = proof.parts.iter().collect();
-    parts.sort_by(|a, b| a.sides[i].range.lo.total_cmp(&b.sides[i].range.lo));
+    parts.sort_by(|a, b| a.sides[0].range.lo.total_cmp(&b.sides[0].range.lo));
     let (Some(first), Some(last)) = (parts.first(), parts.last()) else {
         return Vec::new();
     };
-    let domain = (first.sides[i].range.lo, last.sides[i].range.hi);
-    let whole = first.sides[i].whole;
-    // One ten-thousandth of the range, as a power of ten.
-    let step = ((domain.1 - domain.0).log10().floor() - 4.0).exp10_exact();
-    let mut out = Vec::new();
-    for run in parts.chunk_by(|a, b| a.verdict == b.verdict && possible(a) == possible(b)) {
-        let (Some(holds), true) = (run[0].verdict, possible(run[0])) else {
-            continue;
-        };
-        let (mut lo, mut hi) = (
-            run[0].sides[i].range.lo,
-            run[run.len() - 1].sides[i].range.hi,
+    let whole = first.sides[0].whole;
+    let domain = (first.sides[0].range.lo, last.sides[0].range.hi);
+    let try_run = |run: &[&Part]| {
+        let holds = run[0].verdict?;
+        let (lo, hi) = (
+            run[0].sides[0].range.lo,
+            run[run.len() - 1].sides[0].range.hi,
         );
-        if !whole {
-            if lo != domain.0 {
-                lo = round_to(lo, step, true);
+        // One ten-thousandth of the range at first, as a power of ten, and more where that is too close to the border.
+        // An end that is the border itself, like the 10 of log10(x) <= 1, is left by one step.
+        let ways = (-4..=-2).flat_map(|digits| [(digits, 0.0), (digits, 1.0)]);
+        ways.filter_map(|(digits, back)| {
+            let step = ((domain.1 - domain.0).log10().floor() + f64::from(digits)).exp10_exact();
+            let end = |v: f64, at_domain: bool, up: bool| {
+                let back = if up { back * step } else { -back * step };
+                if whole || at_domain {
+                    v
+                } else {
+                    round_to(v + back, step, up)
+                }
+            };
+            let range = (
+                end(lo, lo == domain.0, true),
+                end(hi, hi == domain.1, false),
+            );
+            if range.0 > range.1 || (range.0 == range.1 && !whole) {
+                return None;
             }
-            if hi != domain.1 {
-                hi = round_to(hi, step, false);
-            }
-        }
-        if lo > hi || (lo == hi && !whole) {
+            let depth = told.depth(&[range], holds)?;
+            Some(Stretch {
+                holds,
+                range,
+                depth,
+            })
+        })
+        .next()
+    };
+    let mut out = Vec::new();
+    for run in parts.chunk_by(|a, b| a.verdict == b.verdict) {
+        if let Some(stretch) = try_run(run) {
+            out.push(stretch);
             continue;
         }
-        let places: Vec<(f64, u32)> = run[..run.len() - 1]
-            .iter()
-            .map(|p| (p.sides[i].range.hi, more(p)))
-            .filter(|p| p.0 > lo && p.0 < hi || whole)
-            .collect();
-        out.push(Stretch {
-            holds,
-            range: (lo, hi),
-            tree: balanced(&places, more(run[run.len() - 1]), whole),
-        });
+        // Two sides that meet somewhere need algebra. What lies beside that place does not.
+        out.extend(
+            run.chunk_by(|a, b| by_bounds(a) == by_bounds(b))
+                .filter_map(try_run),
+        );
     }
     out
 }
 
-/// Whether bounds alone can settle it. Two sides that meet need algebra.
-fn possible(part: &Part) -> bool {
+fn by_bounds(part: &Part) -> bool {
     matches!(part.by, Some(Method::Intervals | Method::MeanValue))
 }
 
@@ -480,13 +428,48 @@ impl Told<'_> {
         })
     }
 
+    /// How deep Lean's checker has to go for these ranges, if it can settle them.
+    fn depth(&self, ranges: &[(f64, f64)], holds: bool) -> Option<u32> {
+        if self.finite && !holds {
+            return None;
+        }
+        let whole: Vec<bool> = self
+            .wanted
+            .inputs
+            .iter()
+            .map(|i| input(self.model, *i).1)
+            .collect();
+        let (left, right) = if holds {
+            (&self.sides.0, &self.sides.1)
+        } else {
+            (&self.sides.1, &self.sides.0)
+        };
+        let trial = Trial {
+            left,
+            right,
+            strict: self.strict == holds,
+            finite: self.finite,
+            acts: self.followed.as_ref().map_or(&[], |f| &f.acts),
+            whole: &whole,
+            spent: std::cell::Cell::new(0),
+        };
+        let slots = self.followed.as_ref().map_or(ranges.len(), |f| f.slots);
+        let mut region: Vec<Interval> = ranges.iter().map(|r| Interval::new(r.0, r.1)).collect();
+        region.resize(slots, Interval::point(0.0));
+        let out = trial.depth(&region, DEEPEST);
+        if std::env::var_os("COST").is_some() {
+            eprintln!("COST {} {:?} {}", self.model.name, out, trial.spent.get());
+        }
+        out
+    }
+
     /// One theorem: on these ranges the rule holds, or it is broken.
     fn theorem(
         &self,
         name: &str,
         holds: bool,
         ranges: &[(f64, f64)],
-        tree: &str,
+        depth: u32,
         own: bool,
     ) -> Option<String> {
         let Placed {
@@ -514,7 +497,7 @@ impl Told<'_> {
                     intro: &intro,
                     rule: &rule,
                     comparison: &comparison,
-                    tree,
+                    depth,
                     inside: &inside,
                     whole: &whole,
                     boxes: &texts.join(", "),
@@ -529,7 +512,7 @@ impl Told<'_> {
         );
         let _ = write!(
             out,
-            "  intro{intro}{}\n  have h : ({comparison}).Holds (values [{}]) :=\n    Rule.byTree _\n    {tree}\n    (box := [{}])\n    {inside}\n    {whole}\n    (by decide +kernel)\n",
+            "  intro{intro}{}\n  have h : ({comparison}).Holds (values [{}]) :=\n    Rule.bySearch _ {depth}\n    (box := [{}])\n    {inside}\n    {whole}\n    (by decide +kernel)\n",
             if holds { "" } else { " told" },
             names.join(", "),
             texts.join(", ")
@@ -558,7 +541,7 @@ struct Shown<'a> {
     intro: &'a str,
     rule: &'a str,
     comparison: &'a str,
-    tree: &'a str,
+    depth: u32,
     inside: &'a str,
     whole: &'a str,
     boxes: &'a str,
@@ -577,8 +560,8 @@ impl Told<'_> {
         let applied = s.rule.replacen(&format!("Rule{number}"), &goal, 1);
         let facts = &followed.facts;
         let mut out = format!(
-            "theorem {name} : {}{applied} := by\n  intro{}\n  have h := Program.byTree\n    ⟨{},\n     {}⟩\n    {}\n    (box := [{}])\n    {}\n    {}\n    (by decide +kernel)\n",
-            s.given, s.intro, followed.step, s.comparison, s.tree, s.boxes, s.inside, s.whole
+            "theorem {name} : {}{applied} := by\n  intro{}\n  have h := Program.bySearch\n    ⟨{},\n     {}⟩ {}\n    (box := [{}])\n    {}\n    {}\n    (by decide +kernel)\n",
+            s.given, s.intro, followed.step, s.comparison, s.depth, s.boxes, s.inside, s.whole
         );
         let mut inputs = String::new();
         for (slot, i) in self.wanted.inputs.iter().enumerate() {
@@ -617,7 +600,7 @@ impl Told<'_> {
         }
         if !s.holds {
             // Both say the same up to the comparison at their ends.
-            let last = ".2".repeat(self.depth());
+            let last = ".2".repeat(self.before_the_comparison());
             let not = if self.strict { "not_lt" } else { "not_le" };
             let hypotheses: Vec<String> = (1..=self.wanted.inputs.len())
                 .map(|i| format!("_ h{i}"))
@@ -636,7 +619,7 @@ impl Told<'_> {
     }
 
     /// How many conditions stand before the comparison.
-    fn depth(&self) -> usize {
+    fn before_the_comparison(&self) -> usize {
         super::statement::conditions_before(self.model, self.wanted) + self.ways.len()
     }
 }
@@ -740,7 +723,7 @@ fn all(
         ways.push(way.or_else(|| sides.1.way(need).map(|w| format!(".2.1{w}")))?);
     }
     (told.sides, told.strict, told.ways) = (sides, strict, ways);
-    let theorems = about(&told, proof, &domain, &whole)?;
+    let theorems = about(&told, proof, &domain)?;
     let mut before = String::new();
     if let Some(followed) = &told.followed
         && !theorems.is_empty()
@@ -758,35 +741,34 @@ fn all(
     Some(Shows { before, theorems })
 }
 
-fn about(told: &Told, proof: &Proof, domain: &[(f64, f64)], whole: &[bool]) -> Option<Vec<String>> {
-    let (wanted, number) = (told.wanted, told.number);
-    if proof.everywhere() && proof.parts.iter().all(possible) && proof.starts == 1 {
-        let tree = tree(proof, 0, &wanted.inputs, whole)?;
+fn about(told: &Told, proof: &Proof, domain: &[(f64, f64)]) -> Option<Vec<String>> {
+    let number = told.number;
+    if proof.everywhere()
+        && proof.starts == 1
+        && let Some(depth) = told.depth(domain, true)
+    {
         let name = format!("claim{number}");
-        return Some(vec![told.theorem(&name, true, domain, &tree, false)?]);
+        return Some(vec![told.theorem(&name, true, domain, depth, false)?]);
     }
-    if wanted.inputs.len() != 1 || model_inputs(proof) != 1 {
-        return largest(told, proof, whole);
+    if told.wanted.inputs.len() != 1 || model_inputs(proof) != 1 {
+        return largest(told, proof);
     }
     let mut out = Vec::new();
-    for (at, s) in stretches(proof, 0).iter().enumerate() {
-        let name = format!(
-            "{}{number}_{}",
-            if s.holds { "holds" } else { "broken" },
-            at + 1
-        );
-        out.push(told.theorem(&name, s.holds, &[s.range], &s.tree, true)?);
+    for (at, s) in stretches(told, proof).iter().enumerate() {
+        let word = if s.holds { "holds" } else { "broken" };
+        let name = format!("{word}{number}_{}", at + 1);
+        out.push(told.theorem(&name, s.holds, &[s.range], s.depth, true)?);
     }
     Some(out)
 }
 
 /// With several inputs the border is no point. The largest box of each kind stands for the others.
-fn largest(told: &Told, proof: &Proof, whole: &[bool]) -> Option<Vec<String>> {
-    if proof.starts != 1 || told.wanted.inputs.len() != model_inputs(proof) {
+fn largest(told: &Told, proof: &Proof) -> Option<Vec<String>> {
+    if proof.starts != 1 || told.wanted.inputs.len() != model_inputs(proof) || proof.everywhere() {
         return None;
     }
     // How wide the whole domain is along each input.
-    let domain: Vec<f64> = (0..whole.len())
+    let domain: Vec<f64> = (0..told.wanted.inputs.len())
         .map(|i| {
             let ends = proof.parts.iter().map(|p| p.sides[i].range);
             let all = ends.fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), r| {
@@ -795,43 +777,39 @@ fn largest(told: &Told, proof: &Proof, whole: &[bool]) -> Option<Vec<String>> {
             all.1 - all.0
         })
         .collect();
+    let size = |p: &Part| -> f64 {
+        let sides = p.sides.iter().zip(&domain);
+        sides
+            .map(|(s, d)| (s.range.width() + 1e-9) / (d + 1e-9))
+            .product()
+    };
     let mut out = Vec::new();
-    for holds in [true, false] {
-        let of_kind = proof
+    for (holds, word) in [(true, "holds"), (false, "broken")] {
+        let mut kind: Vec<&Part> = proof
             .parts
             .iter()
-            .filter(|p| p.verdict == Some(holds) && possible(p));
-        let size = |p: &Part| -> f64 {
-            let widths = p
+            .filter(|p| p.verdict == Some(holds))
+            .collect();
+        kind.sort_by(|a, b| size(b).total_cmp(&size(a)));
+        let found = kind.iter().take(20).find_map(|part| {
+            let ranges: Vec<(f64, f64)> = part
                 .sides
                 .iter()
-                .zip(&domain)
-                .map(|(s, d)| (s.range.width() + 1e-9) / (d + 1e-9));
-            widths.product()
-        };
-        let Some(part) = of_kind.max_by(|a, b| size(a).total_cmp(&size(b))) else {
-            continue;
-        };
-        let ranges: Vec<(f64, f64)> = part
-            .sides
-            .iter()
-            .zip(whole)
-            .map(|(s, whole)| {
-                let (lo, hi) = (s.range.lo, s.range.hi);
-                if *whole {
-                    return (lo, hi);
-                }
-                let step = ((hi - lo).log10().floor() - 2.0).exp10_exact();
-                (round_to(lo, step, true), round_to(hi, step, false))
-            })
-            .collect();
-        let name = format!(
-            "{}{}_box",
-            if holds { "holds" } else { "broken" },
-            told.number
-        );
-        let tree = format!("(.leaf {})", more(part));
-        out.push(told.theorem(&name, holds, &ranges, &tree, true)?);
+                .map(|s| {
+                    let (lo, hi) = (s.range.lo, s.range.hi);
+                    if s.whole {
+                        return (lo, hi);
+                    }
+                    let step = ((hi - lo).log10().floor() - 2.0).exp10_exact();
+                    (round_to(lo, step, true), round_to(hi, step, false))
+                })
+                .collect();
+            told.depth(&ranges, holds).map(|depth| (ranges, depth))
+        });
+        if let Some((ranges, depth)) = found {
+            let name = format!("{word}{}_box", told.number);
+            out.push(told.theorem(&name, holds, &ranges, depth, true)?);
+        }
     }
     Some(out)
 }

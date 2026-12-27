@@ -24,32 +24,7 @@ theorem broken1_1 : ∀ frequency ∈ Set.Icc (3e14 : ℝ) 551300000000000, ¬ R
   have h : (Rule.lt
       (.sub (.mul (.num 662607015e-42 662607015 1000000000000000000000000000000000000000000 (by norm_num)) (.var 0)) (.mul (.num 1602176634e-28 1602176634 10000000000000000000000000000 (by norm_num)) (.num 2.28 228 100 (by norm_num))))
       (.num 0 0 1 (by norm_num))).Holds (values [frequency]) :=
-    Rule.byTree _
-    (.cut 0 (2005 * 2 ^ 118)
-    (.cut 0 (31 * 2 ^ 124)
-    (.cut 0 (7 * 2 ^ 126)
-    (.cut 0 (3 * 2 ^ 127)
-    (.leaf 6)
-    (.leaf 6))
-    (.cut 0 (15 * 2 ^ 125)
-    (.leaf 6)
-    (.leaf 6)))
-    (.cut 0 (501 * 2 ^ 120)
-    (.cut 0 (125 * 2 ^ 122)
-    (.leaf 6)
-    (.leaf 6))
-    (.leaf 6)))
-    (.cut 0 (64179 * 2 ^ 113)
-    (.cut 0 (32089 * 2 ^ 114)
-    (.cut 0 (4011 * 2 ^ 117)
-    (.leaf 6)
-    (.leaf 6))
-    (.leaf 6))
-    (.cut 0 (256719 * 2 ^ 111)
-    (.cut 0 (128359 * 2 ^ 112)
-    (.leaf 6)
-    (.leaf 6))
-    (.leaf 6))))
+    Rule.bySearch _ 0
     (box := [side (300000000000000) (551300000000000) 1])
     (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) inside_nil)
     (whole_real whole_nil)
@@ -61,18 +36,7 @@ theorem holds1_2 : ∀ frequency ∈ Set.Icc (551310000000000 : ℝ) 1e15, Rule1
   have h : (Rule.le
       (.num 0 0 1 (by norm_num))
       (.sub (.mul (.num 662607015e-42 662607015 1000000000000000000000000000000000000000000 (by norm_num)) (.var 0)) (.mul (.num 1602176634e-28 1602176634 10000000000000000000000000000 (by norm_num)) (.num 2.28 228 100 (by norm_num))))).Holds (values [frequency]) :=
-    Rule.byTree _
-    (.cut 0 (251 * 2 ^ 121)
-    (.cut 0 (1003 * 2 ^ 119)
-    (.cut 0 (8023 * 2 ^ 116)
-    (.leaf 6)
-    (.leaf 6))
-    (.leaf 6))
-    (.cut 0 (1 * 2 ^ 129)
-    (.cut 0 (63 * 2 ^ 123)
-    (.leaf 6)
-    (.leaf 6))
-    (.leaf 6)))
+    Rule.bySearch _ 0
     (box := [side (551310000000000) (1000000000000000) 1])
     (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) inside_nil)
     (whole_real whole_nil)

@@ -22,30 +22,7 @@ theorem broken1_1 : ∀ z ∈ Set.Icc ((-4) : ℝ) (-2.7853), ¬ Rule1 z := by
   have h : (Rule.lt
       (.num 1 1 1 (by norm_num))
       (.abs (.add (.num 1 1 1 (by norm_num)) (.mul (.var 0) (.add (.num 1 1 1 (by norm_num)) (.mul (.div (.var 0) (.num 2 2 1 (by norm_num))) (.add (.num 1 1 1 (by norm_num)) (.mul (.div (.var 0) (.num 3 3 1 (by norm_num))) (.add (.num 1 1 1 (by norm_num)) (.div (.var 0) (.num 4 4 1 (by norm_num)))))))))))).Holds (values [z]) :=
-    Rule.byTree _
-    (.cut 0 (-1427 * 2 ^ 71)
-    (.cut 0 (-45 * 2 ^ 76)
-    (.cut 0 (-23 * 2 ^ 77)
-    (.cut 0 (-3 * 2 ^ 80)
-    (.leaf 11)
-    (.leaf 6))
-    (.leaf 6))
-    (.cut 0 (-357 * 2 ^ 73)
-    (.cut 0 (-179 * 2 ^ 74)
-    (.leaf 6)
-    (.leaf 6))
-    (.leaf 6)))
-    (.cut 0 (-11409 * 2 ^ 68)
-    (.cut 0 (-5705 * 2 ^ 69)
-    (.cut 0 (-2853 * 2 ^ 70)
-    (.leaf 6)
-    (.leaf 6))
-    (.leaf 6))
-    (.cut 0 (-91269 * 2 ^ 65)
-    (.cut 0 (-45635 * 2 ^ 66)
-    (.leaf 6)
-    (.leaf 6))
-    (.leaf 11))))
+    Rule.bySearch _ 0
     (box := [side (-40000) (-27853) 10000])
     (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) inside_nil)
     (whole_real whole_nil)
@@ -57,18 +34,7 @@ theorem holds1_2 : ∀ z ∈ Set.Icc ((-2.7852) : ℝ) (-0.01), Rule1 z := by
   have h : (Rule.le
       (.abs (.add (.num 1 1 1 (by norm_num)) (.mul (.var 0) (.add (.num 1 1 1 (by norm_num)) (.mul (.div (.var 0) (.num 2 2 1 (by norm_num))) (.add (.num 1 1 1 (by norm_num)) (.mul (.div (.var 0) (.num 3 3 1 (by norm_num))) (.add (.num 1 1 1 (by norm_num)) (.div (.var 0) (.num 4 4 1 (by norm_num)))))))))))
       (.num 1 1 1 (by norm_num))).Holds (values [z]) :=
-    Rule.byTree _
-    (.cut 0 (-11 * 2 ^ 78)
-    (.cut 0 (-89 * 2 ^ 75)
-    (.cut 0 (-713 * 2 ^ 72)
-    (.leaf 11)
-    (.leaf 11))
-    (.leaf 11))
-    (.cut 0 (-1 * 2 ^ 81)
-    (.cut 0 (-5 * 2 ^ 79)
-    (.leaf 11)
-    (.leaf 6))
-    (.leaf 6)))
+    Rule.bySearch _ 3
     (box := [side (-27852) (-100) 10000])
     (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) inside_nil)
     (whole_real whole_nil)

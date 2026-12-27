@@ -24,8 +24,7 @@ theorem claim1 : ∀ processors ∈ Set.Icc (1 : ℕ) 1000000, Rule1 processors 
   have h : (Rule.lt
       (.div (.num 1 1 1 (by norm_num)) (.add (.num 0.05 5 100 (by norm_num)) (.div (.num 0.95 95 100 (by norm_num)) (.var 0))))
       (.num 20 20 1 (by norm_num))).Holds (values [(processors : ℝ)]) :=
-    Rule.byTree _
-    (.leaf 6)
+    Rule.bySearch _ 0
     (box := [side (1) (1000000) 1])
     (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (Nat.cast_le.2 h1.1)) (le_trans (Nat.cast_le.2 h1.2) (by norm_num))) inside_nil)
     (whole_nat processors whole_nil)

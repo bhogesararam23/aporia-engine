@@ -27,22 +27,7 @@ theorem holds1_1 : ∀ efficiency ∈ Set.Icc (0 : ℝ) 0.39999, Rule1 efficienc
   have h : (Rule.le
       (.num 0 0 1 (by norm_num))
       (.sub (.div (.mul (.num 1000 1000 1 (by norm_num)) (.sub (.num 1 1 1 (by norm_num)) (.var 0))) (.num 300 300 1 (by norm_num))) (.div (.num 1000 1000 1 (by norm_num)) (.num 500 500 1 (by norm_num))))).Holds (values [efficiency]) :=
-    Rule.byTree _
-    (.cut 0 (51 * 2 ^ 73)
-    (.cut 0 (3 * 2 ^ 77)
-    (.cut 0 (1 * 2 ^ 78)
-    (.leaf 6)
-    (.leaf 6))
-    (.cut 0 (25 * 2 ^ 74)
-    (.leaf 6)
-    (.leaf 6)))
-    (.cut 0 (819 * 2 ^ 69)
-    (.cut 0 (409 * 2 ^ 70)
-    (.leaf 6)
-    (.leaf 6))
-    (.cut 0 (6553 * 2 ^ 66)
-    (.leaf 6)
-    (.leaf 6))))
+    Rule.bySearch _ 0
     (box := [side (000000) (39999) 100000])
     (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) inside_nil)
     (whole_real whole_nil)
@@ -54,22 +39,7 @@ theorem broken1_2 : ∀ efficiency ∈ Set.Icc (0.40001 : ℝ) 0.6, ¬ Rule1 eff
   have h : (Rule.lt
       (.sub (.div (.mul (.num 1000 1000 1 (by norm_num)) (.sub (.num 1 1 1 (by norm_num)) (.var 0))) (.num 300 300 1 (by norm_num))) (.div (.num 1000 1000 1 (by norm_num)) (.num 500 500 1 (by norm_num))))
       (.num 0 0 1 (by norm_num))).Holds (values [efficiency]) :=
-    Rule.byTree _
-    (.cut 0 (103 * 2 ^ 72)
-    (.cut 0 (1639 * 2 ^ 68)
-    (.cut 0 (3277 * 2 ^ 67)
-    (.leaf 6)
-    (.leaf 6))
-    (.cut 0 (205 * 2 ^ 71)
-    (.leaf 6)
-    (.leaf 6)))
-    (.cut 0 (7 * 2 ^ 76)
-    (.cut 0 (13 * 2 ^ 75)
-    (.leaf 6)
-    (.leaf 6))
-    (.cut 0 (1 * 2 ^ 79)
-    (.leaf 6)
-    (.leaf 6))))
+    Rule.bySearch _ 0
     (box := [side (40001) (60000) 100000])
     (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) inside_nil)
     (whole_real whole_nil)

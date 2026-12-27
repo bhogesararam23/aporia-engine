@@ -10,7 +10,7 @@ namespace Aporia.NewtonianKineticEnergy
 
 /-- `ratio >= 0.99` -/
 def Rule1 (speed : ℝ) : Prop :=
-  299792458 ≠ 0 ∧
+  (299792458 : ℝ) ≠ 0 ∧
   let beta_squared : ℝ := (speed / 299792458) ^ 2
   0 ≤ 1 - beta_squared ∧
   let root : ℝ := Real.sqrt (1 - beta_squared)
@@ -24,39 +24,25 @@ def Rule1 (speed : ℝ) : Prop :=
 def Claim1 : Prop :=
   ∀ speed ∈ Set.Icc (1000000 : ℝ) 100000000, Rule1 speed
 
-theorem holds1_1 : ∀ speed ∈ Set.Icc (34472000 : ℝ) 34597000, Rule1 speed := by
+theorem holds1_1 : ∀ speed ∈ Set.Icc (1000000 : ℝ) 34597000, Rule1 speed := by
   intro speed h1
   have h : (Rule.le
       (.num 0.99 99 100 (by norm_num))
       (.div (.mul (.num 0.5 5 10 (by norm_num)) (.pow (.div (.var 0) (.num 299792458 299792458 1 (by norm_num))) 2)) (.div (.pow (.div (.var 0) (.num 299792458 299792458 1 (by norm_num))) 2) (.mul (.sqrt (.sub (.num 1 1 1 (by norm_num)) (.pow (.div (.var 0) (.num 299792458 299792458 1 (by norm_num))) 2))) (.add (.num 1 1 1 (by norm_num)) (.sqrt (.sub (.num 1 1 1 (by norm_num)) (.pow (.div (.var 0) (.num 299792458 299792458 1 (by norm_num))) 2)))))))).Holds (values [speed]) :=
-    Rule.byTree _
-    (.cut 0 (2111 * 2 ^ 94)
-    (.cut 0 (1055 * 2 ^ 95)
-    (.cut 0 (527 * 2 ^ 96)
-    (.leaf 11)
-    (.leaf 11))
-    (.leaf 11))
-    (.cut 0 (16893 * 2 ^ 91)
-    (.cut 0 (4223 * 2 ^ 93)
-    (.leaf 11)
-    (.leaf 11))
-    (.leaf 11)))
-    (box := [side (34472000) (34597000) 1])
+    Rule.bySearch _ 13
+    (box := [side (1000000) (34597000) 1])
     (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) inside_nil)
     (whole_real whole_nil)
     (by decide +kernel)
   exact ⟨h.2.1.1.2.2.2, h.2.1.2.1.2.1.1.2, h.2.1.2.1.2.2, h.2.1.2.2, h.2.2⟩
 
-theorem broken1_2 : ∀ speed ∈ Set.Icc (34598000 : ℝ) 34603000, ¬ Rule1 speed := by
+theorem broken1_2 : ∀ speed ∈ Set.Icc (34598000 : ℝ) 100000000, ¬ Rule1 speed := by
   intro speed h1 told
   have h : (Rule.lt
       (.div (.mul (.num 0.5 5 10 (by norm_num)) (.pow (.div (.var 0) (.num 299792458 299792458 1 (by norm_num))) 2)) (.div (.pow (.div (.var 0) (.num 299792458 299792458 1 (by norm_num))) 2) (.mul (.sqrt (.sub (.num 1 1 1 (by norm_num)) (.pow (.div (.var 0) (.num 299792458 299792458 1 (by norm_num))) 2))) (.add (.num 1 1 1 (by norm_num)) (.sqrt (.sub (.num 1 1 1 (by norm_num)) (.pow (.div (.var 0) (.num 299792458 299792458 1 (by norm_num))) 2)))))))
       (.num 0.99 99 100 (by norm_num))).Holds (values [speed]) :=
-    Rule.byTree _
-    (.cut 0 (8447 * 2 ^ 92)
-    (.leaf 11)
-    (.leaf 11))
-    (box := [side (34598000) (34603000) 1])
+    Rule.bySearch _ 10
+    (box := [side (34598000) (100000000) 1])
     (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) inside_nil)
     (whole_real whole_nil)
     (by decide +kernel)

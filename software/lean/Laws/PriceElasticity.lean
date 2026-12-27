@@ -22,12 +22,7 @@ theorem holds1_1 : ∀ price ∈ Set.Icc (0 : ℝ) 25, Rule1 price := by
   have h : (Rule.le
       (.num 0 0 1 (by norm_num))
       (.sub (.num 100 100 1 (by norm_num)) (.mul (.num 4 4 1 (by norm_num)) (.var 0)))).Holds (values [price]) :=
-    Rule.byTree _
-    (.cut 0 (3 * 2 ^ 83)
-    (.cut 0 (1 * 2 ^ 84)
-    (.leaf 6)
-    (.leaf 6))
-    (.leaf 6))
+    Rule.bySearch _ 0
     (box := [side (0) (25) 1])
     (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) inside_nil)
     (whole_real whole_nil)
@@ -39,32 +34,7 @@ theorem broken1_2 : ∀ price ∈ Set.Icc (25.001 : ℝ) 50, ¬ Rule1 price := b
   have h : (Rule.lt
       (.sub (.num 100 100 1 (by norm_num)) (.mul (.num 4 4 1 (by norm_num)) (.var 0)))
       (.num 0 0 1 (by norm_num))).Holds (values [price]) :=
-    Rule.byTree _
-    (.cut 0 (201 * 2 ^ 77)
-    (.cut 0 (1601 * 2 ^ 74)
-    (.cut 0 (6401 * 2 ^ 72)
-    (.cut 0 (12801 * 2 ^ 71)
-    (.leaf 6)
-    (.leaf 6))
-    (.cut 0 (3201 * 2 ^ 73)
-    (.leaf 6)
-    (.leaf 6)))
-    (.cut 0 (401 * 2 ^ 76)
-    (.cut 0 (801 * 2 ^ 75)
-    (.leaf 6)
-    (.leaf 6))
-    (.leaf 6)))
-    (.cut 0 (13 * 2 ^ 81)
-    (.cut 0 (51 * 2 ^ 79)
-    (.cut 0 (101 * 2 ^ 78)
-    (.leaf 6)
-    (.leaf 6))
-    (.leaf 6))
-    (.cut 0 (1 * 2 ^ 85)
-    (.cut 0 (7 * 2 ^ 82)
-    (.leaf 6)
-    (.leaf 6))
-    (.leaf 6))))
+    Rule.bySearch _ 0
     (box := [side (25001) (50000) 1000])
     (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) inside_nil)
     (whole_real whole_nil)

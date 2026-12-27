@@ -22,8 +22,7 @@ theorem holds1_box : ∀ a ∈ Set.Icc (0 : ℝ) 0.25, ∀ b ∈ Set.Icc (0 : �
   have h : (Rule.lt
       (.mul (.var 0) (.var 1))
       (.num 1 1 1 (by norm_num))).Holds (values [a, b]) :=
-    Rule.byTree _
-    (.leaf 6)
+    Rule.bySearch _ 0
     (box := [side (000) (25) 100, side (0) (2) 1])
     (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h2.1)) (le_trans (h2.2) (by norm_num))) inside_nil))
     (whole_real (whole_real whole_nil))
@@ -35,8 +34,7 @@ theorem broken1_box : ∀ a ∈ Set.Icc (1 : ℝ) 2, ∀ b ∈ Set.Icc (1 : ℝ)
   have h : (Rule.le
       (.num 1 1 1 (by norm_num))
       (.mul (.var 0) (.var 1))).Holds (values [a, b]) :=
-    Rule.byTree _
-    (.leaf 6)
+    Rule.bySearch _ 0
     (box := [side (1) (2) 1, side (1) (2) 1])
     (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h2.1)) (le_trans (h2.2) (by norm_num))) inside_nil))
     (whole_real (whole_real whole_nil))

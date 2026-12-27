@@ -17,27 +17,25 @@ def Rule1 (a : ℝ) (d : ℝ) : Prop :=
 def Claim1 : Prop :=
   ∀ a ∈ Set.Icc (-2 : ℝ) 2, ∀ d ∈ Set.Icc (0 : ℝ) 2, Rule1 a d
 
-theorem holds1_box : ∀ a ∈ Set.Icc (0 : ℝ) 1, ∀ d ∈ Set.Icc (1 : ℝ) 2, Rule1 a d := by
+theorem holds1_box : ∀ a ∈ Set.Icc ((-1) : ℝ) 0, ∀ d ∈ Set.Icc (1 : ℝ) 2, Rule1 a d := by
   intro a h1 d h2
   have h : (Rule.lt
       (.num 0 0 1 (by norm_num))
       (.sub (.mul (.num 2 2 1 (by norm_num)) (.var 1)) (.mul (.var 0) (.var 0)))).Holds (values [a, d]) :=
-    Rule.byTree _
-    (.leaf 6)
-    (box := [side (0) (1) 1, side (1) (2) 1])
+    Rule.bySearch _ 0
+    (box := [side (-1) (0) 1, side (1) (2) 1])
     (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h2.1)) (le_trans (h2.2) (by norm_num))) inside_nil))
     (whole_real (whole_real whole_nil))
     (by decide +kernel)
   exact h.2.2
 
-theorem broken1_box : ∀ a ∈ Set.Icc (1.5 : ℝ) 2, ∀ d ∈ Set.Icc (0 : ℝ) 1, ¬ Rule1 a d := by
+theorem broken1_box : ∀ a ∈ Set.Icc ((-2) : ℝ) (-1.5), ∀ d ∈ Set.Icc (0 : ℝ) 1, ¬ Rule1 a d := by
   intro a h1 d h2 told
   have h : (Rule.le
       (.sub (.mul (.num 2 2 1 (by norm_num)) (.var 1)) (.mul (.var 0) (.var 0)))
       (.num 0 0 1 (by norm_num))).Holds (values [a, d]) :=
-    Rule.byTree _
-    (.leaf 6)
-    (box := [side (15) (20) 10, side (0) (1) 1])
+    Rule.bySearch _ 0
+    (box := [side (-20) (-15) 10, side (0) (1) 1])
     (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h2.1)) (le_trans (h2.2) (by norm_num))) inside_nil))
     (whole_real (whole_real whole_nil))
     (by decide +kernel)

@@ -25,30 +25,7 @@ theorem broken1_1 : ∀ speed ∈ Set.Icc (8000 : ℝ) 11179.9, ¬ Rule1 speed :
   have h : (Rule.lt
       (.sub (.div (.pow (.var 0) 2) (.num 2 2 1 (by norm_num))) (.div (.num 398600441800000 398600441800000 1 (by norm_num)) (.num 6378100 6378100 1 (by norm_num))))
       (.num 0 0 1 (by norm_num))).Holds (values [speed]) :=
-    Rule.byTree _
-    (.cut 0 (1397 * 2 ^ 83)
-    (.cut 0 (43 * 2 ^ 88)
-    (.cut 0 (21 * 2 ^ 89)
-    (.cut 0 (5 * 2 ^ 91)
-    (.leaf 6)
-    (.leaf 6))
-    (.leaf 6))
-    (.cut 0 (349 * 2 ^ 85)
-    (.cut 0 (87 * 2 ^ 87)
-    (.leaf 6)
-    (.leaf 6))
-    (.leaf 6)))
-    (.cut 0 (22359 * 2 ^ 79)
-    (.cut 0 (11179 * 2 ^ 80)
-    (.cut 0 (5589 * 2 ^ 81)
-    (.leaf 6)
-    (.leaf 6))
-    (.leaf 6))
-    (.cut 0 (89439 * 2 ^ 77)
-    (.cut 0 (44719 * 2 ^ 78)
-    (.leaf 6)
-    (.leaf 6))
-    (.leaf 6))))
+    Rule.bySearch _ 0
     (box := [side (80000) (111799) 10])
     (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) inside_nil)
     (whole_real whole_nil)
@@ -60,16 +37,7 @@ theorem holds1_2 : ∀ speed ∈ Set.Icc (11180 : ℝ) 15000, Rule1 speed := by
   have h : (Rule.le
       (.num 0 0 1 (by norm_num))
       (.sub (.div (.pow (.var 0) 2) (.num 2 2 1 (by norm_num))) (.div (.num 398600441800000 398600441800000 1 (by norm_num)) (.num 6378100 6378100 1 (by norm_num))))).Holds (values [speed]) :=
-    Rule.byTree _
-    (.cut 0 (11 * 2 ^ 90)
-    (.cut 0 (175 * 2 ^ 86)
-    (.cut 0 (699 * 2 ^ 84)
-    (.leaf 6)
-    (.leaf 6))
-    (.leaf 6))
-    (.cut 0 (3 * 2 ^ 92)
-    (.leaf 6)
-    (.leaf 6)))
+    Rule.bySearch _ 0
     (box := [side (11180) (15000) 1])
     (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) inside_nil)
     (whole_real whole_nil)

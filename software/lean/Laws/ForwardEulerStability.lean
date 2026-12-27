@@ -23,24 +23,7 @@ theorem holds1_1 : ∀ step ∈ Set.Icc (0 : ℝ) 0.039999, Rule1 step := by
   have h : (Rule.le
       (.abs (.sub (.num 1 1 1 (by norm_num)) (.mul (.num 50 50 1 (by norm_num)) (.var 0))))
       (.num 1 1 1 (by norm_num))).Holds (values [step]) :=
-    Rule.byTree _
-    (.cut 0 (327 * 2 ^ 67)
-    (.cut 0 (81 * 2 ^ 69)
-    (.cut 0 (5 * 2 ^ 73)
-    (.cut 0 (1 * 2 ^ 75)
-    (.leaf 6)
-    (.leaf 6))
-    (.leaf 6))
-    (.cut 0 (163 * 2 ^ 68)
-    (.leaf 6)
-    (.leaf 6)))
-    (.cut 0 (2621 * 2 ^ 64)
-    (.cut 0 (655 * 2 ^ 66)
-    (.leaf 6)
-    (.leaf 6))
-    (.cut 0 (10485 * 2 ^ 62)
-    (.leaf 6)
-    (.leaf 6))))
+    Rule.bySearch _ 0
     (box := [side (0000000) (39999) 1000000])
     (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) inside_nil)
     (whole_real whole_nil)
@@ -52,20 +35,7 @@ theorem broken1_2 : ∀ step ∈ Set.Icc (0.040001 : ℝ) 0.08, ¬ Rule1 step :=
   have h : (Rule.lt
       (.num 1 1 1 (by norm_num))
       (.abs (.sub (.num 1 1 1 (by norm_num)) (.mul (.num 50 50 1 (by norm_num)) (.var 0))))).Holds (values [step]) :=
-    Rule.byTree _
-    (.cut 0 (11 * 2 ^ 72)
-    (.cut 0 (41 * 2 ^ 70)
-    (.cut 0 (1311 * 2 ^ 65)
-    (.leaf 6)
-    (.leaf 6))
-    (.cut 0 (21 * 2 ^ 71)
-    (.leaf 6)
-    (.leaf 6)))
-    (.cut 0 (1 * 2 ^ 76)
-    (.cut 0 (3 * 2 ^ 74)
-    (.leaf 6)
-    (.leaf 6))
-    (.leaf 6)))
+    Rule.bySearch _ 0
     (box := [side (40001) (80000) 1000000])
     (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) inside_nil)
     (whole_real whole_nil)

@@ -25,20 +25,7 @@ theorem holds1_1 : ∀ concentration ∈ Set.Icc (0 : ℝ) 0.01999, Rule1 concen
   have h : (Rule.le
       (.num 0.1 1 10 (by norm_num))
       (.rpow (.num 10 10 1 (by norm_num)) (.mul (.mul (.neg (.num 5000 5000 1 (by norm_num))) (.var 0)) (.num 0.01 1 100 (by norm_num))))).Holds (values [concentration]) :=
-    Rule.byTree _
-    (.cut 0 (163 * 2 ^ 67)
-    (.cut 0 (5 * 2 ^ 72)
-    (.cut 0 (1 * 2 ^ 74)
-    (.leaf 6)
-    (.leaf 6))
-    (.cut 0 (81 * 2 ^ 68)
-    (.leaf 6)
-    (.leaf 6)))
-    (.cut 0 (655 * 2 ^ 65)
-    (.cut 0 (327 * 2 ^ 66)
-    (.leaf 6)
-    (.leaf 6))
-    (.leaf 6)))
+    Rule.bySearch _ 0
     (box := [side (000000) (1999) 100000])
     (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) inside_nil)
     (whole_real whole_nil)
@@ -50,20 +37,7 @@ theorem broken1_2 : ∀ concentration ∈ Set.Icc (0.02001 : ℝ) 0.1, ¬ Rule1 
   have h : (Rule.lt
       (.rpow (.num 10 10 1 (by norm_num)) (.mul (.mul (.neg (.num 5000 5000 1 (by norm_num))) (.var 0)) (.num 0.01 1 100 (by norm_num))))
       (.num 0.1 1 10 (by norm_num))).Holds (values [concentration]) :=
-    Rule.byTree _
-    (.cut 0 (3 * 2 ^ 73)
-    (.cut 0 (21 * 2 ^ 70)
-    (.cut 0 (41 * 2 ^ 69)
-    (.leaf 6)
-    (.leaf 6))
-    (.cut 0 (11 * 2 ^ 71)
-    (.leaf 6)
-    (.leaf 6)))
-    (.cut 0 (1 * 2 ^ 76)
-    (.cut 0 (1 * 2 ^ 75)
-    (.leaf 6)
-    (.leaf 6))
-    (.leaf 6)))
+    Rule.bySearch _ 0
     (box := [side (2001) (10000) 100000])
     (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) inside_nil)
     (whole_real whole_nil)

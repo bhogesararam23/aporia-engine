@@ -23,8 +23,7 @@ theorem claim1 : ∀ logit ∈ Set.Icc (0 : ℝ) 1000, Rule1 logit := by
   intro logit h1
   have h : (Rule.finite
       (.div (.exp (.var 0)) (.add (.exp (.var 0)) (.num 1 1 1 (by norm_num))))).Holds (values [logit]) :=
-    Rule.byTree _
-    (.leaf 6)
+    Rule.bySearch _ 0
     (box := [side (0) (1000) 1])
     (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) inside_nil)
     (whole_real whole_nil)

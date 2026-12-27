@@ -19,39 +19,24 @@ def Rule1 (r : ℝ) : Prop :=
 def Claim1 : Prop :=
   ∀ r ∈ Set.Icc (1 : ℝ) 4, Rule1 r
 
-theorem broken1_1 : ∀ r ∈ Set.Icc (3.0001 : ℝ) 4, ¬ Rule1 r := by
+theorem holds1_1 : ∀ r ∈ Set.Icc (1 : ℝ) 2.9998, Rule1 r := by
+  intro r h1
+  have h : (Rule.le
+      (.neg (.num 1 1 1 (by norm_num)))
+      (.mul (.var 0) (.sub (.num 1 1 1 (by norm_num)) (.mul (.num 2 2 1 (by norm_num)) (.sub (.num 1 1 1 (by norm_num)) (.div (.num 1 1 1 (by norm_num)) (.var 0))))))).Holds (values [r]) :=
+    Rule.bySearch _ 0
+    (box := [side (10000) (29998) 10000])
+    (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) inside_nil)
+    (whole_real whole_nil)
+    (by decide +kernel)
+  exact ⟨h.2.1.2.2.2.2.2.2, h.2.2⟩
+
+theorem broken1_2 : ∀ r ∈ Set.Icc (3.0001 : ℝ) 4, ¬ Rule1 r := by
   intro r h1 told
   have h : (Rule.lt
       (.mul (.var 0) (.sub (.num 1 1 1 (by norm_num)) (.mul (.num 2 2 1 (by norm_num)) (.sub (.num 1 1 1 (by norm_num)) (.div (.num 1 1 1 (by norm_num)) (.var 0))))))
       (.neg (.num 1 1 1 (by norm_num)))).Holds (values [r]) :=
-    Rule.byTree _
-    (.cut 0 (385 * 2 ^ 73)
-    (.cut 0 (3073 * 2 ^ 70)
-    (.cut 0 (12289 * 2 ^ 68)
-    (.cut 0 (24577 * 2 ^ 67)
-    (.leaf 6)
-    (.leaf 6))
-    (.cut 0 (6145 * 2 ^ 69)
-    (.leaf 6)
-    (.leaf 6)))
-    (.cut 0 (769 * 2 ^ 72)
-    (.cut 0 (1537 * 2 ^ 71)
-    (.leaf 6)
-    (.leaf 6))
-    (.leaf 6)))
-    (.cut 0 (25 * 2 ^ 77)
-    (.cut 0 (97 * 2 ^ 75)
-    (.cut 0 (193 * 2 ^ 74)
-    (.leaf 6)
-    (.leaf 6))
-    (.cut 0 (49 * 2 ^ 76)
-    (.leaf 6)
-    (.leaf 6)))
-    (.cut 0 (7 * 2 ^ 79)
-    (.cut 0 (13 * 2 ^ 78)
-    (.leaf 6)
-    (.leaf 6))
-    (.leaf 6))))
+    Rule.bySearch _ 0
     (box := [side (30001) (40000) 10000])
     (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) inside_nil)
     (whole_real whole_nil)

@@ -79,7 +79,7 @@ def Broken1 (n : ℕ) : Prop :=
 
 theorem holds1_1 : ∀ n ∈ Set.Icc (0 : ℕ) 39, Rule1 n := by
   intro n h1
-  have h := Program.byTree
+  have h := Program.bySearch
     ⟨.seq (.set 1 (.add (.add (.mul (.var 0) (.var 0)) (.var 0)) (.num 41 41 1 (by norm_num))))
       (.seq (.set 2 (.num 1 1 1 (by norm_num)))
       (.seq (.set 3 (.num 1 1 1 (by norm_num)))
@@ -87,8 +87,7 @@ theorem holds1_1 : ∀ n ∈ Set.Icc (0 : ℕ) 39, Rule1 n := by
       (.skip)))),
      Rule.le
       (.num 1 1 1 (by norm_num))
-      (.var 3)⟩
-    (.cutWhole 0 19 (.cutWhole 0 9 (.cutWhole 0 4 (.cutWhole 0 2 (.cutWhole 0 1 (.cutWhole 0 0 (.leaf 6) (.leaf 6)) (.leaf 6)) (.cutWhole 0 3 (.leaf 6) (.leaf 6))) (.cutWhole 0 7 (.cutWhole 0 6 (.cutWhole 0 5 (.leaf 6) (.leaf 6)) (.leaf 6)) (.cutWhole 0 8 (.leaf 6) (.leaf 6)))) (.cutWhole 0 14 (.cutWhole 0 12 (.cutWhole 0 11 (.cutWhole 0 10 (.leaf 6) (.leaf 6)) (.leaf 6)) (.cutWhole 0 13 (.leaf 6) (.leaf 6))) (.cutWhole 0 17 (.cutWhole 0 16 (.cutWhole 0 15 (.leaf 6) (.leaf 6)) (.leaf 6)) (.cutWhole 0 18 (.leaf 6) (.leaf 6))))) (.cutWhole 0 29 (.cutWhole 0 24 (.cutWhole 0 22 (.cutWhole 0 21 (.cutWhole 0 20 (.leaf 6) (.leaf 6)) (.leaf 6)) (.cutWhole 0 23 (.leaf 6) (.leaf 6))) (.cutWhole 0 27 (.cutWhole 0 26 (.cutWhole 0 25 (.leaf 6) (.leaf 6)) (.leaf 6)) (.cutWhole 0 28 (.leaf 6) (.leaf 6)))) (.cutWhole 0 34 (.cutWhole 0 32 (.cutWhole 0 31 (.cutWhole 0 30 (.leaf 6) (.leaf 6)) (.leaf 6)) (.cutWhole 0 33 (.leaf 6) (.leaf 6))) (.cutWhole 0 37 (.cutWhole 0 36 (.cutWhole 0 35 (.leaf 6) (.leaf 6)) (.leaf 6)) (.cutWhole 0 38 (.leaf 6) (.leaf 6))))))
+      (.var 3)⟩ 6
     (box := [side (0) (39) 1, Iv.at' 0, Iv.at' 0, Iv.at' 0, Iv.at' 0])
     (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (Nat.cast_le.2 h1.1)) (le_trans (Nat.cast_le.2 h1.2) (by norm_num))) (inside_cons Iv.has_zero (inside_cons Iv.has_zero (inside_cons Iv.has_zero (inside_cons Iv.has_zero inside_nil)))))
     (whole_nat n (whole_real (whole_real (whole_real (whole_real whole_nil)))))
@@ -196,7 +195,7 @@ theorem holds1_1 : ∀ n ∈ Set.Icc (0 : ℕ) 39, Rule1 n := by
 
 theorem oppositebroken1_2 : ∀ n ∈ Set.Icc (40 : ℕ) 41, Broken1 n := by
   intro n h1
-  have h := Program.byTree
+  have h := Program.bySearch
     ⟨.seq (.set 1 (.add (.add (.mul (.var 0) (.var 0)) (.var 0)) (.num 41 41 1 (by norm_num))))
       (.seq (.set 2 (.num 1 1 1 (by norm_num)))
       (.seq (.set 3 (.num 1 1 1 (by norm_num)))
@@ -204,8 +203,7 @@ theorem oppositebroken1_2 : ∀ n ∈ Set.Icc (40 : ℕ) 41, Broken1 n := by
       (.skip)))),
      Rule.lt
       (.var 3)
-      (.num 1 1 1 (by norm_num))⟩
-    (.cutWhole 0 40 (.leaf 6) (.leaf 6))
+      (.num 1 1 1 (by norm_num))⟩ 1
     (box := [side (40) (41) 1, Iv.at' 0, Iv.at' 0, Iv.at' 0, Iv.at' 0])
     (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (Nat.cast_le.2 h1.1)) (le_trans (Nat.cast_le.2 h1.2) (by norm_num))) (inside_cons Iv.has_zero (inside_cons Iv.has_zero (inside_cons Iv.has_zero (inside_cons Iv.has_zero inside_nil)))))
     (whole_nat n (whole_real (whole_real (whole_real (whole_real whole_nil)))))
@@ -317,7 +315,7 @@ theorem broken1_2 : ∀ n ∈ Set.Icc (40 : ℕ) 41, ¬ Rule1 n := by
 
 theorem holds1_3 : ∀ n ∈ Set.Icc (42 : ℕ) 43, Rule1 n := by
   intro n h1
-  have h := Program.byTree
+  have h := Program.bySearch
     ⟨.seq (.set 1 (.add (.add (.mul (.var 0) (.var 0)) (.var 0)) (.num 41 41 1 (by norm_num))))
       (.seq (.set 2 (.num 1 1 1 (by norm_num)))
       (.seq (.set 3 (.num 1 1 1 (by norm_num)))
@@ -325,8 +323,7 @@ theorem holds1_3 : ∀ n ∈ Set.Icc (42 : ℕ) 43, Rule1 n := by
       (.skip)))),
      Rule.le
       (.num 1 1 1 (by norm_num))
-      (.var 3)⟩
-    (.cutWhole 0 42 (.leaf 6) (.leaf 6))
+      (.var 3)⟩ 1
     (box := [side (42) (43) 1, Iv.at' 0, Iv.at' 0, Iv.at' 0, Iv.at' 0])
     (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (Nat.cast_le.2 h1.1)) (le_trans (Nat.cast_le.2 h1.2) (by norm_num))) (inside_cons Iv.has_zero (inside_cons Iv.has_zero (inside_cons Iv.has_zero (inside_cons Iv.has_zero inside_nil)))))
     (whole_nat n (whole_real (whole_real (whole_real (whole_real whole_nil)))))
@@ -434,7 +431,7 @@ theorem holds1_3 : ∀ n ∈ Set.Icc (42 : ℕ) 43, Rule1 n := by
 
 theorem oppositebroken1_4 : ∀ n ∈ Set.Icc (44 : ℕ) 44, Broken1 n := by
   intro n h1
-  have h := Program.byTree
+  have h := Program.bySearch
     ⟨.seq (.set 1 (.add (.add (.mul (.var 0) (.var 0)) (.var 0)) (.num 41 41 1 (by norm_num))))
       (.seq (.set 2 (.num 1 1 1 (by norm_num)))
       (.seq (.set 3 (.num 1 1 1 (by norm_num)))
@@ -442,8 +439,7 @@ theorem oppositebroken1_4 : ∀ n ∈ Set.Icc (44 : ℕ) 44, Broken1 n := by
       (.skip)))),
      Rule.lt
       (.var 3)
-      (.num 1 1 1 (by norm_num))⟩
-    (.leaf 6)
+      (.num 1 1 1 (by norm_num))⟩ 0
     (box := [side (44) (44) 1, Iv.at' 0, Iv.at' 0, Iv.at' 0, Iv.at' 0])
     (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (Nat.cast_le.2 h1.1)) (le_trans (Nat.cast_le.2 h1.2) (by norm_num))) (inside_cons Iv.has_zero (inside_cons Iv.has_zero (inside_cons Iv.has_zero (inside_cons Iv.has_zero inside_nil)))))
     (whole_nat n (whole_real (whole_real (whole_real (whole_real whole_nil)))))
@@ -555,7 +551,7 @@ theorem broken1_4 : ∀ n ∈ Set.Icc (44 : ℕ) 44, ¬ Rule1 n := by
 
 theorem holds1_5 : ∀ n ∈ Set.Icc (45 : ℕ) 48, Rule1 n := by
   intro n h1
-  have h := Program.byTree
+  have h := Program.bySearch
     ⟨.seq (.set 1 (.add (.add (.mul (.var 0) (.var 0)) (.var 0)) (.num 41 41 1 (by norm_num))))
       (.seq (.set 2 (.num 1 1 1 (by norm_num)))
       (.seq (.set 3 (.num 1 1 1 (by norm_num)))
@@ -563,8 +559,7 @@ theorem holds1_5 : ∀ n ∈ Set.Icc (45 : ℕ) 48, Rule1 n := by
       (.skip)))),
      Rule.le
       (.num 1 1 1 (by norm_num))
-      (.var 3)⟩
-    (.cutWhole 0 46 (.cutWhole 0 45 (.leaf 6) (.leaf 6)) (.cutWhole 0 47 (.leaf 6) (.leaf 6)))
+      (.var 3)⟩ 2
     (box := [side (45) (48) 1, Iv.at' 0, Iv.at' 0, Iv.at' 0, Iv.at' 0])
     (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (Nat.cast_le.2 h1.1)) (le_trans (Nat.cast_le.2 h1.2) (by norm_num))) (inside_cons Iv.has_zero (inside_cons Iv.has_zero (inside_cons Iv.has_zero (inside_cons Iv.has_zero inside_nil)))))
     (whole_nat n (whole_real (whole_real (whole_real (whole_real whole_nil)))))
@@ -672,7 +667,7 @@ theorem holds1_5 : ∀ n ∈ Set.Icc (45 : ℕ) 48, Rule1 n := by
 
 theorem oppositebroken1_6 : ∀ n ∈ Set.Icc (49 : ℕ) 49, Broken1 n := by
   intro n h1
-  have h := Program.byTree
+  have h := Program.bySearch
     ⟨.seq (.set 1 (.add (.add (.mul (.var 0) (.var 0)) (.var 0)) (.num 41 41 1 (by norm_num))))
       (.seq (.set 2 (.num 1 1 1 (by norm_num)))
       (.seq (.set 3 (.num 1 1 1 (by norm_num)))
@@ -680,8 +675,7 @@ theorem oppositebroken1_6 : ∀ n ∈ Set.Icc (49 : ℕ) 49, Broken1 n := by
       (.skip)))),
      Rule.lt
       (.var 3)
-      (.num 1 1 1 (by norm_num))⟩
-    (.leaf 6)
+      (.num 1 1 1 (by norm_num))⟩ 0
     (box := [side (49) (49) 1, Iv.at' 0, Iv.at' 0, Iv.at' 0, Iv.at' 0])
     (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (Nat.cast_le.2 h1.1)) (le_trans (Nat.cast_le.2 h1.2) (by norm_num))) (inside_cons Iv.has_zero (inside_cons Iv.has_zero (inside_cons Iv.has_zero (inside_cons Iv.has_zero inside_nil)))))
     (whole_nat n (whole_real (whole_real (whole_real (whole_real whole_nil)))))
@@ -793,7 +787,7 @@ theorem broken1_6 : ∀ n ∈ Set.Icc (49 : ℕ) 49, ¬ Rule1 n := by
 
 theorem holds1_7 : ∀ n ∈ Set.Icc (50 : ℕ) 50, Rule1 n := by
   intro n h1
-  have h := Program.byTree
+  have h := Program.bySearch
     ⟨.seq (.set 1 (.add (.add (.mul (.var 0) (.var 0)) (.var 0)) (.num 41 41 1 (by norm_num))))
       (.seq (.set 2 (.num 1 1 1 (by norm_num)))
       (.seq (.set 3 (.num 1 1 1 (by norm_num)))
@@ -801,8 +795,7 @@ theorem holds1_7 : ∀ n ∈ Set.Icc (50 : ℕ) 50, Rule1 n := by
       (.skip)))),
      Rule.le
       (.num 1 1 1 (by norm_num))
-      (.var 3)⟩
-    (.leaf 6)
+      (.var 3)⟩ 0
     (box := [side (50) (50) 1, Iv.at' 0, Iv.at' 0, Iv.at' 0, Iv.at' 0])
     (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (Nat.cast_le.2 h1.1)) (le_trans (Nat.cast_le.2 h1.2) (by norm_num))) (inside_cons Iv.has_zero (inside_cons Iv.has_zero (inside_cons Iv.has_zero (inside_cons Iv.has_zero inside_nil)))))
     (whole_nat n (whole_real (whole_real (whole_real (whole_real whole_nil)))))

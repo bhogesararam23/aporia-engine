@@ -22,8 +22,7 @@ theorem claim1 : ∀ radius ∈ Set.Icc (0 : ℝ) 0.5, ∀ c ∈ Set.Icc (0 : �
   have h : (Rule.le
       (.add (.pow (.var 0) 2) (.var 1))
       (.num 0.5 5 10 (by norm_num))).Holds (values [radius, c]) :=
-    Rule.byTree _
-    (.leaf 6)
+    Rule.bySearch _ 0
     (box := [side (00) (5) 10, side (000) (25) 100])
     (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h2.1)) (le_trans (h2.2) (by norm_num))) inside_nil))
     (whole_real (whole_real whole_nil))

@@ -25,59 +25,20 @@ theorem broken1_1 : ∀ prevalence ∈ Set.Icc (0 : ℝ) 0.04807, ¬ Rule1 preva
   have h : (Rule.lt
       (.div (.mul (.num 0.99 99 100 (by norm_num)) (.var 0)) (.add (.mul (.num 0.99 99 100 (by norm_num)) (.var 0)) (.mul (.num 0.05 5 100 (by norm_num)) (.sub (.num 1 1 1 (by norm_num)) (.var 0)))))
       (.num 0.5 5 10 (by norm_num))).Holds (values [prevalence]) :=
-    Rule.byTree _
-    (.cut 0 (393 * 2 ^ 67)
-    (.cut 0 (3 * 2 ^ 74)
-    (.cut 0 (1 * 2 ^ 75)
-    (.leaf 11)
-    (.leaf 11))
-    (.cut 0 (49 * 2 ^ 70)
-    (.leaf 11)
-    (.leaf 11)))
-    (.cut 0 (1575 * 2 ^ 65)
-    (.cut 0 (787 * 2 ^ 66)
-    (.leaf 11)
-    (.leaf 11))
-    (.leaf 11)))
+    Rule.bySearch _ 0
     (box := [side (000000) (4807) 100000])
     (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) inside_nil)
     (whole_real whole_nil)
     (by decide +kernel)
   exact absurd told.2 (not_le.2 h.2.2)
 
-theorem holds1_2 : ∀ prevalence ∈ Set.Icc (0.04808 : ℝ) 0.06249, Rule1 prevalence := by
+theorem holds1_2 : ∀ prevalence ∈ Set.Icc (0.04808 : ℝ) 0.2, Rule1 prevalence := by
   intro prevalence h1
   have h : (Rule.le
       (.num 0.5 5 10 (by norm_num))
       (.div (.mul (.num 0.99 99 100 (by norm_num)) (.var 0)) (.add (.mul (.num 0.99 99 100 (by norm_num)) (.var 0)) (.mul (.num 0.05 5 100 (by norm_num)) (.sub (.num 1 1 1 (by norm_num)) (.var 0)))))).Holds (values [prevalence]) :=
-    Rule.byTree _
-    (.cut 0 (25 * 2 ^ 71)
-    (.cut 0 (197 * 2 ^ 68)
-    (.cut 0 (3151 * 2 ^ 64)
-    (.leaf 11)
-    (.leaf 11))
-    (.cut 0 (99 * 2 ^ 69)
-    (.leaf 11)
-    (.leaf 11)))
-    (.cut 0 (7 * 2 ^ 73)
-    (.cut 0 (13 * 2 ^ 72)
-    (.leaf 11)
-    (.leaf 11))
-    (.leaf 11)))
-    (box := [side (4808) (6249) 100000])
-    (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) inside_nil)
-    (whole_real whole_nil)
-    (by decide +kernel)
-  exact ⟨h.2.1.2.2, h.2.2⟩
-
-theorem holds1_3 : ∀ prevalence ∈ Set.Icc (0.125 : ℝ) 0.2, Rule1 prevalence := by
-  intro prevalence h1
-  have h : (Rule.le
-      (.num 0.5 5 10 (by norm_num))
-      (.div (.mul (.num 0.99 99 100 (by norm_num)) (.var 0)) (.add (.mul (.num 0.99 99 100 (by norm_num)) (.var 0)) (.mul (.num 0.05 5 100 (by norm_num)) (.sub (.num 1 1 1 (by norm_num)) (.var 0)))))).Holds (values [prevalence]) :=
-    Rule.byTree _
-    (.leaf 6)
-    (box := [side (125) (200) 1000])
+    Rule.bySearch _ 2
+    (box := [side (4808) (20000) 100000])
     (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) inside_nil)
     (whole_real whole_nil)
     (by decide +kernel)

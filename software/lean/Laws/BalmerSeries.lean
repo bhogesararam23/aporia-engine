@@ -26,8 +26,7 @@ theorem holds1_1 : ∀ n ∈ Set.Icc (3 : ℕ) 9, Rule1 n := by
   have h : (Rule.le
       (.num 0.00000038 38 100000000 (by norm_num))
       (.div (.num 1 1 1 (by norm_num)) (.mul (.num 10973731.568157 10973731568157 1000000 (by norm_num)) (.sub (.num 0.25 25 100 (by norm_num)) (.div (.num 1 1 1 (by norm_num)) (.mul (.var 0) (.var 0))))))).Holds (values [(n : ℝ)]) :=
-    Rule.byTree _
-    (.cutWhole 0 7 (.leaf 6) (.leaf 6))
+    Rule.bySearch _ 0
     (box := [side (3) (9) 1])
     (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (Nat.cast_le.2 h1.1)) (le_trans (Nat.cast_le.2 h1.2) (by norm_num))) inside_nil)
     (whole_nat n whole_nil)
@@ -39,8 +38,7 @@ theorem broken1_2 : ∀ n ∈ Set.Icc (10 : ℕ) 20, ¬ Rule1 n := by
   have h : (Rule.lt
       (.div (.num 1 1 1 (by norm_num)) (.mul (.num 10973731.568157 10973731568157 1000000 (by norm_num)) (.sub (.num 0.25 25 100 (by norm_num)) (.div (.num 1 1 1 (by norm_num)) (.mul (.var 0) (.var 0))))))
       (.num 0.00000038 38 100000000 (by norm_num))).Holds (values [(n : ℝ)]) :=
-    Rule.byTree _
-    (.cutWhole 0 11 (.leaf 6) (.leaf 6))
+    Rule.bySearch _ 0
     (box := [side (10) (20) 1])
     (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (Nat.cast_le.2 h1.1)) (le_trans (Nat.cast_le.2 h1.2) (by norm_num))) inside_nil)
     (whole_nat n whole_nil)
@@ -65,8 +63,7 @@ theorem claim2 : ∀ n ∈ Set.Icc (3 : ℕ) 20, Rule2 n := by
   have h : (Rule.le
       (.div (.num 1 1 1 (by norm_num)) (.mul (.num 10973731.568157 10973731568157 1000000 (by norm_num)) (.sub (.num 0.25 25 100 (by norm_num)) (.div (.num 1 1 1 (by norm_num)) (.mul (.var 0) (.var 0))))))
       (.num 0.00000075 75 100000000 (by norm_num))).Holds (values [(n : ℝ)]) :=
-    Rule.byTree _
-    (.leaf 6)
+    Rule.bySearch _ 0
     (box := [side (3) (20) 1])
     (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (Nat.cast_le.2 h1.1)) (le_trans (Nat.cast_le.2 h1.2) (by norm_num))) inside_nil)
     (whole_nat n whole_nil)

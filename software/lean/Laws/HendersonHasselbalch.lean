@@ -23,46 +23,20 @@ theorem broken1_1 : ∀ ratio ∈ Set.Icc (0.01 : ℝ) 0.099, ¬ Rule1 ratio := 
   have h : (Rule.lt
       (.num 1 1 1 (by norm_num))
       (.abs (.sub (.add (.num 4.76 476 100 (by norm_num)) (.div (.log (.var 0)) (.log (.num 10 10 1 (by norm_num))))) (.num 4.76 476 100 (by norm_num))))).Holds (values [ratio]) :=
-    Rule.byTree _
-    (.cut 0 (3 * 2 ^ 75)
-    (.cut 0 (1 * 2 ^ 76)
-    (.leaf 6)
-    (.leaf 6))
-    (.cut 0 (25 * 2 ^ 72)
-    (.leaf 6)
-    (.leaf 6)))
+    Rule.bySearch _ 0
     (box := [side (10) (99) 1000])
     (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) inside_nil)
     (whole_real whole_nil)
     (by decide +kernel)
   exact absurd told.2 (not_le.2 h.2.2)
 
-theorem holds1_2 : ∀ ratio ∈ Set.Icc (0.101 : ℝ) 10, Rule1 ratio := by
+theorem holds1_2 : ∀ ratio ∈ Set.Icc (0.102 : ℝ) 9.999, Rule1 ratio := by
   intro ratio h1
   have h : (Rule.le
       (.abs (.sub (.add (.num 4.76 476 100 (by norm_num)) (.div (.log (.var 0)) (.log (.num 10 10 1 (by norm_num))))) (.num 4.76 476 100 (by norm_num))))
       (.num 1 1 1 (by norm_num))).Holds (values [ratio]) :=
-    Rule.byTree _
-    (.cut 0 (1 * 2 ^ 79)
-    (.cut 0 (1 * 2 ^ 77)
-    (.cut 0 (7 * 2 ^ 74)
-    (.cut 0 (13 * 2 ^ 73)
-    (.leaf 6)
-    (.leaf 6))
-    (.leaf 6))
-    (.cut 0 (1 * 2 ^ 78)
-    (.leaf 6)
-    (.leaf 6)))
-    (.cut 0 (1 * 2 ^ 82)
-    (.cut 0 (1 * 2 ^ 81)
-    (.cut 0 (1 * 2 ^ 80)
-    (.leaf 6)
-    (.leaf 6))
-    (.leaf 6))
-    (.cut 0 (1 * 2 ^ 83)
-    (.leaf 6)
-    (.leaf 6))))
-    (box := [side (101) (10000) 1000])
+    Rule.bySearch _ 0
+    (box := [side (102) (9999) 1000])
     (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) inside_nil)
     (whole_real whole_nil)
     (by decide +kernel)
@@ -73,32 +47,7 @@ theorem broken1_3 : ∀ ratio ∈ Set.Icc (10.001 : ℝ) 20, ¬ Rule1 ratio := b
   have h : (Rule.lt
       (.num 1 1 1 (by norm_num))
       (.abs (.sub (.add (.num 4.76 476 100 (by norm_num)) (.div (.log (.var 0)) (.log (.num 10 10 1 (by norm_num))))) (.num 4.76 476 100 (by norm_num))))).Holds (values [ratio]) :=
-    Rule.byTree _
-    (.cut 0 (81 * 2 ^ 77)
-    (.cut 0 (641 * 2 ^ 74)
-    (.cut 0 (2561 * 2 ^ 72)
-    (.cut 0 (5121 * 2 ^ 71)
-    (.leaf 6)
-    (.leaf 6))
-    (.cut 0 (1281 * 2 ^ 73)
-    (.leaf 6)
-    (.leaf 6)))
-    (.cut 0 (161 * 2 ^ 76)
-    (.cut 0 (321 * 2 ^ 75)
-    (.leaf 6)
-    (.leaf 6))
-    (.leaf 6)))
-    (.cut 0 (11 * 2 ^ 80)
-    (.cut 0 (21 * 2 ^ 79)
-    (.cut 0 (41 * 2 ^ 78)
-    (.leaf 6)
-    (.leaf 6))
-    (.leaf 6))
-    (.cut 0 (1 * 2 ^ 84)
-    (.cut 0 (3 * 2 ^ 82)
-    (.leaf 6)
-    (.leaf 6))
-    (.leaf 6))))
+    Rule.bySearch _ 0
     (box := [side (10001) (20000) 1000])
     (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) inside_nil)
     (whole_real whole_nil)

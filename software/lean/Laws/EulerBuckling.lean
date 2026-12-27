@@ -27,24 +27,7 @@ theorem holds1_1 : ∀ load ∈ Set.Icc (0 : ℝ) 968.9, Rule1 load := by
   have h : (Rule.le
       (.var 0)
       (.div (.mul (.mul (.pow .pi 2) (.num 200000000000 200000000000 1 (by norm_num))) (.div (.mul .pi (.pow (.num 0.01 1 100 (by norm_num)) 4)) (.num 64 64 1 (by norm_num)))) (.pow (.num 1 1 1 (by norm_num)) 2))).Holds (values [load]) :=
-    Rule.byTree _
-    (.cut 0 (121 * 2 ^ 83)
-    (.cut 0 (7 * 2 ^ 87)
-    (.cut 0 (3 * 2 ^ 88)
-    (.cut 0 (1 * 2 ^ 89)
-    (.leaf 6)
-    (.leaf 6))
-    (.leaf 6))
-    (.cut 0 (15 * 2 ^ 86)
-    (.leaf 6)
-    (.leaf 6)))
-    (.cut 0 (3875 * 2 ^ 78)
-    (.cut 0 (1937 * 2 ^ 79)
-    (.leaf 6)
-    (.leaf 6))
-    (.cut 0 (7751 * 2 ^ 77)
-    (.leaf 6)
-    (.leaf 6))))
+    Rule.bySearch _ 0
     (box := [side (00) (9689) 10])
     (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) inside_nil)
     (whole_real whole_nil)
@@ -56,18 +39,7 @@ theorem broken1_2 : ∀ load ∈ Set.Icc (969 : ℝ) 2000, ¬ Rule1 load := by
   have h : (Rule.lt
       (.div (.mul (.mul (.pow .pi 2) (.num 200000000000 200000000000 1 (by norm_num))) (.div (.mul .pi (.pow (.num 0.01 1 100 (by norm_num)) 4)) (.num 64 64 1 (by norm_num)))) (.pow (.num 1 1 1 (by norm_num)) 2))
       (.var 0)).Holds (values [load]) :=
-    Rule.byTree _
-    (.cut 0 (61 * 2 ^ 84)
-    (.cut 0 (243 * 2 ^ 82)
-    (.cut 0 (485 * 2 ^ 81)
-    (.leaf 6)
-    (.leaf 6))
-    (.leaf 6))
-    (.cut 0 (1 * 2 ^ 90)
-    (.cut 0 (31 * 2 ^ 85)
-    (.leaf 6)
-    (.leaf 6))
-    (.leaf 6)))
+    Rule.bySearch _ 0
     (box := [side (969) (2000) 1])
     (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) inside_nil)
     (whole_real whole_nil)

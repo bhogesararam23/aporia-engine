@@ -24,22 +24,7 @@ theorem holds1_1 : ∀ age ∈ Set.Icc (0 : ℝ) 20857000, Rule1 age := by
   have h : (Rule.le
       (.num 0.001 1 1000 (by norm_num))
       (.exp (.div (.mul (.neg (.log (.num 2 2 1 (by norm_num)))) (.var 0)) (.num 2092882.5 20928825 10 (by norm_num))))).Holds (values [age]) :=
-    Rule.byTree _
-    (.cut 0 (39 * 2 ^ 99)
-    (.cut 0 (9 * 2 ^ 101)
-    (.cut 0 (1 * 2 ^ 104)
-    (.leaf 6)
-    (.leaf 6))
-    (.cut 0 (19 * 2 ^ 100)
-    (.leaf 6)
-    (.leaf 6)))
-    (.cut 0 (159 * 2 ^ 97)
-    (.cut 0 (79 * 2 ^ 98)
-    (.leaf 6)
-    (.leaf 6))
-    (.cut 0 (1273 * 2 ^ 94)
-    (.leaf 6)
-    (.leaf 6))))
+    Rule.bySearch _ 0
     (box := [side (0) (20857000) 1])
     (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) inside_nil)
     (whole_real whole_nil)
@@ -51,20 +36,7 @@ theorem broken1_2 : ∀ age ∈ Set.Icc (20858000 : ℝ) 29220000, ¬ Rule1 age 
   have h : (Rule.lt
       (.exp (.div (.mul (.neg (.log (.num 2 2 1 (by norm_num)))) (.var 0)) (.num 2092882.5 20928825 10 (by norm_num))))
       (.num 0.001 1 1000 (by norm_num))).Holds (values [age]) :=
-    Rule.byTree _
-    (.cut 0 (637 * 2 ^ 95)
-    (.cut 0 (5093 * 2 ^ 92)
-    (.cut 0 (10185 * 2 ^ 91)
-    (.leaf 6)
-    (.leaf 6))
-    (.cut 0 (2547 * 2 ^ 93)
-    (.leaf 6)
-    (.leaf 6)))
-    (.cut 0 (5 * 2 ^ 102)
-    (.cut 0 (319 * 2 ^ 96)
-    (.leaf 6)
-    (.leaf 6))
-    (.leaf 6)))
+    Rule.bySearch _ 0
     (box := [side (20858000) (29220000) 1])
     (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) inside_nil)
     (whole_real whole_nil)

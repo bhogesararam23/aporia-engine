@@ -12,7 +12,7 @@ namespace Aporia.ArrheniusEquation
 def Rule1 (temperature : ℝ) : Prop :=
   let activation_energy : ℝ := 50000
   let reference : ℝ := 298.15
-  8.31446261815324 ≠ 0 ∧
+  (8.31446261815324 : ℝ) ≠ 0 ∧
   reference ≠ 0 ∧
   temperature ≠ 0 ∧
   let faster : ℝ := Real.exp (activation_energy / 8.31446261815324 * (1 / reference - 1 / temperature))
@@ -27,20 +27,7 @@ theorem broken1_1 : ∀ temperature ∈ Set.Icc (280 : ℝ) 308.76, ¬ Rule1 tem
   have h : (Rule.lt
       (.exp (.mul (.div (.num 50000 50000 1 (by norm_num)) (.num 8.31446261815324 831446261815324 100000000000000 (by norm_num))) (.sub (.div (.num 1 1 1 (by norm_num)) (.num 298.15 29815 100 (by norm_num))) (.div (.num 1 1 1 (by norm_num)) (.var 0)))))
       (.num 2 2 1 (by norm_num))).Holds (values [temperature]) :=
-    Rule.byTree _
-    (.cut 0 (1235 * 2 ^ 78)
-    (.cut 0 (77 * 2 ^ 82)
-    (.cut 0 (19 * 2 ^ 84)
-    (.leaf 6)
-    (.leaf 6))
-    (.cut 0 (617 * 2 ^ 79)
-    (.leaf 6)
-    (.leaf 6)))
-    (.cut 0 (158085 * 2 ^ 71)
-    (.cut 0 (39521 * 2 ^ 73)
-    (.leaf 6)
-    (.leaf 6))
-    (.leaf 6)))
+    Rule.bySearch _ 0
     (box := [side (28000) (30876) 100])
     (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) inside_nil)
     (whole_real whole_nil)
@@ -52,28 +39,7 @@ theorem holds1_2 : ∀ temperature ∈ Set.Icc (308.761 : ℝ) 350, Rule1 temper
   have h : (Rule.le
       (.num 2 2 1 (by norm_num))
       (.exp (.mul (.div (.num 50000 50000 1 (by norm_num)) (.num 8.31446261815324 831446261815324 100000000000000 (by norm_num))) (.sub (.div (.num 1 1 1 (by norm_num)) (.num 298.15 29815 100 (by norm_num))) (.div (.num 1 1 1 (by norm_num)) (.var 0)))))).Holds (values [temperature]) :=
-    Rule.byTree _
-    (.cut 0 (2471 * 2 ^ 77)
-    (.cut 0 (19761 * 2 ^ 74)
-    (.cut 0 (79043 * 2 ^ 72)
-    (.cut 0 (632343 * 2 ^ 69)
-    (.leaf 6)
-    (.leaf 6))
-    (.leaf 6))
-    (.cut 0 (4941 * 2 ^ 76)
-    (.cut 0 (9881 * 2 ^ 75)
-    (.leaf 6)
-    (.leaf 6))
-    (.leaf 6)))
-    (.cut 0 (39 * 2 ^ 83)
-    (.cut 0 (155 * 2 ^ 81)
-    (.cut 0 (309 * 2 ^ 80)
-    (.leaf 6)
-    (.leaf 6))
-    (.leaf 6))
-    (.cut 0 (5 * 2 ^ 86)
-    (.leaf 6)
-    (.leaf 6))))
+    Rule.bySearch _ 0
     (box := [side (308761) (350000) 1000])
     (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) inside_nil)
     (whole_real whole_nil)

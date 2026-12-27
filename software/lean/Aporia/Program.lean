@@ -76,13 +76,13 @@ def Fine : Step → (ℕ → ℝ) → Prop
 /-- `n` rounds of something that may fail. -/
 def rounds (f : List Iv → Option (List Iv)) : ℕ → List Iv → Option (List Iv)
   | 0, box => some box
-  | n + 1, box => do rounds f n (← f box)
+  | n + 1, box => do litBox (← f box) (rounds f n)
 
 /-- The bounds after the step. -/
 def run : Step → List Iv → Option (List Iv)
   | skip, box => some box
   | set i e, box => do return box.set i (← e.bound box)
-  | seq a b, box => do b.run (← a.run box)
+  | seq a b, box => do litBox (← a.run box) b.run
   | loop t s, box => do rounds s.run (← t.known box) box
 
 theorem rounds_sound {f : List Iv → Option (List Iv)} {g : (ℕ → ℝ) → ℕ → ℝ} {P : (ℕ → ℝ) → Prop}
@@ -97,7 +97,7 @@ theorem rounds_sound {f : List Iv → Option (List Iv)} {g : (ℕ → ℝ) → �
     exact ⟨fun r hr => absurd hr (Nat.not_lt_zero r), hv⟩
   | succ n ih =>
     intro box b v hv h
-    simp only [rounds, Option.bind_eq_bind, Option.bind_eq_some_iff] at h
+    simp only [rounds, Option.bind_eq_bind, Option.bind_eq_some_iff, litBox_eq] at h
     obtain ⟨c, hc, h⟩ := h
     have k := hf hv hc
     have m := ih k.2 h
@@ -130,7 +130,7 @@ theorem run_sound (s : Step) :
       simpa [exec, Ne.symm hij] using hv j c hc
   | seq p q ihp ihq =>
     intro box b v hv h
-    simp only [run, Option.bind_eq_bind, Option.bind_eq_some_iff] at h
+    simp only [run, Option.bind_eq_bind, Option.bind_eq_some_iff, litBox_eq] at h
     obtain ⟨c, hc, h⟩ := h
     have k := ihp hv hc
     have m := ihq k.2 h
@@ -211,7 +211,7 @@ def sweep (f : List Iv → Option (List Iv)) (g : List Iv → Bool) (i low : ℕ
     (if low ≤ k then g (box.set i (natural k)) else true) &&
       (if m = 0 then true else
         match f box with
-        | some c => sweep f g i low m (k + 1) c
+        | some c => litNat (k + 1) fun k => litBox c (sweep f g i low m k)
         | none => false)
 
 theorem sweep_sound {s : Step} {g : List Iv → Bool} {i low : ℕ} {P Q : (ℕ → ℝ) → Prop} {n : ℕ}
@@ -224,7 +224,7 @@ theorem sweep_sound {s : Step} {g : List Iv → Bool} {i low : ℕ} {P Q : (ℕ 
   | zero => intro k box v _ _ h1 h2; omega
   | succ m ih =>
     intro k box v hv hq h1 h2 h
-    simp only [sweep, Bool.and_eq_true] at h
+    simp only [sweep, Bool.and_eq_true, litBox_eq, litNat_eq] at h
     rcases Nat.eq_or_lt_of_le h1 with e | e
     · subst e
       rw [ite_eq_left hlow] at h
@@ -300,7 +300,7 @@ def finish (whole : List Bool) (r : Rule) : Step → List Iv → Bool
       | some (i, s, low, high) => sweep s.run (finish whole r b) i low (high + 1) 0 box
       | none =>
         match a.run box with
-        | some c => finish whole r b c
+        | some c => litBox c (finish whole r b)
         | none => false
 
 theorem whole_kept {whole : List Bool} {v w : ℕ → ℝ} {f : ℕ → Bool} (hw : Whole whole v)
@@ -331,7 +331,7 @@ theorem finish_sound (whole : List Bool) (r : Rule) (s : Step) :
   | loop t s _ => intro box v hv _ h; exact plain _ hv h
   | seq a b _ ih =>
     intro box v hv hw h
-    simp only [finish, Bool.and_eq_true] at h
+    simp only [finish, Bool.and_eq_true, litBox_eq] at h
     obtain ⟨hk, h⟩ := h
     split at h
     · rename_i i s low high ho
@@ -373,9 +373,9 @@ theorem finish_sound (whole : List Bool) (r : Rule) (s : Step) :
         exact ⟨⟨k.1, m.1⟩, m.2⟩
       · cases h
 
-/-- What the checker accepts is true. -/
-theorem Program.byTree (p : Program) (t : Tree) {box : List Iv} {whole : List Bool} {v : ℕ → ℝ} (hv : Inside box v)
-    (hw : Whole whole v) (h : t.check (finish whole p.rule p.step) whole box = true) : p.Holds v :=
-  t.check_sound (P := fun v => p.Holds v) (fun hv hw h => finish_sound whole p.rule p.step hv hw h) hv hw h
+/-- What the checker accepts is true. It may halve the box `n` times in a row. -/
+theorem Program.bySearch (p : Program) (n : ℕ) {box : List Iv} {whole : List Bool} {v : ℕ → ℝ} (hv : Inside box v)
+    (hw : Whole whole v) (h : search (finish whole p.rule p.step) whole n box = true) : p.Holds v :=
+  search_sound (P := fun v => p.Holds v) (fun hv hw h => finish_sound whole p.rule p.step hv hw h) hw n hv h
 
 end Aporia
