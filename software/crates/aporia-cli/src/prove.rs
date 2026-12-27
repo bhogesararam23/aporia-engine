@@ -7,7 +7,7 @@
 use crate::refuse::unknown_flag;
 use crate::run::{Exit, Loaded, compile_model, load_model};
 use aporia_ir::Model;
-use aporia_proof::{Interval, LIBRARY_ULPS, Limits, Part, Proof, Reading, prove};
+use aporia_proof::{Interval, LIBRARY_ULPS, Limits, Method, Part, Proof, Reading, prove};
 use aporia_store::Json;
 use std::fmt::Write as _;
 use std::io::{Read, Write};
@@ -184,6 +184,15 @@ fn one(out: &mut String, model: &Model, proof: &Proof) {
     } else if let Some(part) = proof.largest_broken() {
         let _ = writeln!(out, "  {:<23} broken     {}", "", region(model, part));
     }
+    let named: Vec<&str> = proof
+        .methods
+        .iter()
+        .filter(|m| **m > Method::MeanValue)
+        .map(|m| m.name())
+        .collect();
+    if !named.is_empty() {
+        let _ = writeln!(out, "  {:<23} also by {}", "", named.join(", "));
+    }
     for reason in &proof.reasons {
         let _ = writeln!(out, "  {:<23} not followed: {reason}", "");
     }
@@ -279,6 +288,10 @@ fn json(loaded: &Loaded, proofs: &[Proof]) -> Json {
             (
                 "assumes_library_accuracy",
                 Json::Bool(proof.assumed_library),
+            ),
+            (
+                "methods",
+                Json::Arr(proof.methods.iter().map(|m| Json::text(m.name())).collect()),
             ),
             ("not_followed", Json::Arr(reasons)),
         ])

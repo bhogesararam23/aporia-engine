@@ -39,7 +39,7 @@ fn a_rule_that_is_broken_somewhere_exits_with_one_and_says_where() {
     let (code, out, _) = aporia(&["prove", &model, "--reading", "real", "--boxes", "2000"]);
     assert_eq!(code, 1, "{out}");
     assert!(out.contains("holds      dt in [0.001, 0.49999"), "{out}");
-    assert!(out.contains("broken     dt in [0.50000"), "{out}");
+    assert!(out.contains("broken     dt in [0.5"), "{out}");
     assert!(
         !out.contains("binary64"),
         "only one reading was asked for: {out}"

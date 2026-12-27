@@ -4,5 +4,5 @@ model bernoulli_inequality "Bernoulli's inequality: (1 + x)ⁿ is at least 1 + n
   let power = (1 + x) ^ n
   let line = 1 + n * x
   let gap = power - line
-  require gap >= -1e-6
+  require gap >= 0
 }

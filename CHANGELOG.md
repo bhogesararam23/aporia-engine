@@ -9,6 +9,10 @@ those are read later, possibly by another build.
 
 ### Changed behaviour you can see
 
+- **Inequalities whose two sides meet are proven** (#236). Bernoulli's, Young's and Samuelson's inequality, the entropy of a
+  coin and five other laws needed a small margin before, because both sides are equal somewhere. `aporia prove` now decides
+  the sign of a polynomial exactly, by Bernstein polynomials, repeated factors and sums of squares, and says which one it
+  was. The arithmetic behind it is in whole numbers and fractions of any size.
 - **A new [roadmap](documentation/roadmap.md)**, in ten milestones. Mathematics comes first: proofs that reach further, Lean as
   the judge, from a guess to a theorem, and every field that calculates. Its 23 new items each have an issue with a design,
   and [mathematics and proofs](documentation/mathematics.md) has the tools and the 53 papers behind them.

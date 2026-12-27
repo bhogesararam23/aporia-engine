@@ -5,7 +5,9 @@
 //! every single box was proven, which is a statement about all inputs and not a share that rounds to
 //! one.
 
+use crate::algebra::{self, Attempt};
 use crate::evaluate::{Judged, judge};
+use crate::exact::with_budget;
 use crate::interval::{Interval, Reading::Exact};
 use crate::{Reading, evaluate};
 use aporia_ir::{Domain, Model, NumType, Param};
@@ -32,10 +34,50 @@ impl Default for Limits {
 /// The share of the domain that may stay undecided along the border of a rule that is broken elsewhere.
 const FINE_ENOUGH: f64 = 1e-6;
 
+/// Algebra is slower than intervals. After this many boxes it could not decide it is left out, and
+/// what it may do for one box and for one rule is limited (see [`with_budget`]).
+const ALGEBRA_TRIES: usize = 12;
+const ALGEBRA_PER_BOX: u64 = 500_000;
+const ALGEBRA_PER_RULE: u64 = 4_000_000;
+
 /// The steps one evaluation may take, which is also the interpreter's limit.
-const STEPS_PER_BOX: u64 = 20_000_000;
+const STEPS_PER_BOX: u64 = 500_000;
 /// More combinations of choices than this are refused rather than listed.
 const MOST_COMBINATIONS: usize = 100_000;
+
+/// How something was shown. In the order of how much it takes, so that the last one is worth naming.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Method {
+    /// An enclosure of both sides (Moore, 1966).
+    Intervals,
+    /// An enclosure by the derivatives, and the ends of what only rises or only falls.
+    MeanValue,
+    /// Both sides are the same polynomial, or differ by a number.
+    Algebra,
+    /// The derivative, as a formula, has one sign, so the rule was decided at an end.
+    Slope,
+    /// The Bernstein coefficients of a polynomial have one sign.
+    Bernstein,
+    /// The same, after a factor that occurs twice was taken out.
+    Square,
+    /// A sum of squares, by Putinar's Positivstellensatz.
+    SumOfSquares,
+}
+
+impl Method {
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Intervals => "interval arithmetic",
+            Self::MeanValue => "the mean value theorem",
+            Self::Algebra => "algebra",
+            Self::Slope => "the sign of the derivative",
+            Self::Bernstein => "Bernstein polynomials",
+            Self::Square => "a squared factor that was taken out",
+            Self::SumOfSquares => "a sum of squares (Putinar's Positivstellensatz)",
+        }
+    }
+}
 
 /// One input's part of a box.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -63,9 +105,14 @@ impl Side {
                 self.part(middle + 1.0, hi, 1.0 - left),
             ));
         }
-        let middle = self.range.midpoint();
-        (lo < middle && middle < hi)
-            .then(|| (self.part(lo, middle, 0.5), self.part(middle, hi, 0.5)))
+        let middle = simplest_near_the_middle(self.range);
+        let left = (middle - lo) / (hi - lo);
+        (lo < middle && middle < hi).then(|| {
+            (
+                self.part(lo, middle, left),
+                self.part(middle, hi, 1.0 - left),
+            )
+        })
     }
 
     fn part(&self, lo: f64, hi: f64, share: f64) -> Self {
@@ -75,6 +122,23 @@ impl Side {
             share: self.share * share,
         }
     }
+}
+
+/// Where to cut a range: in its middle half, at the number with the fewest binary digits.
+///
+/// Two sides of an inequality mostly meet at a number like 0, 1/2 or 1. A box that has it inside stays
+/// undecided however small it gets, and one that ends there does not.
+fn simplest_near_the_middle(range: Interval) -> f64 {
+    let middle = range.midpoint();
+    let quarter = range.hi / 4.0 - range.lo / 4.0;
+    let (lo, hi) = (middle - quarter, middle + quarter);
+    if lo <= 0.0 && 0.0 <= hi {
+        return 0.0;
+    }
+    // The largest power of two that is not wider than the half has a multiple in it.
+    let step = 2f64.powi((hi - lo).log2().floor() as i32);
+    let cut = (middle / step).round() * step;
+    if lo <= cut && cut <= hi { cut } else { middle }
 }
 
 /// A box, one side per input in the order they are declared.
@@ -129,6 +193,8 @@ pub struct Proof {
     pub judged: usize,
     /// Why undecided boxes could not be judged, beyond being too wide.
     pub reasons: BTreeSet<&'static str>,
+    /// What the parts were decided with.
+    pub methods: BTreeSet<Method>,
     /// The verdict leans on [`crate::LIBRARY_ULPS`].
     pub assumed_library: bool,
 }
@@ -261,8 +327,12 @@ pub fn prove(
             undecided: 0.0,
             judged: 0,
             reasons: BTreeSet::new(),
+            methods: BTreeSet::new(),
             assumed_library: false,
         },
+        tries: ALGEBRA_TRIES,
+        budget: ALGEBRA_PER_RULE,
+        fix_whole: false,
     };
     for sides in first_boxes(model)? {
         search.wait(sides);
@@ -280,6 +350,12 @@ struct Search<'a> {
     order: usize,
     waiting: BinaryHeap<Waiting>,
     proof: Proof,
+    /// How many more boxes algebra is tried on without success.
+    tries: usize,
+    /// How much exact arithmetic is left.
+    budget: u64,
+    /// Algebra could go on if a whole-number input were one number.
+    fix_whole: bool,
 }
 
 impl Search<'_> {
@@ -310,7 +386,7 @@ impl Search<'_> {
                 self.settle(sides, verdict);
                 continue;
             }
-            if let Some((a, b)) = halve(&sides, slopes.as_deref()) {
+            if let Some((a, b)) = halve(&sides, slopes.as_deref(), self.fix_whole) {
                 self.wait(a);
                 self.wait(b);
             } else {
@@ -330,6 +406,11 @@ impl Search<'_> {
         while let Some(Waiting { sides, .. }) = self.waiting.pop() {
             self.settle(sides, None);
         }
+        // The parts are the whole domain, and the rounding in their shares should not say otherwise.
+        let all = self.proof.holds + self.proof.broken + self.proof.undecided;
+        self.proof.holds /= all;
+        self.proof.broken /= all;
+        self.proof.undecided /= all;
         self.proof.judged = self.judged;
         self.proof
     }
@@ -367,17 +448,54 @@ impl Search<'_> {
         let ranges = ranges(sides);
         let plain = self.evaluate(&ranges, false);
         if plain.verdict.is_some() || self.reading == Reading::Computed {
+            if plain.verdict.is_some() {
+                self.proof.methods.insert(Method::Intervals);
+            }
             return (plain.verdict, None, plain.reasons);
         }
         let seen = self.evaluate(&ranges, true);
-        if ranges.iter().all(Interval::is_point) {
-            return (seen.verdict, None, seen.reasons);
+        let (mut verdict, mut slopes) = (seen.verdict, None);
+        if let Some((range, found)) = seen.difference
+            && !ranges.iter().all(Interval::is_point)
+        {
+            let gap = self.tighter(&ranges, range, &found);
+            verdict = verdict.or(self.decided(gap));
+            slopes = Some(found);
         }
-        let Some((range, slopes)) = seen.difference else {
-            return (None, None, plain.reasons);
-        };
-        let gap = self.tighter(&ranges, range, &slopes);
-        (self.decided(gap), Some(slopes), plain.reasons)
+        if verdict.is_some() {
+            self.proof.methods.insert(Method::MeanValue);
+        } else {
+            verdict = self.by_algebra(&ranges);
+        }
+        (verdict, slopes, plain.reasons)
+    }
+
+    fn by_algebra(&mut self, ranges: &[Interval]) -> Option<bool> {
+        self.fix_whole = false;
+        if self.tries == 0 || self.budget == 0 {
+            return None;
+        }
+        let most = self.budget.min(ALGEBRA_PER_BOX);
+        let attempt = || algebra::decide(self.model, self.rule, ranges);
+        let (attempt, used) = with_budget(most, attempt);
+        self.budget -= used;
+        match attempt {
+            Attempt::Decided(verdict, method) => {
+                self.proof.methods.insert(method);
+                self.tries = ALGEBRA_TRIES;
+                Some(verdict)
+            }
+            Attempt::Open => {
+                self.tries -= 1;
+                None
+            }
+            Attempt::NotFixed => {
+                self.fix_whole = true;
+                None
+            }
+            // It may be another matter on a narrower box, and finding out was cheap.
+            Attempt::NotAlgebra => None,
+        }
     }
 
     /// The rule as a statement about `lhs - rhs`, which in the real numbers means the same.
@@ -442,11 +560,13 @@ impl Search<'_> {
 }
 
 /// Halve the side that matters most: with the derivatives, the one along which the difference can
-/// change most; without them, the one that is widest for its input.
-fn halve(sides: &Sides, slopes: Option<&[Interval]>) -> Option<(Sides, Sides)> {
+/// change most; without them, the one that is widest for its input. Whole numbers come first when
+/// something waits for them to be fixed.
+fn halve(sides: &Sides, slopes: Option<&[Interval]>, whole: bool) -> Option<(Sides, Sides)> {
     let weight = |i: usize| -> f64 {
         let side = &sides[i];
         match slopes {
+            _ if whole && side.whole => f64::MAX,
             Some(s) if s.iter().all(Interval::is_bounded) => s[i].magnitude() * side.range.width(),
             _ => side.share,
         }

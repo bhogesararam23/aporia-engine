@@ -14,14 +14,17 @@
 //! A program can be read as mathematics or as what the machine calculates, and a rule can hold in one
 //! reading and be broken in the other. [`Reading`] says which one a proof is about.
 
+mod algebra;
 pub mod elementary;
 mod evaluate;
+mod exact;
 mod gradient;
 mod interval;
 mod polynomial;
 mod prove;
+mod squares;
 mod value;
 
 pub use evaluate::{EXTERNAL, PASSES, SINGLE, STEPS, WHOLE};
 pub use interval::{Interval, LIBRARY_ULPS, Reading};
-pub use prove::{Limits, Part, Proof, Side, Sides, hopeless, prove};
+pub use prove::{Limits, Method, Part, Proof, Side, Sides, hopeless, prove};

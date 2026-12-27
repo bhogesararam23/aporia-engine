@@ -186,9 +186,33 @@ pub fn ln(x: Interval) -> Interval {
     Interval::new(ln_at(x.lo).lo, ln_at(x.hi).hi)
 }
 
+/// The logarithm of a power of the base, which is a whole number.
+fn whole_log(v: f64, base: f64) -> Option<f64> {
+    if v <= 0.0 || v.is_infinite() {
+        return None;
+    }
+    if base == 2.0 {
+        let normal = v >= f64::MIN_POSITIVE && v.to_bits() << 12 == 0;
+        return normal.then(|| ((v.to_bits() >> 52) as i32 - 1023).into());
+    }
+    // 10^22 is the largest power of ten that is a binary64 number.
+    (0..=22).map(f64::from).find(|k| base.powi(*k as i32) == v)
+}
+
 /// The logarithm to the base 2 or 10.
 #[must_use]
 pub fn log(x: Interval, base: f64) -> Interval {
+    let mut out = log_between(x, base);
+    if let Some(k) = whole_log(x.lo, base) {
+        out.lo = k;
+    }
+    if let Some(k) = whole_log(x.hi, base) {
+        out.hi = k;
+    }
+    out
+}
+
+fn log_between(x: Interval, base: f64) -> Interval {
     let scale = if base == 2.0 {
         // The binary64 value of ln 2 is below the constant.
         Interval::new(LN_2, LN_2.next_up())

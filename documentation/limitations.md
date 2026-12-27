@@ -102,8 +102,9 @@ every labelled region, a minimised case re-executed at its own witnesses, and ho
   rule. Of 1129 slips of the pen in the laws of the catalogue, 20% pass units and proof unnoticed, and 35% where a law
   holds for every input ([measurement](../software/research/mathematics/README.md)).
 - **No proof assistant has checked a proof made here,** and there is no file that somebody else's checker could read (#241).
-  It depends on this code being right. An inequality whose two sides are equal somewhere stays undecided there, unless its
-  terms cancel; the catalogue gives such laws a margin and says so.
+  It depends on this code being right. An inequality whose two sides are equal somewhere is decided in the real numbers if it
+  comes down to a polynomial of up to four variables and degree six, or if a derivative says at which end to look. Otherwise
+  it stays undecided there. As binary64 calculates it stays undecided in any case, and is often false for single numbers.
 - **The catalogue shows what the instrument can follow, not what a field needs.** 22 of the 47 fields have one law. No law of
   topology, group theory or complex analysis is in it, and none is about a differential equation itself.
 - **Dropping a parameter in a minimised case is a sampling claim.** "The failure survived samples

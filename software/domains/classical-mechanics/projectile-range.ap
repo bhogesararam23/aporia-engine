@@ -4,5 +4,5 @@ model projectile_range "Galileo's parabola of a projectile: the range is v² sin
   let gravity : m/s^2 = 9.80665
   let range = speed ^ 2 * sin(2 * angle) / gravity
   let farthest = speed ^ 2 / gravity
-  require range <= farthest * 1.001
+  require range <= farthest
 }

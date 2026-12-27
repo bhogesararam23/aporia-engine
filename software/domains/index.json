@@ -169,8 +169,7 @@
       "name": "Bernoulli's inequality",
       "says": "(1 + x)ⁿ is at least 1 + nx for every x of at least -1 and every whole n of at least 1",
       "holds": 1,
-      "why": "every input",
-      "note": "with a margin of 10⁻⁶, because both sides are equal at x = 0"
+      "why": "every input"
     },
     {
       "id": "jordan-inequality",
@@ -186,8 +185,7 @@
       "name": "Young's inequality for products",
       "says": "ab is at most a³/3 + b^(3/2)/(3/2)",
       "holds": 1,
-      "why": "every input",
-      "note": "with a margin of 10⁻³, because both sides are equal along b = a²"
+      "why": "every input"
     },
     {
       "id": "taylor-lagrange",
@@ -203,8 +201,7 @@
       "name": "The tangent line of the logarithm",
       "says": "ln(1 + x) is at most x",
       "holds": 1,
-      "why": "every input",
-      "note": "with a margin of 10⁻⁹, because both sides are equal at x = 0"
+      "why": "every input"
     },
     {
       "id": "basel-problem",
@@ -318,8 +315,7 @@
       "name": "Samuelson's inequality",
       "says": "no value lies more than √(n - 1) standard deviations from the mean, here for three values",
       "holds": 1,
-      "why": "every input",
-      "note": "with a margin of 0.02, because both sides are equal where x = y"
+      "why": "every input"
     },
     {
       "id": "gradient-descent-step",
@@ -442,8 +438,7 @@
       "name": "Shannon's entropy of a coin",
       "says": "it is never more than one bit",
       "holds": 1,
-      "why": "every input",
-      "note": "with a margin of 10⁻⁶, because a fair coin has exactly one bit"
+      "why": "every input"
     },
     {
       "id": "hamming-bound",
@@ -509,8 +504,7 @@
       "name": "Galileo's parabola of a projectile",
       "says": "the range is v² sin 2θ/g, and no angle beats 45°",
       "holds": 1,
-      "why": "every input",
-      "note": "with a margin of one part in 1000, because 45° reaches it"
+      "why": "every input"
     },
     {
       "id": "coulomb-friction",
@@ -527,7 +521,7 @@
       "says": "two bodies that keep their momentum and their energy leave with the speeds of Huygens' formulas",
       "holds": 1,
       "why": "every input",
-      "note": "to within 1%, which is what the enclosure can show"
+      "note": "to within one part in 10¹², because the machine rounds"
     },
     {
       "id": "escape-velocity",
@@ -737,8 +731,7 @@
       "name": "The Hardy–Weinberg law",
       "says": "never more than half of a population carries two different versions of a gene",
       "holds": 1,
-      "why": "every input",
-      "note": "with a margin of 10⁻⁷, because p = 1/2 reaches it"
+      "why": "every input"
     },
     {
       "id": "logistic-growth",

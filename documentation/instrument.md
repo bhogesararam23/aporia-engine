@@ -277,7 +277,19 @@ binary64. A number written in the model means the binary64 number nearest to it,
 | `e - k * e * dt` read as `e * (1 - k * dt)` | the distributive law, for the real numbers only |
 | `x * v - v * x` is zero | a polynomial normal form, for the real numbers only |
 | two values made in the same way are the same number | value numbering |
-| which box next | branch and bound: the largest undecided box is halved, until all is decided, the limit is reached, or the border of a broken rule is known to a millionth of the domain |
+| which box next | branch and bound: the largest undecided box is cut in two, at the simplest number near its middle, until all is decided, the limit is reached, or the border of a broken rule is known to a millionth of the domain |
+
+**Where both sides meet.** `(1 + x)^n >= 1 + n * x` is an equality at x = 0, and no value with a width can settle it there.
+Then the model is run once more with formulas in the place of numbers, in fractions that are never rounded, and the rule
+becomes a question about the sign of one polynomial. What decided it is named under the result (`also by …`).
+
+| step | what it is |
+|---|---|
+| the sign of a polynomial on a box | its Bernstein coefficients, with de Casteljau's algorithm for the halves |
+| `x^3 - 3 * x * y^2 + 2 * y^3` is `(x - y)^2 * (x + 2 * y)` | a factor that occurs twice is one the polynomial shares with its derivative (Euclid's algorithm); a square is never negative |
+| never negative, and no square to be seen | a sum of squares, by Putinar's Positivstellensatz. A numerical method (Douglas and Rachford's) proposes it; only an exact check of the identity and of each matrix counts |
+| `sqrt(x)`, `sin(x)`, `abs(x)` in a formula | a variable of its own, with `sqrt(x)^2 = x` and `sin^2 + cos^2 = 1` |
+| `-p * log2(p) - (1 - p) * log2(1 - p) <= 1` at p = 1/2 | the derivative as a formula, in which terms cancel; if it has one sign, an end decides |
 
 **What it does not do.**
 

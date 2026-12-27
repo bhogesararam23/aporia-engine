@@ -1,0 +1,874 @@
+//! Proofs by algebra, for the rules interval arithmetic cannot settle: those whose two sides meet.
+//!
+//! The program is run once with formulas instead of numbers. Each value is a quotient of two
+//! polynomials in the inputs, with fractions as coefficients, and in some further quantities: `sin u`
+//! or `sqrt u` counts as a variable of its own with a known range, and with what is known about it
+//! (`sqrt(u)^2 = u`, `sin^2 + cos^2 = 1`). The rule then says something about the sign of one
+//! polynomial, and [`crate::exact::sign`], the repeated factors and [`crate::squares`] decide that.
+//!
+//! This is about the real numbers only. Rounded arithmetic does not obey these laws.
+
+use crate::exact::{Form, Rational, Side, Sign, Variable, sign};
+use crate::interval::{Interval, Reading};
+use crate::prove::Method;
+use crate::squares;
+use crate::value::{Arithmetic, Defined, Value};
+use aporia_ir::{
+    Binop, BlockId, Builtin, CmpOp, ConstraintKind, Id, InstrKind, Lit, Model, NumType, Operand,
+    Unop,
+};
+use std::collections::HashMap;
+use std::rc::Rc;
+
+/// Parts of the box that are looked at for the sign of a polynomial: of a divisor, and of the rule.
+const PARTS_ON_THE_WAY: usize = 32;
+const PARTS_AT_THE_END: usize = 400;
+/// Instructions one run may take. Formulas are slower than numbers.
+const MOST_STEPS: u64 = 100_000;
+/// A power of a number with more digits (to the base 2^32) than this is not written out.
+const LONGEST_NUMBER: u64 = 2000;
+/// Absolute values whose sign is open are tried both ways, and each doubles the work.
+const MOST_OPEN_SIGNS: usize = 4;
+
+/// What came of an attempt.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Attempt {
+    Decided(bool, Method),
+    /// The rule is about a polynomial, and its sign on this box was not found.
+    Open,
+    /// The program does something that is not followed here.
+    NotAlgebra,
+    /// An exponent or a number of rounds is an input that is not one number on this box.
+    NotFixed,
+}
+
+/// A quotient whose divisor was shown to be positive on the box.
+#[derive(Clone, Debug)]
+pub struct Quotient {
+    pub top: Rc<Form>,
+    pub bottom: Rc<Form>,
+    /// The interpreter holds this one as an integer.
+    whole: bool,
+}
+
+impl Quotient {
+    pub fn of(top: Form) -> Self {
+        Self {
+            top: Rc::new(top),
+            bottom: Rc::new(Form::one()),
+            whole: false,
+        }
+    }
+
+    fn number(v: &Rational) -> Self {
+        Self::of(Form::number(v))
+    }
+
+    fn whole(self) -> Self {
+        Self {
+            whole: true,
+            ..self
+        }
+    }
+
+    pub fn as_number(&self) -> Option<Rational> {
+        self.top.as_number()?.over(&self.bottom.as_number()?)
+    }
+}
+
+/// Decide rule number `rule` of `model` for every input of the box.
+pub fn decide(model: &Model, rule: usize, inputs: &[Interval]) -> Attempt {
+    let Some(mut run) = Algebra::new(model, inputs) else {
+        return Attempt::NotAlgebra;
+    };
+    let attempt = run.block(0).and_then(|()| run.conclude(rule));
+    let attempt = attempt.unwrap_or(if run.not_fixed {
+        Attempt::NotFixed
+    } else {
+        Attempt::NotAlgebra
+    });
+    if attempt != Attempt::Open {
+        return attempt;
+    }
+    at_an_end(&mut run, rule, inputs).unwrap_or(Attempt::Open)
+}
+
+/// Where the left side minus the right side only rises, or only falls, with an input, the rule is
+/// decided by one end of it.
+fn at_an_end(run: &mut Algebra<'_>, rule: usize, inputs: &[Interval]) -> Option<Attempt> {
+    let ConstraintKind::Cmp { lhs, cmp, rhs, .. } = &run.model.constraints[rule].kind else {
+        return None;
+    };
+    if !run.absolute.is_empty() {
+        return None;
+    }
+    let (lhs, rhs) = (run.operand(lhs)?, run.operand(rhs)?);
+    let gap = run.add(&lhs, &Algebra::neg(&rhs))?;
+    for (at, range) in inputs.iter().enumerate() {
+        if range.is_point() {
+            continue;
+        }
+        let Some(slope) = run.derivative(&gap, at) else {
+            continue;
+        };
+        let rises = match run.sign(&slope.top, PARTS_ON_THE_WAY) {
+            Some(Sign::Positive | Sign::NotNegative) => true,
+            Some(Sign::Negative | Sign::NotPositive) => false,
+            None => continue,
+        };
+        for truth in [true, false] {
+            // Whether the end where the gap is largest speaks for this verdict.
+            let largest = matches!(cmp, CmpOp::Lt | CmpOp::Le) == truth;
+            let end = if largest == rises { range.hi } else { range.lo };
+            let mut face = inputs.to_vec();
+            face[at] = Interval::point(end);
+            if let Attempt::Decided(found, how) = decide(run.model, rule, &face)
+                && found == truth
+            {
+                return Some(Attempt::Decided(truth, how.max(Method::Slope)));
+            }
+        }
+    }
+    None
+}
+
+pub struct Algebra<'a> {
+    model: &'a Model,
+    /// The inputs, and after them the quantities that count as variables.
+    ranges: Vec<Interval>,
+    sides: Vec<Side>,
+    inputs: usize,
+    environment: Vec<Option<Quotient>>,
+    pub slots: Vec<Quotient>,
+    /// Which variable stands for a function of a formula.
+    atoms: HashMap<(&'static str, Form), Variable>,
+    /// "This variable to this power is that formula."
+    relations: Vec<(Variable, u32, Form)>,
+    /// "This variable is that formula or its opposite, whichever is not negative."
+    absolute: Vec<(Variable, Form)>,
+    /// Which function of what a variable stands for, so that it can be differentiated.
+    functions: HashMap<Variable, (Unop, Quotient)>,
+    not_fixed: bool,
+    steps: u64,
+}
+
+impl<'a> Algebra<'a> {
+    pub fn new(model: &'a Model, inputs: &[Interval]) -> Option<Self> {
+        let mut out = Self {
+            model,
+            ranges: Vec::new(),
+            sides: Vec::new(),
+            inputs: inputs.len(),
+            environment: vec![None; model.instrs.len()],
+            slots: Vec::new(),
+            atoms: HashMap::new(),
+            relations: Vec::new(),
+            absolute: Vec::new(),
+            functions: HashMap::new(),
+            not_fixed: false,
+            steps: 0,
+        };
+        for range in inputs {
+            out.quantity(*range)?;
+        }
+        for slot in &model.slots {
+            let start = out.operand(&slot.init)?;
+            out.slots.push(start);
+        }
+        Some(out)
+    }
+
+    /// A new variable with this range.
+    fn quantity(&mut self, range: Interval) -> Option<Variable> {
+        self.sides
+            .push((Rational::of(range.lo)?, Rational::of(range.hi)?));
+        self.ranges.push(range);
+        Some(self.ranges.len() - 1)
+    }
+
+    /// Every step of a loop's body, or of the program. `None` when something cannot be followed.
+    pub fn block(&mut self, id: BlockId) -> Option<()> {
+        let model = self.model;
+        for &instruction in &model.blocks.get(id as usize)?.instrs {
+            self.instruction(instruction)?;
+        }
+        Some(())
+    }
+
+    /// Follow one instruction. What has no value of its own, such as a loop, gives zero.
+    fn instruction(&mut self, id: Id) -> Option<Quotient> {
+        self.steps += 1;
+        if self.steps > MOST_STEPS {
+            return None;
+        }
+        let model = self.model;
+        let instruction = model.instrs.get(id as usize)?;
+        let out = match &instruction.kind {
+            InstrKind::For { trip, body } => {
+                let Some(trip) = self.operand(trip)?.as_number() else {
+                    self.not_fixed = true;
+                    return None;
+                };
+                let trip = if trip.is_negative() {
+                    0
+                } else {
+                    trip.floor().as_whole()?
+                };
+                for _ in 0..trip {
+                    self.block(*body)?;
+                }
+                return Some(Quotient::of(Form::zero()));
+            }
+            InstrKind::Write { slot, value } => {
+                let value = self.operand(value)?;
+                *self.slots.get_mut(*slot as usize)? = value;
+                return Some(Quotient::of(Form::zero()));
+            }
+            InstrKind::Opaque => return None,
+            InstrKind::Bin { op, a, b } => {
+                let (a, b) = (self.operand(a)?, self.operand(b)?);
+                let whole = instruction.ty.num == NumType::I64 && a.whole && b.whole;
+                if whole && *op == Binop::Div {
+                    return None;
+                }
+                let out = self.binary(*op, &a, &b)?;
+                if whole { out.whole() } else { out }
+            }
+            InstrKind::Un { op, a } => {
+                let a = self.operand(a)?;
+                self.unary(*op, &a)?
+            }
+            InstrKind::Call { builtin, args } => {
+                let args: Option<Vec<Quotient>> = args.iter().map(|a| self.operand(a)).collect();
+                self.call(*builtin, &args?)?
+            }
+        };
+        let out = match instruction.ty.num {
+            NumType::F32 => return None,
+            NumType::I64 if !out.whole => {
+                let v = out.as_number()?;
+                let size = v.size().floor();
+                Quotient::number(&if v.is_negative() { size.neg() } else { size }).whole()
+            }
+            _ => out,
+        };
+        self.environment[id as usize] = Some(out.clone());
+        Some(out)
+    }
+
+    pub fn operand(&mut self, operand: &Operand) -> Option<Quotient> {
+        match operand {
+            Operand::Lit(Lit::F32(_)) => None,
+            Operand::Lit(literal) => {
+                let out = Quotient::number(&Rational::of(literal.as_f64()?)?);
+                Some(if matches!(literal, Lit::I64(_)) {
+                    out.whole()
+                } else {
+                    out
+                })
+            }
+            Operand::Param(i) => {
+                let i = *i as usize;
+                let range = self.ranges.get(i).filter(|_| i < self.inputs)?;
+                let out = Quotient::of(if range.is_point() {
+                    Form::number(&self.sides[i].0)
+                } else {
+                    Form::variable(i)
+                });
+                let whole = self.model.params.get(i)?.ty.num == NumType::I64;
+                Some(if whole { out.whole() } else { out })
+            }
+            Operand::Slot(i) => self.slots.get(*i as usize).cloned(),
+            Operand::Node(id) => match self.environment.get(*id as usize) {
+                Some(Some(known)) => Some(known.clone()),
+                _ => self.instruction(*id),
+            },
+        }
+    }
+
+    /// Use what is known about the further quantities, so that equal formulas look equal.
+    fn reduced(&self, form: &Form) -> Option<Form> {
+        let mut out = form.clone();
+        for _ in 0..=self.relations.len() {
+            let mut again = false;
+            for (which, power, is) in &self.relations {
+                if out.degree_in(*which) < *power {
+                    continue;
+                }
+                again = true;
+                let mut next = Form::zero();
+                let mut higher = Form::one();
+                for (i, part) in out.along(*which).iter().enumerate() {
+                    let left = i as u32 % power;
+                    if i > 0 && left == 0 {
+                        higher = higher.times(is)?;
+                    }
+                    let low = Form::variable(*which).power(left)?;
+                    next = next.plus(&part.times(&higher)?.times(&low)?);
+                }
+                out = next;
+            }
+            if !again {
+                break;
+            }
+        }
+        Some(out)
+    }
+
+    fn sign(&self, form: &Form, parts: usize) -> Option<Sign> {
+        let form = self.reduced(form)?;
+        let range = form.enclosed(&self.ranges);
+        if range.lo > 0.0 {
+            return Some(Sign::Positive);
+        }
+        if range.hi < 0.0 {
+            return Some(Sign::Negative);
+        }
+        sign(&form, &self.sides, parts)
+    }
+
+    fn enclosed(&self, q: &Quotient) -> Option<Interval> {
+        let top = self.reduced(&q.top)?.enclosed(&self.ranges);
+        let bottom = self.reduced(&q.bottom)?.enclosed(&self.ranges);
+        top.div(&bottom, Reading::Exact)
+    }
+
+    fn add(&self, a: &Quotient, b: &Quotient) -> Option<Quotient> {
+        if a.bottom == b.bottom {
+            let top = Rc::new(self.reduced(&a.top.plus(&b.top))?);
+            return Some(Quotient {
+                top,
+                bottom: a.bottom.clone(),
+                whole: false,
+            });
+        }
+        let top = a.top.times(&b.bottom)?.plus(&b.top.times(&a.bottom)?);
+        self.quotient(&top, a.bottom.times(&b.bottom)?)
+    }
+
+    fn times(&self, a: &Quotient, b: &Quotient) -> Option<Quotient> {
+        self.quotient(&a.top.times(&b.top)?, a.bottom.times(&b.bottom)?)
+    }
+
+    /// `top / bottom`, without what both can be divided by.
+    fn quotient(&self, top: &Form, mut bottom: Form) -> Option<Quotient> {
+        let mut top = self.reduced(top)?;
+        if let Some(number) = bottom.as_number() {
+            top = top.scaled(&Rational::one().over(&number)?);
+            bottom = Form::one();
+        } else {
+            let common = top.common_divisor(&bottom)?;
+            if common.as_number().is_none() {
+                // The divisor stays positive only if what is taken out of it is.
+                let common = match self.sign(&common, PARTS_ON_THE_WAY) {
+                    Some(Sign::Positive) => Some(common),
+                    Some(Sign::Negative) => Some(common.neg()),
+                    _ => None,
+                };
+                if let Some(common) = common {
+                    top = top.divided_by(&common)?;
+                    bottom = bottom.divided_by(&common)?;
+                }
+            }
+        }
+        Some(Quotient {
+            top: Rc::new(top),
+            bottom: Rc::new(bottom),
+            whole: false,
+        })
+    }
+
+    fn neg(a: &Quotient) -> Quotient {
+        Quotient {
+            top: Rc::new(a.top.neg()),
+            bottom: a.bottom.clone(),
+            whole: a.whole,
+        }
+    }
+
+    fn divide(&self, a: &Quotient, b: &Quotient) -> Option<Quotient> {
+        let positive = match self.sign(&b.top, PARTS_ON_THE_WAY)? {
+            Sign::Positive => b.clone(),
+            Sign::Negative => return self.divide(&Self::neg(a), &Self::neg(b)),
+            _ => return None,
+        };
+        self.quotient(
+            &a.top.times(&positive.bottom)?,
+            a.bottom.times(&positive.top)?,
+        )
+    }
+
+    fn power(&mut self, a: &Quotient, exponent: &Rational) -> Option<Quotient> {
+        if exponent.is_negative() {
+            let one = Quotient::number(&Rational::one());
+            let below = self.power(a, &exponent.neg())?;
+            return self.divide(&one, &below);
+        }
+        if let Some(n) = exponent.as_whole() {
+            let n = u32::try_from(n).ok()?;
+            if let Some(number) = a.as_number() {
+                let digits = number.digits() as u64 * u64::from(n);
+                return (digits < LONGEST_NUMBER).then(|| Quotient::number(&number.power(n)));
+            }
+            return self.quotient(&a.top.power(n)?, a.bottom.power(n)?);
+        }
+        // To the power n + 1/2, for a number that has a square root.
+        let twice = exponent.times(&Rational::whole(2)).as_whole()?;
+        let root = self.root(a)?;
+        self.power(&root, &Rational::whole(twice))
+    }
+
+    /// `sqrt(top / bottom) = sqrt(top * bottom) / bottom`.
+    fn root(&mut self, a: &Quotient) -> Option<Quotient> {
+        let under = self.reduced(&a.top.times(&a.bottom)?)?;
+        if !matches!(
+            self.sign(&under, PARTS_ON_THE_WAY)?,
+            Sign::Positive | Sign::NotNegative
+        ) {
+            return None;
+        }
+        // The root of a square is known up to its sign.
+        let (square, rest) = under.without_squares()?;
+        let mut out = match rest.as_number() {
+            Some(number) => {
+                let guess = Rational::of(number.approximate().sqrt())?;
+                let exact = crate::exact::simplest_between(
+                    &guess.times(&Rational::of(1.0 - 1e-12)?),
+                    &guess.times(&Rational::of(1.0 + 1e-12)?),
+                );
+                (exact.times(&exact) == number).then(|| Quotient::number(&exact))
+            }
+            None => None,
+        };
+        if out.is_some() {
+            let size = self.absolute(&Quotient::of(square))?;
+            out = self.times(&out?, &size);
+        }
+        let top = if let Some(out) = out {
+            out
+        } else {
+            let known = self.atoms.get(&("sqrt", under.clone())).copied();
+            let which = if let Some(known) = known {
+                known
+            } else {
+                let range = under.enclosed(&self.ranges).sqrt(Reading::Exact);
+                let which = self.quantity(range)?;
+                self.functions
+                    .insert(which, (Unop::Sqrt, Quotient::of(under.clone())));
+                let plain = under.variables();
+                match plain[..] {
+                    // sqrt(x) = s says x = s^2, which makes a polynomial of x sqrt(x).
+                    [x] if under == Form::variable(x) => {
+                        let is = Form::variable(which).power(2)?;
+                        self.relations.push((x, 1, is));
+                    }
+                    _ => self.relations.push((which, 2, under.clone())),
+                }
+                self.atoms.insert(("sqrt", under), which);
+                which
+            };
+            Quotient::of(Form::variable(which))
+        };
+        let below = Quotient {
+            top: a.bottom.clone(),
+            bottom: Rc::new(Form::one()),
+            whole: false,
+        };
+        self.divide(&top, &below)
+    }
+
+    fn absolute(&mut self, a: &Quotient) -> Option<Quotient> {
+        match self.sign(&a.top, PARTS_ON_THE_WAY) {
+            Some(Sign::Positive | Sign::NotNegative) => return Some(a.clone()),
+            Some(Sign::Negative | Sign::NotPositive) => return Some(Self::neg(a)),
+            None => {}
+        }
+        // Up to its sign the formula is known, so |u - v| and |v - u| get one name.
+        let mut top = (*a.top).clone();
+        if top.terms().next().is_some_and(|(_, f)| f.is_negative()) {
+            top = top.neg();
+        }
+        let known = self.atoms.get(&("abs", top.clone())).copied();
+        let which = if let Some(known) = known {
+            known
+        } else {
+            if self.absolute.len() >= MOST_OPEN_SIGNS {
+                return None;
+            }
+            let range = self.reduced(&top)?.enclosed(&self.ranges).abs();
+            let which = self.quantity(range)?;
+            self.absolute.push((which, top.clone()));
+            self.relations.push((which, 2, top.power(2)?));
+            self.atoms.insert(("abs", top), which);
+            which
+        };
+        Some(Quotient {
+            top: Rc::new(Form::variable(which)),
+            bottom: a.bottom.clone(),
+            whole: a.whole,
+        })
+    }
+
+    fn binary(&mut self, op: Binop, a: &Quotient, b: &Quotient) -> Option<Quotient> {
+        let half = Rational::of(0.5)?;
+        match op {
+            Binop::Add => self.add(a, b),
+            Binop::Sub => self.add(a, &Self::neg(b)),
+            Binop::Mul => self.times(a, b),
+            Binop::Div => self.divide(a, b),
+            Binop::Pow => match b.as_number() {
+                Some(exponent) => self.power(a, &exponent),
+                // Once the exponent is one number this is a polynomial.
+                None if self.of_whole_inputs(b) => {
+                    self.not_fixed = true;
+                    None
+                }
+                None => self.known_range(op.name(), &[a, b], |f, v| f.binary(op, v[0], v[1])),
+            },
+            Binop::Rem => {
+                let rest = a.as_number()?.remainder(&b.as_number()?)?;
+                Some(Quotient::number(&rest))
+            }
+            // min(a, b) = (a + b - |a - b|) / 2, and max with the other sign.
+            Binop::Min | Binop::Max => {
+                let gap = self.add(a, &Self::neg(b))?;
+                let gap = self.absolute(&gap)?;
+                let gap = if op == Binop::Min {
+                    Self::neg(&gap)
+                } else {
+                    gap
+                };
+                let sum = self.add(&self.add(a, b)?, &gap)?;
+                self.times(&sum, &Quotient::number(&half))
+            }
+            Binop::And | Binop::Or => {
+                let (x, y) = (!a.as_number()?.is_zero(), !b.as_number()?.is_zero());
+                let truth = if op == Binop::And { x && y } else { x || y };
+                Some(Quotient::number(&Rational::whole(i64::from(truth))))
+            }
+            _ => {
+                let gap = self.add(a, &Self::neg(b))?;
+                let zero = gap.top.is_zero();
+                let sign = if zero {
+                    None
+                } else {
+                    Some(self.sign(&gap.top, PARTS_ON_THE_WAY)?)
+                };
+                let truth = compared(op, zero, sign)?;
+                Some(Quotient::number(&Rational::whole(i64::from(truth))))
+            }
+        }
+    }
+
+    /// Whether the formula is made of whole-number inputs only.
+    fn of_whole_inputs(&self, q: &Quotient) -> bool {
+        let whole = |v: Variable| {
+            let input = self.model.params.get(v);
+            v < self.inputs && input.is_some_and(|p| p.ty.num == NumType::I64)
+        };
+        q.bottom.as_number().is_some() && q.top.variables().into_iter().all(whole)
+    }
+
+    /// A function that is only known by its range: a variable of its own.
+    fn known_range(
+        &mut self,
+        name: &'static str,
+        of: &[&Quotient],
+        f: impl Fn(&mut Arithmetic, &[Value]) -> Value,
+    ) -> Option<Quotient> {
+        let ranges: Option<Vec<Value>> =
+            of.iter().map(|q| self.enclosed(q).map(Value::of)).collect();
+        let value = f(&mut Arithmetic::new(Reading::Exact), &ranges?);
+        if value.defined != Defined::Everywhere || !value.range.is_bounded() {
+            return None;
+        }
+        if value.range.is_point() {
+            return Some(Quotient::number(&Rational::of(value.range.lo)?));
+        }
+        // Only a function of one polynomial is recognised when it occurs again.
+        let key = match of {
+            [only] if only.bottom.as_number().is_some() => Some((name, (*only.top).clone())),
+            _ => None,
+        };
+        if let Some(known) = key.as_ref().and_then(|k| self.atoms.get(k)) {
+            return Some(Quotient::of(Form::variable(*known)));
+        }
+        let which = self.quantity(value.range)?;
+        if let Some((name, top)) = key {
+            let other = match name {
+                "sin" => self.atoms.get(&("cos", top.clone())),
+                "cos" => self.atoms.get(&("sin", top.clone())),
+                _ => None,
+            };
+            if let Some(other) = other {
+                let square = Form::one().minus(&Form::variable(*other).power(2)?);
+                self.relations.push((which, 2, square));
+            }
+            self.atoms.insert((name, top), which);
+        }
+        Some(Quotient::of(Form::variable(which)))
+    }
+
+    fn unary(&mut self, op: Unop, a: &Quotient) -> Option<Quotient> {
+        let step = |v: Rational| {
+            let half = Rational::of(0.5).unwrap_or_else(Rational::one);
+            let up = |v: &Rational| v.neg().floor().neg();
+            match op {
+                Unop::Ceil => up(&v),
+                Unop::Trunc if v.is_negative() => up(&v),
+                Unop::Floor | Unop::Trunc => v.floor(),
+                // Halves are rounded away from zero.
+                _ if v.is_negative() => up(&v.minus(&half)),
+                _ => v.plus(&half).floor(),
+            }
+        };
+        match op {
+            Unop::Neg => Some(Self::neg(a)),
+            Unop::Abs => self.absolute(a),
+            Unop::Sqrt => self.root(a),
+            Unop::Floor | Unop::Ceil | Unop::Trunc | Unop::Round => match a.as_number() {
+                Some(v) => Some(Quotient::number(&step(v))),
+                None => self
+                    .known_range(op.name(), &[a], |f, v| f.unary(op, v[0]))
+                    .filter(|q| q.as_number().is_some()),
+            },
+            Unop::Not => {
+                let truth = a.as_number()?.is_zero();
+                Some(Quotient::number(&Rational::whole(i64::from(truth))))
+            }
+            Unop::IsFinite => Some(Quotient::number(&Rational::one())),
+            Unop::Cast(NumType::F64) => Some(Quotient {
+                whole: false,
+                ..a.clone()
+            }),
+            Unop::Cast(NumType::I64) => Some(Quotient {
+                whole: a.whole,
+                ..a.clone()
+            }),
+            Unop::Cast(_) => None,
+            _ => {
+                let out = self.known_range(op.name(), &[a], |f, v| f.unary(op, v[0]))?;
+                if let Some([(which, 1)]) = out.top.terms().next().map(|(m, _)| &m[..]) {
+                    self.functions
+                        .entry(*which)
+                        .or_insert_with(|| (op, a.clone()));
+                }
+                Some(out)
+            }
+        }
+    }
+
+    /// The derivative with respect to an input, as a formula in which terms can cancel.
+    fn derivative(&mut self, q: &Quotient, input: Variable) -> Option<Quotient> {
+        let top = self.slope(&q.top, input)?;
+        let bottom = self.slope(&q.bottom, input)?;
+        // (t / b)' = (t' - (t / b) b') / b
+        let one = Quotient::of(Form::one());
+        let below = Quotient {
+            top: q.bottom.clone(),
+            ..one
+        };
+        let gap = self.add(&top, &Self::neg(&self.times(q, &bottom)?))?;
+        self.divide(&gap, &below)
+    }
+
+    fn slope(&mut self, form: &Form, input: Variable) -> Option<Quotient> {
+        // The formula is taken as it is. Rewriting x as sqrt(x)^2 here would ask for the derivative of
+        // sqrt(x), which asks for that of x. A function is only ever of older variables, so this ends.
+        let mut out = Quotient::of(Form::zero());
+        for which in form.variables() {
+            let outer = Quotient::of(form.derivative(which));
+            let inner = if which < self.inputs {
+                if which != input {
+                    continue;
+                }
+                Quotient::of(Form::one())
+            } else {
+                let (op, of) = self.functions.get(&which)?.clone();
+                let own = if of.top.as_ref() == &Form::variable(input) {
+                    Quotient::of(Form::one())
+                } else {
+                    self.derivative(&of, input)?
+                };
+                if own.top.is_zero() {
+                    continue;
+                }
+                let step = self.outer(op, which, &of)?;
+                self.times(&step, &own)?
+            };
+            let part = self.times(&outer, &inner)?;
+            out = self.add(&out, &part)?;
+        }
+        Some(out)
+    }
+
+    /// The derivative of an elementary function at `of`, where `which` stands for its value.
+    fn outer(&mut self, op: Unop, which: Variable, of: &Quotient) -> Option<Quotient> {
+        let one = Quotient::of(Form::one());
+        let value = Quotient::of(Form::variable(which));
+        let square = |v: &Quotient, algebra: &Self| algebra.times(v, v);
+        match op {
+            Unop::Sqrt => {
+                let twice = self.add(&value, &value)?;
+                self.divide(&one, &twice)
+            }
+            Unop::Exp => Some(value),
+            Unop::Ln => self.divide(&one, of),
+            Unop::Log2 | Unop::Log10 => {
+                let base = if op == Unop::Log2 { 2.0 } else { 10.0 };
+                let known = self.atoms.get(&(op.name(), Form::one())).copied();
+                let factor = if let Some(known) = known {
+                    known
+                } else {
+                    let logarithm = crate::elementary::ln_at(base);
+                    let which = self.quantity(Interval::ONE.div(&logarithm, Reading::Exact)?)?;
+                    self.atoms.insert((op.name(), Form::one()), which);
+                    which
+                };
+                self.divide(&Quotient::of(Form::variable(factor)), of)
+            }
+            Unop::Sin => self.unary(Unop::Cos, of),
+            Unop::Cos => Some(Self::neg(&self.unary(Unop::Sin, of)?)),
+            Unop::Tan => self.add(&one, &square(&value, self)?),
+            Unop::Atan => {
+                let below = self.add(&one, &square(of, self)?)?;
+                self.divide(&one, &below)
+            }
+            Unop::Sinh => self.unary(Unop::Cosh, of),
+            Unop::Cosh => self.unary(Unop::Sinh, of),
+            Unop::Tanh => self.add(&one, &Self::neg(&square(&value, self)?)),
+            _ => None,
+        }
+    }
+
+    fn call(&mut self, builtin: Builtin, args: &[Quotient]) -> Option<Quotient> {
+        match (builtin, args) {
+            (Builtin::Hypot, [a, b]) => {
+                let sum = self.add(&self.times(a, a)?, &self.times(b, b)?)?;
+                self.root(&sum)
+            }
+            (Builtin::Fma, [a, b, c]) => self.add(&self.times(a, b)?, c),
+            (Builtin::Lerp, [a, b, t]) => {
+                let span = self.add(b, &Self::neg(a))?;
+                self.add(a, &self.times(&span, t)?)
+            }
+            (Builtin::Clamp, [x, lo, hi]) => {
+                let low = self.binary(Binop::Max, x, lo)?;
+                self.binary(Binop::Min, &low, hi)
+            }
+            (Builtin::Atan2, [y, x]) => {
+                let both = [y, x];
+                self.known_range("atan2", &both, |f, v| f.call(Builtin::Atan2, v))
+            }
+            _ => None,
+        }
+    }
+
+    fn conclude(&mut self, rule: usize) -> Option<Attempt> {
+        let model = self.model;
+        let (lhs, cmp, rhs) = match &model.constraints.get(rule)?.kind {
+            // Everything that was followed has a real value.
+            ConstraintKind::Finite { value } => {
+                self.operand(value)?;
+                return Some(Attempt::Decided(true, Method::Algebra));
+            }
+            ConstraintKind::Cmp { lhs, cmp, rhs, .. } => {
+                (self.operand(lhs)?, *cmp, self.operand(rhs)?)
+            }
+        };
+        let gap = self.add(&lhs, &Self::neg(&rhs))?;
+        // The divisor is positive, so the sign is that of the dividend, with each absolute value as
+        // the formula and as its opposite: it is one of the two.
+        let mut cases = vec![(*gap.top).clone()];
+        for (which, is) in self.absolute.iter().rev() {
+            if cases.iter().all(|c| c.degree_in(*which) == 0) {
+                continue;
+            }
+            let both = cases
+                .iter()
+                .flat_map(|case| [case.with(*which, is), case.with(*which, &is.neg())]);
+            cases = both.collect::<Option<Vec<Form>>>()?;
+        }
+        let mut verdict = None;
+        let mut method = Method::Algebra;
+        for case in &cases {
+            let case = self.reduced(case)?;
+            let Some((truth, how)) = self.settle(&case, cmp) else {
+                return Some(Attempt::Open);
+            };
+            if verdict.is_some_and(|v| v != truth) {
+                return Some(Attempt::Open);
+            }
+            verdict = Some(truth);
+            method = method.max(how);
+        }
+        Some(Attempt::Decided(verdict?, method))
+    }
+
+    /// Whether `form` compares with zero as the rule wants it, for every input of the box.
+    fn settle(&self, form: &Form, cmp: CmpOp) -> Option<(bool, Method)> {
+        if form.is_zero() {
+            let truth = !matches!(cmp, CmpOp::Lt | CmpOp::Gt);
+            return Some((truth, Method::Algebra));
+        }
+        let op = match cmp {
+            CmpOp::Lt => Binop::Lt,
+            CmpOp::Le => Binop::Le,
+            CmpOp::Gt => Binop::Gt,
+            CmpOp::Ge => Binop::Ge,
+            CmpOp::EqApprox => return None,
+        };
+        let judge = |s: Option<Sign>| compared(op, false, s);
+        if let Some(truth) = judge(sign(form, &self.sides, PARTS_ON_THE_WAY)) {
+            return Some((truth, Method::Bernstein));
+        }
+        // The square may be zero, so what is left says "not negative" at best.
+        let (square, rest) = form.without_squares()?;
+        let (weaker, how) = if square.as_number().is_none() {
+            (true, Method::Square)
+        } else {
+            (false, Method::Bernstein)
+        };
+        let of_rest = |parts| {
+            judge(sign(&rest, &self.sides, parts).map(|s| match s {
+                Sign::Positive if weaker => Sign::NotNegative,
+                Sign::Negative if weaker => Sign::NotPositive,
+                s => s,
+            }))
+        };
+        if weaker && let Some(truth) = of_rest(PARTS_ON_THE_WAY) {
+            return Some((truth, how));
+        }
+        // Only the side that would settle the rule is tried, and only when no point speaks against it.
+        for (wanted, form) in [
+            (Sign::NotNegative, rest.clone()),
+            (Sign::NotPositive, rest.neg()),
+        ] {
+            if let Some(truth) = judge(Some(wanted))
+                && squares::never_negative(&form, &self.sides)
+            {
+                return Some((truth, Method::SumOfSquares));
+            }
+        }
+        of_rest(PARTS_AT_THE_END).map(|truth| (truth, how))
+    }
+}
+
+/// What a comparison with zero comes to, given that the number is zero, or its sign.
+fn compared(op: Binop, zero: bool, sign: Option<Sign>) -> Option<bool> {
+    if zero {
+        return Some(matches!(op, Binop::Le | Binop::Ge | Binop::Eq));
+    }
+    match (op, sign?) {
+        (Binop::Lt | Binop::Le, Sign::Negative) | (Binop::Gt | Binop::Ge, Sign::Positive) => {
+            Some(true)
+        }
+        (Binop::Lt | Binop::Le, Sign::Positive) | (Binop::Gt | Binop::Ge, Sign::Negative) => {
+            Some(false)
+        }
+        (Binop::Le, Sign::NotPositive) | (Binop::Ge, Sign::NotNegative) => Some(true),
+        (Binop::Lt, Sign::NotNegative) | (Binop::Gt, Sign::NotPositive) => Some(false),
+        (Binop::Eq | Binop::Ne, Sign::Positive | Sign::Negative) => Some(op == Binop::Ne),
+        _ => None,
+    }
+}

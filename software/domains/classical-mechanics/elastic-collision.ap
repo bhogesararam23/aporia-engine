@@ -7,5 +7,5 @@ model elastic_collision "Conservation of energy in an elastic collision: two bod
   let before = 0.5 * m1 * v1 ^ 2
   let after = 0.5 * m1 * after1 ^ 2 + 0.5 * m2 * after2 ^ 2
   let change = abs(after - before)
-  require change <= before * 0.01
+  require change <= before * 1e-12
 }
