@@ -28,11 +28,17 @@ mod rounding;
 mod series;
 mod solutions;
 mod squares;
+mod statement;
 mod value;
 
+pub use algebra::Help;
 pub use evaluate::{EXTERNAL, FLOW, PASSES, SINGLE, STEPS, WHOLE};
+pub use exact::Written;
 pub use induction::Induction;
 pub use interval::{Interval, LIBRARY_ULPS, Reading};
 pub use prove::{
-    Limits, Method, Part, Proof, Side, Sides, applies, hopeless, largest_rounding_error, prove,
+    Limits, Method, Node, Part, Proof, Side, Sides, applies, hopeless, largest_rounding_error,
+    prove,
 };
+pub use squares::Summand;
+pub use statement::{Beyond, Closest, beyond, closest, without_effect};

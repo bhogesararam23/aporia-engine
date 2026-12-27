@@ -13,6 +13,7 @@ the same in the terminal.
 | [`aporia agent list, report, status, diff, export, resume`](#after-an-investigation) | works with the record | only `resume` |
 | [`aporia run MODEL`](#aporia-run) | maps where a computation can be trusted | no |
 | [`aporia prove MODEL`](#aporia-prove) | decides a model's rules for every input | no |
+| [`aporia examine MODEL`](#aporia-examine) | says a model's statement back, and where it stops being true | no |
 | [`aporia domains`](#aporia-domains) | laws with a name, as models: list, print or prove them | no |
 | [`aporia replay, report, compare`](#archives) | works with the archive of a run | no |
 | [`aporia bench`](#aporia-bench) | the measurement harness of this repository | no |
@@ -186,10 +187,23 @@ the model from standard input.
 | `--reading binary64` | read it as the machine calculates it (IEEE 754, double precision) | |
 | `--reading both` | both, one after the other | `both` |
 | `--boxes N` | how many boxes of inputs to judge for one rule before the rest is called undecided | 20000 |
+| `--certificate FILE` | also write the proof about the real numbers to a new file, [for another program to check](instrument.md#a-proof-somebody-else-can-check) | |
 | `--json` | the same as one JSON document, for a program | text |
 
 Status `0`: every rule is proven. `1`: a rule is proven to be broken somewhere. `9`: none is, and something is
 undecided.
+
+## `aporia examine`
+
+```sh
+aporia examine model.ap
+```
+
+A proof shows that a statement is true, and not that it is the one that was meant. This command says the statement back in
+words and with its unit, gives a counterexample if there is one, and shows what a slip gives away: an input that makes no
+difference, a bound that is never nearly reached, and where beyond its range the statement stops being true
+([how it was measured](../software/research/mathematics/README.md)). With `--json` it is one JSON document. The status is that
+of `aporia prove`.
 
 ## `aporia domains`
 

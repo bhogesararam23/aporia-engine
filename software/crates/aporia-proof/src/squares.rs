@@ -12,7 +12,7 @@
 //! counts as proof. When nothing is found, nothing is said: there are polynomials that are
 //! never negative and are no sum of squares (Motzkin, 1967).
 
-use crate::exact::{Form, Monomial, Rational, Side, simplest_between, spend};
+use crate::exact::{Form, Monomial, Rational, Side, Written, simplest_between, spend};
 use std::collections::BTreeMap;
 
 /// What is tried, and not more: the work grows with a high power of all three.
@@ -44,12 +44,17 @@ impl Block {
     }
 }
 
-/// Whether a proof was found that `form` is never negative while its variables stay in `sides`.
-pub fn never_negative(form: &Form, sides: &[Side]) -> bool {
-    search(form, sides).is_some()
+/// One summand of a decomposition: `weight * basis' matrix basis`, in variables that run from -1 to 1. Of
+/// the matrix there is the upper half, row by row.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Summand {
+    pub weight: Written,
+    pub basis: Vec<Written>,
+    pub matrix: Vec<String>,
 }
 
-fn search(form: &Form, sides: &[Side]) -> Option<()> {
+/// A decomposition that shows that `form` is never negative while its variables stay in `sides`.
+pub fn never_negative(form: &Form, sides: &[Side]) -> Option<Vec<Summand>> {
     let old = form.variables();
     let half = form.degree().div_ceil(2);
     if old.is_empty() || old.len() > MOST_VARIABLES || form.degree() > HIGHEST_DEGREE {
@@ -422,7 +427,7 @@ impl<'a> Conditions<'a> {
 
 /// The Douglas-Rachford method: between the matrices that meet the conditions and those whose
 /// eigenvalues are at least a little above zero. From time to time what it has is tried as a proof.
-fn propose(blocks: &[Block], wanted: &[Rational]) -> Option<()> {
+fn propose(blocks: &[Block], wanted: &[Rational]) -> Option<Vec<Summand>> {
     // The numbers here are rounded and quick, but there are many. A round costs about what this many
     // products of two digits do: the cube of the size of each matrix, and the square of the conditions.
     let cubes: usize = blocks.iter().map(|b| b.size().pow(3)).sum();
@@ -443,8 +448,10 @@ fn propose(blocks: &[Block], wanted: &[Rational]) -> Option<()> {
         for round in 1..=ROUNDS {
             spend(each)?;
             let above: Vec<Matrix> = x.iter().map(|q| raised(q, floor)).collect();
-            if round % LOOK_EVERY == 0 && proven(blocks, wanted, &correction, &above).is_some() {
-                return Some(());
+            if round % LOOK_EVERY == 0
+                && let Some(found) = proven(blocks, wanted, &correction, &above)
+            {
+                return Some(found);
             }
             let mirrored: Vec<Matrix> = above
                 .iter()
@@ -530,7 +537,7 @@ fn proven(
     wanted: &[Rational],
     correction: &Correction,
     matrices: &[Matrix],
-) -> Option<()> {
+) -> Option<Vec<Summand>> {
     let grid = 2f64.powi(24);
     let mut exact: Vec<Vec<Rational>> = Vec::new();
     for (block, q) in blocks.iter().zip(matrices) {
@@ -560,7 +567,14 @@ fn proven(
         .iter()
         .zip(&exact)
         .all(|(block, q)| no_negative_eigenvalue(block, q))
-        .then_some(())
+        .then(|| {
+            let summand = |(block, q): (&Block, &Vec<Rational>)| Summand {
+                weight: block.weight.written(),
+                basis: block.basis.iter().map(Form::written).collect(),
+                matrix: q.iter().map(Rational::to_string).collect(),
+            };
+            blocks.iter().zip(&exact).map(summand).collect()
+        })
 }
 
 /// Which entries make up for what is missing in each monomial, found once by Gaussian elimination in
@@ -688,7 +702,9 @@ mod tests {
     use super::*;
 
     fn never_negative(form: &Form, sides: &[Side]) -> bool {
-        crate::exact::with_budget(100_000_000, || super::never_negative(form, sides)).0
+        crate::exact::with_budget(100_000_000, || super::never_negative(form, sides))
+            .0
+            .is_some()
     }
 
     fn form(terms: &[(&[(usize, u32)], i64)]) -> Form {

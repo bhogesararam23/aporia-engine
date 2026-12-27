@@ -67,7 +67,8 @@ would: 1317 slips. Then units and prover were asked.
 
 "True for every input" says little about what was written down, because a bound that is too weak is true as well. A
 statement should come with the place where it *stops* being true. That is a property of statements, not of our prover, and it
-would serve a theorem in Lean just as well (#245). Limits and method: [`software/research/mathematics`](../software/research/mathematics/README.md).
+would serve a theorem in Lean just as well. [`aporia examine`](instrument.md#is-it-the-statement-that-was-meant) shows that place,
+and how close the two sides come. With both, 9% of the slips are left in laws that hold for every input. Limits and method: [`software/research/mathematics`](../software/research/mathematics/README.md).
 
 ## The tools
 

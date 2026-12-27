@@ -46,6 +46,13 @@ fn a_broken_rule_is_a_failure_that_says_where_and_a_repair_is_proven() {
         "{}",
         said[1]
     );
+    // And what was proven is said back: the step goes on being harmless up to 1/2, as the theory has it.
+    assert!(
+        said[1].contains("for every dt from 0.001 to 0.4: last > 0")
+            && said[1].contains("dt above 0.4: it stops being true at 0.5"),
+        "{}",
+        said[1]
+    );
     // Rounded arithmetic is harder to follow, and that is not called a proof.
     assert!(said[2].contains("left undecided"), "{}", said[2]);
     assert!(said[3].contains("reading"), "{}", said[3]);

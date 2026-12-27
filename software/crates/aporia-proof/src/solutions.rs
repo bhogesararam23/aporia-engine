@@ -27,12 +27,15 @@ enum Stretch {
 }
 
 /// The number of solutions, if it is one number for every input of the box.
+///
+/// With it come the stretches that show it: where each ends, and whether the two sides are never equal on
+/// it. On the others their difference has a slope of one sign.
 pub fn count(
     model: &Model,
     equation: &Meaning,
     inputs: &[Interval],
     steps: &mut u64,
-) -> Option<u32> {
+) -> Option<(u32, Vec<(f64, bool)>)> {
     let Meaning::Equation { lo, hi, .. } = equation else {
         return None;
     };
@@ -45,11 +48,13 @@ pub fn count(
     };
     let range = Interval::new(*lo, *hi);
     let mut stretches: Vec<(Interval, Stretch)> = Vec::new();
+    let mut shown: Vec<(f64, bool)> = Vec::new();
     // Depth first and from the left, so the stretches come out in order.
     let mut waiting = vec![range];
     while let Some(part) = waiting.pop() {
         let known = look.stretch(part)?;
         if known != Stretch::Open {
+            shown.push((part.hi, matches!(known, Stretch::Apart(_))));
             match stretches.last_mut() {
                 Some((before, same)) if *same == known => before.hi = part.hi,
                 _ => stretches.push((part, known)),
@@ -87,7 +92,7 @@ pub fn count(
             return None;
         }
     }
-    Some(total)
+    Some((total, shown))
 }
 
 struct Look<'a> {

@@ -196,7 +196,7 @@ impl ProveModel {
         Self {
             meta: ToolMeta::new(
                 "prove_model",
-                "Decide every `require` of a .ap model for ALL inputs of its domain, not for samples: proven, proven to be broken, or undecided, and where. It is a proof (intervals, exact algebra, induction over a loop), not a guess, and it is about the rules as the model states them. Besides `require`, a model can say `solve x in [0, 2] : x ^ 2 = a` (exactly one solution, or `has 3 solutions`), and let states follow a differential equation: `flow 3 { x' = v ... }`. It succeeds only when every rule is proven for every input; otherwise it fails and says where a rule is broken or was left undecided. Reading `real` treats the model as mathematics, `binary64` as the machine calculates.",
+                "Decide every `require` of a .ap model for ALL inputs of its domain, not for samples: proven, proven to be broken, or undecided, and where. It is a proof (intervals, exact algebra, induction over a loop), not a guess, and it is about the rules as the model states them. Besides `require`, a model can say `solve x in [0, 2] : x ^ 2 = a` (exactly one solution, or `has 3 solutions`), and let states follow a differential equation: `flow 3 { x' = v ... }`. It succeeds only when every rule is proven for every input, and then also says what was proven: compare that with what was meant; otherwise it fails and says where a rule is broken or was left undecided. Reading `real` treats the model as mathematics, `binary64` as the machine calculates.",
                 r#"{"type":"object","properties":{"model":{"type":"string","minLength":1},"reading":{"type":"string","enum":["real","binary64"],"description":"defaults to real"}},"required":["model"],"additionalProperties":false}"#,
                 Risk::Execute,
                 OUTPUT_LIMIT,
@@ -226,8 +226,15 @@ impl Tool for ProveModel {
         // The report quotes the last line of a failure, so the verdict is that line.
         let verdict = match outcome.exit_code {
             Some(0) => {
+                // A proof of a statement that was not meant is worth nothing, so what was proven is said
+                // back without anybody asking for it.
+                let examined = launch(context, &["examine", &model], Vec::new());
+                let states = match &examined {
+                    Ok((seen, _)) if seen.exit_code == Some(0) => seen.stdout.text.trim_end(),
+                    _ => "What the statement says beyond that was not examined.",
+                };
                 return Ok(ToolOutput {
-                    text: format!("every rule is proven for every input\n{said}"),
+                    text: format!("every rule is proven for every input\n{said}\n\n{states}"),
                     data,
                     artifacts: Vec::new(),
                 });

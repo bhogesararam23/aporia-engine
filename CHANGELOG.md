@@ -9,6 +9,14 @@ those are read later, possibly by another build.
 
 ### Changed behaviour you can see
 
+- **Is it the statement that was meant?** (#245) The new command `aporia examine` says a model's rule back in words and with its
+  unit, and shows what gives a slip away: a counterexample, an input that makes no difference, a bound that is never reached,
+  and where beyond its range the rule stops being true. After a proof, the agent is shown this without asking.
+- **A proof that somebody else can check** (#241). `aporia prove model.ap --certificate proof.json` writes the proof down, and
+  [`aporia_check.py`](software/checker/README.md) shows every claim again: one file of Python that shares no code with
+  APORIA. It accepts the proofs of all 104 laws and refuses certificates that were damaged.
+- **A value kept from before a loop stays what it was** (#263). `let before = x`, where `x` is a state, gave the state's *last* value
+  when a loop followed. A rule that compared the two was judged on the wrong number. The same held for a `require` before a loop.
 - **Differential equations** (#239). In a `flow` block each state gets its rate of change, as in `speed' = -sin(angle)`. The
   interpreters follow it with the classical Runge–Kutta method, and `aporia prove` encloses the solution of the equation
   itself: the period of a pendulum to seven digits, and the error of Euler's method against the equation.

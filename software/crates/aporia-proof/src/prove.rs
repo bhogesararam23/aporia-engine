@@ -5,7 +5,7 @@
 //! every single box was proven, which is a statement about all inputs and not a share that rounds to
 //! one.
 
-use crate::algebra::{self, Attempt};
+use crate::algebra::{self, Attempt, Help};
 use crate::evaluate::{Follow, Judged, judge};
 use crate::exact::with_budget;
 use crate::induction::{Induction, for_every_number};
@@ -161,6 +161,8 @@ pub type Sides = Vec<Side>;
 struct Waiting {
     share: f64,
     order: usize,
+    /// Its place in the tree.
+    node: usize,
     sides: Sides,
 }
 
@@ -187,9 +189,28 @@ impl Ord for Waiting {
 /// A box with what was found out about it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Part {
+    /// What decided it, and what a reader needs to see that without searching.
+    pub by: Option<Method>,
+    pub help: Help,
+    /// For an equation: where each stretch of the range ends, and whether its two sides are never equal there.
+    pub stretches: Vec<(f64, bool)>,
     pub sides: Sides,
     /// `Some(true)` holds, `Some(false)` broken, `None` undecided.
     pub verdict: Option<bool>,
+}
+
+/// How the domain was cut.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Node {
+    /// Input number `input` was cut at `at`, and these are the numbers of the two halves. For whole numbers the
+    /// second half begins one later.
+    Cut {
+        input: usize,
+        at: f64,
+        halves: [usize; 2],
+    },
+    /// The number of a part.
+    Part(usize),
 }
 
 /// The result for one rule.
@@ -199,6 +220,9 @@ pub struct Proof {
     pub reading: Reading,
     /// The boxes. Together they are the declared domain.
     pub parts: Vec<Part>,
+    /// The cuts that led to them. The first ones are the whole domain, one for each combination of choices.
+    pub tree: Vec<Node>,
+    pub starts: usize,
     /// Shares of the domain, for reading. Whether something is proven is decided on `parts`.
     pub holds: f64,
     pub broken: f64,
@@ -282,7 +306,7 @@ fn starts(input: &Param) -> Vec<Side> {
     }
 }
 
-fn first_boxes(model: &Model) -> Result<Vec<Sides>, String> {
+pub fn first_boxes(model: &Model) -> Result<Vec<Sides>, String> {
     let mut boxes: Vec<Sides> = vec![Vec::new()];
     for input in &model.params {
         let sides = starts(input);
@@ -331,53 +355,45 @@ pub fn prove(
     if !applies(model, rule, reading) {
         return Err("the number of solutions is a question about real numbers only".to_string());
     }
-    let name = &model
-        .constraints
-        .get(rule)
-        .ok_or_else(|| format!("the model has no rule number {rule}"))?
-        .name;
-    let mut search = Search {
-        model,
-        rule,
-        reading,
-        steps: 0,
-        judged: 0,
-        order: 0,
-        waiting: BinaryHeap::new(),
-        proof: Proof {
-            rule: name.clone(),
-            reading,
-            parts: Vec::new(),
-            holds: 0.0,
-            broken: 0.0,
-            undecided: 0.0,
-            judged: 0,
-            reasons: BTreeSet::new(),
-            methods: BTreeSet::new(),
-            induction: None,
-            assumed_library: false,
-        },
-        tries: ALGEBRA_TRIES,
-        budget: ALGEBRA_PER_RULE,
-        fix_whole: false,
-        flows: model
-            .meanings
-            .iter()
-            .any(|m| matches!(m, Meaning::Flow { .. })),
-    };
+    if rule >= model.constraints.len() {
+        return Err(format!("the model has no rule number {rule}"));
+    }
+    let mut search = Search::new(model, rule, reading);
     let boxes = first_boxes(model)?;
     let about_values = model.equation(rule as u16).is_none();
     if about_values && reading == Reading::Exact && search.by_induction() {
         for sides in boxes {
-            search.settle(sides, Some(true));
+            let node = search.node();
+            search.settle(node, sides, Found::of(Some(true), Method::Induction));
         }
     } else {
         for sides in boxes {
-            search.wait(sides);
+            let node = search.node();
+            search.wait(node, sides);
         }
     }
+    search.proof.starts = search.proof.tree.len();
     search.run(limits);
     Ok(search.finish())
+}
+
+/// What a look at a box came to.
+#[derive(Clone, Debug, Default)]
+struct Found {
+    verdict: Option<bool>,
+    by: Option<Method>,
+    help: Help,
+    stretches: Vec<(f64, bool)>,
+}
+
+impl Found {
+    fn of(verdict: Option<bool>, by: Method) -> Self {
+        Self {
+            verdict,
+            by: verdict.map(|_| by),
+            ..Self::default()
+        }
+    }
 }
 
 struct Search<'a> {
@@ -399,10 +415,54 @@ struct Search<'a> {
     flows: bool,
 }
 
-impl Search<'_> {
-    fn wait(&mut self, sides: Sides) {
+impl<'a> Search<'a> {
+    fn new(model: &'a Model, rule: usize, reading: Reading) -> Self {
+        Self {
+            model,
+            rule,
+            reading,
+            steps: 0,
+            judged: 0,
+            order: 0,
+            waiting: BinaryHeap::new(),
+            proof: Proof {
+                rule: model
+                    .constraints
+                    .get(rule)
+                    .map_or_else(String::new, |c| c.name.clone()),
+                reading,
+                parts: Vec::new(),
+                tree: Vec::new(),
+                starts: 0,
+                holds: 0.0,
+                broken: 0.0,
+                undecided: 0.0,
+                judged: 0,
+                reasons: BTreeSet::new(),
+                methods: BTreeSet::new(),
+                induction: None,
+                assumed_library: false,
+            },
+            tries: ALGEBRA_TRIES,
+            budget: ALGEBRA_PER_RULE,
+            fix_whole: false,
+            flows: model
+                .meanings
+                .iter()
+                .any(|m| matches!(m, Meaning::Flow { .. })),
+        }
+    }
+
+    /// A new place in the tree. What it is becomes known later.
+    fn node(&mut self) -> usize {
+        self.proof.tree.push(Node::Part(usize::MAX));
+        self.proof.tree.len() - 1
+    }
+
+    fn wait(&mut self, node: usize, sides: Sides) {
         self.order += 1;
         self.waiting.push(Waiting {
+            node,
             share: size(&sides),
             order: self.order,
             sides,
@@ -411,31 +471,35 @@ impl Search<'_> {
 
     fn run(&mut self, limits: Limits) {
         while self.judged < limits.boxes && self.steps < limits.steps {
-            let Some(Waiting { sides, .. }) = self.waiting.pop() else {
+            let Some(Waiting { sides, node, .. }) = self.waiting.pop() else {
                 return;
             };
             // Once something is proven to be broken the rule does not hold everywhere, and what is left
             // is only how precisely the border is known.
             let known = self.proof.holds + self.proof.broken + self.proof.undecided;
             if self.proof.broken > 0.0 && 1.0 - known < FINE_ENOUGH {
-                self.wait(sides);
+                self.wait(node, sides);
                 return;
             }
             self.judged += 1;
-            let (verdict, slopes, reasons) = self.look(&sides);
-            if verdict.is_some() {
+            let (found, slopes, reasons) = self.look(&sides);
+            if let Some(by) = found.by {
+                self.proof.methods.insert(by);
                 if self.reading == Exact && self.flows {
                     self.proof.methods.insert(Method::Flow);
                 }
-                self.settle(sides, verdict);
+                self.settle(node, sides, found);
                 continue;
             }
-            if let Some((a, b)) = halve(&sides, slopes.as_deref(), self.fix_whole) {
-                self.wait(a);
-                self.wait(b);
+            if let Some((input, a, b)) = halve(&sides, slopes.as_deref(), self.fix_whole) {
+                let halves = [self.node(), self.node()];
+                let at = a[input].range.hi;
+                self.proof.tree[node] = Node::Cut { input, at, halves };
+                self.wait(halves[0], a);
+                self.wait(halves[1], b);
             } else {
                 self.proof.reasons.extend(reasons);
-                self.settle(sides, None);
+                self.settle(node, sides, Found::default());
             }
         }
     }
@@ -448,8 +512,8 @@ impl Search<'_> {
             let seen = self.evaluate(&ranges, self.reading, Follow::Values);
             self.proof.reasons.extend(seen.reasons);
         }
-        while let Some(Waiting { sides, .. }) = self.waiting.pop() {
-            self.settle(sides, None);
+        while let Some(Waiting { sides, node, .. }) = self.waiting.pop() {
+            self.settle(node, sides, Found::default());
         }
         // The parts are the whole domain, and the rounding in their shares should not say otherwise.
         let all = self.proof.holds + self.proof.broken + self.proof.undecided;
@@ -460,14 +524,21 @@ impl Search<'_> {
         self.proof
     }
 
-    fn settle(&mut self, sides: Sides, verdict: Option<bool>) {
+    fn settle(&mut self, node: usize, sides: Sides, found: Found) {
         let share = size(&sides);
-        *match verdict {
+        self.proof.tree[node] = Node::Part(self.proof.parts.len());
+        *match found.verdict {
             Some(true) => &mut self.proof.holds,
             Some(false) => &mut self.proof.broken,
             None => &mut self.proof.undecided,
         } += share;
-        self.proof.parts.push(Part { sides, verdict });
+        self.proof.parts.push(Part {
+            sides,
+            verdict: found.verdict,
+            by: found.by,
+            help: found.help,
+            stretches: found.stretches,
+        });
     }
 
     fn evaluate(&mut self, ranges: &[Interval], reading: Reading, follow: Follow) -> Judged {
@@ -486,32 +557,29 @@ impl Search<'_> {
 
     /// Judge one box: plainly, then with the derivatives.
     #[allow(clippy::type_complexity)]
-    fn look(
-        &mut self,
-        sides: &Sides,
-    ) -> (Option<bool>, Option<Vec<Interval>>, BTreeSet<&'static str>) {
+    fn look(&mut self, sides: &Sides) -> (Found, Option<Vec<Interval>>, BTreeSet<&'static str>) {
         let ranges = ranges(sides);
         if let Some(equation) = self.model.equation(self.rule as u16)
             && let Meaning::Equation { count: wanted, .. } = equation
         {
             let found = solutions::count(self.model, equation, &ranges, &mut self.steps);
-            let verdict = found.map(|found| found == *wanted);
-            if verdict.is_some() {
-                self.proof.methods.insert(Method::Solutions);
-            }
-            return (verdict, None, BTreeSet::new());
+            let found = match found {
+                Some((found, stretches)) => Found {
+                    stretches,
+                    ..Found::of(Some(found == *wanted), Method::Solutions)
+                },
+                None => Found::default(),
+            };
+            return (found, None, BTreeSet::new());
         }
         let plain = self.evaluate(&ranges, self.reading, Follow::Values);
         if plain.verdict.is_some() {
-            self.proof.methods.insert(Method::Intervals);
-            return (plain.verdict, None, plain.reasons);
+            let found = Found::of(plain.verdict, Method::Intervals);
+            return (found, None, plain.reasons);
         }
         if self.reading == Reading::Computed {
             let (verdict, slopes) = self.by_rounding(&ranges);
-            if verdict.is_some() {
-                self.proof.methods.insert(Method::Rounding);
-            }
-            return (verdict, slopes, plain.reasons);
+            return (Found::of(verdict, Method::Rounding), slopes, plain.reasons);
         }
         let seen = self.evaluate(&ranges, Exact, Follow::Derivatives);
         let (mut verdict, mut slopes) = (seen.verdict, None);
@@ -522,12 +590,11 @@ impl Search<'_> {
             verdict = verdict.or(self.decided(gap));
             slopes = Some(found);
         }
-        if verdict.is_some() {
-            self.proof.methods.insert(Method::MeanValue);
-        } else {
-            verdict = self.by_algebra(&ranges);
+        let mut found = Found::of(verdict, Method::MeanValue);
+        if verdict.is_none() {
+            found = self.by_algebra(&ranges);
         }
-        (verdict, slopes, plain.reasons)
+        (found, slopes, plain.reasons)
     }
 
     /// The machine's rule by way of the real one: the difference of the two sides in the real numbers, and
@@ -570,32 +637,30 @@ impl Search<'_> {
         self.proof.induction.is_some()
     }
 
-    fn by_algebra(&mut self, ranges: &[Interval]) -> Option<bool> {
+    fn by_algebra(&mut self, ranges: &[Interval]) -> Found {
         self.fix_whole = false;
+        let nothing = Found::default();
         if self.tries == 0 || self.budget == 0 {
-            return None;
+            return nothing;
         }
         let most = self.budget.min(ALGEBRA_PER_BOX);
         let attempt = || algebra::decide(self.model, self.rule, ranges);
-        let (attempt, used) = with_budget(most, attempt);
+        let ((attempt, help), used) = with_budget(most, attempt);
         self.budget -= used;
         match attempt {
             Attempt::Decided(verdict, method) => {
-                self.proof.methods.insert(method);
                 self.tries = ALGEBRA_TRIES;
-                Some(verdict)
+                return Found {
+                    help,
+                    ..Found::of(Some(verdict), method)
+                };
             }
-            Attempt::Open => {
-                self.tries -= 1;
-                None
-            }
-            Attempt::NotFixed => {
-                self.fix_whole = true;
-                None
-            }
+            Attempt::Open => self.tries -= 1,
+            Attempt::NotFixed => self.fix_whole = true,
             // It may be another matter on a narrower box, and finding out was cheap.
-            Attempt::NotAlgebra => None,
+            Attempt::NotAlgebra => {}
         }
+        nothing
     }
 
     /// The rule as a statement about `lhs - rhs`, which in the real numbers means the same.
@@ -666,7 +731,13 @@ impl Search<'_> {
 /// Halve the side that matters most: with the derivatives, the one along which the difference can
 /// change most; without them, the one that is widest for its input. Whole numbers come first when
 /// something waits for them to be fixed.
-fn halve(sides: &Sides, slopes: Option<&[Interval]>, whole: bool) -> Option<(Sides, Sides)> {
+///
+/// With the halves comes the number of the input that was cut.
+pub fn halve(
+    sides: &Sides,
+    slopes: Option<&[Interval]>,
+    whole: bool,
+) -> Option<(usize, Sides, Sides)> {
     let weight = |i: usize| -> f64 {
         let side = &sides[i];
         match slopes {
@@ -683,7 +754,7 @@ fn halve(sides: &Sides, slopes: Option<&[Interval]>, whole: bool) -> Option<(Sid
             let mut b = sides.clone();
             a[i] = left;
             b[i] = right;
-            return Some((a, b));
+            return Some((i, a, b));
         }
     }
     None
@@ -726,7 +797,7 @@ pub fn largest_rounding_error(
     };
     while parts.len() < boxes {
         let Some(at) = worst(&parts) else { break };
-        let Some((a, b)) = halve(&parts[at].1, None, false) else {
+        let Some((_, a, b)) = halve(&parts[at].1, None, false) else {
             break;
         };
         parts[at] = look(a);
@@ -734,6 +805,18 @@ pub fn largest_rounding_error(
     }
     let largest = worst(&parts).map(|at| parts[at].0);
     Ok(largest.filter(|v| v.is_finite()))
+}
+
+/// Everything the left side minus the right side can be for the inputs of a box.
+pub fn enclosure(model: &Model, rule: usize, sides: &Sides) -> Option<Interval> {
+    let mut search = Search::new(model, rule, Exact);
+    let ranges = ranges(sides);
+    let (range, slopes) = search.derivatives(&ranges)?;
+    Some(if ranges.iter().all(Interval::is_point) {
+        range
+    } else {
+        search.tighter(&ranges, range, &slopes)
+    })
 }
 
 fn ranges(sides: &Sides) -> Vec<Interval> {

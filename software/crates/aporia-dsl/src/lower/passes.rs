@@ -5,7 +5,7 @@ use crate::ast::{AstModel, Member};
 use crate::builtins;
 use crate::span::{Diagnostic, Span};
 use crate::units::Unit;
-use aporia_ir::{Instr, InstrKind, Lit, NumType, Operand, Ty};
+use aporia_ir::{Instr, InstrKind, Lit, NumType, Operand, Ty, Unop};
 
 impl Binder {
     pub(super) fn error(&mut self, message: impl Into<String>, span: Span) {
@@ -21,6 +21,23 @@ impl Binder {
         self.m.instrs.push(Instr { ty, kind });
         self.m.blocks[self.block as usize].instrs.push(id);
         Operand::Node(id)
+    }
+
+    /// The value a state has here. Its slot would be read again wherever the name is used, and by then a
+    /// loop may have changed it (#263).
+    pub(super) fn as_it_is_now(&mut self, mut b: Bound) -> Bound {
+        if self.states_will_change && !self.in_loop && matches!(b.value, Operand::Slot(_)) {
+            let ty = Ty {
+                num: b.num,
+                dim: b.unit.dim,
+            };
+            let kind = InstrKind::Un {
+                op: Unop::Cast(b.num),
+                a: b.value,
+            };
+            b.value = self.emit(ty, kind);
+        }
+        b
     }
 
     pub(super) fn lookup(&self, name: &str) -> Option<Bound> {
@@ -88,7 +105,12 @@ impl Binder {
 
     pub(super) fn body(&mut self, ast: &AstModel) {
         self.in_loop = false;
-        for member in &ast.members {
+        let last = ast
+            .members
+            .iter()
+            .rposition(|m| matches!(m, Member::Loop(_) | Member::Flow(_)));
+        for (at, member) in ast.members.iter().enumerate() {
+            self.states_will_change = last.is_some_and(|last| at < last);
             match member {
                 Member::Input(_) | Member::State(_) | Member::Output(_) => {}
                 other => self.statement(other),
