@@ -56,12 +56,12 @@ dependencies = [
  "aporia-dsl",
  "aporia-evidence",
  "aporia-ir",
- "aporia-numerics",
  "aporia-proof",
  "aporia-runtime",
  "aporia-sandbox",
  "aporia-search",
  "aporia-store",
+ "aporia-verdict",
  "native-tls",
 ]
 
@@ -173,6 +173,18 @@ dependencies = [
  "aporia-evidence",
  "aporia-ir",
  "aporia-runtime",
+]
+
+[[package]]
+name = "aporia-verdict"
+version = "0.1.0"
+dependencies = [
+ "aporia-dsl",
+ "aporia-ir",
+ "aporia-numerics",
+ "aporia-proof",
+ "aporia-runtime",
+ "aporia-store",
 ]
 
 [[package]]

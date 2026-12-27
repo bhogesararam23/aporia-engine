@@ -6,8 +6,8 @@
 
 mod models;
 
+use crate::model::{Exit, compile_model};
 use crate::refuse::unknown_flag;
-use crate::run::{Exit, compile_model};
 use aporia_proof::{Limits, Reading, applies, prove};
 use aporia_store::Json;
 use std::fmt::Write as _;

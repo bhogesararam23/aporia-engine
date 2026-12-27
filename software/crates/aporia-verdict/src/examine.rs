@@ -4,8 +4,8 @@
 //! gives away: a counterexample, an input that makes no difference, a bound that is never nearly reached,
 //! and a statement that goes on being true far beyond its range.
 
+use crate::model::{Exit, Loaded, load_model, met_somewhere, nobody_meets};
 use crate::refuse::unknown_flag;
-use crate::run::{Exit, Loaded, load_model, met_somewhere, nobody_meets};
 use aporia_ir::{ConstraintKind, Domain, Model, NumType};
 use aporia_proof::{
     Beyond, Closest, Limits, Proof, Reading, beyond, closest, prove, without_effect,
@@ -271,7 +271,7 @@ fn verdict(out: &mut String, model: &Model, seen: &Seen) {
         );
     }
     if let Some(part) = seen.proof.largest_broken() {
-        let at: Vec<f64> = part.sides.iter().map(crate::prove::inside).collect();
+        let at: Vec<f64> = part.sides.iter().map(crate::explain::inside).collect();
         let _ = writeln!(out, "  BROKEN    for example at {}", place(model, &at));
     }
 }

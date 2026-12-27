@@ -89,7 +89,7 @@ flowchart TD
     cli --> agent
     cli --> bench
     cli --> adapter
-    cli --> proof
+    cli --> verdict
 
     subgraph application [The agent]
         agent[aporia-agent: engine, tools, provider, journal, report]
@@ -107,6 +107,7 @@ flowchart TD
         boundary[aporia-boundary: the atlas]
         numerics[aporia-numerics: higher precision]
         runtime[aporia-runtime: interpreter]
+        verdict[aporia-verdict: what is said about a model, in words, JSON and Lean]
         proof[aporia-proof: rules proven for every input]
         kernel[aporia-kernel: outward rounding, in Rust and assembly]
         dsl[aporia-dsl: the language]
@@ -117,6 +118,7 @@ flowchart TD
         minimize --> properties
         properties --> evidence & numerics & runtime
         numerics --> ir
+        verdict --> proof & dsl & numerics & runtime & store
         proof --> ir & kernel
         boundary --> ir
         runtime --> ir

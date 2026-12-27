@@ -70,6 +70,9 @@ The crates:
                     a reference evaluator that shares no arithmetic with the runtime
   aporia-proof      interval arithmetic and branch and bound: does a rule hold for every input; its own
                     arithmetic and elementary functions, nothing shared with the runtime
+  aporia-verdict    what is said about a model: verdicts in words and as JSON, the reason when a rule is not proven,
+                    certificates, statements in Lean, the catalogue of laws. No terminal, no process: the command
+                    line, the editor and the page in a browser call the same functions
   aporia-kernel     the four operations that are rounded outward, and sums of products of intervals in assembly
                     for x86-64 and AArch64 with the processor's own rounding; a reference in Rust gives the same
                     bits. Allowed `unsafe`, because a block of assembly has to be called
@@ -109,7 +112,7 @@ The crates:
                     plan validation and evidence grounding, the provider boundary (scripted, HTTP,
                     HTTPS), the originals of changed files, resume, the hash-chained journal and the
                     host-generated report; and the orchestrator of `aporia investigate`
-  aporia-cli        the command line: words, the terminal and exit statuses for every command in
+  aporia-cli        the command line: arguments, the terminal and exit statuses for every command in
                     cli.md, and the demonstration that `aporia demo` carries inside the binary
 ```
 

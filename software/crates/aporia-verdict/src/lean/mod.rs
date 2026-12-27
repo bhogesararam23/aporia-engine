@@ -16,7 +16,7 @@ mod rounds;
 mod statement;
 mod trial;
 
-use crate::run::Loaded;
+use crate::model::Loaded;
 use aporia_dsl::ast::{AstModel, CmpSyntax, Expr, Member, RequireKind};
 use aporia_proof::{Proof, Reading};
 use std::fmt::Write as _;

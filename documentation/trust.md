@@ -22,7 +22,7 @@ From the text of a model to the word *proven*. "Another program" means one that 
 | sums of products of intervals | assembly for x86-64 and AArch64 | the reference in Rust, bit for bit, for every pair of special values and random sums; one switch turns it off | a proof about the machine code: no program that was read does it for floating point |
 | the proof as a tree of regions | Rust, `aporia-proof` | a certificate, read by [another program](../software/checker/README.md) in Python with exact fractions. Of 240 mistakes planted in *that* program, 150 are noticed | [#284](https://github.com/bhogesararam23/aporia-engine/issues/284) |
 | the same laws for the real numbers | Lean, [`software/lean`](../software/lean/README.md) | Lean's kernel, with three standard axioms | [#285](https://github.com/bhogesararam23/aporia-engine/issues/285) |
-| the statement in Lean is the model's | Rust, `aporia-cli/src/lean` | reading; damaged statements in tests | a proof about the translation, not planned |
+| the statement in Lean is the model's | Rust, `aporia-verdict/src/lean` | reading; damaged statements in tests | a proof about the translation, not planned |
 | `exp`, `sin` and the like on this machine | the C library | **nothing: assumed right to 8 units in the last place**, and the report says so | [#286](https://github.com/bhogesararam23/aporia-engine/issues/286) |
 | the compiled program does what the model does | the reader's compiler | the [adapter](adapter-protocol.md) runs it; that is sampling | [#289](https://github.com/bhogesararam23/aporia-engine/issues/289), [#290](https://github.com/bhogesararam23/aporia-engine/issues/290) |
 

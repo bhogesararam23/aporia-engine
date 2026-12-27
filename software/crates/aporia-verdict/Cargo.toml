@@ -1,0 +1,20 @@
+[package]
+name = "aporia-verdict"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "What APORIA says about a model: a verdict in words, a certificate, statements in Lean, and a catalogue of laws."
+
+[dependencies]
+aporia-dsl = { path = "../aporia-dsl" }
+aporia-ir = { path = "../aporia-ir" }
+aporia-numerics = { path = "../aporia-numerics" }
+aporia-proof = { path = "../aporia-proof" }
+aporia-runtime = { path = "../aporia-runtime" }
+aporia-store = { path = "../aporia-store" }
+
+[lints]
+workspace = true
