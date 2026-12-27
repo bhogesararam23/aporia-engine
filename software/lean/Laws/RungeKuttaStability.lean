@@ -17,28 +17,38 @@ def Rule1 (z : ℝ) : Prop :=
 def Claim1 : Prop :=
   ∀ z ∈ Set.Icc (-4 : ℝ) (-0.01), Rule1 z
 
-theorem broken1_1 : ∀ z ∈ Set.Icc ((-4) : ℝ) (-2.7853), ¬ Rule1 z := by
-  intro z h1 told
-  have h : (Rule.lt
+/-- The rule, for the checker. -/
+noncomputable abbrev Checked1 : Rule := Rule.le
+      (.abs (.add (.num 1 1 1 (by norm_num)) (.mul (.var 0) (.add (.num 1 1 1 (by norm_num)) (.mul (.div (.var 0) (.num 2 2 1 (by norm_num))) (.add (.num 1 1 1 (by norm_num)) (.mul (.div (.var 0) (.num 3 3 1 (by norm_num))) (.add (.num 1 1 1 (by norm_num)) (.div (.var 0) (.num 4 4 1 (by norm_num)))))))))))
       (.num 1 1 1 (by norm_num))
-      (.abs (.add (.num 1 1 1 (by norm_num)) (.mul (.var 0) (.add (.num 1 1 1 (by norm_num)) (.mul (.div (.var 0) (.num 2 2 1 (by norm_num))) (.add (.num 1 1 1 (by norm_num)) (.mul (.div (.var 0) (.num 3 3 1 (by norm_num))) (.add (.num 1 1 1 (by norm_num)) (.div (.var 0) (.num 4 4 1 (by norm_num)))))))))))).Holds (values [z]) :=
-    Rule.bySearch _ 0
-    (box := [side (-40000) (-27853) 10000])
-    (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) inside_nil)
-    (whole_real whole_nil)
-    (by decide +kernel)
-  exact absurd told (not_le.2 h.2.2)
+
+theorem meaning1 (z : ℝ)
+    (h : Checked1.Holds (values [z])) : Rule1 z :=
+  h.2.2
+
+/-- The opposite of the rule, for the checker. -/
+noncomputable abbrev CheckedOpposite1 : Rule := Rule.lt
+      (.num 1 1 1 (by norm_num))
+      (.abs (.add (.num 1 1 1 (by norm_num)) (.mul (.var 0) (.add (.num 1 1 1 (by norm_num)) (.mul (.div (.var 0) (.num 2 2 1 (by norm_num))) (.add (.num 1 1 1 (by norm_num)) (.mul (.div (.var 0) (.num 3 3 1 (by norm_num))) (.add (.num 1 1 1 (by norm_num)) (.div (.var 0) (.num 4 4 1 (by norm_num)))))))))))
+
+theorem meaningOpposite1 (z : ℝ)
+    (h : CheckedOpposite1.Holds (values [z])) : ¬ Rule1 z :=
+  fun told => absurd told (not_le.2 h.2.2)
+
+theorem broken1_1 : ∀ z ∈ Set.Icc ((-4) : ℝ) (-2.7853), ¬ Rule1 z := by
+  intro z h1
+  exact meaningOpposite1 z <|
+    CheckedOpposite1.bySearch 0 (box := [side (-40000) (-27853) 10000])
+      (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) inside_nil)
+      (whole_real whole_nil)
+      (by decide +kernel)
 
 theorem holds1_2 : ∀ z ∈ Set.Icc ((-2.7852) : ℝ) (-0.01), Rule1 z := by
   intro z h1
-  have h : (Rule.le
-      (.abs (.add (.num 1 1 1 (by norm_num)) (.mul (.var 0) (.add (.num 1 1 1 (by norm_num)) (.mul (.div (.var 0) (.num 2 2 1 (by norm_num))) (.add (.num 1 1 1 (by norm_num)) (.mul (.div (.var 0) (.num 3 3 1 (by norm_num))) (.add (.num 1 1 1 (by norm_num)) (.div (.var 0) (.num 4 4 1 (by norm_num)))))))))))
-      (.num 1 1 1 (by norm_num))).Holds (values [z]) :=
-    Rule.bySearch _ 3
-    (box := [side (-27852) (-100) 10000])
-    (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) inside_nil)
-    (whole_real whole_nil)
-    (by decide +kernel)
-  exact h.2.2
+  exact meaning1 z <|
+    Checked1.bySearch 3 (box := [side (-27852) (-100) 10000])
+      (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) inside_nil)
+      (whole_real whole_nil)
+      (by decide +kernel)
 
 end Aporia.RungeKuttaStability

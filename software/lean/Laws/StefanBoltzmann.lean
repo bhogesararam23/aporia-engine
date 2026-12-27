@@ -18,28 +18,38 @@ def Rule1 (temperature : ℝ) : Prop :=
 def Claim1 : Prop :=
   ∀ temperature ∈ Set.Icc (100 : ℝ) 500, Rule1 temperature
 
-theorem broken1_1 : ∀ temperature ∈ Set.Icc (100 : ℝ) 393.6, ¬ Rule1 temperature := by
-  intro temperature h1 told
-  have h : (Rule.lt
+/-- The rule, for the checker. -/
+noncomputable abbrev Checked1 : Rule := Rule.le
+      (.num 1361 1361 1 (by norm_num))
       (.mul (.num 5670374419184429e-23 5670374419184429 100000000000000000000000 (by norm_num)) (.pow (.var 0) 4))
-      (.num 1361 1361 1 (by norm_num))).Holds (values [temperature]) :=
-    Rule.bySearch _ 0
-    (box := [side (1000) (3936) 10])
-    (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) inside_nil)
-    (whole_real whole_nil)
-    (by decide +kernel)
-  exact absurd told (not_le.2 h.2.2)
+
+theorem meaning1 (temperature : ℝ)
+    (h : Checked1.Holds (values [temperature])) : Rule1 temperature :=
+  h.2.2
+
+/-- The opposite of the rule, for the checker. -/
+noncomputable abbrev CheckedOpposite1 : Rule := Rule.lt
+      (.mul (.num 5670374419184429e-23 5670374419184429 100000000000000000000000 (by norm_num)) (.pow (.var 0) 4))
+      (.num 1361 1361 1 (by norm_num))
+
+theorem meaningOpposite1 (temperature : ℝ)
+    (h : CheckedOpposite1.Holds (values [temperature])) : ¬ Rule1 temperature :=
+  fun told => absurd told (not_le.2 h.2.2)
+
+theorem broken1_1 : ∀ temperature ∈ Set.Icc (100 : ℝ) 393.6, ¬ Rule1 temperature := by
+  intro temperature h1
+  exact meaningOpposite1 temperature <|
+    CheckedOpposite1.bySearch 0 (box := [side (1000) (3936) 10])
+      (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) inside_nil)
+      (whole_real whole_nil)
+      (by decide +kernel)
 
 theorem holds1_2 : ∀ temperature ∈ Set.Icc (393.61 : ℝ) 500, Rule1 temperature := by
   intro temperature h1
-  have h : (Rule.le
-      (.num 1361 1361 1 (by norm_num))
-      (.mul (.num 5670374419184429e-23 5670374419184429 100000000000000000000000 (by norm_num)) (.pow (.var 0) 4))).Holds (values [temperature]) :=
-    Rule.bySearch _ 0
-    (box := [side (39361) (50000) 100])
-    (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) inside_nil)
-    (whole_real whole_nil)
-    (by decide +kernel)
-  exact h.2.2
+  exact meaning1 temperature <|
+    Checked1.bySearch 0 (box := [side (39361) (50000) 100])
+      (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) inside_nil)
+      (whole_real whole_nil)
+      (by decide +kernel)
 
 end Aporia.StefanBoltzmann

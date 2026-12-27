@@ -32,8 +32,8 @@ noncomputable def Body1_3 : Step :=
   (.seq (.set 2 (.mul (.var 2) (.var 1)))
   (.skip))
 
-/-- The steps and the rule at their end, for the checker. -/
-noncomputable def Program_claim1 : Program :=
+/-- The steps and at their end the rule, for the checker. -/
+noncomputable abbrev Program1 : Program :=
   ⟨.seq (.set 1 (.num 0 0 1 (by norm_num)))
       (.seq (.set 2 (.num 1 1 1 (by norm_num)))
       (.seq (.loop (.of (.var 0)) Body1_3)
@@ -41,20 +41,21 @@ noncomputable def Program_claim1 : Program :=
      Rule.finite
       (.var 2)⟩
 
-theorem checked_claim1 :
-    search (finish [true, false, false] Program_claim1.rule Program_claim1.step) [true, false, false] 0
-      [side (0) (200) 1, Iv.at' 0, Iv.at' 0] = true := by
-  decide +kernel
-
-theorem claim1 : ∀ n ∈ Set.Icc (0 : ℕ) 200, Rule1 n := by
-  intro n h1
-  have h := Program_claim1.bySearch 0
-    (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (Nat.cast_le.2 h1.1)) (le_trans (Nat.cast_le.2 h1.2) (by norm_num))) (inside_cons Iv.has_zero (inside_cons Iv.has_zero inside_nil)))
-    (whole_nat n (whole_real (whole_real whole_nil)))
-    checked_claim1
+theorem meaning1 (n : ℕ)
+    (h : Program.Holds (values [(n : ℝ), 0, 0]) Program1) :
+  let k : ℝ := 0
+  let factorial : ℝ := 1
+  let state' : ℝ × ℝ := (fun state' : ℝ × ℝ =>
+      let k : ℝ := state'.1
+      let factorial : ℝ := state'.2
+      let k : ℝ := k + 1
+      let factorial : ℝ := factorial * k
+      (k, factorial))^[n] (k, factorial)
+  let k : ℝ := state'.1
+  let factorial : ℝ := state'.2
+  True := by
   have x0_0 : values [(n : ℝ), 0, 0] 0 = (n : ℝ) := rfl
   generalize values [(n : ℝ), 0, 0] = w0 at h x0_0
-  unfold Rule1
   obtain ⟨f, h⟩ := h.peel
   intro k
   generalize hw : Step.exec (Step.set _ _) w0 = w1 at h
@@ -102,5 +103,13 @@ theorem claim1 : ∀ n ∈ Set.Icc (0 : ℕ) 200, Rule1 n := by
   have x2_102 : w102 2 = factorial := y2
   have r := h.2
   trivial
+
+theorem claim1 : ∀ n ∈ Set.Icc (0 : ℕ) 200, Rule1 n := by
+  intro n h1
+  exact meaning1 n <|
+    Program1.bySearch 0 (box := [side (0) (200) 1, Iv.at' 0, Iv.at' 0])
+      (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (Nat.cast_le.2 h1.1)) (le_trans (Nat.cast_le.2 h1.2) (by norm_num))) (inside_cons Iv.has_zero (inside_cons Iv.has_zero inside_nil)))
+      (whole_nat n (whole_real (whole_real whole_nil)))
+      (by decide +kernel)
 
 end Aporia.FactorialOverflow

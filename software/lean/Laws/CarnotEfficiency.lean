@@ -22,28 +22,38 @@ def Rule1 (efficiency : ℝ) : Prop :=
 def Claim1 : Prop :=
   ∀ efficiency ∈ Set.Icc (0 : ℝ) 0.6, Rule1 efficiency
 
+/-- The rule, for the checker. -/
+noncomputable abbrev Checked1 : Rule := Rule.le
+      (.num 0 0 1 (by norm_num))
+      (.sub (.div (.mul (.num 1000 1000 1 (by norm_num)) (.sub (.num 1 1 1 (by norm_num)) (.var 0))) (.num 300 300 1 (by norm_num))) (.div (.num 1000 1000 1 (by norm_num)) (.num 500 500 1 (by norm_num))))
+
+theorem meaning1 (efficiency : ℝ)
+    (h : Checked1.Holds (values [efficiency])) : Rule1 efficiency :=
+  ⟨h.2.1.1.2.2, h.2.1.2.2.2, h.2.2⟩
+
+/-- The opposite of the rule, for the checker. -/
+noncomputable abbrev CheckedOpposite1 : Rule := Rule.lt
+      (.sub (.div (.mul (.num 1000 1000 1 (by norm_num)) (.sub (.num 1 1 1 (by norm_num)) (.var 0))) (.num 300 300 1 (by norm_num))) (.div (.num 1000 1000 1 (by norm_num)) (.num 500 500 1 (by norm_num))))
+      (.num 0 0 1 (by norm_num))
+
+theorem meaningOpposite1 (efficiency : ℝ)
+    (h : CheckedOpposite1.Holds (values [efficiency])) : ¬ Rule1 efficiency :=
+  fun told => absurd told.2.2 (not_le.2 h.2.2)
+
 theorem holds1_1 : ∀ efficiency ∈ Set.Icc (0 : ℝ) 0.39999, Rule1 efficiency := by
   intro efficiency h1
-  have h : (Rule.le
-      (.num 0 0 1 (by norm_num))
-      (.sub (.div (.mul (.num 1000 1000 1 (by norm_num)) (.sub (.num 1 1 1 (by norm_num)) (.var 0))) (.num 300 300 1 (by norm_num))) (.div (.num 1000 1000 1 (by norm_num)) (.num 500 500 1 (by norm_num))))).Holds (values [efficiency]) :=
-    Rule.bySearch _ 0
-    (box := [side (000000) (39999) 100000])
-    (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) inside_nil)
-    (whole_real whole_nil)
-    (by decide +kernel)
-  exact ⟨h.2.1.1.2.2, h.2.1.2.2.2, h.2.2⟩
+  exact meaning1 efficiency <|
+    Checked1.bySearch 0 (box := [side (000000) (39999) 100000])
+      (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) inside_nil)
+      (whole_real whole_nil)
+      (by decide +kernel)
 
 theorem broken1_2 : ∀ efficiency ∈ Set.Icc (0.40001 : ℝ) 0.6, ¬ Rule1 efficiency := by
-  intro efficiency h1 told
-  have h : (Rule.lt
-      (.sub (.div (.mul (.num 1000 1000 1 (by norm_num)) (.sub (.num 1 1 1 (by norm_num)) (.var 0))) (.num 300 300 1 (by norm_num))) (.div (.num 1000 1000 1 (by norm_num)) (.num 500 500 1 (by norm_num))))
-      (.num 0 0 1 (by norm_num))).Holds (values [efficiency]) :=
-    Rule.bySearch _ 0
-    (box := [side (40001) (60000) 100000])
-    (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) inside_nil)
-    (whole_real whole_nil)
-    (by decide +kernel)
-  exact absurd told.2.2 (not_le.2 h.2.2)
+  intro efficiency h1
+  exact meaningOpposite1 efficiency <|
+    CheckedOpposite1.bySearch 0 (box := [side (40001) (60000) 100000])
+      (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) inside_nil)
+      (whole_real whole_nil)
+      (by decide +kernel)
 
 end Aporia.CarnotEfficiency

@@ -18,28 +18,38 @@ def Rule1 (corners : ℕ) : Prop :=
 def Claim1 : Prop :=
   ∀ corners ∈ Set.Icc (3 : ℕ) 12, Rule1 corners
 
+/-- The rule, for the checker. -/
+noncomputable abbrev Checked1 : Rule := Rule.le
+      (.div (.mul (.var 0) (.sub (.var 0) (.num 1 1 1 (by norm_num)))) (.num 2 2 1 (by norm_num)))
+      (.sub (.mul (.num 3 3 1 (by norm_num)) (.var 0)) (.num 6 6 1 (by norm_num)))
+
+theorem meaning1 (corners : ℕ)
+    (h : Checked1.Holds (values [(corners : ℝ)])) : Rule1 corners :=
+  h.2.2
+
+/-- The opposite of the rule, for the checker. -/
+noncomputable abbrev CheckedOpposite1 : Rule := Rule.lt
+      (.sub (.mul (.num 3 3 1 (by norm_num)) (.var 0)) (.num 6 6 1 (by norm_num)))
+      (.div (.mul (.var 0) (.sub (.var 0) (.num 1 1 1 (by norm_num)))) (.num 2 2 1 (by norm_num)))
+
+theorem meaningOpposite1 (corners : ℕ)
+    (h : CheckedOpposite1.Holds (values [(corners : ℝ)])) : ¬ Rule1 corners :=
+  fun told => absurd told (not_le.2 h.2.2)
+
 theorem holds1_1 : ∀ corners ∈ Set.Icc (3 : ℕ) 4, Rule1 corners := by
   intro corners h1
-  have h : (Rule.le
-      (.div (.mul (.var 0) (.sub (.var 0) (.num 1 1 1 (by norm_num)))) (.num 2 2 1 (by norm_num)))
-      (.sub (.mul (.num 3 3 1 (by norm_num)) (.var 0)) (.num 6 6 1 (by norm_num)))).Holds (values [(corners : ℝ)]) :=
-    Rule.bySearch _ 1
-    (box := [side (3) (4) 1])
-    (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (Nat.cast_le.2 h1.1)) (le_trans (Nat.cast_le.2 h1.2) (by norm_num))) inside_nil)
-    (whole_nat corners whole_nil)
-    (by decide +kernel)
-  exact h.2.2
+  exact meaning1 corners <|
+    Checked1.bySearch 1 (box := [side (3) (4) 1])
+      (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (Nat.cast_le.2 h1.1)) (le_trans (Nat.cast_le.2 h1.2) (by norm_num))) inside_nil)
+      (whole_nat corners whole_nil)
+      (by decide +kernel)
 
 theorem broken1_2 : ∀ corners ∈ Set.Icc (5 : ℕ) 12, ¬ Rule1 corners := by
-  intro corners h1 told
-  have h : (Rule.lt
-      (.sub (.mul (.num 3 3 1 (by norm_num)) (.var 0)) (.num 6 6 1 (by norm_num)))
-      (.div (.mul (.var 0) (.sub (.var 0) (.num 1 1 1 (by norm_num)))) (.num 2 2 1 (by norm_num)))).Holds (values [(corners : ℝ)]) :=
-    Rule.bySearch _ 0
-    (box := [side (5) (12) 1])
-    (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (Nat.cast_le.2 h1.1)) (le_trans (Nat.cast_le.2 h1.2) (by norm_num))) inside_nil)
-    (whole_nat corners whole_nil)
-    (by decide +kernel)
-  exact absurd told (not_le.2 h.2.2)
+  intro corners h1
+  exact meaningOpposite1 corners <|
+    CheckedOpposite1.bySearch 0 (box := [side (5) (12) 1])
+      (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (Nat.cast_le.2 h1.1)) (le_trans (Nat.cast_le.2 h1.2) (by norm_num))) inside_nil)
+      (whole_nat corners whole_nil)
+      (by decide +kernel)
 
 end Aporia.EulerPlanarGraphs

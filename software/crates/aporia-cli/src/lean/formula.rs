@@ -98,6 +98,8 @@ pub fn number(v: f64) -> String {
 pub struct Writer {
     pub known: HashSet<String>,
     pub whole: HashSet<String>,
+    /// Names that stand for the number of rounds of a loop, by where it begins in the text.
+    pub rounds: Vec<(u32, String)>,
 }
 
 /// Functions of one real number that Mathlib has under a name of its own.

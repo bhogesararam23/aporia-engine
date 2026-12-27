@@ -17,16 +17,21 @@ def Rule1 (radius : ℝ) (c : ℝ) : Prop :=
 def Claim1 : Prop :=
   ∀ radius ∈ Set.Icc (0 : ℝ) 0.5, ∀ c ∈ Set.Icc (0 : ℝ) 0.25, Rule1 radius c
 
+/-- The rule, for the checker. -/
+noncomputable abbrev Checked1 : Rule := Rule.le
+      (.add (.pow (.var 0) 2) (.var 1))
+      (.num 0.5 5 10 (by norm_num))
+
+theorem meaning1 (radius : ℝ) (c : ℝ)
+    (h : Checked1.Holds (values [radius, c])) : Rule1 radius c :=
+  h.2.2
+
 theorem claim1 : ∀ radius ∈ Set.Icc (0 : ℝ) 0.5, ∀ c ∈ Set.Icc (0 : ℝ) 0.25, Rule1 radius c := by
   intro radius h1 c h2
-  have h : (Rule.le
-      (.add (.pow (.var 0) 2) (.var 1))
-      (.num 0.5 5 10 (by norm_num))).Holds (values [radius, c]) :=
-    Rule.bySearch _ 0
-    (box := [side (00) (5) 10, side (000) (25) 100])
-    (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h2.1)) (le_trans (h2.2) (by norm_num))) inside_nil))
-    (whole_real (whole_real whole_nil))
-    (by decide +kernel)
-  exact h.2.2
+  exact meaning1 radius c <|
+    Checked1.bySearch 0 (box := [side (00) (5) 10, side (000) (25) 100])
+      (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h2.1)) (le_trans (h2.2) (by norm_num))) inside_nil))
+      (whole_real (whole_real whole_nil))
+      (by decide +kernel)
 
 end Aporia.MandelbrotEscape

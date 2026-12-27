@@ -21,28 +21,38 @@ def Rule1 (distance : ℝ) : Prop :=
 def Claim1 : Prop :=
   ∀ distance ∈ Set.Icc (1 : ℝ) 10, Rule1 distance
 
-theorem broken1_1 : ∀ distance ∈ Set.Icc (1 : ℝ) 7.071, ¬ Rule1 distance := by
-  intro distance h1 told
-  have h : (Rule.lt
+/-- The rule, for the checker. -/
+noncomputable abbrev Checked1 : Rule := Rule.le
+      (.mul (.num 0.001 1 1000 (by norm_num)) (.pow (.div (.num 1 1 1 (by norm_num)) (.var 0)) 2))
       (.num 0.00002 2 100000 (by norm_num))
-      (.mul (.num 0.001 1 1000 (by norm_num)) (.pow (.div (.num 1 1 1 (by norm_num)) (.var 0)) 2))).Holds (values [distance]) :=
-    Rule.bySearch _ 0
-    (box := [side (1000) (7071) 1000])
-    (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) inside_nil)
-    (whole_real whole_nil)
-    (by decide +kernel)
-  exact absurd told.2 (not_le.2 h.2.2)
+
+theorem meaning1 (distance : ℝ)
+    (h : Checked1.Holds (values [distance])) : Rule1 distance :=
+  ⟨h.1.2.2.2, h.2.2⟩
+
+/-- The opposite of the rule, for the checker. -/
+noncomputable abbrev CheckedOpposite1 : Rule := Rule.lt
+      (.num 0.00002 2 100000 (by norm_num))
+      (.mul (.num 0.001 1 1000 (by norm_num)) (.pow (.div (.num 1 1 1 (by norm_num)) (.var 0)) 2))
+
+theorem meaningOpposite1 (distance : ℝ)
+    (h : CheckedOpposite1.Holds (values [distance])) : ¬ Rule1 distance :=
+  fun told => absurd told.2 (not_le.2 h.2.2)
+
+theorem broken1_1 : ∀ distance ∈ Set.Icc (1 : ℝ) 7.071, ¬ Rule1 distance := by
+  intro distance h1
+  exact meaningOpposite1 distance <|
+    CheckedOpposite1.bySearch 0 (box := [side (1000) (7071) 1000])
+      (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) inside_nil)
+      (whole_real whole_nil)
+      (by decide +kernel)
 
 theorem holds1_2 : ∀ distance ∈ Set.Icc (7.0711 : ℝ) 10, Rule1 distance := by
   intro distance h1
-  have h : (Rule.le
-      (.mul (.num 0.001 1 1000 (by norm_num)) (.pow (.div (.num 1 1 1 (by norm_num)) (.var 0)) 2))
-      (.num 0.00002 2 100000 (by norm_num))).Holds (values [distance]) :=
-    Rule.bySearch _ 0
-    (box := [side (70711) (100000) 10000])
-    (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) inside_nil)
-    (whole_real whole_nil)
-    (by decide +kernel)
-  exact ⟨h.1.2.2.2, h.2.2⟩
+  exact meaning1 distance <|
+    Checked1.bySearch 0 (box := [side (70711) (100000) 10000])
+      (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) inside_nil)
+      (whole_real whole_nil)
+      (by decide +kernel)
 
 end Aporia.InverseSquareDose

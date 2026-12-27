@@ -23,16 +23,85 @@ def Rule1 (percentage : ℝ) : Prop :=
 def Claim1 : Prop :=
   ∀ percentage ∈ Set.Icc (4 : ℝ) 15, Rule1 percentage
 
-theorem claim1 : ∀ percentage ∈ Set.Icc (4 : ℝ) 15, Rule1 percentage := by
-  intro percentage h1
-  have h : (Rule.le
+/-- The rule, for the checker. -/
+noncomputable abbrev Checked1 : Rule := Rule.le
       (.div (.abs (.sub (.div (.num 72 72 1 (by norm_num)) (.var 0)) (.div (.log (.num 2 2 1 (by norm_num))) (.log (.add (.num 1 1 1 (by norm_num)) (.div (.var 0) (.num 100 100 1 (by norm_num)))))))) (.div (.log (.num 2 2 1 (by norm_num))) (.log (.add (.num 1 1 1 (by norm_num)) (.div (.var 0) (.num 100 100 1 (by norm_num)))))))
-      (.num 0.04 4 100 (by norm_num))).Holds (values [percentage]) :=
-    Rule.bySearch _ 7
-    (box := [side (4) (15) 1])
-    (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) inside_nil)
-    (whole_real whole_nil)
-    (by decide +kernel)
-  exact ⟨h.1.1.2.2.1.2, h.1.1.2.2.2, h.1.1.1.2.2, h.1.2.2, h.2.2⟩
+      (.num 0.04 4 100 (by norm_num))
+
+theorem meaning1 (percentage : ℝ)
+    (h : Checked1.Holds (values [percentage])) : Rule1 percentage :=
+  ⟨h.1.1.2.2.1.2, h.1.1.2.2.2, h.1.1.1.2.2, h.1.2.2, h.2.2⟩
+
+theorem claim1_part1 : ∀ percentage ∈ Set.Icc (4 : ℝ) 5.37, Rule1 percentage := by
+  intro percentage h1
+  exact meaning1 percentage <|
+    Checked1.bySearch 4 (box := [side (400) (537) 100])
+      (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) inside_nil)
+      (whole_real whole_nil)
+      (by decide +kernel)
+
+theorem claim1_part2 : ∀ percentage ∈ Set.Icc (5.37 : ℝ) 6.75, Rule1 percentage := by
+  intro percentage h1
+  exact meaning1 percentage <|
+    Checked1.bySearch 4 (box := [side (537) (675) 100])
+      (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) inside_nil)
+      (whole_real whole_nil)
+      (by decide +kernel)
+
+theorem claim1_part3 : ∀ percentage ∈ Set.Icc (6.75 : ℝ) 9.5, Rule1 percentage := by
+  intro percentage h1
+  exact meaning1 percentage <|
+    Checked1.bySearch 4 (box := [side (675) (950) 100])
+      (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) inside_nil)
+      (whole_real whole_nil)
+      (by decide +kernel)
+
+theorem claim1_part4 : ∀ percentage ∈ Set.Icc (9.5 : ℝ) 12.25, Rule1 percentage := by
+  intro percentage h1
+  exact meaning1 percentage <|
+    Checked1.bySearch 4 (box := [side (950) (1225) 100])
+      (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) inside_nil)
+      (whole_real whole_nil)
+      (by decide +kernel)
+
+theorem claim1_part5 : ∀ percentage ∈ Set.Icc (12.25 : ℝ) 13.62, Rule1 percentage := by
+  intro percentage h1
+  exact meaning1 percentage <|
+    Checked1.bySearch 3 (box := [side (1225) (1362) 100])
+      (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) inside_nil)
+      (whole_real whole_nil)
+      (by decide +kernel)
+
+theorem claim1_part6 : ∀ percentage ∈ Set.Icc (13.62 : ℝ) 14.3, Rule1 percentage := by
+  intro percentage h1
+  exact meaning1 percentage <|
+    Checked1.bySearch 2 (box := [side (1362) (1430) 100])
+      (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) inside_nil)
+      (whole_real whole_nil)
+      (by decide +kernel)
+
+theorem claim1_part7 : ∀ percentage ∈ Set.Icc (14.3 : ℝ) 15, Rule1 percentage := by
+  intro percentage h1
+  exact meaning1 percentage <|
+    Checked1.bySearch 2 (box := [side (143) (150) 10])
+      (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) inside_nil)
+      (whole_real whole_nil)
+      (by decide +kernel)
+
+theorem claim1 : ∀ percentage ∈ Set.Icc (4 : ℝ) 15, Rule1 percentage := by
+  intro percentage h0
+  rcases le_total percentage 5.37 with k1 | k1
+  · exact claim1_part1 percentage ⟨h0.1, k1⟩
+  rcases le_total percentage 6.75 with k2 | k2
+  · exact claim1_part2 percentage ⟨k1, k2⟩
+  rcases le_total percentage 9.5 with k3 | k3
+  · exact claim1_part3 percentage ⟨k2, k3⟩
+  rcases le_total percentage 12.25 with k4 | k4
+  · exact claim1_part4 percentage ⟨k3, k4⟩
+  rcases le_total percentage 13.62 with k5 | k5
+  · exact claim1_part5 percentage ⟨k4, k5⟩
+  rcases le_total percentage 14.3 with k6 | k6
+  · exact claim1_part6 percentage ⟨k5, k6⟩
+  exact claim1_part7 percentage ⟨k6, h0.2⟩
 
 end Aporia.RuleOf72

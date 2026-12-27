@@ -20,28 +20,38 @@ def Rule1 (resistance : ℝ) : Prop :=
 def Claim1 : Prop :=
   ∀ resistance ∈ Set.Icc (0 : ℝ) 1000, Rule1 resistance
 
-theorem broken1_1 : ∀ resistance ∈ Set.Icc (0 : ℝ) 199.9, ¬ Rule1 resistance := by
-  intro resistance h1 told
-  have h : (Rule.lt
+/-- The rule, for the checker. -/
+noncomputable abbrev Checked1 : Rule := Rule.le
+      (.num 0 0 1 (by norm_num))
       (.sub (.pow (.var 0) 2) (.div (.mul (.num 4 4 1 (by norm_num)) (.num 0.01 1 100 (by norm_num))) (.num 0.000001 1 1000000 (by norm_num))))
-      (.num 0 0 1 (by norm_num))).Holds (values [resistance]) :=
-    Rule.bySearch _ 0
-    (box := [side (00) (1999) 10])
-    (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) inside_nil)
-    (whole_real whole_nil)
-    (by decide +kernel)
-  exact absurd told.2 (not_le.2 h.2.2)
+
+theorem meaning1 (resistance : ℝ)
+    (h : Checked1.Holds (values [resistance])) : Rule1 resistance :=
+  ⟨h.2.1.2.2.2, h.2.2⟩
+
+/-- The opposite of the rule, for the checker. -/
+noncomputable abbrev CheckedOpposite1 : Rule := Rule.lt
+      (.sub (.pow (.var 0) 2) (.div (.mul (.num 4 4 1 (by norm_num)) (.num 0.01 1 100 (by norm_num))) (.num 0.000001 1 1000000 (by norm_num))))
+      (.num 0 0 1 (by norm_num))
+
+theorem meaningOpposite1 (resistance : ℝ)
+    (h : CheckedOpposite1.Holds (values [resistance])) : ¬ Rule1 resistance :=
+  fun told => absurd told.2 (not_le.2 h.2.2)
+
+theorem broken1_1 : ∀ resistance ∈ Set.Icc (0 : ℝ) 199.9, ¬ Rule1 resistance := by
+  intro resistance h1
+  exact meaningOpposite1 resistance <|
+    CheckedOpposite1.bySearch 0 (box := [side (00) (1999) 10])
+      (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) inside_nil)
+      (whole_real whole_nil)
+      (by decide +kernel)
 
 theorem holds1_2 : ∀ resistance ∈ Set.Icc (200.1 : ℝ) 1000, Rule1 resistance := by
   intro resistance h1
-  have h : (Rule.le
-      (.num 0 0 1 (by norm_num))
-      (.sub (.pow (.var 0) 2) (.div (.mul (.num 4 4 1 (by norm_num)) (.num 0.01 1 100 (by norm_num))) (.num 0.000001 1 1000000 (by norm_num))))).Holds (values [resistance]) :=
-    Rule.bySearch _ 0
-    (box := [side (2001) (10000) 10])
-    (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) inside_nil)
-    (whole_real whole_nil)
-    (by decide +kernel)
-  exact ⟨h.2.1.2.2.2, h.2.2⟩
+  exact meaning1 resistance <|
+    Checked1.bySearch 0 (box := [side (2001) (10000) 10])
+      (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) inside_nil)
+      (whole_real whole_nil)
+      (by decide +kernel)
 
 end Aporia.SeriesResonanceDamping

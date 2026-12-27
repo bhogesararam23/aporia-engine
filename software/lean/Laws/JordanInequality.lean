@@ -17,17 +17,22 @@ def Rule1 (x : ℝ) : Prop :=
 def Claim1 : Prop :=
   ∀ x ∈ Set.Icc (0.001 : ℝ) 1.57, Rule1 x
 
+/-- The rule, for the checker. -/
+noncomputable abbrev Checked1 : Rule := Rule.le
+      (.sin (.var 0))
+      (.var 0)
+
+theorem meaning1 (x : ℝ)
+    (h : Checked1.Holds (values [x])) : Rule1 x :=
+  h.2.2
+
 theorem claim1 : ∀ x ∈ Set.Icc (0.001 : ℝ) 1.57, Rule1 x := by
   intro x h1
-  have h : (Rule.le
-      (.sin (.var 0))
-      (.var 0)).Holds (values [x]) :=
-    Rule.bySearch _ 0
-    (box := [side (1) (1570) 1000])
-    (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) inside_nil)
-    (whole_real whole_nil)
-    (by decide +kernel)
-  exact h.2.2
+  exact meaning1 x <|
+    Checked1.bySearch 0 (box := [side (1) (1570) 1000])
+      (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) inside_nil)
+      (whole_real whole_nil)
+      (by decide +kernel)
 
 /-- `sine >= chord` -/
 def Rule2 (x : ℝ) : Prop :=
@@ -40,16 +45,21 @@ def Rule2 (x : ℝ) : Prop :=
 def Claim2 : Prop :=
   ∀ x ∈ Set.Icc (0.001 : ℝ) 1.57, Rule2 x
 
+/-- The rule, for the checker. -/
+noncomputable abbrev Checked2 : Rule := Rule.le
+      (.mul (.div (.num 2 2 1 (by norm_num)) .pi) (.var 0))
+      (.sin (.var 0))
+
+theorem meaning2 (x : ℝ)
+    (h : Checked2.Holds (values [x])) : Rule2 x :=
+  ⟨h.1.1.2.2, h.2.2⟩
+
 theorem claim2 : ∀ x ∈ Set.Icc (0.001 : ℝ) 1.57, Rule2 x := by
   intro x h1
-  have h : (Rule.le
-      (.mul (.div (.num 2 2 1 (by norm_num)) .pi) (.var 0))
-      (.sin (.var 0))).Holds (values [x]) :=
-    Rule.bySearch _ 3
-    (box := [side (1) (1570) 1000])
-    (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) inside_nil)
-    (whole_real whole_nil)
-    (by decide +kernel)
-  exact ⟨h.1.1.2.2, h.2.2⟩
+  exact meaning2 x <|
+    Checked2.bySearch 3 (box := [side (1) (1570) 1000])
+      (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) inside_nil)
+      (whole_real whole_nil)
+      (by decide +kernel)
 
 end Aporia.JordanInequality

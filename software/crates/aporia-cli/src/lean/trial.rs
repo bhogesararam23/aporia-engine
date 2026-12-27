@@ -24,7 +24,7 @@ pub enum Rounds {
 }
 
 /// More than this takes Lean's kernel longer than a few minutes.
-const MOST: u64 = 6_000_000;
+const MOST: u64 = 2_000_000;
 
 /// A rule `left ≤ right`, or `left < right`, after some steps.
 pub struct Trial<'a> {

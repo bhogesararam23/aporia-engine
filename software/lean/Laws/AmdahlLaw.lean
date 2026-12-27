@@ -19,16 +19,21 @@ def Rule1 (processors : ℕ) : Prop :=
 def Claim1 : Prop :=
   ∀ processors ∈ Set.Icc (1 : ℕ) 1000000, Rule1 processors
 
+/-- The rule, for the checker. -/
+noncomputable abbrev Checked1 : Rule := Rule.lt
+      (.div (.num 1 1 1 (by norm_num)) (.add (.num 0.05 5 100 (by norm_num)) (.div (.num 0.95 95 100 (by norm_num)) (.var 0))))
+      (.num 20 20 1 (by norm_num))
+
+theorem meaning1 (processors : ℕ)
+    (h : Checked1.Holds (values [(processors : ℝ)])) : Rule1 processors :=
+  ⟨h.1.2.1.2.2.2, h.1.2.2, h.2.2⟩
+
 theorem claim1 : ∀ processors ∈ Set.Icc (1 : ℕ) 1000000, Rule1 processors := by
   intro processors h1
-  have h : (Rule.lt
-      (.div (.num 1 1 1 (by norm_num)) (.add (.num 0.05 5 100 (by norm_num)) (.div (.num 0.95 95 100 (by norm_num)) (.var 0))))
-      (.num 20 20 1 (by norm_num))).Holds (values [(processors : ℝ)]) :=
-    Rule.bySearch _ 0
-    (box := [side (1) (1000000) 1])
-    (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (Nat.cast_le.2 h1.1)) (le_trans (Nat.cast_le.2 h1.2) (by norm_num))) inside_nil)
-    (whole_nat processors whole_nil)
-    (by decide +kernel)
-  exact ⟨h.1.2.1.2.2.2, h.1.2.2, h.2.2⟩
+  exact meaning1 processors <|
+    Checked1.bySearch 0 (box := [side (1) (1000000) 1])
+      (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (Nat.cast_le.2 h1.1)) (le_trans (Nat.cast_le.2 h1.2) (by norm_num))) inside_nil)
+      (whole_nat processors whole_nil)
+      (by decide +kernel)
 
 end Aporia.AmdahlLaw

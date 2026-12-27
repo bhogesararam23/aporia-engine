@@ -35,32 +35,32 @@ noncomputable def Body1_4 : Step :=
   .seq (.set 2 (.rem (.mul (.var 2) (.var 1)) (.num 33 33 1 (by norm_num))))
   (.skip)
 
-/-- The steps and the rule at their end, for the checker. -/
-noncomputable def Program_claim1 : Program :=
+/-- The steps and at their end the rule, for the checker. -/
+noncomputable abbrev Program1 (times1 times2 : ℕ) : Program :=
   ⟨.seq (.set 1 (.num 1 1 1 (by norm_num)))
-      (.seq (.loop (.fix 3) Body1_2)
+      (.seq (.loop (.fix times1) Body1_2)
       (.seq (.set 2 (.num 1 1 1 (by norm_num)))
-      (.seq (.loop (.fix 7) Body1_4)
+      (.seq (.loop (.fix times2) Body1_4)
       (.seq (.set 3 (.abs (.sub (.var 2) (.var 0))))
       (.skip))))),
      Rule.le
       (.var 3)
       (.num 0 0 1 (by norm_num))⟩
 
-theorem checked_claim1 :
-    search (finish [true, false, false, false] Program_claim1.rule Program_claim1.step) [true, false, false, false] 6
-      [side (0) (32) 1, Iv.at' 0, Iv.at' 0, Iv.at' 0] = true := by
-  decide +kernel
-
-theorem claim1 : ∀ message ∈ Set.Icc (0 : ℕ) 32, Rule1 message := by
-  intro message h1
-  have h := Program_claim1.bySearch 6
-    (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (Nat.cast_le.2 h1.1)) (le_trans (Nat.cast_le.2 h1.2) (by norm_num))) (inside_cons Iv.has_zero (inside_cons Iv.has_zero (inside_cons Iv.has_zero inside_nil))))
-    (whole_nat message (whole_real (whole_real (whole_real whole_nil))))
-    checked_claim1
+theorem meaning1 (times1 times2 : ℕ) (message : ℕ)
+    (h : Program.Holds (values [(message : ℝ), 0, 0, 0]) (Program1 times1 times2)) :
+  let cipher : ℝ := 1
+  let cipher : ℝ := (fun cipher : ℝ =>
+      let cipher : ℝ := remainder (cipher * (message : ℝ)) 33
+      cipher)^[times1] cipher
+  let plain : ℝ := 1
+  let plain : ℝ := (fun plain : ℝ =>
+      let plain : ℝ := remainder (plain * cipher) 33
+      plain)^[times2] plain
+  let error : ℝ := |plain - (message : ℝ)|
+  error ≤ 0 := by
   have x0_0 : values [(message : ℝ), 0, 0, 0] 0 = (message : ℝ) := rfl
   generalize values [(message : ℝ), 0, 0, 0] = w0 at h x0_0
-  unfold Rule1
   obtain ⟨f, h⟩ := h.peel
   intro cipher
   generalize hw : Step.exec (Step.set _ _) w0 = w1 at h
@@ -71,7 +71,7 @@ theorem claim1 : ∀ message ∈ Set.Icc (0 : ℕ) 32, Rule1 message := by
     simp only [Ex.eval, x0_0] <;> rfl
   clear hw
   obtain ⟨f, h⟩ := h.peel
-  have count : Times.count w1 (.fix 3) = 3 := by rfl
+  have count : Times.count w1 (.fix times1) = times1 := by rfl
   have key := iterate_same (f := Step.exec Body1_2)
     (g := fun cipher : ℝ =>
         let cipher : ℝ := remainder (cipher * (message : ℝ)) 33
@@ -81,12 +81,12 @@ theorem claim1 : ∀ message ∈ Set.Icc (0 : ℕ) 32, Rule1 message := by
       rintro u s ⟨a0, a1⟩
       refine ⟨?_, ?_⟩ <;> simp [Body1_2, Step.exec, Ex.eval, a0, a1])
     (v := w1) (t := cipher) ⟨x0_1, x1_1⟩
-  have all : Step.exec (Step.loop (.fix 3) Body1_2) w1 = (Step.exec Body1_2)^[3] w1 := by
+  have all : Step.exec (Step.loop (.fix times1) Body1_2) w1 = (Step.exec Body1_2)^[times1] w1 := by
     show (Step.exec Body1_2)^[_] w1 = _
     rw [count]
   rw [all] at h
-  obtain ⟨y0, y1⟩ := key 3
-  generalize (Step.exec Body1_2)^[3] w1 = w101 at h y0 y1
+  obtain ⟨y0, y1⟩ := key times1
+  generalize (Step.exec Body1_2)^[times1] w1 = w101 at h y0 y1
   clear all key count
   intro cipher
   have x0_101 : w101 0 = (message : ℝ) := y0
@@ -102,7 +102,7 @@ theorem claim1 : ∀ message ∈ Set.Icc (0 : ℕ) 32, Rule1 message := by
     simp only [Ex.eval, x0_101, x1_101] <;> rfl
   clear hw
   obtain ⟨f, h⟩ := h.peel
-  have count : Times.count w102 (.fix 7) = 7 := by rfl
+  have count : Times.count w102 (.fix times2) = times2 := by rfl
   have key := iterate_same (f := Step.exec Body1_4)
     (g := fun plain : ℝ =>
         let plain : ℝ := remainder (plain * cipher) 33
@@ -112,12 +112,12 @@ theorem claim1 : ∀ message ∈ Set.Icc (0 : ℕ) 32, Rule1 message := by
       rintro u s ⟨a0, a1, a2⟩
       refine ⟨?_, ?_, ?_⟩ <;> simp [Body1_4, Step.exec, Ex.eval, a0, a1, a2])
     (v := w102) (t := plain) ⟨x0_102, x1_102, x2_102⟩
-  have all : Step.exec (Step.loop (.fix 7) Body1_4) w102 = (Step.exec Body1_4)^[7] w102 := by
+  have all : Step.exec (Step.loop (.fix times2) Body1_4) w102 = (Step.exec Body1_4)^[times2] w102 := by
     show (Step.exec Body1_4)^[_] w102 = _
     rw [count]
   rw [all] at h
-  obtain ⟨y0, y1, y2⟩ := key 7
-  generalize (Step.exec Body1_4)^[7] w102 = w202 at h y0 y1 y2
+  obtain ⟨y0, y1, y2⟩ := key times2
+  generalize (Step.exec Body1_4)^[times2] w102 = w202 at h y0 y1 y2
   clear all key count
   intro plain
   have x0_202 : w202 0 = (message : ℝ) := y0
@@ -136,5 +136,13 @@ theorem claim1 : ∀ message ∈ Set.Icc (0 : ℕ) 32, Rule1 message := by
   clear hw
   have r := h.2
   simpa only [Ex.eval, Step.exec, x0_203, x1_203, x2_203, x3_203] using r.2.2
+
+theorem claim1 : ∀ message ∈ Set.Icc (0 : ℕ) 32, Rule1 message := by
+  intro message h1
+  exact meaning1 3 7 message <|
+    (Program1 3 7).bySearch 6 (box := [side (0) (32) 1, Iv.at' 0, Iv.at' 0, Iv.at' 0])
+      (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (Nat.cast_le.2 h1.1)) (le_trans (Nat.cast_le.2 h1.2) (by norm_num))) (inside_cons Iv.has_zero (inside_cons Iv.has_zero (inside_cons Iv.has_zero inside_nil))))
+      (whole_nat message (whole_real (whole_real (whole_real whole_nil))))
+      (by decide +kernel)
 
 end Aporia.RsaRoundTrip

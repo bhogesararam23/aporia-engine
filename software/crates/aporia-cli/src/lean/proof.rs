@@ -215,11 +215,13 @@ impl Reader<'_> {
 /// How often in a row a part may be halved at the most. Only what is close to a border needs so many.
 const DEEPEST: u32 = 20;
 
+/// A calculation that costs more than this is cut into pieces: a few seconds of Lean's kernel, and two gigabytes.
+const PIECE: u64 = 60_000;
+
 /// A stretch of the only input on which the rule is settled.
 struct Stretch {
     holds: bool,
     range: (f64, f64),
-    depth: u32,
 }
 
 /// The stretches of an input on which the rule holds or is broken and Lean can see it, with ends that can
@@ -258,12 +260,8 @@ fn stretches(told: &Told, proof: &Proof) -> Vec<Stretch> {
             if range.0 > range.1 || (range.0 == range.1 && !whole) {
                 return None;
             }
-            let depth = told.depth(&[range], holds)?;
-            Some(Stretch {
-                holds,
-                range,
-                depth,
-            })
+            told.depth(&[range], holds)?;
+            Some(Stretch { holds, range })
         })
         .next()
     };
@@ -428,8 +426,8 @@ impl Told<'_> {
         })
     }
 
-    /// How deep Lean's checker has to go for these ranges, if it can settle them.
-    fn depth(&self, ranges: &[(f64, f64)], holds: bool) -> Option<u32> {
+    /// How deep Lean's checker has to go for these ranges, and at what cost, if it can settle them.
+    fn depth(&self, ranges: &[(f64, f64)], holds: bool) -> Option<(u32, u64)> {
         if self.finite && !holds {
             return None;
         }
@@ -456,131 +454,76 @@ impl Told<'_> {
         let slots = self.followed.as_ref().map_or(ranges.len(), |f| f.slots);
         let mut region: Vec<Interval> = ranges.iter().map(|r| Interval::new(r.0, r.1)).collect();
         region.resize(slots, Interval::point(0.0));
-        let out = trial.depth(&region, DEEPEST);
-        if std::env::var_os("COST").is_some() {
-            eprintln!("COST {} {:?} {}", self.model.name, out, trial.spent.get());
-        }
-        out
+        let depth = trial.depth(&region, DEEPEST)?;
+        Some((depth, trial.spent.get()))
     }
 
-    /// One theorem: on these ranges the rule holds, or it is broken.
-    fn theorem(
-        &self,
-        name: &str,
-        holds: bool,
-        ranges: &[(f64, f64)],
-        depth: u32,
-        own: bool,
-    ) -> Option<String> {
-        let Placed {
-            intro,
-            values,
-            boxes,
-            inside,
-            whole,
-        } = self.placed(ranges);
-        let (names, texts) = (values, boxes);
-        let other = |i: usize| {
-            let at = self.wanted.inputs.iter().position(|w| *w == i)?;
-            own.then(|| (signed(ranges[at].0), signed(ranges[at].1)))
+    /// The names for the rule, or for its opposite: what the checker is given, and what that means.
+    fn names(&self, holds: bool) -> (String, String) {
+        let what = if self.followed.is_some() {
+            "Program"
+        } else {
+            "Checked"
         };
-        let given = quantified(self.model, self.wanted, other).ok()?;
-        let rule = applied(self.model, self.wanted, self.number);
+        let opposite = if holds { "" } else { "Opposite" };
+        (
+            format!("{what}{opposite}{}", self.number),
+            format!("meaning{opposite}{}", self.number),
+        )
+    }
+
+    /// The inputs as `values` wants them, with 0 in the slots behind them.
+    fn values(&self) -> String {
+        self.placed(&vec![(0.0, 0.0); self.wanted.inputs.len()])
+            .values
+            .join(", ")
+    }
+
+    /// The rule as the checker has it, and the lemma that this is the rule of the statement, or its opposite.
+    fn meaning(&self, says: &Says, holds: bool) -> Option<String> {
         let comparison = self.comparison(holds)?;
-        if let Some(followed) = &self.followed {
-            return Some(self.with_loops(
-                followed,
-                &Shown {
-                    name,
-                    holds,
-                    given: &given,
-                    intro: &intro,
-                    rule: &rule,
-                    comparison: &comparison,
-                    depth,
-                    inside: &inside,
-                    whole: &whole,
-                    boxes: &texts.join(", "),
-                    values: &names.join(", "),
-                },
-            ));
-        }
-        let last = if self.finite { "trivial" } else { "h.2.2" };
-        let mut out = format!(
-            "theorem {name} : {given}{}{rule} := by\n",
-            if holds { "" } else { "¬ " }
-        );
-        let _ = write!(
-            out,
-            "  intro{intro}{}\n  have h : ({comparison}).Holds (values [{}]) :=\n    Rule.bySearch _ {depth}\n    (box := [{}])\n    {inside}\n    {whole}\n    (by decide +kernel)\n",
-            if holds { "" } else { " told" },
-            names.join(", "),
-            texts.join(", ")
-        );
-        if holds {
-            let ways: Vec<String> = self.ways.iter().map(|w| format!("h{w}")).collect();
-            if ways.is_empty() {
-                let _ = writeln!(out, "  exact {last}");
-            } else {
-                let _ = writeln!(out, "  exact ⟨{}, {last}⟩", ways.join(", "));
-            }
+        let (checked, meaning) = self.names(holds);
+        let binders = super::statement::binders(self.model, self.wanted);
+        let values = self.values();
+        let rule = applied(self.model, self.wanted, self.number);
+        let kind = if holds {
+            "rule"
         } else {
-            let last = ".2".repeat(self.ways.len());
-            let not = if self.strict { "not_lt" } else { "not_le" };
-            let _ = writeln!(out, "  exact absurd told{last} ({not}.2 h.2.2)");
-        }
-        Some(out)
-    }
-}
-
-fn input_is_whole(model: &AstModel, i: usize) -> bool {
-    input(model, i).1
-}
-
-/// The pieces of a theorem.
-struct Shown<'a> {
-    name: &'a str,
-    holds: bool,
-    given: &'a str,
-    intro: &'a str,
-    rule: &'a str,
-    comparison: &'a str,
-    depth: u32,
-    inside: &'a str,
-    whole: &'a str,
-    boxes: &'a str,
-    values: &'a str,
-}
-
-impl Told<'_> {
-    fn with_loops(&self, followed: &Followed, s: &Shown) -> String {
-        let number = self.number;
-        // The opposite is shown as a rule of its own, line by line like the rule.
-        let (name, goal) = if s.holds {
-            (s.name.to_string(), format!("Rule{number}"))
-        } else {
-            (format!("opposite{}", s.name), format!("Broken{number}"))
+            "opposite of the rule"
         };
-        let applied = s.rule.replacen(&format!("Rule{number}"), &goal, 1);
-        let facts = &followed.facts;
-        // What the kernel calculates has a theorem of its own. The rest is about what the calculation means.
-        let program = format!("Program_{name}");
-        let whole: Vec<&str> = (0..followed.slots)
-            .map(|slot| {
-                let input = self.wanted.inputs.get(slot);
-                let whole = input.is_some_and(|i| input_is_whole(self.model, *i));
-                if whole { "true" } else { "false" }
-            })
-            .collect();
-        let whole = whole.join(", ");
+        let Some(followed) = &self.followed else {
+            let proof = if holds {
+                let last = if self.finite { "trivial" } else { "h.2.2" };
+                let mut ways: Vec<String> = self.ways.iter().map(|w| format!("h{w}")).collect();
+                ways.push(last.to_string());
+                if ways.len() == 1 {
+                    ways.remove(0)
+                } else {
+                    format!("⟨{}⟩", ways.join(", "))
+                }
+            } else {
+                let last = ".2".repeat(self.ways.len());
+                format!("fun told => absurd told{last} ({} h.2.2)", self.not())
+            };
+            return Some(format!(
+                "\n/-- The {kind}, for the checker. -/\nnoncomputable abbrev {checked} : Rule := {comparison}\n\ntheorem {meaning}{binders}\n    (h : {checked}.Holds (values [{values}])) : {}{rule} :=\n  {proof}\n",
+                if holds { "" } else { "¬ " }
+            ));
+        };
+        // Numbers of rounds that the text names are variables here. Otherwise the kernel could carry them out.
+        let mut open = self.wanted.clone();
+        open.writer.rounds.clone_from(&followed.rounds);
+        let text = super::statement::rule(self.model, says, &open, !holds).ok()?;
+        let rounds: Vec<&str> = followed.rounds.iter().map(|r| r.1.as_str()).collect();
+        let (given, of) = if rounds.is_empty() {
+            (String::new(), checked.clone())
+        } else {
+            let all = rounds.join(" ");
+            (format!(" ({all} : ℕ)"), format!("({checked} {all})"))
+        };
         let mut out = format!(
-            "/-- The steps and the rule at their end, for the checker. -/\nnoncomputable def {program} : Program :=\n  ⟨{},\n     {}⟩\n\ntheorem checked_{name} :\n    search (finish [{whole}] {program}.rule {program}.step) [{whole}] {}\n      [{}] = true := by\n  decide +kernel\n\n",
-            followed.step, s.comparison, s.depth, s.boxes
-        );
-        let _ = write!(
-            out,
-            "theorem {name} : {}{applied} := by\n  intro{}\n  have h := {program}.bySearch {}\n    {}\n    {}\n    checked_{name}\n",
-            s.given, s.intro, s.depth, s.inside, s.whole
+            "\n/-- The steps and at their end the {kind}, for the checker. -/\nnoncomputable abbrev {checked}{given} : Program :=\n  ⟨{},\n     {comparison}⟩\n\ntheorem {meaning}{given}{binders}\n    (h : Program.Holds (values [{values}]) {of}) :\n{text} := by\n",
+            followed.step
         );
         let mut inputs = String::new();
         for (slot, i) in self.wanted.inputs.iter().enumerate() {
@@ -593,16 +536,16 @@ impl Told<'_> {
             };
             let _ = writeln!(
                 out,
-                "  have x{slot}_0 : values [{}] {slot} = {name} := rfl",
-                s.values
+                "  have x{slot}_0 : values [{values}] {slot} = {name} := rfl"
             );
             let _ = write!(inputs, " x{slot}_0");
         }
         let _ = write!(
             out,
-            "  generalize values [{}] = w0 at h{inputs}\n  unfold {goal}\n{}  have r := h.2\n",
-            s.values, followed.proof
+            "  generalize values [{values}] = w0 at h{inputs}\n{}  have r := h.2\n",
+            followed.proof
         );
+        let facts = &followed.facts;
         for way in &self.ways {
             let _ = writeln!(
                 out,
@@ -617,30 +560,161 @@ impl Told<'_> {
                 "  simpa only [Ex.eval, Step.exec, {facts}] using r.2.2"
             );
         }
-        if !s.holds {
+        Some(out)
+    }
+
+    fn not(&self) -> &'static str {
+        if self.strict { "not_lt.2" } else { "not_le.2" }
+    }
+
+    /// One theorem: on these ranges the rule holds, or it is broken. Too long a calculation is cut along the
+    /// input, with a theorem for each piece: the kernel forgets what it did after each.
+    fn theorem(&self, name: &str, holds: bool, ranges: &[(f64, f64)], own: bool) -> Option<String> {
+        let (depth, cost) = self.depth(ranges, holds)?;
+        if let ([range], true) = (ranges, cost > PIECE) {
+            let mut pieces = Vec::new();
+            if self.pieces(*range, holds, &mut pieces) {
+                return self.joined(name, holds, *range, &pieces, own);
+            }
+        }
+        self.piece(name, holds, ranges, depth, own)
+    }
+
+    /// Places that cut a range into pieces of a moderate cost.
+    fn pieces(&self, range: (f64, f64), holds: bool, into: &mut Vec<(f64, f64)>) -> bool {
+        match self.depth(&[range], holds) {
+            None => return false,
+            Some((_, cost)) if cost <= PIECE => {
+                into.push(range);
+                return true;
+            }
+            Some(_) => {}
+        }
+        let whole = input_is_whole(self.model, self.wanted.inputs[0]);
+        let middle = range.0 + (range.1 - range.0) / 2.0;
+        let middle = if whole {
+            middle.floor()
+        } else {
+            let step = ((range.1 - range.0).log10().floor() - 2.0).exp10_exact();
+            round_to(middle, step, false)
+        };
+        if middle <= range.0 || middle >= range.1 {
+            into.push(range);
+            return true;
+        }
+        self.pieces((range.0, middle), holds, into) && self.pieces((middle, range.1), holds, into)
+    }
+
+    /// The theorem from those about its pieces.
+    fn joined(
+        &self,
+        name: &str,
+        holds: bool,
+        range: (f64, f64),
+        pieces: &[(f64, f64)],
+        own: bool,
+    ) -> Option<String> {
+        let mut out = String::new();
+        for (at, piece) in pieces.iter().enumerate() {
+            let (depth, _) = self.depth(&[*piece], holds)?;
+            let part = format!("{name}_part{}", at + 1);
+            out.push_str(&self.piece(&part, holds, &[*piece], depth, true)?);
+            out.push('\n');
+        }
+        let input = escaped(&input(self.model, self.wanted.inputs[0]).0.name);
+        let _ = write!(
+            out,
+            "{} := by\n  intro {input} h0\n",
+            self.header(name, holds, &[range], own)?
+        );
+        let mut from = "h0.1".to_string();
+        for (at, piece) in pieces.iter().enumerate() {
+            let n = at + 1;
+            if n == pieces.len() {
+                let _ = writeln!(out, "  exact {name}_part{n} {input} ⟨{from}, h0.2⟩");
+            } else {
+                let _ = write!(
+                    out,
+                    "  rcases le_total {input} {} with k{n} | k{n}\n  · exact {name}_part{n} {input} ⟨{from}, k{n}⟩\n",
+                    signed(piece.1)
+                );
+                from = format!("k{n}");
+            }
+        }
+        Some(out)
+    }
+
+    /// `theorem name : ∀ x ∈ …, Rule1 x`
+    fn header(&self, name: &str, holds: bool, ranges: &[(f64, f64)], own: bool) -> Option<String> {
+        let other = |i: usize| {
+            let at = self.wanted.inputs.iter().position(|w| *w == i)?;
+            own.then(|| (signed(ranges[at].0), signed(ranges[at].1)))
+        };
+        let given = quantified(self.model, self.wanted, other).ok()?;
+        let rule = applied(self.model, self.wanted, self.number);
+        let not = if holds { "" } else { "¬ " };
+        Some(format!("theorem {name} : {given}{not}{rule}"))
+    }
+
+    fn piece(
+        &self,
+        name: &str,
+        holds: bool,
+        ranges: &[(f64, f64)],
+        depth: u32,
+        own: bool,
+    ) -> Option<String> {
+        let placed = self.placed(ranges);
+        let (checked, meaning) = self.names(holds);
+        let mut out = format!(
+            "{} := by\n  intro{}\n",
+            self.header(name, holds, ranges, own)?,
+            placed.intro
+        );
+        let numbers: Vec<String> = self
+            .followed
+            .iter()
+            .flat_map(|f| &f.fixed)
+            .map(u32::to_string)
+            .collect();
+        let checked = if numbers.is_empty() {
+            checked
+        } else {
+            format!("({checked} {})", numbers.join(" "))
+        };
+        let mut arguments = numbers;
+        for i in &self.wanted.inputs {
+            arguments.push(escaped(&input(self.model, *i).0.name));
+        }
+        let shown = format!(
+            "{meaning} {} <|\n    {checked}.bySearch {depth} (box := [{}])\n      {}\n      {}\n      (by decide +kernel)\n",
+            arguments.join(" "),
+            placed.boxes.join(", "),
+            placed.inside,
+            placed.whole
+        );
+        if holds || self.followed.is_none() {
+            let _ = write!(out, "  exact {shown}");
+        } else {
             // Both say the same up to the comparison at their ends.
             let last = ".2".repeat(self.before_the_comparison());
-            let not = if self.strict { "not_lt" } else { "not_le" };
-            let hypotheses: Vec<String> = (1..=self.wanted.inputs.len())
-                .map(|i| format!("_ h{i}"))
-                .collect();
             let _ = write!(
                 out,
-                "\ntheorem {} : {}¬ {} := by\n  intro{} told\n  exact absurd told{last} ({not}.2 ({name} {}){last})\n",
-                s.name,
-                s.given,
-                s.rule,
-                s.intro,
-                hypotheses.join(" ")
+                "  have opposite := {shown}  exact fun told => absurd told{last} ({} opposite{last})\n",
+                self.not()
             );
         }
-        out
+        Some(out)
     }
 
     /// How many conditions stand before the comparison.
     fn before_the_comparison(&self) -> usize {
         super::statement::conditions_before(self.model, self.wanted) + self.ways.len()
     }
+}
+
+fn input_is_whole(model: &AstModel, i: usize) -> bool {
+    input(model, i).1
 }
 
 /// What a rule has in the file beyond its statement.
@@ -744,17 +818,13 @@ fn all(
     (told.sides, told.strict, told.ways) = (sides, strict, ways);
     let theorems = about(&told, proof, &domain)?;
     let mut before = String::new();
-    if let Some(followed) = &told.followed
-        && !theorems.is_empty()
-    {
+    if let (Some(followed), false) = (&told.followed, theorems.is_empty()) {
         before.push_str(&followed.bodies);
-        if theorems.iter().any(|t| t.contains("theorem opposite")) {
-            let _ = write!(
-                before,
-                "\n/-- The opposite of `Rule{number}`, with everything it needs. -/\ndef Broken{number}{} : Prop :=\n{}\n",
-                super::statement::binders(model, wanted),
-                super::statement::rule(model, says, wanted, true).ok()?
-            );
+    }
+    for (holds, begins) in [(true, ["claim", "holds"]), (false, ["broken", "broken"])] {
+        let used = |t: &String| begins.iter().any(|b| t.contains(&format!("theorem {b}")));
+        if theorems.iter().any(used) {
+            before.push_str(&told.meaning(says, holds)?);
         }
     }
     Some(Shows { before, theorems })
@@ -764,10 +834,9 @@ fn about(told: &Told, proof: &Proof, domain: &[(f64, f64)]) -> Option<Vec<String
     let number = told.number;
     if proof.everywhere()
         && proof.starts == 1
-        && let Some(depth) = told.depth(domain, true)
+        && let Some(claim) = told.theorem(&format!("claim{number}"), true, domain, false)
     {
-        let name = format!("claim{number}");
-        return Some(vec![told.theorem(&name, true, domain, depth, false)?]);
+        return Some(vec![claim]);
     }
     if told.wanted.inputs.len() != 1 || model_inputs(proof) != 1 {
         return largest(told, proof);
@@ -776,7 +845,7 @@ fn about(told: &Told, proof: &Proof, domain: &[(f64, f64)]) -> Option<Vec<String
     for (at, s) in stretches(told, proof).iter().enumerate() {
         let word = if s.holds { "holds" } else { "broken" };
         let name = format!("{word}{number}_{}", at + 1);
-        out.push(told.theorem(&name, s.holds, &[s.range], s.depth, true)?);
+        out.push(told.theorem(&name, s.holds, &[s.range], true)?);
     }
     Some(out)
 }
@@ -823,11 +892,11 @@ fn largest(told: &Told, proof: &Proof) -> Option<Vec<String>> {
                     (round_to(lo, step, true), round_to(hi, step, false))
                 })
                 .collect();
-            told.depth(&ranges, holds).map(|depth| (ranges, depth))
+            told.depth(&ranges, holds).map(|_| ranges)
         });
-        if let Some((ranges, depth)) = found {
+        if let Some(ranges) = found {
             let name = format!("{word}{}_box", told.number);
-            out.push(told.theorem(&name, holds, &ranges, depth, true)?);
+            out.push(told.theorem(&name, holds, &ranges, true)?);
         }
     }
     Some(out)

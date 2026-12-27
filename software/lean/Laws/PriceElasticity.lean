@@ -17,28 +17,38 @@ def Rule1 (price : ℝ) : Prop :=
 def Claim1 : Prop :=
   ∀ price ∈ Set.Icc (0 : ℝ) 50, Rule1 price
 
+/-- The rule, for the checker. -/
+noncomputable abbrev Checked1 : Rule := Rule.le
+      (.num 0 0 1 (by norm_num))
+      (.sub (.num 100 100 1 (by norm_num)) (.mul (.num 4 4 1 (by norm_num)) (.var 0)))
+
+theorem meaning1 (price : ℝ)
+    (h : Checked1.Holds (values [price])) : Rule1 price :=
+  h.2.2
+
+/-- The opposite of the rule, for the checker. -/
+noncomputable abbrev CheckedOpposite1 : Rule := Rule.lt
+      (.sub (.num 100 100 1 (by norm_num)) (.mul (.num 4 4 1 (by norm_num)) (.var 0)))
+      (.num 0 0 1 (by norm_num))
+
+theorem meaningOpposite1 (price : ℝ)
+    (h : CheckedOpposite1.Holds (values [price])) : ¬ Rule1 price :=
+  fun told => absurd told (not_le.2 h.2.2)
+
 theorem holds1_1 : ∀ price ∈ Set.Icc (0 : ℝ) 25, Rule1 price := by
   intro price h1
-  have h : (Rule.le
-      (.num 0 0 1 (by norm_num))
-      (.sub (.num 100 100 1 (by norm_num)) (.mul (.num 4 4 1 (by norm_num)) (.var 0)))).Holds (values [price]) :=
-    Rule.bySearch _ 0
-    (box := [side (0) (25) 1])
-    (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) inside_nil)
-    (whole_real whole_nil)
-    (by decide +kernel)
-  exact h.2.2
+  exact meaning1 price <|
+    Checked1.bySearch 0 (box := [side (0) (25) 1])
+      (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) inside_nil)
+      (whole_real whole_nil)
+      (by decide +kernel)
 
 theorem broken1_2 : ∀ price ∈ Set.Icc (25.001 : ℝ) 50, ¬ Rule1 price := by
-  intro price h1 told
-  have h : (Rule.lt
-      (.sub (.num 100 100 1 (by norm_num)) (.mul (.num 4 4 1 (by norm_num)) (.var 0)))
-      (.num 0 0 1 (by norm_num))).Holds (values [price]) :=
-    Rule.bySearch _ 0
-    (box := [side (25001) (50000) 1000])
-    (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) inside_nil)
-    (whole_real whole_nil)
-    (by decide +kernel)
-  exact absurd told (not_le.2 h.2.2)
+  intro price h1
+  exact meaningOpposite1 price <|
+    CheckedOpposite1.bySearch 0 (box := [side (25001) (50000) 1000])
+      (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) inside_nil)
+      (whole_real whole_nil)
+      (by decide +kernel)
 
 end Aporia.PriceElasticity

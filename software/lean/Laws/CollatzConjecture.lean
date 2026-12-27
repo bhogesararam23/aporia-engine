@@ -34,30 +34,32 @@ noncomputable def Body1_3 : Step :=
   (.seq (.set 2 (.min (.var 2) (.var 1)))
   (.skip)))
 
-/-- The steps and the rule at their end, for the checker. -/
-noncomputable def Program_claim1 : Program :=
+/-- The steps and at their end the rule, for the checker. -/
+noncomputable abbrev Program1 (times1 : ℕ) : Program :=
   ⟨.seq (.set 1 (.mul (.var 0) (.num 1 1 1 (by norm_num))))
       (.seq (.set 2 (.mul (.var 0) (.num 1 1 1 (by norm_num))))
-      (.seq (.loop (.fix 118) Body1_3)
+      (.seq (.loop (.fix times1) Body1_3)
       (.skip))),
      Rule.le
       (.var 2)
       (.num 1 1 1 (by norm_num))⟩
 
-theorem checked_claim1 :
-    search (finish [true, false, false, false] Program_claim1.rule Program_claim1.step) [true, false, false, false] 7
-      [side (1) (100) 1, Iv.at' 0, Iv.at' 0, Iv.at' 0] = true := by
-  decide +kernel
-
-theorem claim1 : ∀ n ∈ Set.Icc (1 : ℕ) 100, Rule1 n := by
-  intro n h1
-  have h := Program_claim1.bySearch 7
-    (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (Nat.cast_le.2 h1.1)) (le_trans (Nat.cast_le.2 h1.2) (by norm_num))) (inside_cons Iv.has_zero (inside_cons Iv.has_zero (inside_cons Iv.has_zero inside_nil))))
-    (whole_nat n (whole_real (whole_real (whole_real whole_nil))))
-    checked_claim1
+theorem meaning1 (times1 : ℕ) (n : ℕ)
+    (h : Program.Holds (values [(n : ℝ), 0, 0, 0]) (Program1 times1)) :
+  let x : ℝ := (n : ℝ) * 1
+  let lowest : ℝ := (n : ℝ) * 1
+  let state' : ℝ × ℝ := (fun state' : ℝ × ℝ =>
+      let x : ℝ := state'.1
+      let lowest : ℝ := state'.2
+      let odd : ℝ := remainder x 2
+      let x : ℝ := odd * (3 * x + 1) + (1 - odd) * x / 2
+      let lowest : ℝ := min lowest x
+      (x, lowest))^[times1] (x, lowest)
+  let x : ℝ := state'.1
+  let lowest : ℝ := state'.2
+  lowest ≤ 1 := by
   have x0_0 : values [(n : ℝ), 0, 0, 0] 0 = (n : ℝ) := rfl
   generalize values [(n : ℝ), 0, 0, 0] = w0 at h x0_0
-  unfold Rule1
   obtain ⟨f, h⟩ := h.peel
   intro x
   generalize hw : Step.exec (Step.set _ _) w0 = w1 at h
@@ -78,7 +80,7 @@ theorem claim1 : ∀ n ∈ Set.Icc (1 : ℕ) 100, Rule1 n := by
     simp only [Ex.eval, x0_1, x1_1] <;> rfl
   clear hw
   obtain ⟨f, h⟩ := h.peel
-  have count : Times.count w2 (.fix 118) = 118 := by rfl
+  have count : Times.count w2 (.fix times1) = times1 := by rfl
   have key := iterate_same (f := Step.exec Body1_3)
     (g := fun state' : ℝ × ℝ =>
         let x : ℝ := state'.1
@@ -92,12 +94,12 @@ theorem claim1 : ∀ n ∈ Set.Icc (1 : ℕ) 100, Rule1 n := by
       rintro u s ⟨a0, a1, a2⟩
       refine ⟨?_, ?_, ?_⟩ <;> simp [Body1_3, Step.exec, Ex.eval, a0, a1, a2])
     (v := w2) (t := (x, lowest)) ⟨x0_2, x1_2, x2_2⟩
-  have all : Step.exec (Step.loop (.fix 118) Body1_3) w2 = (Step.exec Body1_3)^[118] w2 := by
+  have all : Step.exec (Step.loop (.fix times1) Body1_3) w2 = (Step.exec Body1_3)^[times1] w2 := by
     show (Step.exec Body1_3)^[_] w2 = _
     rw [count]
   rw [all] at h
-  obtain ⟨y0, y1, y2⟩ := key 118
-  generalize (Step.exec Body1_3)^[118] w2 = w102 at h y0 y1 y2
+  obtain ⟨y0, y1, y2⟩ := key times1
+  generalize (Step.exec Body1_3)^[times1] w2 = w102 at h y0 y1 y2
   clear all key count
   intro state'
   have x0_102 : w102 0 = (n : ℝ) := y0
@@ -106,5 +108,87 @@ theorem claim1 : ∀ n ∈ Set.Icc (1 : ℕ) 100, Rule1 n := by
   have x2_102 : w102 2 = lowest := y2
   have r := h.2
   simpa only [Ex.eval, Step.exec, x0_102, x1_102, x2_102] using r.2.2
+
+theorem claim1_part1 : ∀ n ∈ Set.Icc (1 : ℕ) 13, Rule1 n := by
+  intro n h1
+  exact meaning1 118 n <|
+    (Program1 118).bySearch 4 (box := [side (1) (13) 1, Iv.at' 0, Iv.at' 0, Iv.at' 0])
+      (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (Nat.cast_le.2 h1.1)) (le_trans (Nat.cast_le.2 h1.2) (by norm_num))) (inside_cons Iv.has_zero (inside_cons Iv.has_zero (inside_cons Iv.has_zero inside_nil))))
+      (whole_nat n (whole_real (whole_real (whole_real whole_nil))))
+      (by decide +kernel)
+
+theorem claim1_part2 : ∀ n ∈ Set.Icc (13 : ℕ) 25, Rule1 n := by
+  intro n h1
+  exact meaning1 118 n <|
+    (Program1 118).bySearch 4 (box := [side (13) (25) 1, Iv.at' 0, Iv.at' 0, Iv.at' 0])
+      (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (Nat.cast_le.2 h1.1)) (le_trans (Nat.cast_le.2 h1.2) (by norm_num))) (inside_cons Iv.has_zero (inside_cons Iv.has_zero (inside_cons Iv.has_zero inside_nil))))
+      (whole_nat n (whole_real (whole_real (whole_real whole_nil))))
+      (by decide +kernel)
+
+theorem claim1_part3 : ∀ n ∈ Set.Icc (25 : ℕ) 37, Rule1 n := by
+  intro n h1
+  exact meaning1 118 n <|
+    (Program1 118).bySearch 4 (box := [side (25) (37) 1, Iv.at' 0, Iv.at' 0, Iv.at' 0])
+      (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (Nat.cast_le.2 h1.1)) (le_trans (Nat.cast_le.2 h1.2) (by norm_num))) (inside_cons Iv.has_zero (inside_cons Iv.has_zero (inside_cons Iv.has_zero inside_nil))))
+      (whole_nat n (whole_real (whole_real (whole_real whole_nil))))
+      (by decide +kernel)
+
+theorem claim1_part4 : ∀ n ∈ Set.Icc (37 : ℕ) 50, Rule1 n := by
+  intro n h1
+  exact meaning1 118 n <|
+    (Program1 118).bySearch 4 (box := [side (37) (50) 1, Iv.at' 0, Iv.at' 0, Iv.at' 0])
+      (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (Nat.cast_le.2 h1.1)) (le_trans (Nat.cast_le.2 h1.2) (by norm_num))) (inside_cons Iv.has_zero (inside_cons Iv.has_zero (inside_cons Iv.has_zero inside_nil))))
+      (whole_nat n (whole_real (whole_real (whole_real whole_nil))))
+      (by decide +kernel)
+
+theorem claim1_part5 : ∀ n ∈ Set.Icc (50 : ℕ) 62, Rule1 n := by
+  intro n h1
+  exact meaning1 118 n <|
+    (Program1 118).bySearch 4 (box := [side (50) (62) 1, Iv.at' 0, Iv.at' 0, Iv.at' 0])
+      (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (Nat.cast_le.2 h1.1)) (le_trans (Nat.cast_le.2 h1.2) (by norm_num))) (inside_cons Iv.has_zero (inside_cons Iv.has_zero (inside_cons Iv.has_zero inside_nil))))
+      (whole_nat n (whole_real (whole_real (whole_real whole_nil))))
+      (by decide +kernel)
+
+theorem claim1_part6 : ∀ n ∈ Set.Icc (62 : ℕ) 75, Rule1 n := by
+  intro n h1
+  exact meaning1 118 n <|
+    (Program1 118).bySearch 4 (box := [side (62) (75) 1, Iv.at' 0, Iv.at' 0, Iv.at' 0])
+      (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (Nat.cast_le.2 h1.1)) (le_trans (Nat.cast_le.2 h1.2) (by norm_num))) (inside_cons Iv.has_zero (inside_cons Iv.has_zero (inside_cons Iv.has_zero inside_nil))))
+      (whole_nat n (whole_real (whole_real (whole_real whole_nil))))
+      (by decide +kernel)
+
+theorem claim1_part7 : ∀ n ∈ Set.Icc (75 : ℕ) 87, Rule1 n := by
+  intro n h1
+  exact meaning1 118 n <|
+    (Program1 118).bySearch 4 (box := [side (75) (87) 1, Iv.at' 0, Iv.at' 0, Iv.at' 0])
+      (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (Nat.cast_le.2 h1.1)) (le_trans (Nat.cast_le.2 h1.2) (by norm_num))) (inside_cons Iv.has_zero (inside_cons Iv.has_zero (inside_cons Iv.has_zero inside_nil))))
+      (whole_nat n (whole_real (whole_real (whole_real whole_nil))))
+      (by decide +kernel)
+
+theorem claim1_part8 : ∀ n ∈ Set.Icc (87 : ℕ) 100, Rule1 n := by
+  intro n h1
+  exact meaning1 118 n <|
+    (Program1 118).bySearch 4 (box := [side (87) (100) 1, Iv.at' 0, Iv.at' 0, Iv.at' 0])
+      (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (Nat.cast_le.2 h1.1)) (le_trans (Nat.cast_le.2 h1.2) (by norm_num))) (inside_cons Iv.has_zero (inside_cons Iv.has_zero (inside_cons Iv.has_zero inside_nil))))
+      (whole_nat n (whole_real (whole_real (whole_real whole_nil))))
+      (by decide +kernel)
+
+theorem claim1 : ∀ n ∈ Set.Icc (1 : ℕ) 100, Rule1 n := by
+  intro n h0
+  rcases le_total n 13 with k1 | k1
+  · exact claim1_part1 n ⟨h0.1, k1⟩
+  rcases le_total n 25 with k2 | k2
+  · exact claim1_part2 n ⟨k1, k2⟩
+  rcases le_total n 37 with k3 | k3
+  · exact claim1_part3 n ⟨k2, k3⟩
+  rcases le_total n 50 with k4 | k4
+  · exact claim1_part4 n ⟨k3, k4⟩
+  rcases le_total n 62 with k5 | k5
+  · exact claim1_part5 n ⟨k4, k5⟩
+  rcases le_total n 75 with k6 | k6
+  · exact claim1_part6 n ⟨k5, k6⟩
+  rcases le_total n 87 with k7 | k7
+  · exact claim1_part7 n ⟨k6, k7⟩
+  exact claim1_part8 n ⟨k7, h0.2⟩
 
 end Aporia.CollatzConjecture

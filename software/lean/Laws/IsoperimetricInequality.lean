@@ -19,16 +19,21 @@ def Rule1 (width : ℝ) (height : ℝ) : Prop :=
 def Claim1 : Prop :=
   ∀ width ∈ Set.Icc (0.1 : ℝ) 10, ∀ height ∈ Set.Icc (0.1 : ℝ) 10, Rule1 width height
 
+/-- The rule, for the checker. -/
+noncomputable abbrev Checked1 : Rule := Rule.lt
+      (.num 0 0 1 (by norm_num))
+      (.sub (.pow (.mul (.num 2 2 1 (by norm_num)) (.add (.var 0) (.var 1))) 2) (.mul (.mul (.num 4 4 1 (by norm_num)) .pi) (.mul (.var 0) (.var 1))))
+
+theorem meaning1 (width : ℝ) (height : ℝ)
+    (h : Checked1.Holds (values [width, height])) : Rule1 width height :=
+  h.2.2
+
 theorem claim1 : ∀ width ∈ Set.Icc (0.1 : ℝ) 10, ∀ height ∈ Set.Icc (0.1 : ℝ) 10, Rule1 width height := by
   intro width h1 height h2
-  have h : (Rule.lt
-      (.num 0 0 1 (by norm_num))
-      (.sub (.pow (.mul (.num 2 2 1 (by norm_num)) (.add (.var 0) (.var 1))) 2) (.mul (.mul (.num 4 4 1 (by norm_num)) .pi) (.mul (.var 0) (.var 1))))).Holds (values [width, height]) :=
-    Rule.bySearch _ 18
-    (box := [side (1) (100) 10, side (1) (100) 10])
-    (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h2.1)) (le_trans (h2.2) (by norm_num))) inside_nil))
-    (whole_real (whole_real whole_nil))
-    (by decide +kernel)
-  exact h.2.2
+  exact meaning1 width height <|
+    Checked1.bySearch 18 (box := [side (1) (100) 10, side (1) (100) 10])
+      (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h2.1)) (le_trans (h2.2) (by norm_num))) inside_nil))
+      (whole_real (whole_real whole_nil))
+      (by decide +kernel)
 
 end Aporia.IsoperimetricInequality

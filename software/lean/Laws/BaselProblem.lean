@@ -45,8 +45,8 @@ noncomputable def Body1_3 : Step :=
   (.seq (.set 2 (.add (.var 2) (.div (.num 1 1 1 (by norm_num)) (.mul (.var 1) (.var 1)))))
   (.skip))
 
-/-- The steps and the rule at their end, for the checker. -/
-noncomputable def Program_claim1 : Program :=
+/-- The steps and at their end the rule, for the checker. -/
+noncomputable abbrev Program1 : Program :=
   ⟨.seq (.set 1 (.num 0 0 1 (by norm_num)))
       (.seq (.set 2 (.num 0 0 1 (by norm_num)))
       (.seq (.loop (.of (.var 0)) Body1_3)
@@ -56,20 +56,34 @@ noncomputable def Program_claim1 : Program :=
       (.var 3)
       (.div (.num 1 1 1 (by norm_num)) (.var 0))⟩
 
-theorem checked_claim1 :
-    search (finish [true, false, false, false] Program_claim1.rule Program_claim1.step) [true, false, false, false] 0
-      [side (1) (300) 1, Iv.at' 0, Iv.at' 0, Iv.at' 0] = true := by
-  decide +kernel
-
-theorem claim1 : ∀ n ∈ Set.Icc (1 : ℕ) 300, Rule1 n := by
-  intro n h1
-  have h := Program_claim1.bySearch 0
-    (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (Nat.cast_le.2 h1.1)) (le_trans (Nat.cast_le.2 h1.2) (by norm_num))) (inside_cons Iv.has_zero (inside_cons Iv.has_zero (inside_cons Iv.has_zero inside_nil))))
-    (whole_nat n (whole_real (whole_real (whole_real whole_nil))))
-    checked_claim1
+theorem meaning1 (n : ℕ)
+    (h : Program.Holds (values [(n : ℝ), 0, 0, 0]) Program1) :
+  let k : ℝ := 0
+  let sum : ℝ := 0
+  (∀ round < n,
+    let state' : ℝ × ℝ := (fun state' : ℝ × ℝ =>
+        let k : ℝ := state'.1
+        let sum : ℝ := state'.2
+        let k : ℝ := k + 1
+        let sum : ℝ := sum + 1 / (k * k)
+        (k, sum))^[round] (k, sum)
+    let k : ℝ := state'.1
+    let sum : ℝ := state'.2
+    let k : ℝ := k + 1
+    k * k ≠ 0) ∧
+  let state' : ℝ × ℝ := (fun state' : ℝ × ℝ =>
+      let k : ℝ := state'.1
+      let sum : ℝ := state'.2
+      let k : ℝ := k + 1
+      let sum : ℝ := sum + 1 / (k * k)
+      (k, sum))^[n] (k, sum)
+  let k : ℝ := state'.1
+  let sum : ℝ := state'.2
+  let missing : ℝ := Real.pi * Real.pi / 6 - sum
+  (n : ℝ) ≠ 0 ∧
+  missing < 1 / (n : ℝ) := by
   have x0_0 : values [(n : ℝ), 0, 0, 0] 0 = (n : ℝ) := rfl
   generalize values [(n : ℝ), 0, 0, 0] = w0 at h x0_0
-  unfold Rule1
   obtain ⟨f, h⟩ := h.peel
   intro k
   generalize hw : Step.exec (Step.set _ _) w0 = w1 at h
@@ -152,6 +166,14 @@ theorem claim1 : ∀ n ∈ Set.Icc (1 : ℕ) 300, Rule1 n := by
   refine ⟨by simpa only [Ex.eval, Step.exec, x0_103, x1_103, x2_103, x3_103] using r.2.1.2.2, ?_⟩
   simpa only [Ex.eval, Step.exec, x0_103, x1_103, x2_103, x3_103] using r.2.2
 
+theorem claim1 : ∀ n ∈ Set.Icc (1 : ℕ) 300, Rule1 n := by
+  intro n h1
+  exact meaning1 n <|
+    Program1.bySearch 0 (box := [side (1) (300) 1, Iv.at' 0, Iv.at' 0, Iv.at' 0])
+      (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (Nat.cast_le.2 h1.1)) (le_trans (Nat.cast_le.2 h1.2) (by norm_num))) (inside_cons Iv.has_zero (inside_cons Iv.has_zero (inside_cons Iv.has_zero inside_nil))))
+      (whole_nat n (whole_real (whole_real (whole_real whole_nil))))
+      (by decide +kernel)
+
 /-- `missing > 1/n+1` -/
 def Rule2 (n : ℕ) : Prop :=
   let k : ℝ := 0
@@ -189,8 +211,8 @@ noncomputable def Body2_3 : Step :=
   (.seq (.set 2 (.add (.var 2) (.div (.num 1 1 1 (by norm_num)) (.mul (.var 1) (.var 1)))))
   (.skip))
 
-/-- The steps and the rule at their end, for the checker. -/
-noncomputable def Program_claim2 : Program :=
+/-- The steps and at their end the rule, for the checker. -/
+noncomputable abbrev Program2 : Program :=
   ⟨.seq (.set 1 (.num 0 0 1 (by norm_num)))
       (.seq (.set 2 (.num 0 0 1 (by norm_num)))
       (.seq (.loop (.of (.var 0)) Body2_3)
@@ -200,20 +222,34 @@ noncomputable def Program_claim2 : Program :=
       (.div (.num 1 1 1 (by norm_num)) (.add (.var 0) (.num 1 1 1 (by norm_num))))
       (.var 3)⟩
 
-theorem checked_claim2 :
-    search (finish [true, false, false, false] Program_claim2.rule Program_claim2.step) [true, false, false, false] 0
-      [side (1) (300) 1, Iv.at' 0, Iv.at' 0, Iv.at' 0] = true := by
-  decide +kernel
-
-theorem claim2 : ∀ n ∈ Set.Icc (1 : ℕ) 300, Rule2 n := by
-  intro n h1
-  have h := Program_claim2.bySearch 0
-    (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (Nat.cast_le.2 h1.1)) (le_trans (Nat.cast_le.2 h1.2) (by norm_num))) (inside_cons Iv.has_zero (inside_cons Iv.has_zero (inside_cons Iv.has_zero inside_nil))))
-    (whole_nat n (whole_real (whole_real (whole_real whole_nil))))
-    checked_claim2
+theorem meaning2 (n : ℕ)
+    (h : Program.Holds (values [(n : ℝ), 0, 0, 0]) Program2) :
+  let k : ℝ := 0
+  let sum : ℝ := 0
+  (∀ round < n,
+    let state' : ℝ × ℝ := (fun state' : ℝ × ℝ =>
+        let k : ℝ := state'.1
+        let sum : ℝ := state'.2
+        let k : ℝ := k + 1
+        let sum : ℝ := sum + 1 / (k * k)
+        (k, sum))^[round] (k, sum)
+    let k : ℝ := state'.1
+    let sum : ℝ := state'.2
+    let k : ℝ := k + 1
+    k * k ≠ 0) ∧
+  let state' : ℝ × ℝ := (fun state' : ℝ × ℝ =>
+      let k : ℝ := state'.1
+      let sum : ℝ := state'.2
+      let k : ℝ := k + 1
+      let sum : ℝ := sum + 1 / (k * k)
+      (k, sum))^[n] (k, sum)
+  let k : ℝ := state'.1
+  let sum : ℝ := state'.2
+  let missing : ℝ := Real.pi * Real.pi / 6 - sum
+  (n : ℝ) + 1 ≠ 0 ∧
+  missing > 1 / ((n : ℝ) + 1) := by
   have x0_0 : values [(n : ℝ), 0, 0, 0] 0 = (n : ℝ) := rfl
   generalize values [(n : ℝ), 0, 0, 0] = w0 at h x0_0
-  unfold Rule2
   obtain ⟨f, h⟩ := h.peel
   intro k
   generalize hw : Step.exec (Step.set _ _) w0 = w1 at h
@@ -295,5 +331,13 @@ theorem claim2 : ∀ n ∈ Set.Icc (1 : ℕ) 300, Rule2 n := by
   have r := h.2
   refine ⟨by simpa only [Ex.eval, Step.exec, x0_103, x1_103, x2_103, x3_103] using r.1.2.2, ?_⟩
   simpa only [Ex.eval, Step.exec, x0_103, x1_103, x2_103, x3_103] using r.2.2
+
+theorem claim2 : ∀ n ∈ Set.Icc (1 : ℕ) 300, Rule2 n := by
+  intro n h1
+  exact meaning2 n <|
+    Program2.bySearch 0 (box := [side (1) (300) 1, Iv.at' 0, Iv.at' 0, Iv.at' 0])
+      (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (Nat.cast_le.2 h1.1)) (le_trans (Nat.cast_le.2 h1.2) (by norm_num))) (inside_cons Iv.has_zero (inside_cons Iv.has_zero (inside_cons Iv.has_zero inside_nil))))
+      (whole_nat n (whole_real (whole_real (whole_real whole_nil))))
+      (by decide +kernel)
 
 end Aporia.BaselProblem

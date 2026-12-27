@@ -18,28 +18,38 @@ def Rule1 (load : ℝ) : Prop :=
 def Claim1 : Prop :=
   ∀ load ∈ Set.Icc (0 : ℝ) 0.99, Rule1 load
 
+/-- The rule, for the checker. -/
+noncomputable abbrev Checked1 : Rule := Rule.le
+      (.div (.var 0) (.sub (.num 1 1 1 (by norm_num)) (.var 0)))
+      (.num 9 9 1 (by norm_num))
+
+theorem meaning1 (load : ℝ)
+    (h : Checked1.Holds (values [load])) : Rule1 load :=
+  ⟨h.1.2.2, h.2.2⟩
+
+/-- The opposite of the rule, for the checker. -/
+noncomputable abbrev CheckedOpposite1 : Rule := Rule.lt
+      (.num 9 9 1 (by norm_num))
+      (.div (.var 0) (.sub (.num 1 1 1 (by norm_num)) (.var 0)))
+
+theorem meaningOpposite1 (load : ℝ)
+    (h : CheckedOpposite1.Holds (values [load])) : ¬ Rule1 load :=
+  fun told => absurd told.2 (not_le.2 h.2.2)
+
 theorem holds1_1 : ∀ load ∈ Set.Icc (0 : ℝ) 0.89999, Rule1 load := by
   intro load h1
-  have h : (Rule.le
-      (.div (.var 0) (.sub (.num 1 1 1 (by norm_num)) (.var 0)))
-      (.num 9 9 1 (by norm_num))).Holds (values [load]) :=
-    Rule.bySearch _ 0
-    (box := [side (000000) (89999) 100000])
-    (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) inside_nil)
-    (whole_real whole_nil)
-    (by decide +kernel)
-  exact ⟨h.1.2.2, h.2.2⟩
+  exact meaning1 load <|
+    Checked1.bySearch 0 (box := [side (000000) (89999) 100000])
+      (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) inside_nil)
+      (whole_real whole_nil)
+      (by decide +kernel)
 
 theorem broken1_2 : ∀ load ∈ Set.Icc (0.90001 : ℝ) 0.99, ¬ Rule1 load := by
-  intro load h1 told
-  have h : (Rule.lt
-      (.num 9 9 1 (by norm_num))
-      (.div (.var 0) (.sub (.num 1 1 1 (by norm_num)) (.var 0)))).Holds (values [load]) :=
-    Rule.bySearch _ 0
-    (box := [side (90001) (99000) 100000])
-    (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) inside_nil)
-    (whole_real whole_nil)
-    (by decide +kernel)
-  exact absurd told.2 (not_le.2 h.2.2)
+  intro load h1
+  exact meaningOpposite1 load <|
+    CheckedOpposite1.bySearch 0 (box := [side (90001) (99000) 100000])
+      (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) inside_nil)
+      (whole_real whole_nil)
+      (by decide +kernel)
 
 end Aporia.SingleServerQueue

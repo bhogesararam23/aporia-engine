@@ -28,7 +28,8 @@ run_cmd do
     waiting := rest
     if seen.contains c then continue
     seen := seen.insert c
-    let some module := env.getModuleFor? c | continue
+    let some at' := env.getModuleIdxFor? c | continue
+    let module := env.header.moduleNames[at'.toNat]!
     unless ← ofThisProject module do continue
     let some made := env.find? c | continue
     let mut text := written made.type

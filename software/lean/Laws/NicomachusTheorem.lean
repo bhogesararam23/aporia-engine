@@ -34,8 +34,8 @@ noncomputable def Body1_3 : Step :=
   (.seq (.set 2 (.add (.var 2) (.mul (.mul (.var 1) (.var 1)) (.var 1))))
   (.skip))
 
-/-- The steps and the rule at their end, for the checker. -/
-noncomputable def Program_claim1 : Program :=
+/-- The steps and at their end the rule, for the checker. -/
+noncomputable abbrev Program1 : Program :=
   ⟨.seq (.set 1 (.num 0 0 1 (by norm_num)))
       (.seq (.set 2 (.num 0 0 1 (by norm_num)))
       (.seq (.loop (.of (.var 0)) Body1_3)
@@ -46,20 +46,23 @@ noncomputable def Program_claim1 : Program :=
       (.var 4)
       (.num 0 0 1 (by norm_num))⟩
 
-theorem checked_claim1 :
-    search (finish [true, false, false, false, false] Program_claim1.rule Program_claim1.step) [true, false, false, false, false] 0
-      [side (0) (60) 1, Iv.at' 0, Iv.at' 0, Iv.at' 0, Iv.at' 0] = true := by
-  decide +kernel
-
-theorem claim1 : ∀ n ∈ Set.Icc (0 : ℕ) 60, Rule1 n := by
-  intro n h1
-  have h := Program_claim1.bySearch 0
-    (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (Nat.cast_le.2 h1.1)) (le_trans (Nat.cast_le.2 h1.2) (by norm_num))) (inside_cons Iv.has_zero (inside_cons Iv.has_zero (inside_cons Iv.has_zero (inside_cons Iv.has_zero inside_nil)))))
-    (whole_nat n (whole_real (whole_real (whole_real (whole_real whole_nil)))))
-    checked_claim1
+theorem meaning1 (n : ℕ)
+    (h : Program.Holds (values [(n : ℝ), 0, 0, 0, 0]) Program1) :
+  let k : ℝ := 0
+  let cubes : ℝ := 0
+  let state' : ℝ × ℝ := (fun state' : ℝ × ℝ =>
+      let k : ℝ := state'.1
+      let cubes : ℝ := state'.2
+      let k : ℝ := k + 1
+      let cubes : ℝ := cubes + k * k * k
+      (k, cubes))^[n] (k, cubes)
+  let k : ℝ := state'.1
+  let cubes : ℝ := state'.2
+  let sum : ℝ := (n : ℝ) * ((n : ℝ) + 1) / 2
+  let error : ℝ := |cubes - sum * sum|
+  error ≤ 0 := by
   have x0_0 : values [(n : ℝ), 0, 0, 0, 0] 0 = (n : ℝ) := rfl
   generalize values [(n : ℝ), 0, 0, 0, 0] = w0 at h x0_0
-  unfold Rule1
   obtain ⟨f, h⟩ := h.peel
   intro k
   generalize hw : Step.exec (Step.set _ _) w0 = w1 at h
@@ -130,5 +133,13 @@ theorem claim1 : ∀ n ∈ Set.Icc (0 : ℕ) 60, Rule1 n := by
   clear hw
   have r := h.2
   simpa only [Ex.eval, Step.exec, x0_104, x1_104, x2_104, x3_104, x4_104] using r.2.2
+
+theorem claim1 : ∀ n ∈ Set.Icc (0 : ℕ) 60, Rule1 n := by
+  intro n h1
+  exact meaning1 n <|
+    Program1.bySearch 0 (box := [side (0) (60) 1, Iv.at' 0, Iv.at' 0, Iv.at' 0, Iv.at' 0])
+      (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (Nat.cast_le.2 h1.1)) (le_trans (Nat.cast_le.2 h1.2) (by norm_num))) (inside_cons Iv.has_zero (inside_cons Iv.has_zero (inside_cons Iv.has_zero (inside_cons Iv.has_zero inside_nil)))))
+      (whole_nat n (whole_real (whole_real (whole_real (whole_real whole_nil)))))
+      (by decide +kernel)
 
 end Aporia.NicomachusTheorem

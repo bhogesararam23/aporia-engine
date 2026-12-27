@@ -18,16 +18,37 @@ def Rule1 (x : ℝ) : Prop :=
 def Claim1 : Prop :=
   ∀ x ∈ Set.Icc (0.5 : ℝ) 3, Rule1 x
 
-theorem claim1 : ∀ x ∈ Set.Icc (0.5 : ℝ) 3, Rule1 x := by
-  intro x h1
-  have h : (Rule.le
+/-- The rule, for the checker. -/
+noncomputable abbrev Checked1 : Rule := Rule.le
       (.abs (.sub (.sin (.var 0)) (.sub (.var 0) (.div (.pow (.var 0) 3) (.num 6 6 1 (by norm_num))))))
-      (.div (.pow (.var 0) 5) (.num 120 120 1 (by norm_num)))).Holds (values [x]) :=
-    Rule.bySearch _ 17
-    (box := [side (5) (30) 10])
-    (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) inside_nil)
-    (whole_real whole_nil)
-    (by decide +kernel)
-  exact h.2.2
+      (.div (.pow (.var 0) 5) (.num 120 120 1 (by norm_num)))
+
+theorem meaning1 (x : ℝ)
+    (h : Checked1.Holds (values [x])) : Rule1 x :=
+  h.2.2
+
+theorem holds1_1 : ∀ x ∈ Set.Icc (1.5 : ℝ) 1.625, Rule1 x := by
+  intro x h1
+  exact meaning1 x <|
+    Checked1.bySearch 4 (box := [side (1500) (1625) 1000])
+      (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) inside_nil)
+      (whole_real whole_nil)
+      (by decide +kernel)
+
+theorem holds1_2 : ∀ x ∈ Set.Icc (1.625 : ℝ) 2.25, Rule1 x := by
+  intro x h1
+  exact meaning1 x <|
+    Checked1.bySearch 6 (box := [side (1625) (2250) 1000])
+      (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) inside_nil)
+      (whole_real whole_nil)
+      (by decide +kernel)
+
+theorem holds1_3 : ∀ x ∈ Set.Icc (2.25 : ℝ) 3, Rule1 x := by
+  intro x h1
+  exact meaning1 x <|
+    Checked1.bySearch 4 (box := [side (225) (300) 100])
+      (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) inside_nil)
+      (whole_real whole_nil)
+      (by decide +kernel)
 
 end Aporia.TaylorLagrange

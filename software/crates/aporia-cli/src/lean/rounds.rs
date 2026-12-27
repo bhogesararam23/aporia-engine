@@ -21,6 +21,10 @@ pub struct Followed {
     pub step: String,
     /// The same once more, for a trial.
     pub acts: Vec<Act>,
+    /// The loops with a number of rounds that the text names: where each begins, and its name in the proof.
+    pub rounds: Vec<(u32, String)>,
+    /// Those numbers.
+    pub fixed: Vec<u32>,
     /// How many slots there are, with those of the inputs.
     pub slots: usize,
     /// The steps of the proof, from `h : Program.Holds w …`, up to the rule itself.
@@ -43,6 +47,8 @@ struct Script<'a> {
     at: usize,
     out: String,
     bodies: String,
+    rounds: Vec<(u32, String)>,
+    fixed: Vec<u32>,
     room: usize,
 }
 
@@ -172,14 +178,21 @@ impl<'a> Script<'a> {
         after: &HashSet<String>,
         which: usize,
     ) -> Option<(String, Act)> {
-        let parts = taken_apart(&self.wanted.writer, l, after).ok()?;
         let (times, count) = match super::formula::literal(&l.trip) {
-            Some(v) => (format!(".fix {v}"), Rounds::Fixed(v as u32)),
+            Some(v) => {
+                let name = format!("times{}", self.rounds.len() + 1);
+                self.rounds.push((l.span.start, name.clone()));
+                self.fixed.push(v as u32);
+                (format!(".fix {name}"), Rounds::Fixed(v as u32))
+            }
             None => {
                 let term = self.term(&l.trip)?.0;
                 (format!(".of {}", term.text()), Rounds::Of(term))
             }
         };
+        let mut writer = self.wanted.writer.clone();
+        writer.rounds.clone_from(&self.rounds);
+        let parts = taken_apart(&writer, l, after).ok()?;
         let (body, conditions, acts) = self.body(&parts.body)?;
         let name = format!("Body{}_{which}", self.number);
         let _ = write!(
@@ -334,6 +347,8 @@ pub fn follow<'a>(told: &Told<'a>, reader: Reader<'a>) -> Option<(Followed, Read
         at: 0,
         out: String::new(),
         bodies: String::new(),
+        rounds: Vec::new(),
+        fixed: Vec::new(),
         room: 2,
     };
     for i in &told.wanted.inputs {
@@ -376,6 +391,8 @@ pub fn follow<'a>(told: &Told<'a>, reader: Reader<'a>) -> Option<(Followed, Read
             bodies: script.bodies,
             step,
             acts,
+            rounds: script.rounds,
+            fixed: script.fixed,
             slots: script.slots.len(),
             proof: script.out,
             facts,

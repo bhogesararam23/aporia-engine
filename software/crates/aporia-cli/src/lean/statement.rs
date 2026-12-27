@@ -312,7 +312,9 @@ pub fn taken_apart<'a>(
         names: names.map(|n| escaped(n)).collect(),
     };
     let mut needs = Vec::new();
+    let named = writer.rounds.iter().find(|r| r.0 == l.span.start);
     let trip = match (&l.trip, literal(&l.trip)) {
+        (_, Some(_)) if named.is_some() => named.map_or(String::new(), |r| r.1.clone()),
         (_, Some(v)) if v >= 0.0 && v.fract() == 0.0 => format!("{v}"),
         (Expr::Ident { name, .. }, _) if writer.whole.contains(name) => escaped(name),
         (e, _) => format!("⌊{}⌋₊", writer.formula(e, &mut needs)?.text),

@@ -21,29 +21,39 @@ def Rule1 (n : ℕ) : Prop :=
 def Claim1 : Prop :=
   ∀ n ∈ Set.Icc (3 : ℕ) 20, Rule1 n
 
+/-- The rule, for the checker. -/
+noncomputable abbrev Checked1 : Rule := Rule.le
+      (.num 0.00000038 38 100000000 (by norm_num))
+      (.div (.num 1 1 1 (by norm_num)) (.mul (.num 10973731.568157 10973731568157 1000000 (by norm_num)) (.sub (.num 0.25 25 100 (by norm_num)) (.div (.num 1 1 1 (by norm_num)) (.mul (.var 0) (.var 0))))))
+
+theorem meaning1 (n : ℕ)
+    (h : Checked1.Holds (values [(n : ℝ)])) : Rule1 n :=
+  ⟨h.2.1.2.1.2.2.2.2, h.2.1.2.2, h.2.2⟩
+
+/-- The opposite of the rule, for the checker. -/
+noncomputable abbrev CheckedOpposite1 : Rule := Rule.lt
+      (.div (.num 1 1 1 (by norm_num)) (.mul (.num 10973731.568157 10973731568157 1000000 (by norm_num)) (.sub (.num 0.25 25 100 (by norm_num)) (.div (.num 1 1 1 (by norm_num)) (.mul (.var 0) (.var 0))))))
+      (.num 0.00000038 38 100000000 (by norm_num))
+
+theorem meaningOpposite1 (n : ℕ)
+    (h : CheckedOpposite1.Holds (values [(n : ℝ)])) : ¬ Rule1 n :=
+  fun told => absurd told.2.2 (not_le.2 h.2.2)
+
 theorem holds1_1 : ∀ n ∈ Set.Icc (3 : ℕ) 9, Rule1 n := by
   intro n h1
-  have h : (Rule.le
-      (.num 0.00000038 38 100000000 (by norm_num))
-      (.div (.num 1 1 1 (by norm_num)) (.mul (.num 10973731.568157 10973731568157 1000000 (by norm_num)) (.sub (.num 0.25 25 100 (by norm_num)) (.div (.num 1 1 1 (by norm_num)) (.mul (.var 0) (.var 0))))))).Holds (values [(n : ℝ)]) :=
-    Rule.bySearch _ 0
-    (box := [side (3) (9) 1])
-    (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (Nat.cast_le.2 h1.1)) (le_trans (Nat.cast_le.2 h1.2) (by norm_num))) inside_nil)
-    (whole_nat n whole_nil)
-    (by decide +kernel)
-  exact ⟨h.2.1.2.1.2.2.2.2, h.2.1.2.2, h.2.2⟩
+  exact meaning1 n <|
+    Checked1.bySearch 0 (box := [side (3) (9) 1])
+      (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (Nat.cast_le.2 h1.1)) (le_trans (Nat.cast_le.2 h1.2) (by norm_num))) inside_nil)
+      (whole_nat n whole_nil)
+      (by decide +kernel)
 
 theorem broken1_2 : ∀ n ∈ Set.Icc (10 : ℕ) 20, ¬ Rule1 n := by
-  intro n h1 told
-  have h : (Rule.lt
-      (.div (.num 1 1 1 (by norm_num)) (.mul (.num 10973731.568157 10973731568157 1000000 (by norm_num)) (.sub (.num 0.25 25 100 (by norm_num)) (.div (.num 1 1 1 (by norm_num)) (.mul (.var 0) (.var 0))))))
-      (.num 0.00000038 38 100000000 (by norm_num))).Holds (values [(n : ℝ)]) :=
-    Rule.bySearch _ 0
-    (box := [side (10) (20) 1])
-    (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (Nat.cast_le.2 h1.1)) (le_trans (Nat.cast_le.2 h1.2) (by norm_num))) inside_nil)
-    (whole_nat n whole_nil)
-    (by decide +kernel)
-  exact absurd told.2.2 (not_le.2 h.2.2)
+  intro n h1
+  exact meaningOpposite1 n <|
+    CheckedOpposite1.bySearch 0 (box := [side (10) (20) 1])
+      (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (Nat.cast_le.2 h1.1)) (le_trans (Nat.cast_le.2 h1.2) (by norm_num))) inside_nil)
+      (whole_nat n whole_nil)
+      (by decide +kernel)
 
 /-- `wavelength <= longest` -/
 def Rule2 (n : ℕ) : Prop :=
@@ -58,16 +68,21 @@ def Rule2 (n : ℕ) : Prop :=
 def Claim2 : Prop :=
   ∀ n ∈ Set.Icc (3 : ℕ) 20, Rule2 n
 
+/-- The rule, for the checker. -/
+noncomputable abbrev Checked2 : Rule := Rule.le
+      (.div (.num 1 1 1 (by norm_num)) (.mul (.num 10973731.568157 10973731568157 1000000 (by norm_num)) (.sub (.num 0.25 25 100 (by norm_num)) (.div (.num 1 1 1 (by norm_num)) (.mul (.var 0) (.var 0))))))
+      (.num 0.00000075 75 100000000 (by norm_num))
+
+theorem meaning2 (n : ℕ)
+    (h : Checked2.Holds (values [(n : ℝ)])) : Rule2 n :=
+  ⟨h.1.2.1.2.2.2.2, h.1.2.2, h.2.2⟩
+
 theorem claim2 : ∀ n ∈ Set.Icc (3 : ℕ) 20, Rule2 n := by
   intro n h1
-  have h : (Rule.le
-      (.div (.num 1 1 1 (by norm_num)) (.mul (.num 10973731.568157 10973731568157 1000000 (by norm_num)) (.sub (.num 0.25 25 100 (by norm_num)) (.div (.num 1 1 1 (by norm_num)) (.mul (.var 0) (.var 0))))))
-      (.num 0.00000075 75 100000000 (by norm_num))).Holds (values [(n : ℝ)]) :=
-    Rule.bySearch _ 0
-    (box := [side (3) (20) 1])
-    (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (Nat.cast_le.2 h1.1)) (le_trans (Nat.cast_le.2 h1.2) (by norm_num))) inside_nil)
-    (whole_nat n whole_nil)
-    (by decide +kernel)
-  exact ⟨h.1.2.1.2.2.2.2, h.1.2.2, h.2.2⟩
+  exact meaning2 n <|
+    Checked2.bySearch 0 (box := [side (3) (20) 1])
+      (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (Nat.cast_le.2 h1.1)) (le_trans (Nat.cast_le.2 h1.2) (by norm_num))) inside_nil)
+      (whole_nat n whole_nil)
+      (by decide +kernel)
 
 end Aporia.BalmerSeries

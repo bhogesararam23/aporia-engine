@@ -22,28 +22,38 @@ def Rule1 (frequency : ℝ) : Prop :=
 def Claim1 : Prop :=
   ∀ frequency ∈ Set.Icc (50 : ℝ) 20000, Rule1 frequency
 
+/-- The rule, for the checker. -/
+noncomputable abbrev Checked1 : Rule := Rule.le
+      (.num 0.001 1 1000 (by norm_num))
+      (.sqrt (.div (.num 0.0000000168 168 10000000000 (by norm_num)) (.mul (.mul .pi (.var 0)) (.num 125663706127e-17 125663706127 100000000000000000 (by norm_num)))))
+
+theorem meaning1 (frequency : ℝ)
+    (h : Checked1.Holds (values [frequency])) : Rule1 frequency :=
+  ⟨h.2.1.1.2.2, h.2.1.2, h.2.2⟩
+
+/-- The opposite of the rule, for the checker. -/
+noncomputable abbrev CheckedOpposite1 : Rule := Rule.lt
+      (.sqrt (.div (.num 0.0000000168 168 10000000000 (by norm_num)) (.mul (.mul .pi (.var 0)) (.num 125663706127e-17 125663706127 100000000000000000 (by norm_num)))))
+      (.num 0.001 1 1000 (by norm_num))
+
+theorem meaningOpposite1 (frequency : ℝ)
+    (h : CheckedOpposite1.Holds (values [frequency])) : ¬ Rule1 frequency :=
+  fun told => absurd told.2.2 (not_le.2 h.2.2)
+
 theorem holds1_1 : ∀ frequency ∈ Set.Icc (50 : ℝ) 4255, Rule1 frequency := by
   intro frequency h1
-  have h : (Rule.le
-      (.num 0.001 1 1000 (by norm_num))
-      (.sqrt (.div (.num 0.0000000168 168 10000000000 (by norm_num)) (.mul (.mul .pi (.var 0)) (.num 125663706127e-17 125663706127 100000000000000000 (by norm_num)))))).Holds (values [frequency]) :=
-    Rule.bySearch _ 0
-    (box := [side (50) (4255) 1])
-    (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) inside_nil)
-    (whole_real whole_nil)
-    (by decide +kernel)
-  exact ⟨h.2.1.1.2.2, h.2.1.2, h.2.2⟩
+  exact meaning1 frequency <|
+    Checked1.bySearch 0 (box := [side (50) (4255) 1])
+      (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) inside_nil)
+      (whole_real whole_nil)
+      (by decide +kernel)
 
 theorem broken1_2 : ∀ frequency ∈ Set.Icc (4256 : ℝ) 20000, ¬ Rule1 frequency := by
-  intro frequency h1 told
-  have h : (Rule.lt
-      (.sqrt (.div (.num 0.0000000168 168 10000000000 (by norm_num)) (.mul (.mul .pi (.var 0)) (.num 125663706127e-17 125663706127 100000000000000000 (by norm_num)))))
-      (.num 0.001 1 1000 (by norm_num))).Holds (values [frequency]) :=
-    Rule.bySearch _ 0
-    (box := [side (4256) (20000) 1])
-    (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) inside_nil)
-    (whole_real whole_nil)
-    (by decide +kernel)
-  exact absurd told.2.2 (not_le.2 h.2.2)
+  intro frequency h1
+  exact meaningOpposite1 frequency <|
+    CheckedOpposite1.bySearch 0 (box := [side (4256) (20000) 1])
+      (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) inside_nil)
+      (whole_real whole_nil)
+      (by decide +kernel)
 
 end Aporia.SkinEffect

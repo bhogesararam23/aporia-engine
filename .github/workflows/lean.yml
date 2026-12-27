@@ -54,7 +54,7 @@ jobs:
         if: ${{ !cancelled() && steps.checker.outcome == 'success' }}
       - name: each law on its own
         if: ${{ !cancelled() && steps.checker.outcome == 'success' }}
-        run: bash speed.sh
+        run: bash laws.sh 150 CarnotEfficiency SoftmaxOverflow RsaRoundTrip HeatEquationStep EulerPrimePolynomial CollatzConjecture HarmonicNumbers HendersonHasselbalch PlanckLaw HorizonDistance NewtonianKineticEnergy SmallAnglePendulum ArchimedesPi FermatPseudoprimes TaylorLagrange
       - name: compile the text that was given
         if: github.event_name == 'workflow_dispatch' && inputs.text != ''
         env:

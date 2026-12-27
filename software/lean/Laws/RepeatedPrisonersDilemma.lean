@@ -20,28 +20,38 @@ def Rule1 (discount : ℝ) : Prop :=
 def Claim1 : Prop :=
   ∀ discount ∈ Set.Icc (0 : ℝ) 0.99, Rule1 discount
 
-theorem broken1_1 : ∀ discount ∈ Set.Icc (0 : ℝ) 0.49999, ¬ Rule1 discount := by
-  intro discount h1 told
-  have h : (Rule.lt
+/-- The rule, for the checker. -/
+noncomputable abbrev Checked1 : Rule := Rule.le
+      (.add (.num 5 5 1 (by norm_num)) (.div (.mul (.var 0) (.num 1 1 1 (by norm_num))) (.sub (.num 1 1 1 (by norm_num)) (.var 0))))
       (.div (.num 3 3 1 (by norm_num)) (.sub (.num 1 1 1 (by norm_num)) (.var 0)))
-      (.add (.num 5 5 1 (by norm_num)) (.div (.mul (.var 0) (.num 1 1 1 (by norm_num))) (.sub (.num 1 1 1 (by norm_num)) (.var 0))))).Holds (values [discount]) :=
-    Rule.bySearch _ 1
-    (box := [side (000000) (49999) 100000])
-    (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) inside_nil)
-    (whole_real whole_nil)
-    (by decide +kernel)
-  exact absurd told.2.2 (not_le.2 h.2.2)
+
+theorem meaning1 (discount : ℝ)
+    (h : Checked1.Holds (values [discount])) : Rule1 discount :=
+  ⟨h.2.1.2.2, h.1.2.2.2, h.2.2⟩
+
+/-- The opposite of the rule, for the checker. -/
+noncomputable abbrev CheckedOpposite1 : Rule := Rule.lt
+      (.div (.num 3 3 1 (by norm_num)) (.sub (.num 1 1 1 (by norm_num)) (.var 0)))
+      (.add (.num 5 5 1 (by norm_num)) (.div (.mul (.var 0) (.num 1 1 1 (by norm_num))) (.sub (.num 1 1 1 (by norm_num)) (.var 0))))
+
+theorem meaningOpposite1 (discount : ℝ)
+    (h : CheckedOpposite1.Holds (values [discount])) : ¬ Rule1 discount :=
+  fun told => absurd told.2.2 (not_le.2 h.2.2)
+
+theorem broken1_1 : ∀ discount ∈ Set.Icc (0 : ℝ) 0.49999, ¬ Rule1 discount := by
+  intro discount h1
+  exact meaningOpposite1 discount <|
+    CheckedOpposite1.bySearch 1 (box := [side (000000) (49999) 100000])
+      (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) inside_nil)
+      (whole_real whole_nil)
+      (by decide +kernel)
 
 theorem holds1_2 : ∀ discount ∈ Set.Icc (0.5 : ℝ) 0.99, Rule1 discount := by
   intro discount h1
-  have h : (Rule.le
-      (.add (.num 5 5 1 (by norm_num)) (.div (.mul (.var 0) (.num 1 1 1 (by norm_num))) (.sub (.num 1 1 1 (by norm_num)) (.var 0))))
-      (.div (.num 3 3 1 (by norm_num)) (.sub (.num 1 1 1 (by norm_num)) (.var 0)))).Holds (values [discount]) :=
-    Rule.bySearch _ 5
-    (box := [side (50) (99) 100])
-    (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) inside_nil)
-    (whole_real whole_nil)
-    (by decide +kernel)
-  exact ⟨h.2.1.2.2, h.1.2.2.2, h.2.2⟩
+  exact meaning1 discount <|
+    Checked1.bySearch 5 (box := [side (50) (99) 100])
+      (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) inside_nil)
+      (whole_real whole_nil)
+      (by decide +kernel)
 
 end Aporia.RepeatedPrisonersDilemma

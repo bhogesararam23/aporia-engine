@@ -20,28 +20,38 @@ def Rule1 (prevalence : ℝ) : Prop :=
 def Claim1 : Prop :=
   ∀ prevalence ∈ Set.Icc (0 : ℝ) 0.2, Rule1 prevalence
 
-theorem broken1_1 : ∀ prevalence ∈ Set.Icc (0 : ℝ) 0.04807, ¬ Rule1 prevalence := by
-  intro prevalence h1 told
-  have h : (Rule.lt
+/-- The rule, for the checker. -/
+noncomputable abbrev Checked1 : Rule := Rule.le
+      (.num 0.5 5 10 (by norm_num))
       (.div (.mul (.num 0.99 99 100 (by norm_num)) (.var 0)) (.add (.mul (.num 0.99 99 100 (by norm_num)) (.var 0)) (.mul (.num 0.05 5 100 (by norm_num)) (.sub (.num 1 1 1 (by norm_num)) (.var 0)))))
-      (.num 0.5 5 10 (by norm_num))).Holds (values [prevalence]) :=
-    Rule.bySearch _ 0
-    (box := [side (000000) (4807) 100000])
-    (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) inside_nil)
-    (whole_real whole_nil)
-    (by decide +kernel)
-  exact absurd told.2 (not_le.2 h.2.2)
+
+theorem meaning1 (prevalence : ℝ)
+    (h : Checked1.Holds (values [prevalence])) : Rule1 prevalence :=
+  ⟨h.2.1.2.2, h.2.2⟩
+
+/-- The opposite of the rule, for the checker. -/
+noncomputable abbrev CheckedOpposite1 : Rule := Rule.lt
+      (.div (.mul (.num 0.99 99 100 (by norm_num)) (.var 0)) (.add (.mul (.num 0.99 99 100 (by norm_num)) (.var 0)) (.mul (.num 0.05 5 100 (by norm_num)) (.sub (.num 1 1 1 (by norm_num)) (.var 0)))))
+      (.num 0.5 5 10 (by norm_num))
+
+theorem meaningOpposite1 (prevalence : ℝ)
+    (h : CheckedOpposite1.Holds (values [prevalence])) : ¬ Rule1 prevalence :=
+  fun told => absurd told.2 (not_le.2 h.2.2)
+
+theorem broken1_1 : ∀ prevalence ∈ Set.Icc (0 : ℝ) 0.04807, ¬ Rule1 prevalence := by
+  intro prevalence h1
+  exact meaningOpposite1 prevalence <|
+    CheckedOpposite1.bySearch 0 (box := [side (000000) (4807) 100000])
+      (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) inside_nil)
+      (whole_real whole_nil)
+      (by decide +kernel)
 
 theorem holds1_2 : ∀ prevalence ∈ Set.Icc (0.04808 : ℝ) 0.2, Rule1 prevalence := by
   intro prevalence h1
-  have h : (Rule.le
-      (.num 0.5 5 10 (by norm_num))
-      (.div (.mul (.num 0.99 99 100 (by norm_num)) (.var 0)) (.add (.mul (.num 0.99 99 100 (by norm_num)) (.var 0)) (.mul (.num 0.05 5 100 (by norm_num)) (.sub (.num 1 1 1 (by norm_num)) (.var 0)))))).Holds (values [prevalence]) :=
-    Rule.bySearch _ 2
-    (box := [side (4808) (20000) 100000])
-    (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) inside_nil)
-    (whole_real whole_nil)
-    (by decide +kernel)
-  exact ⟨h.2.1.2.2, h.2.2⟩
+  exact meaning1 prevalence <|
+    Checked1.bySearch 2 (box := [side (4808) (20000) 100000])
+      (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) inside_nil)
+      (whole_real whole_nil)
+      (by decide +kernel)
 
 end Aporia.BayesTheorem

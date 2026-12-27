@@ -33,8 +33,8 @@ noncomputable def Body1_2 : Step :=
   .seq (.set 1 (.sub (.var 1) (.div (.var 1) (.var 0))))
   (.skip)
 
-/-- The steps and the rule at their end, for the checker. -/
-noncomputable def Program_claim1 : Program :=
+/-- The steps and at their end the rule, for the checker. -/
+noncomputable abbrev Program1 : Program :=
   ⟨.seq (.set 1 (.num 1 1 1 (by norm_num)))
       (.seq (.loop (.of (.var 0)) Body1_2)
       (.seq (.set 2 (.exp (.neg (.num 1 1 1 (by norm_num)))))
@@ -44,20 +44,23 @@ noncomputable def Program_claim1 : Program :=
       (.var 3)
       (.div (.num 1 1 1 (by norm_num)) (.mul (.num 2 2 1 (by norm_num)) (.var 0)))⟩
 
-theorem checked_claim1 :
-    search (finish [true, false, false, false] Program_claim1.rule Program_claim1.step) [true, false, false, false] 6
-      [side (1) (40) 1, Iv.at' 0, Iv.at' 0, Iv.at' 0] = true := by
-  decide +kernel
-
-theorem claim1 : ∀ n ∈ Set.Icc (1 : ℕ) 40, Rule1 n := by
-  intro n h1
-  have h := Program_claim1.bySearch 6
-    (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (Nat.cast_le.2 h1.1)) (le_trans (Nat.cast_le.2 h1.2) (by norm_num))) (inside_cons Iv.has_zero (inside_cons Iv.has_zero (inside_cons Iv.has_zero inside_nil))))
-    (whole_nat n (whole_real (whole_real (whole_real whole_nil))))
-    checked_claim1
+theorem meaning1 (n : ℕ)
+    (h : Program.Holds (values [(n : ℝ), 0, 0, 0]) Program1) :
+  let euler : ℝ := 1
+  (∀ round < n,
+    let euler : ℝ := (fun euler : ℝ =>
+        let euler : ℝ := euler - euler / (n : ℝ)
+        euler)^[round] euler
+    (n : ℝ) ≠ 0) ∧
+  let euler : ℝ := (fun euler : ℝ =>
+      let euler : ℝ := euler - euler / (n : ℝ)
+      euler)^[n] euler
+  let exact : ℝ := Real.exp (-1)
+  let error : ℝ := |euler - exact|
+  2 * (n : ℝ) ≠ 0 ∧
+  error ≤ 1 / (2 * (n : ℝ)) := by
   have x0_0 : values [(n : ℝ), 0, 0, 0] 0 = (n : ℝ) := rfl
   generalize values [(n : ℝ), 0, 0, 0] = w0 at h x0_0
-  unfold Rule1
   obtain ⟨f, h⟩ := h.peel
   intro euler
   generalize hw : Step.exec (Step.set _ _) w0 = w1 at h
@@ -121,5 +124,13 @@ theorem claim1 : ∀ n ∈ Set.Icc (1 : ℕ) 40, Rule1 n := by
   have r := h.2
   refine ⟨by simpa only [Ex.eval, Step.exec, x0_103, x1_103, x2_103, x3_103] using r.2.1.2.2, ?_⟩
   simpa only [Ex.eval, Step.exec, x0_103, x1_103, x2_103, x3_103] using r.2.2
+
+theorem claim1 : ∀ n ∈ Set.Icc (1 : ℕ) 40, Rule1 n := by
+  intro n h1
+  exact meaning1 n <|
+    Program1.bySearch 6 (box := [side (1) (40) 1, Iv.at' 0, Iv.at' 0, Iv.at' 0])
+      (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (Nat.cast_le.2 h1.1)) (le_trans (Nat.cast_le.2 h1.2) (by norm_num))) (inside_cons Iv.has_zero (inside_cons Iv.has_zero (inside_cons Iv.has_zero inside_nil))))
+      (whole_nat n (whole_real (whole_real (whole_real whole_nil))))
+      (by decide +kernel)
 
 end Aporia.EulerBound

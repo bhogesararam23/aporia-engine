@@ -19,28 +19,38 @@ def Rule1 (frequency : ℝ) : Prop :=
 def Claim1 : Prop :=
   ∀ frequency ∈ Set.Icc (3e14 : ℝ) 1e15, Rule1 frequency
 
-theorem broken1_1 : ∀ frequency ∈ Set.Icc (3e14 : ℝ) 551300000000000, ¬ Rule1 frequency := by
-  intro frequency h1 told
-  have h : (Rule.lt
+/-- The rule, for the checker. -/
+noncomputable abbrev Checked1 : Rule := Rule.le
+      (.num 0 0 1 (by norm_num))
       (.sub (.mul (.num 662607015e-42 662607015 1000000000000000000000000000000000000000000 (by norm_num)) (.var 0)) (.mul (.num 1602176634e-28 1602176634 10000000000000000000000000000 (by norm_num)) (.num 2.28 228 100 (by norm_num))))
-      (.num 0 0 1 (by norm_num))).Holds (values [frequency]) :=
-    Rule.bySearch _ 0
-    (box := [side (300000000000000) (551300000000000) 1])
-    (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) inside_nil)
-    (whole_real whole_nil)
-    (by decide +kernel)
-  exact absurd told (not_le.2 h.2.2)
+
+theorem meaning1 (frequency : ℝ)
+    (h : Checked1.Holds (values [frequency])) : Rule1 frequency :=
+  h.2.2
+
+/-- The opposite of the rule, for the checker. -/
+noncomputable abbrev CheckedOpposite1 : Rule := Rule.lt
+      (.sub (.mul (.num 662607015e-42 662607015 1000000000000000000000000000000000000000000 (by norm_num)) (.var 0)) (.mul (.num 1602176634e-28 1602176634 10000000000000000000000000000 (by norm_num)) (.num 2.28 228 100 (by norm_num))))
+      (.num 0 0 1 (by norm_num))
+
+theorem meaningOpposite1 (frequency : ℝ)
+    (h : CheckedOpposite1.Holds (values [frequency])) : ¬ Rule1 frequency :=
+  fun told => absurd told (not_le.2 h.2.2)
+
+theorem broken1_1 : ∀ frequency ∈ Set.Icc (3e14 : ℝ) 551300000000000, ¬ Rule1 frequency := by
+  intro frequency h1
+  exact meaningOpposite1 frequency <|
+    CheckedOpposite1.bySearch 0 (box := [side (300000000000000) (551300000000000) 1])
+      (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) inside_nil)
+      (whole_real whole_nil)
+      (by decide +kernel)
 
 theorem holds1_2 : ∀ frequency ∈ Set.Icc (551310000000000 : ℝ) 1e15, Rule1 frequency := by
   intro frequency h1
-  have h : (Rule.le
-      (.num 0 0 1 (by norm_num))
-      (.sub (.mul (.num 662607015e-42 662607015 1000000000000000000000000000000000000000000 (by norm_num)) (.var 0)) (.mul (.num 1602176634e-28 1602176634 10000000000000000000000000000 (by norm_num)) (.num 2.28 228 100 (by norm_num))))).Holds (values [frequency]) :=
-    Rule.bySearch _ 0
-    (box := [side (551310000000000) (1000000000000000) 1])
-    (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) inside_nil)
-    (whole_real whole_nil)
-    (by decide +kernel)
-  exact h.2.2
+  exact meaning1 frequency <|
+    Checked1.bySearch 0 (box := [side (551310000000000) (1000000000000000) 1])
+      (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) inside_nil)
+      (whole_real whole_nil)
+      (by decide +kernel)
 
 end Aporia.PhotoelectricEffect

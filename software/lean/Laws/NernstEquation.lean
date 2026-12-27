@@ -24,28 +24,38 @@ def Rule1 (decades : ℝ) : Prop :=
 def Claim1 : Prop :=
   ∀ decades ∈ Set.Icc (-3 : ℝ) 3, Rule1 decades
 
+/-- The rule, for the checker. -/
+noncomputable abbrev Checked1 : Rule := Rule.le
+      (.num 1.08 108 100 (by norm_num))
+      (.sub (.num 1.1 11 10 (by norm_num)) (.mul (.div (.mul (.num 8.31446261815324 831446261815324 100000000000000 (by norm_num)) (.num 298.15 29815 100 (by norm_num))) (.mul (.num 2 2 1 (by norm_num)) (.num 96485.33212331001 9648533212331001 100000000000 (by norm_num)))) (.log (.rpow (.num 10 10 1 (by norm_num)) (.var 0)))))
+
+theorem meaning1 (decades : ℝ)
+    (h : Checked1.Holds (values [decades])) : Rule1 decades :=
+  ⟨h.2.1.2.2.1.2.2, h.2.1.2.1.2.2, h.2.1.2.2.2, h.2.2⟩
+
+/-- The opposite of the rule, for the checker. -/
+noncomputable abbrev CheckedOpposite1 : Rule := Rule.lt
+      (.sub (.num 1.1 11 10 (by norm_num)) (.mul (.div (.mul (.num 8.31446261815324 831446261815324 100000000000000 (by norm_num)) (.num 298.15 29815 100 (by norm_num))) (.mul (.num 2 2 1 (by norm_num)) (.num 96485.33212331001 9648533212331001 100000000000 (by norm_num)))) (.log (.rpow (.num 10 10 1 (by norm_num)) (.var 0)))))
+      (.num 1.08 108 100 (by norm_num))
+
+theorem meaningOpposite1 (decades : ℝ)
+    (h : CheckedOpposite1.Holds (values [decades])) : ¬ Rule1 decades :=
+  fun told => absurd told.2.2.2 (not_le.2 h.2.2)
+
 theorem holds1_1 : ∀ decades ∈ Set.Icc ((-3) : ℝ) 0.6761, Rule1 decades := by
   intro decades h1
-  have h : (Rule.le
-      (.num 1.08 108 100 (by norm_num))
-      (.sub (.num 1.1 11 10 (by norm_num)) (.mul (.div (.mul (.num 8.31446261815324 831446261815324 100000000000000 (by norm_num)) (.num 298.15 29815 100 (by norm_num))) (.mul (.num 2 2 1 (by norm_num)) (.num 96485.33212331001 9648533212331001 100000000000 (by norm_num)))) (.log (.rpow (.num 10 10 1 (by norm_num)) (.var 0)))))).Holds (values [decades]) :=
-    Rule.bySearch _ 0
-    (box := [side (-30000) (6761) 10000])
-    (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) inside_nil)
-    (whole_real whole_nil)
-    (by decide +kernel)
-  exact ⟨h.2.1.2.2.1.2.2, h.2.1.2.1.2.2, h.2.1.2.2.2, h.2.2⟩
+  exact meaning1 decades <|
+    Checked1.bySearch 0 (box := [side (-30000) (6761) 10000])
+      (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) inside_nil)
+      (whole_real whole_nil)
+      (by decide +kernel)
 
 theorem broken1_2 : ∀ decades ∈ Set.Icc (0.6762 : ℝ) 3, ¬ Rule1 decades := by
-  intro decades h1 told
-  have h : (Rule.lt
-      (.sub (.num 1.1 11 10 (by norm_num)) (.mul (.div (.mul (.num 8.31446261815324 831446261815324 100000000000000 (by norm_num)) (.num 298.15 29815 100 (by norm_num))) (.mul (.num 2 2 1 (by norm_num)) (.num 96485.33212331001 9648533212331001 100000000000 (by norm_num)))) (.log (.rpow (.num 10 10 1 (by norm_num)) (.var 0)))))
-      (.num 1.08 108 100 (by norm_num))).Holds (values [decades]) :=
-    Rule.bySearch _ 0
-    (box := [side (6762) (30000) 10000])
-    (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) inside_nil)
-    (whole_real whole_nil)
-    (by decide +kernel)
-  exact absurd told.2.2.2 (not_le.2 h.2.2)
+  intro decades h1
+  exact meaningOpposite1 decades <|
+    CheckedOpposite1.bySearch 0 (box := [side (6762) (30000) 10000])
+      (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) inside_nil)
+      (whole_real whole_nil)
+      (by decide +kernel)
 
 end Aporia.NernstEquation

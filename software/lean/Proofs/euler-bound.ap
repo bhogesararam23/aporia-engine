@@ -4,7 +4,7 @@ model euler_bound "Euler's method for x' = -x with n steps, against exp(-1)" {
   loop n {
     advance euler = euler - euler / n
   }
-  let exact = exp(-1)
+  let exact = exp(-1.0)
   let error = abs(euler - exact)
   require error <= 1 / (2 * n)
 }

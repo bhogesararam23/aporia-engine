@@ -21,28 +21,38 @@ def Rule1 (step : ℝ) : Prop :=
 def Claim1 : Prop :=
   ∀ step ∈ Set.Icc (0 : ℝ) 1, Rule1 step
 
+/-- The rule, for the checker. -/
+noncomputable abbrev Checked1 : Rule := Rule.le
+      (.neg (.num 1 1 1 (by norm_num)))
+      (.sub (.num 1 1 1 (by norm_num)) (.mul (.num 4 4 1 (by norm_num)) (.div (.mul (.num 0.0001 1 10000 (by norm_num)) (.var 0)) (.pow (.num 0.01 1 100 (by norm_num)) 2))))
+
+theorem meaning1 (step : ℝ)
+    (h : Checked1.Holds (values [step])) : Rule1 step :=
+  ⟨h.2.1.2.2.2.2, h.2.2⟩
+
+/-- The opposite of the rule, for the checker. -/
+noncomputable abbrev CheckedOpposite1 : Rule := Rule.lt
+      (.sub (.num 1 1 1 (by norm_num)) (.mul (.num 4 4 1 (by norm_num)) (.div (.mul (.num 0.0001 1 10000 (by norm_num)) (.var 0)) (.pow (.num 0.01 1 100 (by norm_num)) 2))))
+      (.neg (.num 1 1 1 (by norm_num)))
+
+theorem meaningOpposite1 (step : ℝ)
+    (h : CheckedOpposite1.Holds (values [step])) : ¬ Rule1 step :=
+  fun told => absurd told.2 (not_le.2 h.2.2)
+
 theorem holds1_1 : ∀ step ∈ Set.Icc (0 : ℝ) 0.4999, Rule1 step := by
   intro step h1
-  have h : (Rule.le
-      (.neg (.num 1 1 1 (by norm_num)))
-      (.sub (.num 1 1 1 (by norm_num)) (.mul (.num 4 4 1 (by norm_num)) (.div (.mul (.num 0.0001 1 10000 (by norm_num)) (.var 0)) (.pow (.num 0.01 1 100 (by norm_num)) 2))))).Holds (values [step]) :=
-    Rule.bySearch _ 0
-    (box := [side (00000) (4999) 10000])
-    (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) inside_nil)
-    (whole_real whole_nil)
-    (by decide +kernel)
-  exact ⟨h.2.1.2.2.2.2, h.2.2⟩
+  exact meaning1 step <|
+    Checked1.bySearch 0 (box := [side (00000) (4999) 10000])
+      (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) inside_nil)
+      (whole_real whole_nil)
+      (by decide +kernel)
 
 theorem broken1_2 : ∀ step ∈ Set.Icc (0.5001 : ℝ) 1, ¬ Rule1 step := by
-  intro step h1 told
-  have h : (Rule.lt
-      (.sub (.num 1 1 1 (by norm_num)) (.mul (.num 4 4 1 (by norm_num)) (.div (.mul (.num 0.0001 1 10000 (by norm_num)) (.var 0)) (.pow (.num 0.01 1 100 (by norm_num)) 2))))
-      (.neg (.num 1 1 1 (by norm_num)))).Holds (values [step]) :=
-    Rule.bySearch _ 0
-    (box := [side (5001) (10000) 10000])
-    (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) inside_nil)
-    (whole_real whole_nil)
-    (by decide +kernel)
-  exact absurd told.2 (not_le.2 h.2.2)
+  intro step h1
+  exact meaningOpposite1 step <|
+    CheckedOpposite1.bySearch 0 (box := [side (5001) (10000) 10000])
+      (inside_cons (has_side (by norm_num) (le_trans (by norm_num) (h1.1)) (le_trans (h1.2) (by norm_num))) inside_nil)
+      (whole_real whole_nil)
+      (by decide +kernel)
 
 end Aporia.HeatEquationStep
