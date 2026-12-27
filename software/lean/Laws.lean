@@ -17,6 +17,7 @@ import Laws.CarbonDioxideForcing
 import Laws.CarnotEfficiency
 import Laws.CassiniIdentity
 import Laws.CauchySchwarzInequality
+import Laws.ChebyshevSumInequality
 import Laws.CollatzConjecture
 import Laws.CoulombFriction
 import Laws.CourantFriedrichsLewy
@@ -39,6 +40,7 @@ import Laws.EulerPlanarGraphs
 import Laws.EulerPrimePolynomial
 import Laws.ExhaustiveKeySearch
 import Laws.FactorialOverflow
+import Laws.FermatLastTheoremCubes
 import Laws.FermatLittleTheorem
 import Laws.FermatLittleTheorem40Digits
 import Laws.FermatPseudoprimes
@@ -52,15 +54,18 @@ import Laws.GutenbergRichter
 import Laws.HaldaneMap
 import Laws.HammingBound
 import Laws.HardyWeinberg
+import Laws.HarmonicMean
 import Laws.HarmonicNumbers
 import Laws.HeatEquationStep
 import Laws.HendersonHasselbalch
 import Laws.HerdImmunity
+import Laws.HeronFormula
 import Laws.HillEquation
 import Laws.HoeffdingInequality
 import Laws.HorizonDistance
 import Laws.InequalityOfMeans
 import Laws.InverseSquareDose
+import Laws.IrrationalityOfRootTwo
 import Laws.IsoperimetricInequality
 import Laws.JacobiIteration
 import Laws.JordanInequality
@@ -87,6 +92,7 @@ import Laws.MichaelisMenten
 import Laws.MomentMagnitude
 import Laws.MotzkinPolynomial
 import Laws.NernstEquation
+import Laws.NesbittInequality
 import Laws.NewtonRaphsonSquareRoot
 import Laws.NewtonianKineticEnergy
 import Laws.NicomachusTheorem
@@ -114,6 +120,7 @@ import Laws.RuleOf72
 import Laws.RungeKuttaStability
 import Laws.SabineFormula
 import Laws.SamuelsonInequality
+import Laws.SchurInequality
 import Laws.SecondOrderConvexity
 import Laws.SeriesResonanceDamping
 import Laws.ShannonHartley

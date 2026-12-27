@@ -1,0 +1,10 @@
+model chebyshev_sum_inequality "Chebyshev's sum inequality: where two lists rise together, the mean of the products is at least the product of the means" {
+  input x in [0, inf)
+  input y in [0, inf)
+  input u in [0, inf)
+  input v in [0, inf)
+  assume x <= y and u <= v
+  let mean_of_products = (x * u + y * v) / 2
+  let product_of_means = (x + y) / 2 * (u + v) / 2
+  require mean_of_products >= product_of_means
+}

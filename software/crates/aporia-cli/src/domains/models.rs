@@ -30,6 +30,14 @@ pub const MODELS: &[(&str, &str)] = &[
         include_str!("../../../../domains/number-theory/nicomachus-theorem.ap"),
     ),
     (
+        "irrationality-of-root-two",
+        include_str!("../../../../domains/number-theory/irrationality-of-root-two.ap"),
+    ),
+    (
+        "fermat-last-theorem-cubes",
+        include_str!("../../../../domains/number-theory/fermat-last-theorem-cubes.ap"),
+    ),
+    (
         "quadratic-discriminant",
         include_str!("../../../../domains/algebra/quadratic-discriminant.ap"),
     ),
@@ -78,6 +86,22 @@ pub const MODELS: &[(&str, &str)] = &[
         include_str!("../../../../domains/inequalities/cauchy-schwarz-inequality.ap"),
     ),
     (
+        "harmonic-mean",
+        include_str!("../../../../domains/inequalities/harmonic-mean.ap"),
+    ),
+    (
+        "chebyshev-sum-inequality",
+        include_str!("../../../../domains/inequalities/chebyshev-sum-inequality.ap"),
+    ),
+    (
+        "nesbitt-inequality",
+        include_str!("../../../../domains/inequalities/nesbitt-inequality.ap"),
+    ),
+    (
+        "schur-inequality",
+        include_str!("../../../../domains/inequalities/schur-inequality.ap"),
+    ),
+    (
         "taylor-lagrange",
         include_str!("../../../../domains/real-analysis/taylor-lagrange.ap"),
     ),
@@ -116,6 +140,10 @@ pub const MODELS: &[(&str, &str)] = &[
     (
         "platonic-solids",
         include_str!("../../../../domains/geometry/platonic-solids.ap"),
+    ),
+    (
+        "heron-formula",
+        include_str!("../../../../domains/geometry/heron-formula.ap"),
     ),
     (
         "stirling-robbins",

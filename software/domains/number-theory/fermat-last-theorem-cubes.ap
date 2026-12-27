@@ -1,0 +1,6 @@
+model fermat_last_theorem_cubes "Fermat's last theorem for cubes: a³ + b³ is never c³" {
+  input a : count in [1, 30]
+  input b : count in [1, 30]
+  input c : count in [1, 40]
+  require a^3 + b^3 != c^3
+}

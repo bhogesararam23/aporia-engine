@@ -1,0 +1,5 @@
+model irrationality_of_root_two "The irrationality of √2: no fraction n/m has the square 2" {
+  input n : count in [1, 200]
+  input m : count in [1, 200]
+  require n^2 != 2 * m^2
+}
