@@ -1,0 +1,13 @@
+model euler_method_error "The global error of Euler's method: after n steps of the length 1/n, Euler's method for u' = -u misses e⁻¹ by at most 1/(2n)" {
+  input n : count in [1, 40]
+  state euler = 1.0
+  state exact = 1.0
+  loop n {
+    advance euler = euler - euler / n
+  }
+  flow 1 in 100 steps {
+    exact' = -exact
+  }
+  let error = abs(euler - exact)
+  require error <= 1 / (2 * n)
+}

@@ -33,7 +33,9 @@ pub fn count(
     inputs: &[Interval],
     steps: &mut u64,
 ) -> Option<u32> {
-    let Meaning::Equation { lo, hi, .. } = equation;
+    let Meaning::Equation { lo, hi, .. } = equation else {
+        return None;
+    };
     let mut look = Look {
         model,
         equation,

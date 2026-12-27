@@ -23,7 +23,7 @@ law needs one file and one entry in [`software/domains/index.json`](../software/
 
 <!-- laws -->
 
-101 laws in 47 fields.
+104 laws in 47 fields.
 
 ## Mathematics
 
@@ -77,6 +77,7 @@ law needs one file and one entry in [`software/domains/index.json`](../software/
 | Numerical analysis | [Von Neumann's stability condition for the heat equation](../software/domains/numerical-analysis/heat-equation-step.ap) | the explicit scheme is stable for the shortest wave exactly when D·Δt/Δx² is at most 1/2 | 50.00% of the inputs: half of the range |
 | Numerical analysis | [Heron's and Newton's iteration for a square root](../software/domains/numerical-analysis/newton-raphson-square-root.ap) | six steps from any start between 1 and 3 give √2 to within a millionth | every input |
 | Numerical analysis | [Simpson's rule](../software/domains/numerical-analysis/simpson-rule.ap) | it integrates every cubic polynomial exactly | every input (ax³ + bx² + cx over [-1, 1], whose integral is 2b/3) |
+| Numerical analysis | [The global error of Euler's method](../software/domains/numerical-analysis/euler-method-error.ap) | after n steps of the length 1/n, Euler's method for u' = -u misses e⁻¹ by at most 1/(2n) | every input |
 | Game theory | [Cooperation in the repeated prisoner's dilemma](../software/domains/game-theory/repeated-prisoners-dilemma.ap) | the threat to stop cooperating works exactly when the future counts for at least (T - R)/(T - P) | 49.49% of the inputs: from (5 - 3)/(5 - 1) = 1/2 on |
 
 ## Computing and information
@@ -101,6 +102,7 @@ law needs one file and one entry in [`software/domains/index.json`](../software/
 | Classical mechanics | [Galileo's parabola of a projectile](../software/domains/classical-mechanics/projectile-range.ap) | the range is v² sin 2θ/g, and no angle beats 45° | every input |
 | Classical mechanics | [Coulomb's law of friction](../software/domains/classical-mechanics/coulomb-friction.ap) | a block stays on a slope exactly while tan θ is at most the coefficient of friction | 38.64% of the inputs: arctan 0.5 = 0.4636 rad |
 | Classical mechanics | [Conservation of energy in an elastic collision](../software/domains/classical-mechanics/elastic-collision.ap) | two bodies that keep their momentum and their energy leave with the speeds of Huygens' formulas | every input (to within one part in 10¹², because the machine rounds) |
+| Classical mechanics | [The period of a pendulum](../software/domains/classical-mechanics/pendulum-period.ap) | let go at 90°, a pendulum of 1 m reaches its lowest point after 0.5921 s, 18% later than a small swing would | 46.03% of the inputs: 0.5921 s is K(sin 45°)·√(l/g), with the complete elliptic integral K = 1.854075 |
 | Gravitation | [The escape velocity](../software/domains/gravitation/escape-velocity.ap) | a body leaves the Earth for good exactly from √(2GM/r) on, 11.18 km/s at the surface | 54.57% of the inputs: 11 179.9 m/s |
 | Gravitation | [Kepler's equation](../software/domains/gravitation/kepler-equation.ap) | M = E - e·sin E has exactly one solution E for every mean anomaly M and every ellipse | every input |
 | Gravitation | [Kepler's third law](../software/domains/gravitation/kepler-third-law.ap) | an orbit takes less than a sidereal day exactly below the geostationary radius of 42 164 km | 81.78% of the inputs: r³ = GM·(T/2π)² |
@@ -134,6 +136,7 @@ law needs one file and one entry in [`software/domains/index.json`](../software/
 | Biochemistry | [The Michaelis–Menten equation](../software/domains/biochemistry/michaelis-menten.ap) | an enzyme works at 90% of its top speed from nine times the Michaelis constant on | 55.00% of the inputs: 9 Km |
 | Genetics | [The Hardy–Weinberg law](../software/domains/genetics/hardy-weinberg.ap) | never more than half of a population carries two different versions of a gene | every input |
 | Ecology | [Verhulst's logistic growth](../software/domains/ecology/logistic-growth.ap) | a population below what its habitat carries never grows past it in small steps | every input |
+| Ecology | [The cycles of Lotka and Volterra](../software/domains/ecology/lotka-volterra.ap) | x - ln x + y - ln y does not change while hunters y and prey x follow their equations | every input |
 | Epidemiology | [The threshold of Kermack and McKendrick](../software/domains/epidemiology/herd-immunity.ap) | an infection dies out exactly when a share of at least 1 - 1/R₀ is immune | 35.84% of the inputs: the area above 1 - 1/R₀ |
 
 ## Earth and climate

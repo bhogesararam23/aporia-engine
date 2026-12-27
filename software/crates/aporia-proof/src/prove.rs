@@ -55,6 +55,8 @@ pub enum Method {
     MeanValue,
     /// The rule for the real numbers, and a bound of all rounding errors together.
     Rounding,
+    /// The solution of a differential equation, by Taylor's theorem and Lohner's method.
+    Flow,
     /// Both sides are the same polynomial, or differ by a number.
     Algebra,
     /// The derivative, as a formula, has one sign, so the rule was decided at an end.
@@ -79,6 +81,7 @@ impl Method {
             Self::Intervals => "interval arithmetic",
             Self::MeanValue => "the mean value theorem",
             Self::Rounding => "a bound of the rounding errors",
+            Self::Flow => "an enclosure of the differential equation (Taylor, Lohner)",
             Self::Algebra => "algebra",
             Self::Slope => "the sign of the derivative",
             Self::Bernstein => "Bernstein polynomials",
@@ -357,6 +360,10 @@ pub fn prove(
         tries: ALGEBRA_TRIES,
         budget: ALGEBRA_PER_RULE,
         fix_whole: false,
+        flows: model
+            .meanings
+            .iter()
+            .any(|m| matches!(m, Meaning::Flow { .. })),
     };
     let boxes = first_boxes(model)?;
     let about_values = model.equation(rule as u16).is_none();
@@ -388,6 +395,8 @@ struct Search<'a> {
     budget: u64,
     /// Algebra could go on if a whole-number input were one number.
     fix_whole: bool,
+    /// The model has a differential equation.
+    flows: bool,
 }
 
 impl Search<'_> {
@@ -415,6 +424,9 @@ impl Search<'_> {
             self.judged += 1;
             let (verdict, slopes, reasons) = self.look(&sides);
             if verdict.is_some() {
+                if self.reading == Exact && self.flows {
+                    self.proof.methods.insert(Method::Flow);
+                }
                 self.settle(sides, verdict);
                 continue;
             }
@@ -479,8 +491,9 @@ impl Search<'_> {
         sides: &Sides,
     ) -> (Option<bool>, Option<Vec<Interval>>, BTreeSet<&'static str>) {
         let ranges = ranges(sides);
-        if let Some(equation) = self.model.equation(self.rule as u16) {
-            let Meaning::Equation { count: wanted, .. } = equation;
+        if let Some(equation) = self.model.equation(self.rule as u16)
+            && let Meaning::Equation { count: wanted, .. } = equation
+        {
             let found = solutions::count(self.model, equation, &ranges, &mut self.steps);
             let verdict = found.map(|found| found == *wanted);
             if verdict.is_some() {

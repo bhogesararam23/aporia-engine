@@ -112,6 +112,28 @@ fn check_meanings(model: &Model, scope: &Scope, report: &mut Report) {
                     wrong("has a residual that its loop does not calculate");
                 }
             }
+            Meaning::Flow {
+                body,
+                duration,
+                rates,
+            } => {
+                if let Operand::Node(id) = duration
+                    && scope.def_block.get(*id as usize) != Some(&0)
+                {
+                    wrong("has a duration that is not known before its loop");
+                }
+                for (slot, rate) in rates {
+                    if *slot as usize >= model.slots.len() {
+                        wrong("names a slot that does not exist");
+                    }
+                    if let Operand::Node(id) = rate
+                        && scope.def_block.get(*id as usize) != Some(body)
+                        && scope.def_block.get(*id as usize) != Some(&0)
+                    {
+                        wrong("has a rate that its loop does not calculate");
+                    }
+                }
+            }
         }
     }
 }

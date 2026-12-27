@@ -392,6 +392,17 @@ pub fn to_text(model: &Model) -> String {
                     residual.to_canonical()
                 );
             }
+            Meaning::Flow {
+                body,
+                duration,
+                rates,
+            } => {
+                let _ = write!(s, "flow {body} {}", duration.to_canonical());
+                for (slot, rate) in rates {
+                    let _ = write!(s, " s{slot} {}", rate.to_canonical());
+                }
+                s.push('\n');
+            }
         }
     }
     s
@@ -409,6 +420,25 @@ fn parse_equation(fs: &[String]) -> Option<Meaning> {
         residual: parse_operand(residual).ok()?,
         count: count.parse().ok()?,
         constraint: constraint.parse().ok()?,
+    })
+}
+
+fn parse_flow(fs: &[String]) -> Option<Meaning> {
+    let [_, body, duration, rates @ ..] = fs else {
+        return None;
+    };
+    let pairs = rates.chunks_exact(2);
+    if !pairs.remainder().is_empty() {
+        return None;
+    }
+    let rate = |pair: &[String]| {
+        let slot = pair[0].strip_prefix('s')?.parse().ok()?;
+        Some((slot, parse_operand(&pair[1]).ok()?))
+    };
+    Some(Meaning::Flow {
+        body: body.parse().ok()?,
+        duration: parse_operand(duration).ok()?,
+        rates: pairs.map(rate).collect::<Option<_>>()?,
     })
 }
 
@@ -747,6 +777,10 @@ pub fn from_text(text: &str) -> Result<Model, TextError> {
             "equation" => {
                 let equation = parse_equation(&fs).ok_or_else(|| err(line, "bad equation"))?;
                 model.meanings.push(equation);
+            }
+            "flow" => {
+                let flow = parse_flow(&fs).ok_or_else(|| err(line, "bad flow"))?;
+                model.meanings.push(flow);
             }
             other => return Err(err(line, format!("unknown keyword `{other}`"))),
         }

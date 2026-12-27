@@ -9,6 +9,11 @@ those are read later, possibly by another build.
 
 ### Changed behaviour you can see
 
+- **Differential equations** (#239). In a `flow` block each state gets its rate of change, as in `speed' = -sin(angle)`. The
+  interpreters follow it with the classical Runge–Kutta method, and `aporia prove` encloses the solution of the equation
+  itself: the period of a pendulum to seven digits, and the error of Euler's method against the equation.
+- **A state with a unit is a real number**, also when it begins with `0` and not with `0.0`. `state speed : m/s = 0` could not be
+  advanced before.
 - **How many solutions an equation has** (#238). The new line `solve x in [lo, hi] : left = right`, with `has 3 solutions` if it is
   not one, is a rule like `require`: `aporia run` samples it and `aporia prove` decides it for every input. Kepler's equation
   in the catalogue is now the equation itself, and no longer only its slope.
@@ -20,7 +25,7 @@ those are read later, possibly by another build.
   Gauss's sum, Nicomachus' theorem, Cassini's identity and Bernoulli's inequality are proven for all whole numbers and not
   only for those of the domain. Whole numbers of any size are calculated exactly in the real-number reading, and the new
   function `mod_pow(a, n, m)` is modular exponentiation: Fermat's little theorem is checked for a prime of 40 digits.
-- **Nine more laws** in the [catalogue](documentation/domains.md): 101 in all.
+- **Twelve more laws** in the [catalogue](documentation/domains.md): 104 in all.
 - **A long whole number is an error and no other number** (#260). `100000000000000000000` in a model was silently read as
   9223372036854775807, and `9007199254740993` as its neighbour. The message says how to write it.
 - **Inequalities whose two sides meet are proven** (#236). Bernoulli's, Young's and Samuelson's inequality, the entropy of a

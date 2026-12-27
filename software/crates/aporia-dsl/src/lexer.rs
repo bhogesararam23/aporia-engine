@@ -374,6 +374,7 @@ impl Lexer<'_> {
             (b'^', _) => (Punct::Caret, 1),
             (b'%', _) => (Punct::Percent, 1),
             (b'~', _) => (Punct::Approx, 1),
+            (b'\'', _) => (Punct::Prime, 1),
             (b'=', Some(b'=')) => (Punct::Eq, 2),
             (b'=', _) => (Punct::Equals, 1),
             (b'!', Some(b'=')) => (Punct::Ne, 2),

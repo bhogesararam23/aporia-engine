@@ -612,6 +612,14 @@ pub enum Meaning {
         count: u32,
         constraint: ConstraintId,
     },
+    /// The loop over `body` follows the solution of a differential equation for `duration` with a numerical
+    /// method: each slot changes at the rate beside it, which `body` calculates from the slots as they
+    /// are at its start.
+    Flow {
+        body: BlockId,
+        duration: Operand,
+        rates: Vec<(SlotId, Operand)>,
+    },
 }
 
 impl Meaning {
@@ -619,7 +627,7 @@ impl Meaning {
     #[must_use]
     pub const fn body(&self) -> BlockId {
         match self {
-            Self::Equation { body, .. } => *body,
+            Self::Equation { body, .. } | Self::Flow { body, .. } => *body,
         }
     }
 }

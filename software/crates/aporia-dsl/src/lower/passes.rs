@@ -111,6 +111,7 @@ impl Binder {
             Member::Watch(w) => self.watch(w),
             Member::Require(r) => self.require(r),
             Member::Solve(s) => self.solve(s),
+            Member::Flow(f) => self.flow(f),
             Member::Check(c) => self.check(c),
             Member::Input(_) | Member::State(_) | Member::Output(_) => {
                 self.error(

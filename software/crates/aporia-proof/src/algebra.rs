@@ -14,8 +14,8 @@ use crate::prove::Method;
 use crate::squares;
 use crate::value::{Arithmetic, Defined, Value};
 use aporia_ir::{
-    Binop, BlockId, Builtin, CmpOp, ConstraintKind, Id, InstrKind, Lit, Model, NumType, Operand,
-    Unop,
+    Binop, BlockId, Builtin, CmpOp, ConstraintKind, Id, InstrKind, Lit, Meaning, Model, NumType,
+    Operand, Unop,
 };
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -234,7 +234,9 @@ impl<'a> Algebra<'a> {
         let instruction = model.instrs.get(id as usize)?;
         let out = match &instruction.kind {
             InstrKind::For { body, .. } if model.meaning(*body).is_some() => {
-                return Some(Quotient::of(Form::zero()));
+                // The solution of a differential equation is hardly ever a polynomial.
+                let samples = matches!(model.meaning(*body), Some(Meaning::Equation { .. }));
+                return samples.then(|| Quotient::of(Form::zero()));
             }
             InstrKind::For { trip, body } => {
                 let Some(trip) = self.operand(trip)?.as_number() else {

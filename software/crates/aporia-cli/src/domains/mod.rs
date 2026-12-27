@@ -18,7 +18,7 @@ const INDEX: &str = include_str!("../../../../domains/index.json");
 /// Enough for a border in two dimensions to be known to about a hundredth of the domain.
 const LIMITS: Limits = Limits {
     boxes: 4000,
-    steps: 200_000_000,
+    steps: 50_000_000,
 };
 /// Rounding in the sum of the shares, and in the number that was worked out by hand.
 const ROUNDING: f64 = 1e-9;

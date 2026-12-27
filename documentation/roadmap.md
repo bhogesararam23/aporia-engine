@@ -60,8 +60,9 @@ and milestone 5 goes on beside the first four because people use the agent now. 
 - [x] **A solution exists, and is the only one** (#238): [`solve`](instrument.md#proofs-instead-of-samples), with the
       intermediate value theorem and Rolle's theorem. Kepler's equation has one solution for every ellipse, and a cubic three
       where its discriminant says so.
-- [ ] **The equation and not the method** (#239): the solution of a differential equation enclosed, by the Picard–Lindelöf
-      theorem, Taylor's theorem with Lagrange's remainder, and Lohner's method against the wrapping effect.
+- [x] **The equation and not the method** (#239): [`flow`](instrument.md#proofs-instead-of-samples) encloses the solution of a
+      differential equation, by the Picard–Lindelöf theorem, Taylor's theorem with Lagrange's remainder, and Lohner's method
+      against the wrapping effect.
 - [x] **All whole numbers** (#240): [numbers of any size, modular exponentiation, and mathematical
       induction](instrument.md#proofs-instead-of-samples) over a loop. Gauss's sum holds for every n, and Fermat's little
       theorem was checked for a prime of 40 digits.

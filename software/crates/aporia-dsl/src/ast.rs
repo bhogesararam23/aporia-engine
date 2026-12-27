@@ -285,6 +285,27 @@ pub struct SolveStmt {
     pub span: Span,
 }
 
+/// `flow 10 s in 1000 steps { x' = v ... }`: the state follows a differential equation for that long.
+#[derive(Clone, Debug, PartialEq)]
+pub struct FlowStmt {
+    pub duration: Expr,
+    /// The steps of the numerical method that samples it.
+    pub steps: u32,
+    pub body: Vec<FlowLine>,
+    pub span: Span,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum FlowLine {
+    Let(LetDecl),
+    /// `name' = value`
+    Rate {
+        name: String,
+        name_span: Span,
+        value: Expr,
+    },
+}
+
 /// Direction of a monotonicity relation.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MonotoneDir {
@@ -348,6 +369,7 @@ pub enum Member {
     Watch(WatchStmt),
     Require(RequireStmt),
     Solve(SolveStmt),
+    Flow(FlowStmt),
     Check(CheckStmt),
 }
 
@@ -364,6 +386,7 @@ impl Member {
             Self::Watch(s) => s.span,
             Self::Require(s) => s.span,
             Self::Solve(s) => s.span,
+            Self::Flow(s) => s.span,
             Self::Check(s) => s.span,
         }
     }

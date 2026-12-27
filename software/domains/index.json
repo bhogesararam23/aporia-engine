@@ -474,6 +474,14 @@
       "note": "ax³ + bx² + cx over [-1, 1], whose integral is 2b/3"
     },
     {
+      "id": "euler-method-error",
+      "field": "Numerical analysis",
+      "name": "The global error of Euler's method",
+      "says": "after n steps of the length 1/n, Euler's method for u' = -u misses e⁻¹ by at most 1/(2n)",
+      "holds": 1,
+      "why": "every input; against the equation itself, and not against a finer step"
+    },
+    {
       "id": "repeated-prisoners-dilemma",
       "field": "Game theory",
       "name": "Cooperation in the repeated prisoner's dilemma",
@@ -588,6 +596,15 @@
       "holds": 1,
       "why": "every input",
       "note": "to within one part in 10¹², because the machine rounds"
+    },
+    {
+      "id": "pendulum-period",
+      "field": "Classical mechanics",
+      "name": "The period of a pendulum",
+      "says": "let go at 90°, a pendulum of 1 m reaches its lowest point after 0.5921 s, 18% later than a small swing would",
+      "holds": 0.460307933,
+      "why": "0.5921 s is K(sin 45°)·√(l/g), with the complete elliptic integral K = 1.854075",
+      "known_to": 1e-06
     },
     {
       "id": "escape-velocity",
@@ -814,6 +831,14 @@
       "says": "a population below what its habitat carries never grows past it in small steps",
       "holds": 1,
       "why": "every input"
+    },
+    {
+      "id": "lotka-volterra",
+      "field": "Ecology",
+      "name": "The cycles of Lotka and Volterra",
+      "says": "x - ln x + y - ln y does not change while hunters y and prey x follow their equations",
+      "holds": 1,
+      "why": "every input, to within 10⁻⁴"
     },
     {
       "id": "herd-immunity",

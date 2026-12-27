@@ -194,6 +194,10 @@ pub const MODELS: &[(&str, &str)] = &[
         include_str!("../../../../domains/numerical-analysis/simpson-rule.ap"),
     ),
     (
+        "euler-method-error",
+        include_str!("../../../../domains/numerical-analysis/euler-method-error.ap"),
+    ),
+    (
         "repeated-prisoners-dilemma",
         include_str!("../../../../domains/game-theory/repeated-prisoners-dilemma.ap"),
     ),
@@ -248,6 +252,10 @@ pub const MODELS: &[(&str, &str)] = &[
     (
         "elastic-collision",
         include_str!("../../../../domains/classical-mechanics/elastic-collision.ap"),
+    ),
+    (
+        "pendulum-period",
+        include_str!("../../../../domains/classical-mechanics/pendulum-period.ap"),
     ),
     (
         "escape-velocity",
@@ -360,6 +368,10 @@ pub const MODELS: &[(&str, &str)] = &[
     (
         "logistic-growth",
         include_str!("../../../../domains/ecology/logistic-growth.ap"),
+    ),
+    (
+        "lotka-volterra",
+        include_str!("../../../../domains/ecology/lotka-volterra.ap"),
     ),
     (
         "herd-immunity",

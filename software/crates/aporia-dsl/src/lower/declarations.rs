@@ -79,9 +79,17 @@ impl Binder {
 
     pub(super) fn state(&mut self, d: &StateDecl) {
         let declared = self.unit_expr(d.unit.as_ref(), d.span);
-        let Some(init) = self.expr_in(&d.init, declared) else {
+        let Some(mut init) = self.expr_in(&d.init, declared) else {
             return;
         };
+        // `state speed : m/s = 0` is a speed and no number of things. Only what is declared as a count,
+        // or has no unit and no point, holds whole numbers.
+        if let (Some(unit), Operand::Lit(Lit::I64(v))) = (declared, init.value)
+            && !unit.integral
+        {
+            init.value = Operand::Lit(Lit::F64(v as f64));
+            init.num = NumType::F64;
+        }
         if let Some(want) = declared {
             self.compare_units(
                 want,

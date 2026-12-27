@@ -329,6 +329,27 @@ most one solution (Rolle's theorem), and there is one exactly if the signs at th
 theorem). Where two solutions meet, as at the border of the cubic's discriminant, it stays undecided. The solution itself has
 no name in the rest of the model.
 
+**Differential equations.** `flow` lets the state follow an equation for some time. This is a pendulum of one metre, let go at
+90 degrees:
+
+```
+state angle : rad = pi / 2
+state speed : 1/s = 0
+flow time in 200 steps {
+  angle' = speed
+  speed' = -gravity / length * sin(angle)
+}
+```
+
+`aporia run`, and the binary64 half of a proof, carry out the classical Runge–Kutta method with that many steps (1000 if
+nothing is said). The real-number half is about the *equation*: at every step a box is found that the solution cannot leave
+(the Picard–Lindelöf theorem), and inside it the solution is a Taylor polynomial of degree 11 plus Lagrange's remainder. So
+that the boxes do not grow when the solution turns, they turn with it (Lohner's method). For the pendulum the first pass
+through the lowest point is enclosed between 0.5920615 s and 0.5920617 s, which is what the complete elliptic integral gives.
+A method can be written beside the equation and compared with it, instead of with a finer step: that is the law
+`euler-method-error` of the catalogue. An equation whose right side has a corner, or whose solution goes to infinity, stays
+undecided there, and so does a wide range of starts over a long time.
+
 **Large whole numbers.** The real-number reading calculates with whole numbers of any size: `10^39 + 3` is a number of 40
 digits, and `mod_pow(a, n, m)` the remainder of `a^n` divided by `m`, by repeated squaring. `aporia run` executes the same
 model with 64-bit integers and reports the overflow.

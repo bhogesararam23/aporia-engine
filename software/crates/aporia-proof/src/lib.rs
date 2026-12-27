@@ -18,17 +18,19 @@ mod algebra;
 pub mod elementary;
 mod evaluate;
 mod exact;
+mod flow;
 mod gradient;
 mod induction;
 mod interval;
 mod polynomial;
 mod prove;
 mod rounding;
+mod series;
 mod solutions;
 mod squares;
 mod value;
 
-pub use evaluate::{EXTERNAL, PASSES, SINGLE, STEPS, WHOLE};
+pub use evaluate::{EXTERNAL, FLOW, PASSES, SINGLE, STEPS, WHOLE};
 pub use induction::Induction;
 pub use interval::{Interval, LIBRARY_ULPS, Reading};
 pub use prove::{

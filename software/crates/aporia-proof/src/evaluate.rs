@@ -6,14 +6,16 @@
 //! with the reason, and never a guess.
 
 use crate::elementary;
+use crate::flow;
 use crate::gradient::{self, Gradient};
 use crate::interval::{Interval, Reading};
 use crate::polynomial::Polynomial;
 use crate::rounding::{self, Rounded, Rounding};
+use crate::series::{Node, System};
 use crate::value::{Arithmetic, Defined, Value, is_finite};
 use aporia_ir::{
     Binop, BlockId, CmpOp, ConstraintKind, Id, Instr, InstrKind, Lit, Meaning, Model, NumType,
-    Operand, Unop,
+    Operand, SlotId, Unop,
 };
 use std::collections::{BTreeSet, HashMap};
 use std::rc::Rc;
@@ -33,6 +35,7 @@ pub const EXTERNAL: &str = "a value comes from a program, so there is no arithme
 pub const SINGLE: &str = "a value is in binary32, which is not supported yet";
 pub const PASSES: &str = "how often a loop runs depends on an input that was not narrowed down";
 pub const STEPS: &str = "the model takes more steps than one evaluation may";
+pub const FLOW: &str = "the solution of a differential equation was not enclosed on so wide a box";
 pub const WHOLE: &str = "a whole number is divided, or grows beyond 2^53";
 
 #[derive(Clone, Debug)]
@@ -127,7 +130,10 @@ pub fn residual(
         unknown,
         residual,
         ..
-    } = equation;
+    } = equation
+    else {
+        return None;
+    };
     let most = 1_000_000;
     let mut machine = Machine::new(model, inputs, Reading::Exact, most, Follow::Derivatives);
     machine.directions += 1;
@@ -156,6 +162,22 @@ pub fn residual(
         return None;
     }
     Some((out.value.range, out.gradient?))
+}
+
+/// A system of differential equations while it is put together.
+struct Gather {
+    system: System,
+    /// Where an operand that was met before is.
+    known: Vec<(Operand, usize)>,
+    /// What the given quantities of the system are in the program, the states first.
+    given: Vec<Operand>,
+}
+
+impl Gather {
+    fn add(&mut self, node: Node) -> usize {
+        self.system.nodes.push(node);
+        self.system.nodes.len() - 1
+    }
 }
 
 struct Machine<'a> {
@@ -323,11 +345,19 @@ impl<'a> Machine<'a> {
             return Dual::unknown();
         };
         let mut out = match &instruction.kind {
-            // A loop that only samples an equation has nothing for the rest of the program.
-            InstrKind::For { body, .. } if model.meaning(*body).is_some() => {
-                return Dual::unknown();
-            }
             InstrKind::For { trip, body } => {
+                match model.meaning(*body) {
+                    // This one only samples an equation, and has nothing for the rest of the program.
+                    Some(Meaning::Equation { .. }) => return Dual::unknown(),
+                    // In the real numbers the question is about the equation and not about the method.
+                    Some(Meaning::Flow {
+                        duration, rates, ..
+                    }) if self.arithmetic.reading == Reading::Exact => {
+                        self.flow(duration, rates);
+                        return Dual::unknown();
+                    }
+                    _ => {}
+                }
                 self.repeat(trip, *body);
                 return Dual::unknown();
             }
@@ -436,6 +466,139 @@ impl<'a> Machine<'a> {
             self.block(body);
             done += 1.0;
         }
+    }
+
+    /// Put the solution of a differential equation into the slots it is about.
+    fn flow(&mut self, duration: &Operand, rates: &[(SlotId, Operand)]) {
+        let states: Vec<SlotId> = rates.iter().map(|(slot, _)| *slot).collect();
+        let mut gather = Gather {
+            system: System::default(),
+            known: Vec::new(),
+            given: states.iter().map(|s| Operand::Slot(*s)).collect(),
+        };
+        let end = self
+            .system(&mut gather, duration, rates)
+            .and_then(|()| self.followed(&gather));
+        if end.is_none() {
+            self.reasons.insert(FLOW);
+        }
+        for (at, slot) in states.iter().enumerate() {
+            let next = match &end {
+                Some(end) => {
+                    let slopes = end.slopes.get(at).cloned().unwrap_or_default();
+                    self.dual(Value::of(end.states[at]), Some(slopes), false, None)
+                }
+                None => Dual::unknown(),
+            };
+            self.slots[*slot as usize] = next;
+        }
+    }
+
+    fn system(
+        &mut self,
+        gather: &mut Gather,
+        duration: &Operand,
+        rates: &[(SlotId, Operand)],
+    ) -> Option<()> {
+        for (_, rate) in rates {
+            let rate = self.gather(gather, rate)?;
+            gather.system.rates.push(rate);
+        }
+        // Were it a state, it would change on the way.
+        if gather.given.contains(duration) {
+            return None;
+        }
+        gather.system.duration = self.gather(gather, duration)?;
+        Some(())
+    }
+
+    fn followed(&mut self, gather: &Gather) -> Option<flow::End> {
+        let given: Vec<Dual> = gather.given.iter().map(|o| self.operand(o)).collect();
+        let bounded = |d: &Dual| {
+            let slopes = d.gradient.as_ref();
+            d.value.defined == Defined::Everywhere
+                && d.value.range.is_bounded()
+                && slopes.is_some_and(|s| s.iter().all(Interval::is_bounded))
+        };
+        if !given.iter().all(bounded) {
+            return None;
+        }
+        let ranges: Vec<Interval> = given.iter().map(|d| d.value.range).collect();
+        let slopes = given.into_iter().filter_map(|d| d.gradient).collect();
+        let end = flow::follow(&gather.system, &ranges, &slopes)?;
+        self.steps += end.work;
+        Some(end)
+    }
+
+    /// The position of what an operand is in the system, with everything it is made from.
+    fn gather(&mut self, to: &mut Gather, operand: &Operand) -> Option<usize> {
+        if let Some((_, at)) = to.known.iter().find(|(o, _)| o == operand) {
+            return Some(*at);
+        }
+        let model = self.model;
+        let of_the_loop = |id: &Id| !model.blocks[0].instrs.contains(id);
+        let node = match operand {
+            Operand::Lit(literal) => Node::Number(Interval::point(literal.as_f64()?)),
+            Operand::Node(id) if of_the_loop(id) => match &model.instrs.get(*id as usize)?.kind {
+                InstrKind::Bin { op, a, b } => {
+                    let exponent = match b {
+                        Operand::Lit(v) if *op == Binop::Pow => v.as_f64(),
+                        _ => None,
+                    };
+                    let base = self.gather(to, a)?;
+                    match exponent {
+                        Some(n) if (1.0..=8.0).contains(&n) && n.fract() == 0.0 => {
+                            let mut power = base;
+                            for _ in 1..n as u32 {
+                                power = to.add(Node::Bin(Binop::Mul, power, base));
+                            }
+                            to.known.push((*operand, power));
+                            return Some(power);
+                        }
+                        Some(n) => Node::Power(base, n),
+                        None => {
+                            // A power that is calculated from literals, as in x^(3/2).
+                            let other = self.gather(to, b)?;
+                            match (op, &to.system.nodes[other]) {
+                                (Binop::Pow, Node::Number(v)) if v.is_point() => {
+                                    Node::Power(base, v.lo)
+                                }
+                                _ => Node::Bin(*op, base, other),
+                            }
+                        }
+                    }
+                }
+                InstrKind::Un {
+                    op: Unop::Cast(NumType::F64),
+                    a,
+                } => {
+                    let same = self.gather(to, a)?;
+                    to.known.push((*operand, same));
+                    return Some(same);
+                }
+                InstrKind::Un { op, a } => {
+                    let a = self.gather(to, a)?;
+                    Node::Un(*op, a)
+                }
+                _ => return None,
+            },
+            // A state of the flow, or something from before it.
+            _ => {
+                let known = to.given.iter().position(|o| o == operand);
+                let outside = self.operand(operand);
+                if known.is_none() && constant(&outside) {
+                    Node::Number(outside.value.range)
+                } else {
+                    Node::Given(known.unwrap_or_else(|| {
+                        to.given.push(*operand);
+                        to.given.len() - 1
+                    }))
+                }
+            }
+        };
+        let at = to.add(node);
+        to.known.push((*operand, at));
+        Some(at)
     }
 
     /// The number of a value (value numbering). The program is deterministic, so what was made from the

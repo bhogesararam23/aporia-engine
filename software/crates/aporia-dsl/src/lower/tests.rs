@@ -625,3 +625,37 @@ fn an_equation_becomes_a_loop_and_says_what_it_is() {
         assert!(told.contains(why), "{wrong}: {told}");
     }
 }
+
+#[test]
+fn a_flow_is_a_method_and_an_equation() {
+    let text = "model t \"\" {\n input k : 1/s in [1, 2]\n state x : m = 1\n state v : m/s = 0\n \
+                flow 3 : s in 50 steps {\n x' = v\n v' = -x\n }\n}\n";
+    // The unit of the second line is wrong: a place is no acceleration.
+    let told = expect_errors(&text.replace("3 : s", "3"));
+    assert!(!told.is_empty());
+    let text = "model t \"\" {\n input k : 1/s in [1, 2]\n let time : s = 3\n state x : m = 1\n \
+                state v : m/s = 0\n flow time in 50 steps {\n let pull = k * k * x\n x' = v\n \
+                v' = -pull\n }\n}\n";
+    let m = ok(text);
+    let [aporia_ir::Meaning::Flow { rates, .. }] = &m.meanings[..] else {
+        panic!("{:?}", m.meanings)
+    };
+    assert_eq!(rates.iter().map(|r| r.0).collect::<Vec<_>>(), [0, 1]);
+    assert_eq!(
+        aporia_ir::from_text(&aporia_ir::to_text(&m)).as_ref(),
+        Ok(&m)
+    );
+    for (wrong, why) in [
+        (("x' = v", "x' = x"), "the rate of `x`"),
+        (("x' = v", "y' = v"), "not a state variable"),
+        (("x' = v", "v' = -pull"), "two rates"),
+        (("x : m = 1", "x = 1"), "whole numbers"),
+        (("in 50 steps", "in 0 steps"), "steps"),
+        (("x' = v", "x = v"), "how fast"),
+        (("let pull", "let time"), "already defined"),
+    ] {
+        let told = compile("t.ap", &text.replace(wrong.0, wrong.1));
+        let told = told.diagnostics.to_string();
+        assert!(told.contains(why), "{wrong:?}: {told}");
+    }
+}
