@@ -1,5 +1,5 @@
 name = "aporia"
-defaultTargets = ["Aporia"]
+defaultTargets = ["Aporia", "Laws"]
 
 [[require]]
 name = "mathlib"
@@ -9,6 +9,7 @@ rev = "v4.37.0"
 # The checker, with the proofs that it is right.
 [[lean_lib]]
 name = "Aporia"
+globs = ["Aporia", "Aporia.Examples"]
 
 # The laws of the catalogue, written by `aporia prove --lean`.
 [[lean_lib]]

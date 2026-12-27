@@ -40,7 +40,7 @@ theorem Times.known_sound {box : List Iv} {v : ℕ → ℝ} (hv : Inside box v) 
         have k := (e.bound_sound hv ha).2
         have eq : e.eval v * one = a.lo := le_antisymm (by rw [h1]; exact k.2) k.1
         have hq : a.lo / one * one = a.lo := Int.ediv_mul_cancel (Int.dvd_of_emod_eq_zero h3)
-        have hn : (0 : ℤ) ≤ a.lo / one := Int.ediv_nonneg h2 one_pos'.le
+        have hn : (0 : ℤ) ≤ a.lo / one := Int.ediv_nonneg h2 Iv.one_pos'.le
         have hw : e.eval v = ((a.lo / one : ℤ) : ℝ) := by
           have : e.eval v * one = ((a.lo / one : ℤ) : ℝ) * one := by rw [eq]; exact_mod_cast hq.symm
           exact mul_right_cancel₀ hs.ne' this
