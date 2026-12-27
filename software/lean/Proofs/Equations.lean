@@ -27,7 +27,7 @@ theorem EulerMethodError.claim1 : EulerMethodError.Claim1 := by
   intro n hn
   have b := EulerBound.claim1 n hn
   refine ⟨b.1, ?_⟩
-  intro exact start rates
+  intro euler exact start rates
   refine ⟨b.2.1, ?_⟩
   have e := decay_at_one start rates
   show |(fun x : ℝ => x - x / (n : ℝ))^[n] 1 - exact 1| ≤ 1 / (2 * (n : ℝ))

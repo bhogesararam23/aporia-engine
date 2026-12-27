@@ -16,6 +16,8 @@ const TEXT: &str = "def double (n : Nat) : Nat := n + n\n\n\
 fn lean_is_here() -> bool {
     let found = std::process::Command::new("lake")
         .arg("--version")
+        // Where a version of Lean is named, because there may be none for everywhere else.
+        .current_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/../../lean"))
         .output()
         .is_ok_and(|out| out.status.success());
     assert!(
