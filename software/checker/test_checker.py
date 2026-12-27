@@ -3,7 +3,9 @@
 import decimal
 import json
 import math
+import pathlib
 import random
+import types
 import unittest
 from fractions import Fraction
 
@@ -206,6 +208,105 @@ class Certificates(unittest.TestCase):
         for wrong in ({}, {"schema": "aporia.certificate/2", "reading": "real"}, json.loads("[]")):
             with self.assertRaises((ValueError, AttributeError)):
                 accepted(wrong)
+
+
+def with_few_digits(bits):
+    """The checker with bounds in units of 2^-bits, where a bound that is rounded the wrong way is seen at once."""
+    # `mutate.py` puts a text with a mistake here.
+    text = getattr(c, "TEXT_OF_THE_CHECKER", None) or pathlib.Path(c.__file__).read_text(encoding="utf-8")
+    assert text.count("BITS = 256") == 1
+    out = types.ModuleType("few")
+    exec(compile(text.replace("BITS = 256", f"BITS = {bits}"), "few", "exec"), out.__dict__)
+    return out
+
+
+class FewDigits(unittest.TestCase):
+    """What takes one unit at 256 bits, and is never seen there, is a sixteen-thousandth here."""
+
+    few = with_few_digits(14)
+
+    def holds(self, bounds, value, units, what):
+        """The exact value lies between the bounds, and they are at most `units` apart."""
+        low, high = (Fraction(b, self.few.ONE) for b in bounds)
+        self.assertTrue(low <= value <= high, (what, float(low), float(value), float(high)))
+        self.assertLessEqual(bounds[1] - bounds[0], units, what)
+
+    def test_the_basic_operations_are_rounded_outwards(self):
+        f, rng = self.few, random.Random(5)
+        some = [0, 1, -1, 3, -7] + [rng.randint(-10 * f.ONE, 10 * f.ONE) for _ in range(60)]
+        for a in some:
+            x = Fraction(a, f.ONE)
+            self.holds(f.square((a, a)), x * x, 1, ("square", x))
+            if a > 0:
+                low, high = (Fraction(b, f.ONE) for b in f.root((a, a)))
+                self.assertTrue(low * low <= x <= high * high and high - low <= Fraction(1, f.ONE), x)
+            for b in some:
+                y = Fraction(b, f.ONE)
+                self.holds(f.add((a, a), (b, b)), x + y, 0, ("+", x, y))
+                self.holds(f.mul((a, a), (b, b)), x * y, 1, ("*", x, y))
+                if b:
+                    self.holds(f.div((a, a), (b, b)), x / y, 1, ("/", x, y))
+        for v in (Fraction(1, 3), Fraction(-2, 7), Fraction(5), 0.1):
+            self.holds(f.exact(v), Fraction(v), 1, v)
+
+    def test_ranges_hold_what_their_ends_give(self):
+        f, rng = self.few, random.Random(6)
+        for _ in range(300):
+            a, b = (tuple(sorted(rng.randint(-3 * f.ONE, 3 * f.ONE) for _ in "ab")) for _ in "ab")
+            for x in (a[0], (a[0] + a[1]) // 2, a[1]):
+                for y in (b[0], (b[0] + b[1]) // 2, b[1]):
+                    p, q = Fraction(x, f.ONE), Fraction(y, f.ONE)
+                    found = {"mul": (f.mul(a, b), p * q), "sub": (f.sub(a, b), p - q), "square": (f.square(a), p * p),
+                             "cube": (f.whole_power(a, 3), p**3), "fourth": (f.whole_power(a, 4), p**4)}
+                    if not b[0] <= 0 <= b[1]:
+                        found["div"] = f.div(a, b), p / q
+                        found["power -1"] = f.whole_power(b, -1), 1 / q
+                    for what, (bounds, value) in found.items():
+                        self.holds(bounds, value, 10**9, (what, a, b))
+
+    def test_the_elementary_functions_are_rounded_outwards(self):
+        f, rng = self.few, random.Random(7)
+        self.holds(f.pi(), Fraction(math.pi), 200, "pi")
+        self.holds(f.ln2(), Fraction(math.log(2)), 40, "ln 2")
+        for _ in range(400):
+            a = rng.randint(-4 * f.ONE, 4 * f.ONE)
+            x, at = a / f.ONE, (a, a)
+            self.holds(f.exp(at), Fraction(math.exp(x)), 40000, ("exp", x))
+            self.holds(f.wave(at, 0), Fraction(math.sin(x)), 900, ("sin", x))
+            self.holds(f.wave(at, 1), Fraction(math.cos(x)), 900, ("cos", x))
+            self.holds(f.atan(at), Fraction(math.atan(x)), 900, ("atan", x))
+            if a > 0:
+                self.holds(f.ln(at), Fraction(math.log(x)), 900, ("ln", x))
+                self.holds(f.log(at, 2), Fraction(math.log2(x)), 2000, ("log2", x))
+                self.holds(f.log(at, 10), Fraction(math.log10(x)), 2000, ("log10", x))
+
+
+class Induction(unittest.TestCase):
+    SUM = ("model m {\n input n : count in [1, 40]\n state k = 0.0\n state sum = 0.0\n loop n {\n advance k = k + 1\n"
+           " advance sum = sum + k\n }\n RULE\n}\n")
+
+    def claim(self, rule, closed, start=1):
+        """`closed` is what sum is after so many rounds, as a list of [factor, power]."""
+        form = lambda parts: [[f, [[1, p]] if p else []] for f, p in parts]
+        states = [["k", form([["1", 1]])], ["sum", form(closed)]]
+        steps = {"input": 0, "from": start, "rounds": 1, "states": states}
+        return accepted(certificate(self.SUM.replace("RULE", rule), {"induction": steps}))
+
+    def test_a_closed_form_has_to_be_right_at_every_step(self):
+        right = [["1/2", 2], ["1/2", 1]]
+        self.assertTrue(self.claim("require sum <= n * n", right))
+        self.assertFalse(self.claim("require sum >= n * n", right))
+        # n² is right after no round and after one, and not after two.
+        self.assertFalse(self.claim("require sum >= n * n", [["1", 2]]))
+        # And this one from the second on, but not at the start.
+        self.assertFalse(self.claim("require sum >= n * n / 2 + n / 2 + 1", right + [["1", 0]]))
+
+    def test_a_rule_that_does_not_carry_itself_on_is_refused(self):
+        text = ("model m {\n input n : count in [0, 30]\n state x = 1.0\n loop n {\n advance x = x * FACTOR\n }\n"
+                " require x >= 0.5\n}\n")
+        steps = {"induction": {"input": 0, "from": 0, "rounds": 1, "states": []}}
+        self.assertFalse(accepted(certificate(text.replace("FACTOR", "0.5"), steps)))
+        self.assertTrue(accepted(certificate(text.replace("FACTOR", "1"), steps)))
 
 
 if __name__ == "__main__":

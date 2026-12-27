@@ -15,6 +15,8 @@ those are read later, possibly by another build.
 - **Proofs take less time** (#288, #291): Lotka and Volterra's cycles 5 s and not 11, long simulations two thirds of what they took.
   Sums of products of intervals are calculated in assembly, for x86-64 and AArch64, with the processor's own rounding. The answers
   are the same to the last bit, and `APORIA_KERNEL=reference` turns it off.
+- **Who checks the checker?** (#284) `software/checker/mutate.py` plants mistakes in the second checker, and tests with 14 binary digits
+  show a bound that is rounded the wrong way. 150 of 240 mistakes are noticed.
 - **The arithmetic under every verdict was proven and tried** (#282): in C, by the model checker CBMC for every sum of binary32
   numbers, and for all four operations on every pair of numbers of a format of 16 bits
   ([`software/verification`](software/verification/README.md)).

@@ -1,7 +1,8 @@
 # A second program that checks the proofs
 
 `aporia_check.py` decides whether a certificate of `aporia prove --certificate FILE` shows what it claims. It is written so
-that nobody has to trust `aporia`: another language, its own reading of the model's text, its own arithmetic. It needs
+that nobody has to trust `aporia`: another language, its own reading of the model's text, its own arithmetic. Units,
+conversions, functions and sums are worked out here once more, with a table of units and rules of its own. It needs
 Python 3.9 or newer and nothing else.
 
 ```bash
@@ -54,7 +55,13 @@ coefficients at each step. What it cannot follow is refused and never accepted.
   solutions, and certificates that are wrong by one number.
 - `damage.py FOLDER`: takes certificates that are right and makes each of them claim something false, in eight ways.
 - `../scripts/check-proofs.py`: all proofs of the catalogue and the corpus, and then 100 damaged ones. This runs in CI.
-- Thirteen mistakes were planted in the checker itself. The tests notice twelve. The last one removes a check of the place
-  of a cut, without which nothing false gets through either.
+- With 14 binary digits in the place of 256: a bound that is rounded the wrong way is off by one unit, which nobody sees at 256
+  digits and everybody at 14.
+- `mutate.py FOLDER`: makes one small mistake at a time in the checker itself, `<` for `<=` or `min` for `max`, and sees whether
+  135 proofs of the catalogue, 120 damaged ones or a test notice it. **Of 240 mistakes at random places, 150 are noticed.** It
+  was 145 before the tests with 14 digits and those about induction, which some of the unnoticed ones asked for: one of them let
+  a closed form pass that is wrong from the second round on. Of the 90 that are left many cannot do harm, because they only make a
+  bound wider or change how a share is printed. Which ones can has not been sorted out
+  ([#284](https://github.com/bhogesararam23/aporia-engine/issues/284)).
 
 Writing it found a defect before it was finished: a value that was kept from before a loop changed with the loop (#263).

@@ -160,8 +160,8 @@ in [a table](trust.md#what-a-verdict-rests-on).
       not a larger search.
 - [ ] **Kani on the Rust itself** (#283), so that no copy can differ: the interval arithmetic, the exact numbers, the reader of
       certificates, and the parser.
-- [ ] **The second checker is checked** (#284): types, CrossHair, and a mutation of each of its operators that a damaged
-      certificate has to notice.
+- [ ] **The second checker is checked** (#284). [150 of 240 mistakes](../software/checker/README.md#how-it-is-tested) that were planted in it are
+      noticed. The other 90 have to be sorted into harmless ones and missing tests; then types, and CrossHair.
 - [ ] **More than one kernel for the Lean proofs** (#285): Lean brings independent checkers since 4.35.
 - [ ] **No assumption about `exp` and `sin`** (#286): measured on the machine at hand, then replaced by correctly rounded functions.
 - [ ] **Undefined behaviour is looked for** (#287), with Miri and the sanitizers, in all `unsafe`, C and assembly.
