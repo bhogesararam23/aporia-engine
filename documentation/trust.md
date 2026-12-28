@@ -91,7 +91,8 @@ was written. Three things are worth knowing about it:
 - **A random test found it,** a new one. The older one tries more than 40,000 points of programs put together at random, and never put
   a quotient of this kind under a function. There is a test for that kind now, with 336 such rules.
 - **Both are set against each other since then.** `random_models.py` has the prover claim something about random models, tries every claim at
-  points, and lets the checker read the proof. With the mistake put back it raises the alarm. It runs on every push.
+  points, and lets the checker read the proof. With the mistake put back it raises the alarm. A third of the models have a condition that cannot be
+  solved for an input (#300); with a mistake planted there, 34 of the 6,000 models are contradicted, and none without it. It runs on every push.
 - So a proof that matters is worth the second command: `aporia prove model.ap --certificate proof.json`, and then
   `python3 software/checker/aporia_check.py proof.json model.ap`.
 

@@ -40,6 +40,15 @@ def term(rng, depth):
     return f"({a} {rng.choice('+-*/*/')} {term(rng, rng.choice([0, depth - 1]))})"
 
 
+def about_a_condition(rng):
+    """A condition that no input is linear in, and a rule about the same formula. What is known on a part of a box only
+    may not be used on the way to its end: with that mistake planted, 37 of 9,000 such models were contradicted."""
+    of = rng.choice(["x * y", "x^2 + y^2", "x^2 - y", "x * y - x", "y^2 * x"])
+    k, sign = rng.choice(["0", "0.5", "1", "2"]), rng.choice(["<", "<=", ">", ">="])
+    left = rng.choice([f"sqrt({of} - {k})", f"sqrt({k} - ({of}))", f"ln({of})", f"1 / ({of} - {k})", term(rng, 2)])
+    return f"assume {of} {sign} {k}\n", f"{left} {rng.choice(['<', '<=', '>', '>='])} {rng.choice(['0', '1', term(rng, 1)])}"
+
+
 def model(seed):
     rng = random.Random(seed)
 
@@ -48,6 +57,9 @@ def model(seed):
 
     kind = rng.randrange(4)
     rule = compared(2) if kind < 2 else compared(1) + rng.choice([" implies ", " or "]) + compared(kind - 1)
+    if seed % 3 == 2:
+        given, rule = about_a_condition(rng)
+        return f'model m "" {{\ninput x in {rng.choice(RANGES)}\ninput y in {rng.choice(RANGES)}\n{given}require {rule}\n}}\n'
     given = rng.choice(["", "", "assume x <= y\n", "assume x + y < 2\n", "assume x * y >= 1\n", "assume x^2 + y^2 <= 2\n", f"assume {compared(1)}\n"])
     return f'model m "" {{\ninput x in {rng.choice(RANGES)}\ninput y in {rng.choice(RANGES)}\n{given}require {rule}\n}}\n'
 
