@@ -1,14 +1,14 @@
 name: release
 
 # Builds the `aporia` binary for each platform, unpacks it somewhere else and runs it there. A tag `vX.Y.Z`
-# also puts the archives in a draft release, which a person reads and publishes. A pull request that changes
-# this file, or a manual run, does everything but the release.
+# also puts everything in a draft release, which a person reads and publishes. A pull request that changes
+# this file or the installers, or a manual run, does everything but the release.
 on:
   push:
     tags: ["v*"]
   workflow_dispatch:
   pull_request:
-    paths: [".github/workflows/release.yml"]
+    paths: [".github/workflows/release.yml", "software/install/**", "software/web/build.py"]
 
 permissions:
   contents: read
@@ -82,29 +82,151 @@ jobs:
           test "$status" = 1
           "$aporia" agent report latest | grep -x "outcome completed"
           "$aporia" agent diff | grep "^+++ b/"
+      - name: the installer
+        if: runner.os != 'Windows'
+        run: software/install/test.sh dist/aporia-${{ matrix.target }}.tar.gz
+      # The PowerShell that every Windows has, and the newer one.
+      - name: the installer, in Windows PowerShell
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: software/install/test.ps1 dist/aporia-${{ matrix.target }}.zip
+      - name: the installer, in PowerShell 7
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: software/install/test.ps1 dist/aporia-${{ matrix.target }}.zip
+      - name: the wheel
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' software/Cargo.toml | head -1)
+          archive=$(ls dist/aporia-${{ matrix.target }}.*)
+          python=$(command -v python3 || command -v python)
+          "$python" software/install/package.py wheel "$version" ${{ matrix.target }} "$archive" dist
+          "$python" -m venv "$RUNNER_TEMP/venv"
+          bin="$RUNNER_TEMP/venv/bin"
+          test -d "$bin" || bin="$RUNNER_TEMP/venv/Scripts"
+          "$bin/python" -m pip install --no-index --find-links dist aporia-engine
+          "$bin/aporia" --version
       - uses: actions/upload-artifact@v4
         with:
           name: aporia-${{ matrix.target }}
           path: dist/*
           if-no-files-found: error
 
-  draft:
-    name: draft release
-    if: github.ref_type == 'tag'
+  # Machines on which nothing was prepared, as somebody has who reads about it for the first time.
+  clean:
+    name: installed on ${{ matrix.image }}
     needs: build
     runs-on: ubuntu-latest
-    permissions:
-      contents: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { image: "ubuntu:22.04", prepare: "apt-get update -q && apt-get install -yq curl ca-certificates" }
+          - { image: "ubuntu:24.04", prepare: "apt-get update -q && apt-get install -yq curl ca-certificates" }
+          # Without curl, the other way to download.
+          - { image: "debian:12", prepare: "apt-get update -q && apt-get install -yq wget ca-certificates openssl" }
+          - { image: "fedora:latest", prepare: "command -v tar >/dev/null || dnf install -yq tar gzip" }
+          # It has another C library, and is to be told so.
+          - { image: "alpine:latest", prepare: "true", refused: "needs glibc|need glibc" }
     steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v4
+        with:
+          name: aporia-x86_64-unknown-linux-gnu
+          path: dist
+      - name: install it and prove a first model
+        env:
+          IMAGE: ${{ matrix.image }}
+          PREPARE: ${{ matrix.prepare }}
+          REFUSED: ${{ matrix.refused }}
+        run: |
+          (cd dist && sha256sum aporia-*.tar.gz > SHA256SUMS && python3 -m http.server 8471 --bind 127.0.0.1 >/dev/null 2>&1 &)
+          cat > "$RUNNER_TEMP/try.sh" <<'EOF'
+          set -eu
+          sh -c "$PREPARE" >/dev/null
+          export APORIA_BASE_URL=http://127.0.0.1:8471
+          if [ -n "$REFUSED" ]; then
+            if sh /install.sh 2>/tmp/said; then exit 1; fi
+            cat /tmp/said
+            grep -Eq "$REFUSED" /tmp/said
+            exit 0
+          fi
+          sh /install.sh
+          export PATH="$HOME/.local/bin:$PATH"
+          cd /tmp
+          aporia new first
+          aporia prove first.ap | grep "PROVEN for every input"
+          EOF
+          docker run --rm --network host -e PREPARE -e REFUSED \
+            -v "$RUNNER_TEMP/try.sh:/try.sh:ro" -v "$PWD/software/install/install.sh:/install.sh:ro" "$IMAGE" sh /try.sh
+
+  page:
+    name: the page
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - run: python3 software/web/build.py dist/aporia.html
+      - uses: actions/upload-artifact@v4
+        with:
+          name: aporia-page
+          path: dist/aporia.html
+          if-no-files-found: error
+
+  homebrew:
+    name: the formula for Homebrew
+    needs: build
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
       - uses: actions/download-artifact@v4
         with:
           path: dist
           merge-multiple: true
-      - name: checksums, and a draft for a person to publish
+      - name: install it from a tap of its own and test it
+        run: |
+          cd dist
+          shasum -a 256 aporia-*.tar.gz > SHA256SUMS
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' ../software/Cargo.toml | head -1)
+          mkdir formula
+          python3 ../software/install/package.py formula "$version" SHA256SUMS formula "file://$PWD"
+          export HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_FROM_API=1 HOMEBREW_DEVELOPER=1
+          brew tap-new --no-git local/aporia
+          cp formula/aporia.rb "$(brew --repository local/aporia)/Formula/"
+          brew install --formula local/aporia/aporia
+          brew test local/aporia/aporia
+          aporia --version
+
+  draft:
+    name: draft release
+    if: github.ref_type == 'tag'
+    needs: [build, clean, page, homebrew]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: installers, checksums and the formula
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          cp software/install/install.sh software/install/install.ps1 dist/
+          (cd dist && sha256sum -- * > SHA256SUMS && cat SHA256SUMS)
+          python3 software/install/package.py formula "${TAG#v}" dist/SHA256SUMS dist
+      # A signed statement that these files were built by this workflow from this commit. It is public.
+      # Whoever downloads one asks: gh attestation verify FILE -R bhogesararam23/aporia-engine
+      - uses: actions/attest@v4
+        with:
+          subject-path: dist/*
+      - name: a draft for a person to publish
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
-        run: |
-          cd dist
-          sha256sum aporia-* > SHA256SUMS
-          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --draft --verify-tag --title "APORIA $TAG" --notes "See CHANGELOG.md." aporia-* SHA256SUMS
+        run: gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --draft --verify-tag --title "APORIA $TAG" --notes "See CHANGELOG.md." dist/*
