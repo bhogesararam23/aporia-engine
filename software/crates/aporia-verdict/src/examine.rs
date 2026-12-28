@@ -52,31 +52,17 @@ pub fn command(flags: &[String], out: &mut dyn Write, err: &mut dyn Write) -> Ex
         );
         return Exit::Usage;
     };
-    let loaded = match load_model(Path::new(&path)) {
-        Ok(loaded) if loaded.model.constraints.is_empty() => {
-            let _ = writeln!(err, "aporia: the model states nothing: it has no `require`");
-            return Exit::Input;
-        }
-        Ok(loaded) if !met_somewhere(&loaded.model) => {
-            let _ = writeln!(err, "aporia: {}", nobody_meets(&loaded.model));
-            return Exit::Input;
-        }
-        Ok(loaded) => loaded,
+    let found = load_model(Path::new(&path)).and_then(|loaded| {
+        let seen = look_at_all(&loaded)?;
+        Ok((loaded, seen))
+    });
+    let (loaded, seen) = match found {
+        Ok(found) => found,
         Err(message) => {
             let _ = writeln!(err, "aporia: {message}");
             return Exit::Input;
         }
     };
-    let mut seen = Vec::new();
-    for rule in 0..loaded.model.constraints.len() {
-        match look(&loaded.model, rule) {
-            Ok(one) => seen.push(one),
-            Err(message) => {
-                let _ = writeln!(err, "aporia: {message}");
-                return Exit::Input;
-            }
-        }
-    }
     let text = if as_json {
         json(&loaded, &seen).to_pretty()
     } else {
@@ -90,6 +76,27 @@ pub fn command(flags: &[String], out: &mut dyn Write, err: &mut dyn Write) -> Ex
     } else {
         Exit::Incomplete
     }
+}
+
+/// What the command prints about a model.
+///
+/// # Errors
+/// When the model states nothing, or nothing that some input meets.
+pub fn words(loaded: &Loaded) -> Result<String, String> {
+    look_at_all(loaded).map(|seen| describe(loaded, &seen))
+}
+
+fn look_at_all(loaded: &Loaded) -> Result<Vec<Seen>, String> {
+    let model = &loaded.model;
+    if model.constraints.is_empty() {
+        return Err("the model states nothing: it has no `require`".to_string());
+    }
+    if !met_somewhere(model) {
+        return Err(nobody_meets(model));
+    }
+    (0..model.constraints.len())
+        .map(|rule| look(model, rule))
+        .collect()
 }
 
 fn look(model: &Model, rule: usize) -> Result<Seen, String> {

@@ -90,6 +90,8 @@ flowchart TD
     cli --> bench
     cli --> adapter
     cli --> verdict
+    web[aporia-web: the same answers for a page in a browser]
+    web --> verdict
 
     subgraph application [The agent]
         agent[aporia-agent: engine, tools, provider, journal, report]
@@ -403,8 +405,8 @@ group (the workspace forbids `unsafe`). It is a new crate in a Linux build; on m
 through `native-tls`'s own dependencies. On Unix and Windows it also names `aporia-hardening`, a workspace crate that
 depends only on `libc` (Unix) and `windows-sys` (Windows) and holds the seccomp filters (a denylist and a
 measured allowlist), the Landlock ruleset, the closing of inherited descriptors and the Windows job object.
-It is allowed `unsafe`, because those calls have no safe wrapper in `rustix`. The only other crate that is, `aporia-kernel`, calls a
-block of assembly. The filters are
+It is allowed `unsafe`, because those calls have no safe wrapper in `rustix`. Two more crates are: `aporia-kernel` calls a
+block of assembly, and `aporia-web` takes a text out of the memory that a page in a browser wrote it into. The filters are
 data with a reference interpreter, so what they refuse is tested without a kernel, and the kernel tests apply
 them in a child process.
 

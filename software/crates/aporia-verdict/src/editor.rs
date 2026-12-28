@@ -166,12 +166,85 @@ fn verdict(loaded: &Loaded, found: &[Proof], text: &str) -> Note {
 
 /// The tokens of a text that may not be a model yet.
 fn tokens(text: &str) -> Vec<Token> {
-    let source = Source::new("model.ap", text);
-    lexer::lex(&source, &mut Diagnostics::new()).unwrap_or_default()
+    lexer::as_far_as_it_goes(text)
+}
+
+/// Which part of a text is what: `statement`, `word`, `function`, `constant`, `unit`, `number`, `text` or `comment`.
+/// Names of the model are not among them.
+#[must_use]
+pub fn colours(text: &str) -> Vec<(usize, usize, &'static str)> {
+    let mut out = Vec::new();
+    let mut end = 0;
+    let mut in_a_unit = false;
+    let mut before: Option<TokenKind> = None;
+    let mut last = 0;
+    for token in tokens(text) {
+        // The end of a text can be counted one further than it is.
+        let place = |at: u32| (at as usize).min(text.len());
+        let (from, to) = (place(token.span.start), place(token.span.end));
+        if token.span.empty() && token.kind != TokenKind::Eof {
+            continue;
+        }
+        let gap = text.get(end..from).unwrap_or("");
+        out.extend(comments(gap).map(|(a, b)| (end + a, end + b, "comment")));
+        // A unit stands behind a number, a colon or `to`, and has no space in it.
+        let begins = matches!(
+            &before,
+            Some(TokenKind::Number { .. } | TokenKind::Punct(Punct::Colon))
+        ) || matches!(&before, Some(TokenKind::Ident(w)) if w == "to");
+        in_a_unit = begins || (in_a_unit && last == from);
+        let role = |word: &str| {
+            words::lookup(word).map(|w| match w.role {
+                Role::Statement => "statement",
+                Role::Part => "word",
+                Role::Function => "function",
+            })
+        };
+        let constant = |word: &str| {
+            builtins::named_constant(word).is_some() || builtins::physical_constant(word).is_some()
+        };
+        let what = match &token.kind {
+            TokenKind::Ident(word) if in_a_unit && units::is_known(word) => Some("unit"),
+            TokenKind::Ident(word) => role(word).or(constant(word).then_some("constant")),
+            TokenKind::Keyword(word) => role(word.text()),
+            TokenKind::Number { .. } if in_a_unit && !begins => Some("unit"),
+            TokenKind::Number { .. } => Some("number"),
+            TokenKind::Str(_) => Some("text"),
+            _ => None,
+        };
+        out.extend(what.map(|what| (from, to, what)));
+        (end, last) = (to, to);
+        before = Some(token.kind);
+    }
+    out
+}
+
+/// The comments in what stands between two words.
+fn comments(gap: &str) -> impl Iterator<Item = (usize, usize)> + '_ {
+    let mut at = 0;
+    std::iter::from_fn(move || {
+        let rest = &gap[at..];
+        let begin = ["#", "//", "/*"]
+            .iter()
+            .filter_map(|b| rest.find(b))
+            .min()?;
+        let from = at + begin;
+        let words = &gap[from..];
+        let length = if words.starts_with("/*") {
+            words.rfind("*/").map_or(words.len(), |n| n + 2)
+        } else {
+            words.find('\n').unwrap_or(words.len())
+        };
+        at = from + length;
+        Some((from, at))
+    })
 }
 
 fn syntax(text: &str) -> Option<AstModel> {
-    parser::parse(&tokens(text), &mut Diagnostics::new())
+    let source = Source::new("model.ap", text);
+    let mut wrong = Diagnostics::new();
+    let tokens = lexer::lex(&source, &mut wrong)?;
+    parser::parse(&tokens, &mut wrong)
 }
 
 /// A name that the text gives to something.

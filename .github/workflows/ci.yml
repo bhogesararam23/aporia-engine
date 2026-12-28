@@ -141,6 +141,41 @@ jobs:
       # Always the same models, so that a red run is about the change. Another first number tries others.
       - run: python3 checker/random_models.py target/release/aporia 6000
 
+  # What people see first: the page with the prover in it, used by a script in a real browser, and compared with the
+  # program on every law; and the extension for VS Code, against the real language server.
+  page:
+    name: the page and the editors
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: software
+      - run: cargo build --release -p aporia-cli
+      - run: python3 web/build.py
+      - run: node web/same.js target/release/aporia
+      # Installed outside of the repository, which has no JavaScript packages.
+      - name: tools for the tests
+        run: |
+          mkdir "$RUNNER_TEMP/tools" && cd "$RUNNER_TEMP/tools"
+          npm install --silent --no-fund --no-audit playwright@1.63.0 vscode-textmate@9.4.1 vscode-oniguruma@2.0.1
+          npx playwright install --with-deps chromium firefox webkit
+          echo "NODE_PATH=$RUNNER_TEMP/tools/node_modules" >> "$GITHUB_ENV"
+      - run: node web/test.js chromium
+      - run: node web/test.js firefox
+      - run: node web/test.js webkit
+      - run: python3 checker/aporia_check.py target/web/from-the-page.json
+      - run: node editors/vscode/test.js
+      - run: node editors/vscode/test_colours.js
+      - uses: actions/upload-artifact@v4
+        with:
+          name: aporia-page
+          path: software/target/web/aporia.html
+          if-no-files-found: error
+
   # The four rounded operations that every verdict rests on, in C: tried on every pair of numbers of a small format,
   # proven for every sum of binary32 by CBMC, and broken on purpose to see that it would be noticed.
   arithmetic:

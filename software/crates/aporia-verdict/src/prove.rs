@@ -122,55 +122,22 @@ pub fn command(flags: &[String], out: &mut dyn Write, err: &mut dyn Write) -> Ex
             return Exit::Input;
         }
     };
-    if loaded.model.constraints.is_empty() {
-        let _ = writeln!(
-            err,
-            "aporia: the model declares no `require`, so there is nothing to prove"
-        );
-        return Exit::Input;
-    }
-    if !met_somewhere(&loaded.model) {
-        let _ = writeln!(err, "aporia: {}", nobody_meets(&loaded.model));
-        return Exit::Input;
-    }
-    let mut proofs = Vec::new();
-    let mut errors = Vec::new();
-    for rule in 0..loaded.model.constraints.len() {
-        // The number of solutions is only asked about in the real numbers.
-        let readings: Vec<Reading> = if applies(&loaded.model, rule, Reading::Computed) {
-            args.readings.clone()
-        } else {
-            vec![Reading::Exact]
-        };
-        for reading in &readings {
-            match prove(&loaded.model, rule, *reading, args.limits) {
-                Ok(proof) => {
-                    proofs.push(proof);
-                    // The bound is about both readings, so it stands with the one that needs it.
-                    errors.push(match reading {
-                        Reading::Exact => None,
-                        Reading::Computed => {
-                            largest_rounding_error(&loaded.model, rule, ERROR_BOXES)
-                                .ok()
-                                .flatten()
-                        }
-                    });
-                }
-                Err(message) => {
-                    let _ = writeln!(err, "aporia: {message}");
-                    return Exit::Input;
-                }
-            }
+    let answer = match answer(&loaded, &args.readings, args.limits) {
+        Ok(answer) => answer,
+        Err(message) => {
+            let _ = writeln!(err, "aporia: {message}");
+            return Exit::Input;
         }
-    }
+    };
     if let Some(file) = &args.certificate
-        && let Err(message) = save(file, &certificate::write(&loaded, &proofs))
+        && let Err(message) = save(file, &answer.certificate(&loaded))
     {
         let _ = writeln!(err, "aporia: {message}");
         return Exit::Input;
     }
     if let Some(file) = &args.lean {
-        let saved = lean::write(&loaded, &proofs).and_then(|w| save(file, &w.text).map(|()| w));
+        let saved =
+            lean::write(&loaded, &answer.proofs).and_then(|w| save(file, &w.text).map(|()| w));
         match saved {
             Ok(w) => {
                 let _ = writeln!(
@@ -187,15 +154,83 @@ pub fn command(flags: &[String], out: &mut dyn Write, err: &mut dyn Write) -> Ex
         }
     }
     let text = if args.json {
-        json(&loaded, &proofs, &errors).to_pretty()
+        answer.json(&loaded).to_pretty()
     } else {
         for notice in &loaded.notices {
             let _ = writeln!(out, "{notice}");
         }
-        describe(&loaded, &proofs, &errors)
+        answer.words(&loaded)
     };
     let _ = write!(out, "{text}");
-    verdict(&proofs)
+    verdict(&answer.proofs)
+}
+
+/// What was found out about the rules of a model.
+#[derive(Clone, Debug)]
+pub struct Answer {
+    /// One for each rule and each reading.
+    pub proofs: Vec<Proof>,
+    /// How far rounding can move the two sides apart, where the reading is that of the machine.
+    pub errors: Vec<Option<f64>>,
+}
+
+impl Answer {
+    #[must_use]
+    pub fn words(&self, loaded: &Loaded) -> String {
+        describe(loaded, &self.proofs, &self.errors)
+    }
+
+    #[must_use]
+    pub fn json(&self, loaded: &Loaded) -> Json {
+        json(loaded, &self.proofs, &self.errors)
+    }
+
+    #[must_use]
+    pub fn certificate(&self, loaded: &Loaded) -> String {
+        certificate::write(loaded, &self.proofs)
+    }
+
+    /// The statements in Lean, with theorems where its checker can confirm them.
+    ///
+    /// # Errors
+    /// When the model says something that has no counterpart there.
+    pub fn lean(&self, loaded: &Loaded) -> Result<String, String> {
+        lean::write(loaded, &self.proofs).map(|w| w.text)
+    }
+}
+
+/// Decide every rule of a model.
+///
+/// # Errors
+/// When there is nothing to decide, and why.
+pub fn answer(loaded: &Loaded, wanted: &[Reading], limits: Limits) -> Result<Answer, String> {
+    let model = &loaded.model;
+    if model.constraints.is_empty() {
+        return Err("the model declares no `require`, so there is nothing to prove".to_string());
+    }
+    if !met_somewhere(model) {
+        return Err(nobody_meets(model));
+    }
+    let (mut proofs, mut errors) = (Vec::new(), Vec::new());
+    for rule in 0..model.constraints.len() {
+        // The number of solutions is only asked about in the real numbers.
+        let readings = if applies(model, rule, Reading::Computed) {
+            wanted
+        } else {
+            &[Reading::Exact]
+        };
+        for reading in readings {
+            proofs.push(prove(model, rule, *reading, limits)?);
+            // The bound is about both readings, so it stands with the one that needs it.
+            errors.push(match reading {
+                Reading::Exact => None,
+                Reading::Computed => largest_rounding_error(model, rule, ERROR_BOXES)
+                    .ok()
+                    .flatten(),
+            });
+        }
+    }
+    Ok(Answer { proofs, errors })
 }
 
 fn counted(n: usize, what: &str) -> String {
@@ -251,8 +286,10 @@ fn describe(loaded: &Loaded, proofs: &[Proof], errors: &[Option<f64>]) -> String
             let _ = writeln!(out, "  {:<23} {line}", "");
         }
     }
-    // About the first rule that is not proven. The others wait until it is.
-    if let Some(proof) = proofs.iter().find(|p| !p.everywhere())
+    // About one rule. One that is false comes first, and the others wait until it is proven.
+    let is_false = |p: &&Proof| p.broken > 0.0 || p.counterexample.is_some();
+    let first = proofs.iter().find(is_false);
+    if let Some(proof) = first.or_else(|| proofs.iter().find(|p| !p.everywhere()))
         && let Some(said) = explain(loaded, proof)
     {
         let _ = writeln!(out, "\nwhy    {}{}", about(proof, proofs), said.because);

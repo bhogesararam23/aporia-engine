@@ -188,6 +188,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "aporia-web"
+version = "0.1.0"
+dependencies = [
+ "aporia-dsl",
+ "aporia-ir",
+ "aporia-proof",
+ "aporia-store",
+ "aporia-verdict",
+]
+
+[[package]]
 name = "bitflags"
 version = "2.13.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"

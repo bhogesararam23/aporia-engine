@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<!-- Nothing may be loaded or sent: no request can leave this page. The browser enforces it. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'none'; form-action 'none'; base-uri 'none'; img-src data:; style-src {{STYLE_HASH}}; script-src {{SCRIPT_HASH}} 'wasm-unsafe-eval' blob:; worker-src blob:">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="description" content="Write down quantities, how they are calculated and what should be true. It is proven for every input, or you are told where it is false.">
+<title>Aporia: is it true for every input?</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%23257de0'/%3E%3Cpath d='M4 12 8 4l4 8M5.6 9h4.8' stroke='white' stroke-width='1.6' fill='none'/%3E%3C/svg%3E">
+<style>{{STYLE}}</style>
+</head>
+<body>
+<header>
+  <h1>Aporia</h1>
+  <p>Is it true for <em>every</em> input? <span id="version"></span></p>
+  <nav>
+    <label for="law">Start from</label>
+    <select id="law"><option value="">your own model</option></select>
+    <button id="format" type="button" title="Indentation and spaces, nothing else">Format</button>
+    <button id="share" type="button" title="The link contains the model. Nothing is stored anywhere.">Copy link</button>
+  </nav>
+</header>
+<main>
+  <section id="left" aria-label="Model">
+    <div id="editor">
+      <div id="lines" aria-hidden="true"></div>
+      <div id="paper">
+        <pre id="shown" aria-hidden="true"></pre>
+        <textarea id="text" spellcheck="false" autocomplete="off" autocapitalize="off" aria-label="The model" aria-describedby="help"></textarea>
+        <ul id="offers" role="listbox" hidden></ul>
+      </div>
+    </div>
+    <div id="help" role="status"></div>
+  </section>
+  <section id="right" aria-label="Answer">
+    <div id="state" role="status">Starting…</div>
+    <div id="rules"></div>
+    <div id="picture" hidden>
+      <div id="axes"></div>
+      <div id="legend">
+        <span><i class="good"></i>✓ holds</span><span><i class="bad"></i>✗ false</span><span><i class="open"></i>? undecided</span><span id="mark"><i class="point"></i>an example where it is false</span>
+      </div>
+      <div id="plot"><canvas id="canvas" tabindex="0" role="img"></canvas><div id="tip" hidden></div></div>
+      <div id="others"></div>
+    </div>
+    <details id="more" hidden>
+      <summary>The whole answer, as the command line gives it</summary>
+      <pre id="words"></pre>
+      <p>
+        <button type="button" data-get="examine">Is it what I meant?</button>
+        <button type="button" data-get="certificate">Proof for another program</button>
+        <button type="button" data-get="lean">Statement in Lean</button>
+        <button type="button" data-get="model">Model as a file</button>
+      </p>
+      <pre id="extra" hidden></pre>
+    </details>
+  </section>
+</main>
+<footer>
+  <p>Everything happens in this page. It has no permission to send anything, and it works without a network.
+  <strong>In the real numbers</strong> is mathematics, <strong>binary64</strong> is what a computer calculates. A proof here is checked by nobody
+  else; the certificate lets another program do that.
+  <a href="https://github.com/bhogesararam23/aporia-engine/blob/main/documentation/language.md" rel="noreferrer">The language on one page</a> ·
+  <a href="https://github.com/bhogesararam23/aporia-engine" rel="noreferrer">Source</a></p>
+</footer>
+<script type="application/octet-stream" id="engine">{{ENGINE}}</script>
+<script>{{SCRIPT}}</script>
+</body>
+</html>

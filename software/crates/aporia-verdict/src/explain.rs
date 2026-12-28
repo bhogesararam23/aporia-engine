@@ -175,11 +175,9 @@ fn undecided(loaded: &Loaded, proof: &Proof) -> Option<Said> {
 #[must_use]
 pub fn proven_on(loaded: &Loaded, proof: &Proof) -> Option<(String, Interval)> {
     let Narrower { input, range, .. } = narrower(&loaded.model, proof)?;
-    // Everything but a single place: that is said better by naming the place.
-    if [range.lo, range.hi]
-        .iter()
-        .any(|v| *v != 0.0 && v.abs() < 1e-300)
-    {
+    // Everything but a single place, or but the largest numbers of the machine: nobody would write it so.
+    let odd = |v: &f64| *v != 0.0 && v.is_finite() && !(1e-300..1e300).contains(&v.abs());
+    if [range.lo, range.hi].iter().any(odd) {
         return None;
     }
     let param = &loaded.model.params[input];

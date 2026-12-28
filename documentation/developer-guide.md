@@ -112,6 +112,9 @@ The crates:
                     plan validation and evidence grounding, the provider boundary (scripted, HTTP,
                     HTTPS), the originals of changed files, resume, the hash-chained journal and the
                     host-generated report; and the orchestrator of `aporia investigate`
+  aporia-web        the language and the prover as WebAssembly: one question in JSON, one answer
+  (web/)            the page around it, built into one file by web/build.py
+  (editors/)        the extension for VS Code; its colours are made from the tables of the compiler
   aporia-cli        the command line: arguments, the terminal and exit statuses for every command in
                     cli.md, and the demonstration that `aporia demo` carries inside the binary
 ```
@@ -208,7 +211,7 @@ which is why `scripts/test.sh` re-links rather than merely sleeping. None of tha
 machine-specific scaffolding around a machine-specific policy, and the portable gates are the four
 commands above.
 
-Lints live in `software/Cargo.toml` under `[workspace.lints]`: `unsafe_code = "forbid"` (with two exceptions: `aporia-hardening`, the Linux seccomp and Landlock crate, and `aporia-kernel`, which
+Lints live in `software/Cargo.toml` under `[workspace.lints]`: `unsafe_code = "forbid"` (with three exceptions: `aporia-web`, which hands texts between a page and WebAssembly, `aporia-hardening`, the Linux seccomp and Landlock crate, and `aporia-kernel`, which
 calls assembly, do not inherit the workspace table because a forbid cannot be relaxed per crate; they deny
 `unsafe_op_in_unsafe_fn` and `clippy::undocumented_unsafe_blocks` instead, so every `unsafe` block carries a
 safety argument), clippy

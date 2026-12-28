@@ -25,6 +25,19 @@ pub fn lex(src: &Source, out: &mut Diagnostics) -> Option<Vec<Token>> {
     if failed { None } else { Some(tokens) }
 }
 
+/// The words of a text as far as they can be read, for colours while somebody types.
+#[must_use]
+pub fn as_far_as_it_goes(text: &str) -> Vec<Token> {
+    let mut lexer = Lexer {
+        text,
+        pos: 0,
+        tokens: Vec::new(),
+        errors: Vec::new(),
+    };
+    lexer.run();
+    lexer.tokens
+}
+
 /// Leave out the ends of lines that end no statement: inside of `(` and `[`, after an operator, and before one,
 /// because no statement begins with an operator.
 fn lines_that_go_on(tokens: Vec<Token>) -> Vec<Token> {

@@ -9,6 +9,7 @@ so. New here? Read [getting started](getting-started.md); it has pictures.
 |---|---|
 | [Getting started](getting-started.md) | from nothing to a fix you can apply: install, the demonstration, a model, your own project, the instrument |
 | [The model language](language.md) | all of it on one page, with a first model in five minutes; a test runs every example |
+| [In a browser](browser.md) | try it without installing anything: the whole prover in one file |
 | [Editors](editors.md) | messages, proofs while you type, colours and formatting in VS Code and others |
 | [The command line](cli.md) | every command, flag, variable and exit status |
 | [Troubleshooting and questions](troubleshooting.md) | what an error means and what to do; what people ask |
