@@ -51,14 +51,18 @@ refuses "another archive than the one in the list" "is not the one that was publ
 echo "nothing" >"$work/served/SHA256SUMS"
 refuses "an archive that is not in the list" "does not have $name" sh "$here/install.sh"
 sums
-APORIA_BASE_URL=http://example.com refuses "a server without encryption" "https://" sh "$here/install.sh"
+# Not `NAME=value refuses …`: the shell of macOS keeps such a value after a function.
+here_it_is=$APORIA_BASE_URL
+APORIA_BASE_URL=http://example.com
+refuses "a server without encryption" "https://" sh "$here/install.sh"
+APORIA_BASE_URL=$here_it_is
 mv "$work/served/$name" "$work/$name"
 refuses "a file that is not there" "could not be downloaded" sh "$here/install.sh"
 mv "$work/$name" "$work/served/$name"
 mkdir "$work/other"
 printf '#!/bin/sh\n[ "$1" = -m ] && echo riscv64 || echo Linux\n' >"$work/other/uname"
 chmod +x "$work/other/uname"
-PATH="$work/other:$PATH" refuses "a processor without an archive" "built from source" sh "$here/install.sh"
+refuses "a processor without an archive" "built from source" env PATH="$work/other:$PATH" sh "$here/install.sh"
 
 # A script that was cut off anywhere does nothing.
 lines=$(wc -l <"$here/install.sh")

@@ -16,7 +16,7 @@ investigates a project with a language model and records what it did.
 
 **It was not usable, and still is not for everybody.** Before this version of the plan was written, 40 small models were written
 the way a newcomer would write them, and 6 worked. A sum of kilometres and metres compiled with a warning, and was then
-*proven* with the wrong number. Both are repaired. There is still nothing to install without a compiler. A program that wants to be trusted has to be
+*proven* with the wrong number. Both are repaired, and the page in a browser needs no installation at all. There is still no release. A program that wants to be trusted has to be
 able to be used, and has to be checked itself. So those three things come first now:
 
 | | milestone | what it gives |
@@ -140,19 +140,23 @@ It is finished. 17 of the 40 work, and 6 did at the beginning. What cannot be wr
 
 - [x] **`aporia new`, and an answer that says what to do next** (#278): a first model that is proven as it stands, one line of
       advice after a proof that did not succeed, and `aporia check`, which only compiles.
-- [ ] **When a proof is undecided, say why** (#281). *"Who's wrong, you or Dafny?"* asked one of the experienced users in
-      [a study](https://doi.org/10.1145/3763181). Whether the statement is false or the proof was not found is told
-      apart here already; the second still has no explanation.
-- [ ] **A release, and one line that installs it** (#279). The workflow builds, unpacks and tries the binaries on four platforms.
-      Missing are the installers, a wheel, a Homebrew formula and attestations. Publishing the first one, and
+- [x] **When a proof is undecided, say why** (#281). *"Who's wrong, you or Dafny?"* asked one of the experienced users in
+      [a study](https://doi.org/10.1145/3763181). Now each answer has [a reason, its place and a next step](instrument.md#when-a-rule-is-not-proven), and a range on
+      which the rule is proven as it stands. A test follows the advice and has to arrive at a proof.
+- [x] **Conditions that reach what they are about** (#300, #301, #303), found by following that advice: with `assume x >= y` the root of
+      `x - y` exists, and `x^2 + y^2 <= 4` counts although no input can be solved for.
+- [x] **[In a browser, without installing](browser.md)** (#280): the language, the prover and the catalogue in one file of 0.8 MB, from
+      which nothing can be sent. Its answers are the words of the program for every law.
+- [x] **[Colours, formatting and messages in an editor](editors.md)** (#277): `aporia fmt`, a language server with proofs while one types,
+      and an extension for VS Code whose colours are made from the tables of the compiler.
+- [ ] **A release, and one line that installs it** (#279). The installers for Linux, macOS and Windows, a wheel, a Homebrew formula and
+      signed statements of origin are there, and are tried on clean machines. Publishing the first release, and
       [the name](#for-the-owner), are the owner's decision.
-- [ ] **In a browser, without installing** (#280): the language, the prover and the catalogue as WebAssembly, on a static page
-      from which nothing leaves.
-- [ ] **Colours, formatting and messages in an editor** (#277): `aporia fmt`, a grammar made from the lexer's own table, a
-      language server.
 
 **Finished when** three people who have never seen the project prove a rule of their own within ten minutes, with nobody beside
 them, and where they got stuck is written down.
+
+What can be built for it is built. It is **not finished**: nobody has tried it yet, and for that it has to be published first.
 
 ## 5. Our own code, checked by others
 
@@ -429,6 +433,11 @@ What was measured, with the proper name of each experiment, is in [the instrumen
 **The name.** `aporia` is taken on PyPI, crates.io and npm, and a research prototype for programming with agents has it as
 well ([details](landscape.md#the-name)). Before the first release, decide whether to keep it, with packages called
 `aporia-engine` for example, or to choose another. It gets dearer with every user.
+
+**The first release.** Everything up to a draft is automatic: a tag `v0.1.0` builds, installs and tries it on clean machines, signs it, and
+leaves a draft that only you can publish ([how](developer-guide.md#releasing)). With it come four places that need an account of yours: a
+repository `homebrew-tap` for the formula, PyPI for the wheels, the marketplace for the VS Code extension, and GitHub Pages
+for the page. None of them is needed for the release itself.
 
 **Settings.** Branch protection on `main`, private vulnerability reporting and Dependabot's security updates are repository settings. They
 were refused through the API (HTTP 403), so they are **not enabled**; they are under Settings (#85). For branch protection,

@@ -108,7 +108,7 @@ it can do something that Rust cannot, or when a second program in *another* lang
 | assembly | sums of products of intervals, with the processor's own rounding | [two kernels](../software/crates/aporia-kernel/src), x86-64 and AArch64 |
 | C | what CBMC reads, and what every other language can call | [the four rounded operations](../software/verification/README.md) |
 | C++ | trying every number of a small format; programs under test, with the compiler as part of the arithmetic | [every pair](../software/verification/every_pair.cpp), [one solver](../software/examples/README.md) |
-| JavaScript | programs under test; later the page in a browser | small |
+| JavaScript | programs under test, the page in a browser, the extension for VS Code | small, without any package |
 
 ## Whether anybody can use it
 
@@ -122,8 +122,8 @@ warning, and `prove` then said PROVEN for a wrong number ([#266](https://github.
 
 - [14 experienced users of Dafny](https://doi.org/10.1145/3763181), interviewed. The hard part begins when a proof is refused:
   is the statement false, or was the proof not found? *"Who's wrong, you or Dafny?"* Here the two are different answers,
-  *broken* with an example and *undecided*, and the second does not say why yet
-  ([#281](https://github.com/bhogesararam23/aporia-engine/issues/281)).
+  *broken* with an example and *undecided*, and the second says why and what to do
+  ([how](instrument.md#when-a-rule-is-not-proven)).
 - [30 practitioners of deductive verification](https://arxiv.org/abs/2510.20514), from industry and universities. The barriers
   are cost against benefit, the effort of writing specifications, the expertise, automation nobody can look into, and proofs
   that break when the code changes. They advise a low entrance with a high ceiling, and languages made for a field, because
@@ -132,6 +132,11 @@ warning, and `prove` then said PROVEN for a wrong number ([#266](https://github.
   verification in them. Counterexamples a person can read come first.
 - [16 users of verifiers for cryptographic protocols](https://arxiv.org/abs/2609.16323). They miss messages that point to the
   place and say what to do.
+
+That a failed proof has one of a few reasons, and that trying points tells them apart, is known for longer: StaDy, a tool for C,
+sorts failures into "non-compliance, subcontract weakness and prover incapacity"
+([Petiot and others, 2015](https://arxiv.org/abs/1508.01691)). Here too, trying points turned out to matter most: `sin(x*y)*cos(y*z) - sin(z*x) <= 1.9999`
+was *undecided* until a point was tried, and it is false.
 
 From this comes the order of the plan: first that what one means can be written, then the first ten minutes, then the parts
 nobody sees.

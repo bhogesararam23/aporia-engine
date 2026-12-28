@@ -119,6 +119,18 @@ The crates:
                     cli.md, and the demonstration that `aporia demo` carries inside the binary
 ```
 
+## Releasing
+
+1. Set the version in `software/Cargo.toml` and `software/editors/vscode/package.json`, and give `CHANGELOG.md` a section for it. Merge that.
+2. `git tag v0.1.0` on that commit of `main`, and push the tag. Only the owner does this.
+3. `.github/workflows/release.yml` builds four archives, unpacks each somewhere else and uses it, runs the installers against a server that
+   lies and one that does not, installs on clean Ubuntu, Debian and Fedora, on macOS through Homebrew and on Windows in both PowerShells, makes
+   the wheels and the page, signs all of it with GitHub's attestations, and leaves a **draft**.
+4. Read the draft, and publish it. From then on the lines in [getting started](getting-started.md#1-install) work.
+
+Before that, a pull request that changes the workflow or `software/install` runs everything but the signature and the draft. So the signature
+is the one step that the first tag tries for the first time.
+
 ## Build, test, gate
 
 ```sh

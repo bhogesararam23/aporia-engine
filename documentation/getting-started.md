@@ -15,6 +15,8 @@ The pictures are real output, made by
 
 ## 1. Install
 
+**Only want to see whether a formula is always right?** [Open it in a browser](browser.md), and install nothing.
+
 There is no published release yet, so build it with [Rust](https://rustup.rs) 1.88 or newer:
 
 ```sh
@@ -26,6 +28,34 @@ cargo install --locked --git https://github.com/bhogesararam23/aporia-engine apo
 | Ubuntu, Debian | `sudo apt install build-essential pkg-config libssl-dev` |
 | macOS | the Xcode command line tools: `xcode-select --install` |
 | Windows | the Visual Studio build tools with the C++ workload |
+
+<details>
+<summary>From the first release on</summary>
+
+These do not work before there is one. Linux and macOS, without administrator rights, into `~/.local/bin`:
+
+```sh
+curl --proto '=https' --tlsv1.2 -LsSf https://github.com/bhogesararam23/aporia-engine/releases/latest/download/install.sh | sh
+```
+
+Windows, in PowerShell:
+
+```powershell
+irm https://github.com/bhogesararam23/aporia-engine/releases/latest/download/install.ps1 | iex
+```
+
+Each compares what it downloads with the published SHA-256, and installs nothing if they differ. You can read
+[the](../software/install/install.sh) [scripts](../software/install/install.ps1) first. That a file was built by this repository's workflow, and not by
+somebody else, is a signed statement which GitHub's own tool checks:
+
+```sh
+gh attestation verify aporia-x86_64-unknown-linux-gnu.tar.gz -R bhogesararam23/aporia-engine
+```
+
+The archives are for Linux with glibc 2.35 or newer and OpenSSL 3 (Ubuntu 22.04, Debian 12, a current Fedora) on Intel and ARM, macOS 11 or
+newer on Apple's processors, and Windows on Intel.
+
+</details>
 
 Then ask it whether this machine is ready:
 
