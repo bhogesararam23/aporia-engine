@@ -18,8 +18,11 @@ path = "src/main.rs"
 name = "aporia-test-program"
 path = "src/bin/test_program.rs"
 
+[features]
+# See `aporia-agent`.
+vendored-tls = ["aporia-agent/vendored-tls"]
+
 [dependencies]
-aporia-numerics = { path = "../aporia-numerics" }
 aporia-adapter = { path = "../aporia-adapter" }
 aporia-agent = { path = "../aporia-agent" }
 aporia-bench = { path = "../aporia-bench" }
@@ -31,6 +34,7 @@ aporia-runtime = { path = "../aporia-runtime" }
 aporia-sandbox = { path = "../aporia-sandbox" }
 aporia-search = { path = "../aporia-search" }
 aporia-store = { path = "../aporia-store" }
+aporia-verdict = { path = "../aporia-verdict" }
 
 # The HTTPS contract test's local TLS server (the agent crate's own tests use the same client).
 [dev-dependencies]

@@ -341,6 +341,29 @@ model with 64-bit integers and reports the overflow.
   whole corpus, every operation, and hundreds of programs made at random. It need not be believed alone:
   [a second program](#a-proof-somebody-else-can-check) and [Lean](#in-lean) check what it says about real numbers.
 
+
+### When a rule is not proven
+
+"Undecided" says neither that a rule is false nor that it is true. The last lines of the answer say why, where, and what would help:
+
+```text
+why    `sqrt(x + y)` has no value at x = -0.75, y = 0.125 (line 3), and no rule about it holds there
+next   `assume x + y >= 0`, or narrow the range of the inputs. For x in [0, 1] it is proven as it stands
+```
+
+| `kind` in the JSON | what it means | what helps |
+|---|---|---|
+| `false` | an input at which it is false. It may be a single number, as for `abs(x) > 0` | change the rule, or leave the place out |
+| `undefined` | a part has no value somewhere, and no rule about nothing holds | the condition under which it has one |
+| `meets` | the two sides are the same number at a place, and bounds of two things that meet always overlap | their difference as something that cannot be negative |
+| `wide` | the bounds of a part are much wider than its values, because an input is read several times | reading it fewer times: `sin(x)*cos(y) - cos(x)*sin(y)` is `sin(x - y)` |
+| `rounding` | the sides come closer than the calculation is exact | room in the rule, or `--reading real` |
+| `border` | only a sliver at the border is open | nothing: the border is what one wanted to know |
+| `not-followed` | the program does something that is not followed | another way to write it |
+| `boxes` | nothing of these: the search ended | `--boxes` with a larger number |
+
+An example at which a rule is false is a proof that it is false, and is calculated with bounds like everything else. The other reasons are
+explanations and no proofs. The range on which a rule is proven is one: it is made of the boxes that were.
 ## Is it the statement that was meant?
 
 ```sh

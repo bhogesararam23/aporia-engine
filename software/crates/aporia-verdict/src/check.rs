@@ -1,7 +1,7 @@
 //! `aporia check`: does the text compile? Nothing is proven and nothing is run, so it answers at once.
 
+use crate::model::{Exit, load_model};
 use crate::refuse::unknown_flag;
-use crate::run::{Exit, load_model};
 use std::io::Write;
 use std::path::Path;
 

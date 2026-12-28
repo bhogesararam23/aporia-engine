@@ -4,8 +4,9 @@
 //! and for a program. A rule is judged in the two readings of the model, because they can differ and a
 //! reader who is told only one of them would not know.
 
+use crate::explain::{about, explain, proven_on};
+use crate::model::{Exit, Loaded, compile_model, load_model, met_somewhere, nobody_meets};
 use crate::refuse::unknown_flag;
-use crate::run::{Exit, Loaded, compile_model, load_model, met_somewhere, nobody_meets};
 use crate::{certificate, lean};
 use aporia_ir::Model;
 use aporia_proof::{
@@ -121,55 +122,22 @@ pub fn command(flags: &[String], out: &mut dyn Write, err: &mut dyn Write) -> Ex
             return Exit::Input;
         }
     };
-    if loaded.model.constraints.is_empty() {
-        let _ = writeln!(
-            err,
-            "aporia: the model declares no `require`, so there is nothing to prove"
-        );
-        return Exit::Input;
-    }
-    if !met_somewhere(&loaded.model) {
-        let _ = writeln!(err, "aporia: {}", nobody_meets(&loaded.model));
-        return Exit::Input;
-    }
-    let mut proofs = Vec::new();
-    let mut errors = Vec::new();
-    for rule in 0..loaded.model.constraints.len() {
-        // The number of solutions is only asked about in the real numbers.
-        let readings: Vec<Reading> = if applies(&loaded.model, rule, Reading::Computed) {
-            args.readings.clone()
-        } else {
-            vec![Reading::Exact]
-        };
-        for reading in &readings {
-            match prove(&loaded.model, rule, *reading, args.limits) {
-                Ok(proof) => {
-                    proofs.push(proof);
-                    // The bound is about both readings, so it stands with the one that needs it.
-                    errors.push(match reading {
-                        Reading::Exact => None,
-                        Reading::Computed => {
-                            largest_rounding_error(&loaded.model, rule, ERROR_BOXES)
-                                .ok()
-                                .flatten()
-                        }
-                    });
-                }
-                Err(message) => {
-                    let _ = writeln!(err, "aporia: {message}");
-                    return Exit::Input;
-                }
-            }
+    let answer = match answer(&loaded, &args.readings, args.limits) {
+        Ok(answer) => answer,
+        Err(message) => {
+            let _ = writeln!(err, "aporia: {message}");
+            return Exit::Input;
         }
-    }
+    };
     if let Some(file) = &args.certificate
-        && let Err(message) = save(file, &certificate::write(&loaded, &proofs))
+        && let Err(message) = save(file, &answer.certificate(&loaded))
     {
         let _ = writeln!(err, "aporia: {message}");
         return Exit::Input;
     }
     if let Some(file) = &args.lean {
-        let saved = lean::write(&loaded, &proofs).and_then(|w| save(file, &w.text).map(|()| w));
+        let saved =
+            lean::write(&loaded, &answer.proofs).and_then(|w| save(file, &w.text).map(|()| w));
         match saved {
             Ok(w) => {
                 let _ = writeln!(
@@ -186,15 +154,83 @@ pub fn command(flags: &[String], out: &mut dyn Write, err: &mut dyn Write) -> Ex
         }
     }
     let text = if args.json {
-        json(&loaded, &proofs, &errors).to_pretty()
+        answer.json(&loaded).to_pretty()
     } else {
         for notice in &loaded.notices {
             let _ = writeln!(out, "{notice}");
         }
-        describe(&loaded, &proofs, &errors)
+        answer.words(&loaded)
     };
     let _ = write!(out, "{text}");
-    verdict(&proofs)
+    verdict(&answer.proofs)
+}
+
+/// What was found out about the rules of a model.
+#[derive(Clone, Debug)]
+pub struct Answer {
+    /// One for each rule and each reading.
+    pub proofs: Vec<Proof>,
+    /// How far rounding can move the two sides apart, where the reading is that of the machine.
+    pub errors: Vec<Option<f64>>,
+}
+
+impl Answer {
+    #[must_use]
+    pub fn words(&self, loaded: &Loaded) -> String {
+        describe(loaded, &self.proofs, &self.errors)
+    }
+
+    #[must_use]
+    pub fn json(&self, loaded: &Loaded) -> Json {
+        json(loaded, &self.proofs, &self.errors)
+    }
+
+    #[must_use]
+    pub fn certificate(&self, loaded: &Loaded) -> String {
+        certificate::write(loaded, &self.proofs)
+    }
+
+    /// The statements in Lean, with theorems where its checker can confirm them.
+    ///
+    /// # Errors
+    /// When the model says something that has no counterpart there.
+    pub fn lean(&self, loaded: &Loaded) -> Result<String, String> {
+        lean::write(loaded, &self.proofs).map(|w| w.text)
+    }
+}
+
+/// Decide every rule of a model.
+///
+/// # Errors
+/// When there is nothing to decide, and why.
+pub fn answer(loaded: &Loaded, wanted: &[Reading], limits: Limits) -> Result<Answer, String> {
+    let model = &loaded.model;
+    if model.constraints.is_empty() {
+        return Err("the model declares no `require`, so there is nothing to prove".to_string());
+    }
+    if !met_somewhere(model) {
+        return Err(nobody_meets(model));
+    }
+    let (mut proofs, mut errors) = (Vec::new(), Vec::new());
+    for rule in 0..model.constraints.len() {
+        // The number of solutions is only asked about in the real numbers.
+        let readings = if applies(model, rule, Reading::Computed) {
+            wanted
+        } else {
+            &[Reading::Exact]
+        };
+        for reading in readings {
+            proofs.push(prove(model, rule, *reading, limits)?);
+            // The bound is about both readings, so it stands with the one that needs it.
+            errors.push(match reading {
+                Reading::Exact => None,
+                Reading::Computed => largest_rounding_error(model, rule, ERROR_BOXES)
+                    .ok()
+                    .flatten(),
+            });
+        }
+    }
+    Ok(Answer { proofs, errors })
 }
 
 fn counted(n: usize, what: &str) -> String {
@@ -214,7 +250,9 @@ fn verdict(proofs: &[Proof]) -> Exit {
     let mut parts = proofs.iter().flat_map(|p| &p.parts);
     if proofs.iter().all(Proof::everywhere) {
         Exit::Clean
-    } else if parts.any(|p| p.verdict == Some(false)) {
+    } else if parts.any(|p| p.verdict == Some(false))
+        || proofs.iter().any(|p| p.counterexample.is_some())
+    {
         Exit::Suspicious
     } else {
         Exit::Incomplete
@@ -248,8 +286,14 @@ fn describe(loaded: &Loaded, proofs: &[Proof], errors: &[Option<f64>]) -> String
             let _ = writeln!(out, "  {:<23} {line}", "");
         }
     }
-    if let Some(step) = next_step(model, proofs) {
-        let _ = writeln!(out, "\nnext   {step}");
+    // About one rule. One that is false comes first, and the others wait until it is proven.
+    let is_false = |p: &&Proof| p.broken > 0.0 || p.counterexample.is_some();
+    let first = proofs.iter().find(is_false);
+    if let Some(proof) = first.or_else(|| proofs.iter().find(|p| !p.everywhere()))
+        && let Some(said) = explain(loaded, proof)
+    {
+        let _ = writeln!(out, "\nwhy    {}{}", about(proof, proofs), said.because);
+        let _ = writeln!(out, "next   {}", said.next);
     }
     if proofs.iter().any(|p| p.assumed_library) {
         let _ = writeln!(
@@ -265,61 +309,6 @@ fn describe(loaded: &Loaded, proofs: &[Proof], errors: &[Option<f64>]) -> String
     out
 }
 
-/// What to do about the first rule that is not proven, in one or two lines.
-fn next_step(model: &Model, proofs: &[Proof]) -> Option<String> {
-    let proof = proofs.iter().find(|p| !p.everywhere())?;
-    let Some(part) = proof.largest_broken() else {
-        let boxes = proof.judged.max(1) * 10;
-        return Some(match proof.undecided {
-            open if open < 0.001 => {
-                "what is undecided is a sliver at the border, which no number of boxes settles"
-                    .to_string()
-            }
-            _ => format!(
-                "undecided is not false. `--boxes {boxes}` looks closer, and a narrower range of the inputs \
-                 helps most"
-            ),
-        });
-    };
-    let at = model.params.iter().zip(&part.sides);
-    let at = at.map(|(input, side)| format!("{} = {}", input.name, short(inside(side))));
-    let at: Vec<String> = at.collect();
-    if at.is_empty() {
-        return Some("the rule has no input, and is false".to_string());
-    }
-    Some(format!(
-        "it is false for example at {}. Narrow the range to where it holds, or change the rule",
-        at.join(", ")
-    ))
-}
-
-/// A number in the middle of a side, where there is no doubt about rounding at its border.
-pub fn inside(side: &aporia_proof::Side) -> f64 {
-    let Interval { lo, hi } = side.range;
-    match (lo > f64::MIN, hi < f64::MAX) {
-        (true, false) => lo + 1.0 + lo.abs(),
-        (false, true) => hi - 1.0 - hi.abs(),
-        (false, false) => 0.0,
-        _ if side.whole => side.range.midpoint().floor(),
-        _ => side.range.midpoint(),
-    }
-}
-
-/// Four digits are enough to try it.
-fn short(v: f64) -> String {
-    if v == 0.0 || (1e-3..1e7).contains(&v.abs()) {
-        let digits = (3 - v.abs().max(1e-3).log10().floor() as i32).clamp(0, 6);
-        let text = format!("{v:.*}", usize::try_from(digits).unwrap_or(0));
-        if text.contains('.') {
-            text.trim_end_matches('0').trim_end_matches('.').to_string()
-        } else {
-            text
-        }
-    } else {
-        format!("{v:.3e}")
-    }
-}
-
 fn reading_name(reading: Reading) -> &'static str {
     match reading {
         Reading::Exact => "in the real numbers",
@@ -329,11 +318,18 @@ fn reading_name(reading: Reading) -> &'static str {
 
 fn one(out: &mut String, model: &Model, proof: &Proof) {
     let whole = |wanted| proof.parts.iter().all(|p| p.verdict == wanted);
+    // Nothing, something or everything: a share that is rounded cannot tell them apart.
+    let some = |wanted| proof.parts.iter().any(|p| p.verdict == wanted);
+    let percent = |part: f64, wanted| match (some(wanted), whole(wanted)) {
+        (_, true) => "100%".to_string(),
+        (false, _) => "0%".to_string(),
+        _ => share(part),
+    };
     let summary = if whole(Some(true)) {
-        if proof.outside > 0.0 {
-            "PROVEN for every input that meets what is given".to_string()
-        } else {
+        if model.assumptions.is_empty() {
             "PROVEN for every input".to_string()
+        } else {
+            "PROVEN for every input that meets what is given".to_string()
         }
     } else if model.endless().is_some() && !whole(Some(false)) {
         // Half of the numbers from zero on is no share that means anything.
@@ -349,9 +345,9 @@ fn one(out: &mut String, model: &Model, proof: &Proof) {
     } else {
         format!(
             "proven for {}, broken for {}, undecided for {}",
-            share(proof.holds),
-            share(proof.broken),
-            share(proof.undecided)
+            percent(proof.holds, Some(true)),
+            percent(proof.broken, Some(false)),
+            percent(proof.undecided, None)
         ) + &if proof.outside > 0.0 {
             format!(
                 " (what is given is false for {} of these)",
@@ -399,9 +395,9 @@ fn one(out: &mut String, model: &Model, proof: &Proof) {
 /// A share of the domain. What is not everything is never printed as 100%, nor something as 0%.
 fn share(v: f64) -> String {
     let percent = v * 100.0;
-    if v > 0.0 && percent < 0.0001 {
+    if percent < 0.0001 {
         "less than 0.0001%".to_string()
-    } else if v < 1.0 && percent > 99.9999 {
+    } else if percent > 99.9999 {
         "more than 99.9999%".to_string()
     } else {
         let text = format!("{percent:.4}");
@@ -433,13 +429,13 @@ fn bands(out: &mut String, input: &str, proof: &Proof) {
     }
 }
 
-fn span(range: Interval) -> String {
+pub(crate) fn span(range: Interval) -> String {
     if range.is_point() {
         format!("{{{}}}", range.lo)
     } else {
         // Three hundred digits say less than an exponent.
         let end = |v: f64| {
-            if v.is_finite() && v.abs() >= 1e16 {
+            if v.is_finite() && v != 0.0 && !(1e-7..1e16).contains(&v.abs()) {
                 format!("{v:e}")
             } else {
                 v.to_string()
@@ -459,6 +455,29 @@ fn region(model: &Model, part: &Part) -> String {
         .join(", ")
 }
 
+/// Why a rule is not proven, and the range on which it is, for a program.
+fn help(loaded: &Loaded, proof: &Proof) -> [Json; 2] {
+    let said = explain(loaded, proof).map_or(Json::Null, |said| {
+        let line = said.place.and_then(|p| loaded.text.get(..p.start as usize));
+        let line = line.map(|t| t.matches('\n').count() as u64 + 1);
+        Json::object(vec![
+            ("kind", Json::text(said.kind)),
+            ("because", Json::text(&said.because)),
+            ("next", Json::text(&said.next)),
+            ("line", line.map_or(Json::Null, Json::count)),
+        ])
+    });
+    let on = proven_on(loaded, proof).filter(|_| !proof.everywhere());
+    let on = on.map_or(Json::Null, |(input, range)| {
+        Json::object(vec![
+            ("input", Json::text(&input)),
+            ("lo", Json::Num(range.lo)),
+            ("hi", Json::Num(range.hi)),
+        ])
+    });
+    [said, on]
+}
+
 /// The same for a program. `everywhere` is the claim; the shares are for a picture of it.
 fn json(loaded: &Loaded, proofs: &[Proof], errors: &[Option<f64>]) -> Json {
     let model = &loaded.model;
@@ -476,6 +495,11 @@ fn json(loaded: &Loaded, proofs: &[Proof], errors: &[Option<f64>]) -> Json {
                     })
                     .collect(),
             )
+        });
+        let [said, on] = help(loaded, proof);
+        let point = proof.counterexample.as_ref().map_or(Json::Null, |point| {
+            let all = model.params.iter().zip(point);
+            Json::object(all.map(|(p, v)| (p.name.as_str(), Json::Num(*v))).collect())
         });
         let reasons = proof.reasons.iter().map(|r| Json::text(*r)).collect();
         Json::object(vec![
@@ -516,6 +540,9 @@ fn json(loaded: &Loaded, proofs: &[Proof], errors: &[Option<f64>]) -> Json {
                 Json::Arr(proof.methods.iter().map(|m| Json::text(m.name())).collect()),
             ),
             ("not_followed", Json::Arr(reasons)),
+            ("counterexample", point),
+            ("explanation", said),
+            ("proven_on", on),
         ])
     });
     Json::object(vec![

@@ -429,6 +429,18 @@ class OtherModels(unittest.TestCase):
         self.assertFalse(fine("require x <= 3", ""))
 
 
+class Lines(unittest.TestCase):
+    def test_a_line_goes_on_in_brackets_and_around_an_operator(self):
+        read = lambda body: c.Reader("model m {\n input x in [0, 1]\n" + body + "\n}\n").models()["body"]
+        one = read("let a = (x + 1) * 2 - 3\nrequire a > -5 and a < 5\nrequire x > 0 implies a > -9")
+        for body in ("let a = (x\n+ 1)\n* 2 - 3\nrequire a > -5\nand a < 5\nrequire x > 0\nimplies a > -9",
+                     "let a =\n(x + 1) * # why\n\n2 -\n3\nrequire a > -5 and\na < 5\nrequire x > 0 implies\na > -9",
+                     "let a = (x + /* a \" /* in */ a\ncomment */ 1) * 2 - 3 // \"/*\nrequire a > -5 and a < 5\nrequire x > 0 implies a > -9"):
+            self.assertEqual(read(body), one, body)
+        with self.assertRaises(ValueError):
+            read("let a = x\n2")
+
+
 class Induction(unittest.TestCase):
     SUM = ("model m {\n input n : count in [1, 40]\n state k = 0.0\n state sum = 0.0\n loop n {\n advance k = k + 1\n"
            " advance sum = sum + k\n }\n RULE\n}\n")

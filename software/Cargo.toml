@@ -16,6 +16,8 @@ members = [
     "crates/aporia-runtime",
     "crates/aporia-proof",
     "crates/aporia-cli",
+    "crates/aporia-verdict",
+    "crates/aporia-web",
     "crates/aporia-adapter",
     "crates/aporia-sandbox",
     "crates/aporia-hardening",

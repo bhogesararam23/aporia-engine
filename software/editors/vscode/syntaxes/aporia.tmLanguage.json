@@ -1,0 +1,105 @@
+{
+  "name": "Aporia",
+  "scopeName": "source.aporia",
+  "fileTypes": [
+    "ap"
+  ],
+  "comment": "Made from the tables of the compiler by aporia-verdict/src/grammar.rs. Do not edit.",
+  "patterns": [
+    {
+      "include": "#comments"
+    },
+    {
+      "match": "\\b(model)\\s+([\\p{L}_]\\w*)",
+      "captures": {
+        "1": {
+          "name": "keyword.control.aporia"
+        },
+        "2": {
+          "name": "entity.name.type.aporia"
+        }
+      }
+    },
+    {
+      "match": "\\b(fn)\\s+([\\p{L}_]\\w*)",
+      "captures": {
+        "1": {
+          "name": "keyword.control.aporia"
+        },
+        "2": {
+          "name": "entity.name.function.aporia"
+        }
+      }
+    },
+    {
+      "match": "\\b(input|output|state|const|let|solve|advance)\\s+([\\p{L}_]\\w*)",
+      "captures": {
+        "1": {
+          "name": "keyword.control.aporia"
+        },
+        "2": {
+          "name": "variable.other.definition.aporia"
+        }
+      }
+    },
+    {
+      "match": "(?<=[\\w\\]})]\\s:\\s|\\d\\s|\\bto\\s)\\b(?:becquerel|steradian|kilogram|candela|coulomb|percent|siemens|sievert|ampere|kelvin|newton|pascal|radian|second|count|farad|henry|hertz|joule|katal|litre|lumen|meter|metre|tesla|weber|MOhm|gram|gray|hour|kOhm|kmol|mmol|mole|volt|watt|GHz|GPa|GeV|MHz|MPa|MeV|Ohm|amp|bar|day|deg|hPa|kHz|kPa|kWh|kat|keV|lux|min|mol|ohm|rad|sec|Bq|GJ|GW|Gy|Hz|MJ|MN|MW|Pa|Sv|Wb|au|cd|cm|eV|hr|kA|kJ|kN|kV|kW|kg|km|lm|lx|mA|mL|mT|mV|mW|mg|mm|ms|nF|nm|ns|pF|sr|uA|uF|ug|um|us|A|C|F|H|J|K|L|N|S|T|V|W|g|h|m|s|t)\\b(?:\\^-?\\d+)?(?:[*/](?:\\b(?:becquerel|steradian|kilogram|candela|coulomb|percent|siemens|sievert|ampere|kelvin|newton|pascal|radian|second|count|farad|henry|hertz|joule|katal|litre|lumen|meter|metre|tesla|weber|MOhm|gram|gray|hour|kOhm|kmol|mmol|mole|volt|watt|GHz|GPa|GeV|MHz|MPa|MeV|Ohm|amp|bar|day|deg|hPa|kHz|kPa|kWh|kat|keV|lux|min|mol|ohm|rad|sec|Bq|GJ|GW|Gy|Hz|MJ|MN|MW|Pa|Sv|Wb|au|cd|cm|eV|hr|kA|kJ|kN|kV|kW|kg|km|lm|lx|mA|mL|mT|mV|mW|mg|mm|ms|nF|nm|ns|pF|sr|uA|uF|ug|um|us|A|C|F|H|J|K|L|N|S|T|V|W|g|h|m|s|t)\\b(?:\\^-?\\d+)?|\\(\\b(?:becquerel|steradian|kilogram|candela|coulomb|percent|siemens|sievert|ampere|kelvin|newton|pascal|radian|second|count|farad|henry|hertz|joule|katal|litre|lumen|meter|metre|tesla|weber|MOhm|gram|gray|hour|kOhm|kmol|mmol|mole|volt|watt|GHz|GPa|GeV|MHz|MPa|MeV|Ohm|amp|bar|day|deg|hPa|kHz|kPa|kWh|kat|keV|lux|min|mol|ohm|rad|sec|Bq|GJ|GW|Gy|Hz|MJ|MN|MW|Pa|Sv|Wb|au|cd|cm|eV|hr|kA|kJ|kN|kV|kW|kg|km|lm|lx|mA|mL|mT|mV|mW|mg|mm|ms|nF|nm|ns|pF|sr|uA|uF|ug|um|us|A|C|F|H|J|K|L|N|S|T|V|W|g|h|m|s|t)\\b(?:\\^-?\\d+)?(?:[*/]\\b(?:becquerel|steradian|kilogram|candela|coulomb|percent|siemens|sievert|ampere|kelvin|newton|pascal|radian|second|count|farad|henry|hertz|joule|katal|litre|lumen|meter|metre|tesla|weber|MOhm|gram|gray|hour|kOhm|kmol|mmol|mole|volt|watt|GHz|GPa|GeV|MHz|MPa|MeV|Ohm|amp|bar|day|deg|hPa|kHz|kPa|kWh|kat|keV|lux|min|mol|ohm|rad|sec|Bq|GJ|GW|Gy|Hz|MJ|MN|MW|Pa|Sv|Wb|au|cd|cm|eV|hr|kA|kJ|kN|kV|kW|kg|km|lm|lx|mA|mL|mT|mV|mW|mg|mm|ms|nF|nm|ns|pF|sr|uA|uF|ug|um|us|A|C|F|H|J|K|L|N|S|T|V|W|g|h|m|s|t)\\b(?:\\^-?\\d+)?)*\\)))*(?!\\w)",
+      "name": "support.type.unit.aporia"
+    },
+    {
+      "name": "constant.numeric.aporia",
+      "match": "\\b\\d[\\d_]*(\\.\\d[\\d_]*)?([eE][+-]?\\d+)?\\b"
+    },
+    {
+      "name": "keyword.control.aporia",
+      "match": "\\b(?:advance|require|assume|output|check|const|input|model|solve|state|watch|flow|loop|let|use|fn)\\b"
+    },
+    {
+      "name": "keyword.operator.word.aporia",
+      "match": "\\b(?:solutions|solution|implies|within|false|steps|else|then|true|and|has|not|wrt|if|in|or|to)\\b"
+    },
+    {
+      "name": "support.function.aporia",
+      "match": "\\b(?:mod_pow|product|finite|atan2|clamp|floor|hypot|log10|round|trunc|acos|asin|atan|cbrt|ceil|cosh|lerp|log2|sinh|sqrt|tanh|abs|cos|exp|fma|max|min|pow|sin|sum|tan|ln)\\b(?=\\s*\\()"
+    },
+    {
+      "name": "constant.language.aporia",
+      "match": "\\b(?:stefan_boltzmann_constant|reduced_planck_constant|boltzmann_constant|molar_gas_constant|avogadro_constant|caesium_frequency|elementary_charge|luminous_efficacy|faraday_constant|planck_constant|speed_of_light|sqrt2|inf|tau|pi|e)\\b"
+    },
+    {
+      "name": "keyword.operator.aporia",
+      "match": "<=|>=|==|!=|\\*\\*|\\.\\.|[-+*/^%<>=~\\u2264\\u2265\\u2260\\u2248\\u00b7\\u00d7\\u22c5\\u00f7\\u2212]"
+    },
+    {
+      "name": "string.quoted.double.aporia",
+      "begin": "\"",
+      "end": "\"|$",
+      "patterns": [
+        {
+          "name": "constant.character.escape.aporia",
+          "match": "\\\\."
+        }
+      ]
+    }
+  ],
+  "repository": {
+    "comments": {
+      "patterns": [
+        {
+          "name": "comment.line.aporia",
+          "match": "(#|//).*$"
+        },
+        {
+          "name": "comment.block.aporia",
+          "begin": "/\\*",
+          "end": "\\*/",
+          "patterns": [
+            {
+              "include": "#comments"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

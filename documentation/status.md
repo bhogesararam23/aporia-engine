@@ -40,6 +40,13 @@ evidence, so that it can be checked against the code in the same commit. What co
   missing, and other models as functions. Proofs of 700 random models with such conditions are tried at a hundred thousand points.
 - **The arithmetic under it** (#282, #288): the four rounded operations are [proven or tried](../software/verification/README.md) outside of Rust, and
   sums of products of intervals run in assembly on Intel and ARM, with the same bits as the reference.
+- **Why a rule is not proven** (#281): one of eight reasons, with its place in the text and a next step, and a range of one input on which
+  it is proven as it stands. 9,000 random models: 1,296 counterexamples and 4,243 such ranges were tried at points, and none was contradicted;
+  449 of the counterexamples were too close to a tie to be judged that way (`software/checker/random_models.py`).
+- **[In a browser](browser.md)** (#280): one file, no request can leave it, and the same words as the program for all 151 laws
+  (`software/web/same.js`, `software/web/test.js`).
+- **[In an editor](editors.md)** (#277): `aporia fmt`, a language server, an extension for VS Code. Tested through its pipes and with a stand-in;
+  nobody has used it in a real editor yet.
 - Open: what [a verdict rests on](trust.md) and nobody else has checked, first of all the C library's `exp` and `sin`;
   and what [cannot be written](language.md#what-cannot-be-written) in the language.
 
@@ -66,7 +73,8 @@ integrity check of the record (`software/crates/aporia-cli/tests/agent_*.rs`).
   five defects of the host (#147 to #150 among them), now fixed.
 - first use (#137): `aporia doctor`, `aporia demo`, a session that runs by itself and stops only to ask, a plan
   that can be sent back, records named by id, and binaries built, unpacked and used on four platforms by
-  `.github/workflows/release.yml`. Open: publishing a release, and somebody else using it.
+  `.github/workflows/release.yml`, with an installer for each system, wheels and a Homebrew formula, installed on clean machines there
+  (#279). Open: publishing a release, and somebody else using it.
 - an ordinary project (#144): packages from PyPI, npm, crates.io and the Go proxy run with the dependencies
   installed for them (#140), links and oddly named directories are copied (#141, #142), a program may use every
   core and a long suite may finish (#143), and the end of long output reaches the model (#145)

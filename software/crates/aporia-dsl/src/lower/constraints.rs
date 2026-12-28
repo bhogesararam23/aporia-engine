@@ -248,6 +248,7 @@ impl Binder {
     /// `unit` is what both sides are counted in.
     pub(super) fn push_constraint(&mut self, name: &str, kind: ConstraintKind, unit: Unit) {
         self.rule_units.push(unit);
+        self.rule_places.push(self.line);
         let id = self.m.constraints.len() as ConstraintId;
         self.m.constraints.push(Constraint {
             id,

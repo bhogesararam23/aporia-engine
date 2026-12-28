@@ -83,7 +83,7 @@ fn every_law_is_compiled_in() {
     }
     out.push_str("];\n");
     same(
-        &Path::new(env!("CARGO_MANIFEST_DIR")).join("src/domains/models.rs"),
+        &Path::new(env!("CARGO_MANIFEST_DIR")).join("../aporia-verdict/src/domains/models.rs"),
         &out,
     );
 }

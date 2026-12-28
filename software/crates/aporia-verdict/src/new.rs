@@ -1,7 +1,7 @@
 //! `aporia new`: a first model that is proven as it stands, with a comment beside each line.
 
+use crate::model::Exit;
 use crate::refuse::unknown_flag;
-use crate::run::Exit;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 

@@ -39,9 +39,15 @@ fn the_first_model_is_proven_and_the_change_it_invites_breaks_it() {
     std::fs::write(&path, model.replace("[10, 60]", "[10, 90]")).unwrap();
     let (status, text) = aporia(&dir, &["prove", "my-first.ap"]);
     assert_eq!(status, Some(1), "{text}");
-    let next = text.lines().find(|l| l.starts_with("next ")).expect(&text);
+    let line = |word: &str| text.lines().find(|l| l.starts_with(word)).expect(&text);
+    let why = line("why ");
     assert!(
-        next.contains("it is false for example at speed = 8"),
+        why.contains("it is false for example at speed = 8"),
+        "{why}"
+    );
+    let next = line("next ");
+    assert!(
+        next.contains("For speed in [10, 68] it is proven"),
         "{next}"
     );
 }
@@ -74,7 +80,8 @@ fn undecided_is_told_apart_from_false() {
     );
     assert_eq!(status, Some(9), "{text}");
     assert!(
-        text.contains("undecided is not false. `--boxes 500` looks closer"),
+        text.contains("times as wide as its values")
+            && text.contains("look closer with `--boxes 500`"),
         "{text}"
     );
 }

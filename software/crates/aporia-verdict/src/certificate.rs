@@ -6,7 +6,7 @@
 //! to believe. `software/checker/aporia_check.py` shows every claim again from the text, in another
 //! language and with arithmetic of its own.
 
-use crate::run::Loaded;
+use crate::model::Loaded;
 use aporia_proof::{Help, Method, Node, Part, Proof, Reading, Written};
 use aporia_store::Json;
 

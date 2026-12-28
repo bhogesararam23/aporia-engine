@@ -9,6 +9,16 @@ those are read later, possibly by another build.
 
 ### Changed behaviour you can see
 
+- **[In a browser](documentation/browser.md)** (#280): the language, the prover and 151 laws in one file of 0.8 MB. Nothing to install, no
+  request can leave it, and a link carries the model.
+- **[In your editor](documentation/editors.md)** (#277): `aporia language-server` with messages and proofs while you type, an extension for VS Code, and
+  `aporia fmt`, which gives a model its one form.
+- **Why a rule is not proven, and what would help** (#281). `aporia prove` ends with `why` and `next`, and with a range on which the rule is proven as
+  it stands. It finds single inputs at which a rule is false that were "undecided" before, and then ends with status 1 and not 9.
+- **A condition reaches what it is about** (#300): `assume x >= y` makes `sqrt(x - y)` exist, and conditions such as `x * y >= 1` count.
+- `==` is decided for binary64 where the bound of the rounding errors allows it (#301): `(x + 1) - 1 == x`.
+- **A line goes on** inside brackets and around an operator (#303), as the page of the language always said.
+- **Installers** for Linux, macOS and Windows, wheels and a Homebrew formula (#279). They wait for the first release.
 - **[Conditions between inputs](documentation/language.md#conditions)** (#274). `assume a <= b` limits every rule to the inputs for which it is true. A
   proof writes the condition into the inputs, a run draws again and says how often, and a model whose assumptions nobody meets is refused.
 - **`or`, `implies`, `not`, `!=`, and ranges `(0, 1]` and `[0, inf)`** (#275). `require x > 0 implies ln(x) <= x - 1` needs the logarithm only where there is
@@ -749,6 +759,8 @@ those are read later, possibly by another build.
 
 ## Record schemas
 
+- `aporia prove --json` (`aporia.proof/1`) gains for each rule `counterexample`, `explanation` (`kind`, `because`, `next`, `line`) and `proven_on`
+  (`input`, `lo`, `hi`), each `null` when there is nothing to say.
 - `session.started` gains `notes`, what the model was told about the copy and the installed dependencies before
   it began, and its `isolation` object `project_dependencies`, each only when there is something to say; a record
   without the second resumes without them. `sandbox.json` gains `left_out` (`path`, `reason`), only when

@@ -87,8 +87,13 @@ same inputs; counted, so "no panic" always says over how many inputs.
 **Decision.** musl, FreeBSD and Windows on ARM64 are compiled (`cargo check`) in CI so a change cannot
 quietly break them; the roadmap says nothing runs there. The type-check found a real compile break on
 aarch64 musl (#126). A full build on musl and FreeBSD is blocked on the target's OpenSSL for the HTTPS
-provider (`native-tls`); vendoring OpenSSL or swapping the backend is a packaging decision left to the
-owner and recorded in the roadmap.
+provider (`native-tls`).
+
+**OpenSSL is inside of the Linux archives** (2026-12, #279). They were built against the system's, and the first try on clean machines
+showed why not: Ubuntu 22.04, Ubuntu 24.04 and Debian 12 have `libssl.so.3`, and the newest Fedora does not. So the release builds with
+`--features vendored-tls`. The price is that a hole in OpenSSL is a hole in the archive until there is a new release. The weekly
+check against RustSec's list covers the crate that brings it. The certificates are still the system's, and a build from source uses the
+system's library as before. Nothing was published yet, so this can still be decided otherwise.
 
 ## D7. Speed work is argued from a profile, held to a digest, and done in Rust (2026-12)
 

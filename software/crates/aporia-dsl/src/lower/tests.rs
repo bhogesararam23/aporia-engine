@@ -973,3 +973,29 @@ fn a_rule_is_named_with_its_brackets() {
         assert_eq!(m.constraints[0].name, rule);
     }
 }
+
+#[test]
+fn a_line_goes_on_in_brackets_and_around_an_operator() {
+    let one = ok(
+        "model m {\n input x in [0, 1]\n let a = (x + 1) * 2 - 3\n require a > -5 and a < 5\n}\n",
+    );
+    let ways = [
+        "model m {\n input x in [0,\n 1]\n let a = (x\n + 1)\n * 2 - 3\n require a > -5\n and a < 5\n}\n",
+        "model m {\n input x in\n [0, 1\n]\n let a =\n (x + 1) * # why\n\n 2 -\n 3\n require a > -5 and\n a < 5\n}\n",
+    ];
+    for text in ways {
+        // `in` ends a line that says too little, and that is a mistake.
+        let text = text.replace("in\n [", "in [");
+        assert_eq!(
+            aporia_ir::to_text(&ok(&text)),
+            aporia_ir::to_text(&one),
+            "{text}"
+        );
+    }
+    // A bracket that is not closed is a mistake of its own line.
+    let text = "model m {\n input x in [0, 1]\n let a = (x + 1\n require a > 0\n}\n";
+    let open = compile("m.ap", text);
+    let place = open.diagnostics.items[0].labels[0].span.start;
+    let end = text.find("\n require").unwrap();
+    assert_eq!(place as usize, end, "{:?}", open.diagnostics.items);
+}

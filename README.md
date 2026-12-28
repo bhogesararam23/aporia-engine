@@ -30,6 +30,28 @@ You bring the model: a server that speaks the OpenAI chat API and supports tool 
 [Troubleshooting](documentation/troubleshooting.md) ·
 [All documentation](documentation/README.md)
 
+## Is it true for every input?
+
+```aporia
+model stop "a car that reacts in one second stops within 50 m" {
+  const gravity = 9.81 m/s^2
+  input speed : km/h in [10, 120]
+  input grip in [0.6, 0.8]
+  let v = speed to m/s
+  let distance = v * 1 s + v^2 / (2 * grip * gravity)
+  require distance <= 50 m
+}
+```
+
+`aporia prove` answers for every speed and every grip between these ends, and not for samples: it is false, for example at 108 km/h, and
+from 10 to 68 km/h it is proven. [The language is on one page](documentation/language.md).
+
+**You can try this without installing anything**: [one file, in your browser](documentation/browser.md), from which nothing is sent.
+
+[![The model on the left; on the right the rule is false for some input, with an example, and a picture of where it holds](documentation/media/browser.png)](documentation/browser.md)
+
+[In your editor](documentation/editors.md) the same answer appears while you type.
+
 ## Install
 
 With [Rust](https://rustup.rs) 1.88 or newer. Linux also needs a C compiler and OpenSSL's development files

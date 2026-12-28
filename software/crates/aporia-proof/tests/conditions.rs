@@ -41,6 +41,18 @@ fn conditions_that_people_write_are_proven() {
         "input a in [1, 2]\ninput b in [1, 2]\ninput c in [1, 2]\nassume a <= b + c\nassume b <= a + c\n\
          assume c <= a + b\nlet s = (a + b + c) / 2\nrequire s * (s - a) * (s - b) * (s - c) >= 0"
             .to_string(),
+        // A value that exists because of what is given.
+        format!("{square}assume x >= y\nlet r = sqrt(x - y)\nrequire r >= 0"),
+        format!("{square}assume x > y\nrequire 1 / (x - y) > 0"),
+        format!("{square}assume x + y <= 4\nrequire sqrt(4 - x - y) <= 2"),
+        // Conditions that cannot be solved for an input.
+        format!("{square}assume x * y >= 1\nrequire x * y >= 1"),
+        format!("{square}assume x * y >= 1\nrequire 2 * x * y + x >= 2"),
+        format!("{square}assume x * y >= 1\nrequire ln(x * y) >= 0"),
+        format!("{square}assume x * y > 1\nrequire 1 / (x * y - 1) > 0"),
+        format!("{square}assume x^2 + y^2 <= 4\nrequire sqrt(4 - x^2 - y^2) <= 2"),
+        format!("{square}assume x^2 + y^2 < 4\nrequire 1 / sqrt(4 - x^2 - y^2) >= 0.5"),
+        format!("{square}assume x^2 <= y\nrequire sqrt(y - x^2) >= 0"),
         // One of two.
         format!("{square}require x <= 6 or x >= 5"),
         format!("{square}require x <= y or y <= x"),

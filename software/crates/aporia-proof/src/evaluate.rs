@@ -258,6 +258,19 @@ impl Gather {
     }
 }
 
+/// What each instruction of the program gives for the inputs of a box, in the real numbers. `None` for one that was
+/// not carried out.
+#[must_use]
+pub fn each_value(model: &Model, inputs: &[Interval], ends: &[[bool; 2]]) -> Vec<Option<Value>> {
+    let most = 2_000_000;
+    let mut machine = Machine::new(model, inputs, Reading::Exact, most, Follow::Values);
+    machine.ends = ends.to_vec();
+    machine.start();
+    machine.block(0);
+    let all = machine.environment.iter();
+    all.map(|d| d.as_ref().map(|d| d.value)).collect()
+}
+
 /// Both sides of a comparison for the inputs of a box, or `None` where one may not exist, and where the model is
 /// not about all of the box.
 pub fn sides_at(model: &Model, rule: usize, inputs: &[Interval]) -> Option<(Interval, Interval)> {
@@ -496,20 +509,26 @@ impl<'a> Machine<'a> {
     fn claim(&mut self, claim: &Claim) -> Seen {
         let (lhs, rhs) = (self.operand(&claim.lhs), self.operand(&claim.rhs));
         let op = match claim.cmp {
-            CmpOp::EqApprox => {
-                let close = self.close(lhs.value, rhs.value, claim.tolerance);
+            CmpOp::EqApprox => None,
+            CmpOp::Lt => Some(Binop::Lt),
+            CmpOp::Le => Some(Binop::Le),
+            CmpOp::Gt => Some(Binop::Gt),
+            CmpOp::Ge => Some(Binop::Ge),
+        };
+        let verdict = if let Some(op) = op {
+            let truth = crate::value::compare(op, lhs.value, rhs.value).range;
+            truth.is_point().then_some(truth == Interval::ONE)
+        } else {
+            let close = self.close(lhs.value, rhs.value, claim.tolerance);
+            // How close two sides are is followed for the machine only. In the real numbers `==` is for algebra.
+            if self.rounding.is_none() {
                 return Seen {
                     verdict: close.map(|v| v != claim.negated),
                     ..Seen::default()
                 };
             }
-            CmpOp::Lt => Binop::Lt,
-            CmpOp::Le => Binop::Le,
-            CmpOp::Gt => Binop::Gt,
-            CmpOp::Ge => Binop::Ge,
+            close
         };
-        let truth = crate::value::compare(op, lhs.value, rhs.value).range;
-        let verdict = truth.is_point().then_some(truth == Interval::ONE);
         // How far the two sides can be off, taken together.
         let off = self.rounding.is_some().then(|| {
             let (lhs, rhs) = (lhs.rounded.as_ref()?, rhs.rounded.as_ref()?);

@@ -51,6 +51,10 @@ pub struct Compiled {
     pub rule_units: Vec<Unit>,
     /// Where in the text each instruction comes from.
     pub places: Vec<Span>,
+    /// The line of each rule.
+    pub rule_places: Vec<Span>,
+    /// What each quantity of the model is counted in.
+    pub name_units: Vec<(String, Unit)>,
 }
 
 impl Compiled {
@@ -61,6 +65,8 @@ impl Compiled {
             written_out: None,
             rule_units: Vec::new(),
             places: Vec::new(),
+            rule_places: Vec::new(),
+            name_units: Vec::new(),
         }
     }
 
@@ -100,12 +106,14 @@ fn lower_with(mut ast: AstModel, mixed_scales_allowed: bool) -> Compiled {
         block: 0 as BlockId,
         let_count: 0,
         here: ast.name_span,
+        line: ast.name_span,
         places: Vec::new(),
         in_loop: false,
         states_will_change: false,
         refused: HashSet::new(),
         written: written::Written::default(),
         rule_units: Vec::new(),
+        rule_places: Vec::new(),
         mixed_scales_allowed,
     };
     b.m.doc = ast.doc.clone().unwrap_or_default();
@@ -120,6 +128,8 @@ fn lower_with(mut ast: AstModel, mixed_scales_allowed: bool) -> Compiled {
         written_out: Some(written_out),
         rule_units: b.rule_units,
         places: b.places,
+        rule_places: b.rule_places,
+        name_units: b.scope.into_iter().map(|(n, b)| (n, b.unit)).collect(),
     }
 }
 
@@ -140,12 +150,15 @@ struct Binder {
     /// The place in the text that is being lowered, and the one of each instruction.
     here: Span,
     places: Vec<Span>,
+    /// The rule that is being lowered.
+    line: Span,
     in_loop: bool,
     /// A loop or a flow follows, so a state does not have its last value yet.
     states_will_change: bool,
     /// What the units came to.
     written: written::Written,
     rule_units: Vec<Unit>,
+    rule_places: Vec<Span>,
     /// Names whose declaration was refused.
     refused: HashSet<String>,
     /// Report two scales of one dimension as a warning, as it was before #266.

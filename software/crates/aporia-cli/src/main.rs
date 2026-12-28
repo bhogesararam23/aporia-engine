@@ -40,8 +40,8 @@ use aporia_bench::{out, outln};
 use aporia_cli::refuse::{did_you_mean, unknown_flag};
 use aporia_cli::run::Exit;
 use aporia_cli::{
-    agent, bench, check, compare, demo, doctor, domains, examine, investigate, new, prove, replay,
-    report, run, sandbox,
+    agent, bench, check, compare, demo, doctor, domains, examine, fmt, investigate,
+    language_server, new, prove, replay, report, run, sandbox,
 };
 use aporia_search::Config;
 use std::path::PathBuf;
@@ -71,7 +71,7 @@ const RUN_FLAGS: &str =
     "--budget --program --timeout --archive --numerical-every --differential-every";
 
 /// The words `aporia` answers to.
-const COMMANDS: [&str; 17] = [
+const COMMANDS: [&str; 19] = [
     "doctor",
     "demo",
     "sandbox",
@@ -80,6 +80,7 @@ const COMMANDS: [&str; 17] = [
     "run",
     "new",
     "check",
+    "fmt",
     "prove",
     "examine",
     "domains",
@@ -87,6 +88,7 @@ const COMMANDS: [&str; 17] = [
     "report",
     "compare",
     "bench",
+    "language-server",
     "help",
     "version",
 ];
@@ -117,13 +119,20 @@ fn main() {
             Exit::Usage
         }
         Some("run") => run_command(&args[1..]),
-        Some("new" | "check" | "prove" | "examine" | "domains") if help_requested(&args[1..]) => {
+        Some("language-server") if !help_requested(&args[1..]) => {
+            // It writes from a thread of its own, so nobody may hold the streams.
+            language_server::command(&args[1..], &mut std::io::sink(), &mut std::io::stderr())
+        }
+        Some("new" | "check" | "fmt" | "prove" | "examine" | "domains" | "language-server")
+            if help_requested(&args[1..]) =>
+        {
             show_help()
         }
-        Some(word @ ("new" | "check" | "prove" | "examine" | "domains")) => {
+        Some(word @ ("new" | "check" | "fmt" | "prove" | "examine" | "domains")) => {
             let command = match word {
                 "new" => new::command,
                 "check" => check::command,
+                "fmt" => fmt::command,
                 "prove" => prove::command,
                 "examine" => examine::command,
                 _ => domains::command,
@@ -133,23 +142,7 @@ fn main() {
         }
         Some("replay") => one_directory("replay", &args[1..], replay::command),
         Some("report") => one_directory("report", &args[1..], report::command),
-        Some("compare") => {
-            // `--json` selects the rendering, not the comparison: one `Comparison` object, two
-            // documents. It is stripped here rather than passed to the reader because the arity of a
-            // comparison is its meaning, and a flag must not be counted as a third archive.
-            let json = args[1..].iter().any(|a| a == "--json");
-            let positional: Vec<String> = args[1..]
-                .iter()
-                .filter(|a| *a != "--json")
-                .cloned()
-                .collect();
-            let read_it = if json {
-                compare::command_json
-            } else {
-                compare::command
-            };
-            two_directories("compare", &positional, read_it)
-        }
+        Some("compare") => compare_command(&args[1..]),
         Some("investigate") => {
             let mut out = std::io::stdout().lock();
             let mut err = std::io::stderr().lock();
@@ -390,6 +383,19 @@ where
             Exit::Input
         }
     }
+}
+
+/// `--json` selects the rendering, not the comparison: one `Comparison` object, two documents. It is stripped here
+/// rather than passed to the reader because the arity of a comparison is its meaning, and a flag must not be
+/// counted as a third archive.
+fn compare_command(args: &[String]) -> Exit {
+    let read_it = if args.iter().any(|a| a == "--json") {
+        compare::command_json
+    } else {
+        compare::command
+    };
+    let positional: Vec<String> = args.iter().filter(|a| *a != "--json").cloned().collect();
+    two_directories("compare", &positional, read_it)
 }
 
 fn run_command(flags: &[String]) -> Exit {

@@ -22,7 +22,7 @@ From the text of a model to the word *proven*. "Another program" means one that 
 | sums of products of intervals | assembly for x86-64 and AArch64 | the reference in Rust, bit for bit, for every pair of special values and random sums; one switch turns it off | a proof about the machine code: no program that was read does it for floating point |
 | the proof as a tree of regions | Rust, `aporia-proof` | a certificate, read by [another program](../software/checker/README.md) in Python with exact fractions. Of 240 mistakes planted in *that* program, 150 are noticed | [#284](https://github.com/bhogesararam23/aporia-engine/issues/284) |
 | the same laws for the real numbers | Lean, [`software/lean`](../software/lean/README.md) | Lean's kernel, with three standard axioms | [#285](https://github.com/bhogesararam23/aporia-engine/issues/285) |
-| the statement in Lean is the model's | Rust, `aporia-cli/src/lean` | reading; damaged statements in tests | a proof about the translation, not planned |
+| the statement in Lean is the model's | Rust, `aporia-verdict/src/lean` | reading; damaged statements in tests | a proof about the translation, not planned |
 | `exp`, `sin` and the like on this machine | the C library | **nothing: assumed right to 8 units in the last place**, and the report says so | [#286](https://github.com/bhogesararam23/aporia-engine/issues/286) |
 | the compiled program does what the model does | the reader's compiler | the [adapter](adapter-protocol.md) runs it; that is sampling | [#289](https://github.com/bhogesararam23/aporia-engine/issues/289), [#290](https://github.com/bhogesararam23/aporia-engine/issues/290) |
 
@@ -91,7 +91,8 @@ was written. Three things are worth knowing about it:
 - **A random test found it,** a new one. The older one tries more than 40,000 points of programs put together at random, and never put
   a quotient of this kind under a function. There is a test for that kind now, with 336 such rules.
 - **Both are set against each other since then.** `random_models.py` has the prover claim something about random models, tries every claim at
-  points, and lets the checker read the proof. With the mistake put back it raises the alarm. It runs on every push.
+  points, and lets the checker read the proof. With the mistake put back it raises the alarm. A third of the models have a condition that cannot be
+  solved for an input (#300); with a mistake planted there, 34 of the 6,000 models are contradicted, and none without it. It runs on every push.
 - So a proof that matters is worth the second command: `aporia prove model.ap --certificate proof.json`, and then
   `python3 software/checker/aporia_check.py proof.json model.ap`.
 
@@ -108,7 +109,7 @@ it can do something that Rust cannot, or when a second program in *another* lang
 | assembly | sums of products of intervals, with the processor's own rounding | [two kernels](../software/crates/aporia-kernel/src), x86-64 and AArch64 |
 | C | what CBMC reads, and what every other language can call | [the four rounded operations](../software/verification/README.md) |
 | C++ | trying every number of a small format; programs under test, with the compiler as part of the arithmetic | [every pair](../software/verification/every_pair.cpp), [one solver](../software/examples/README.md) |
-| JavaScript | programs under test; later the page in a browser | small |
+| JavaScript | programs under test, the page in a browser, the extension for VS Code | small, without any package |
 
 ## Whether anybody can use it
 
@@ -122,8 +123,8 @@ warning, and `prove` then said PROVEN for a wrong number ([#266](https://github.
 
 - [14 experienced users of Dafny](https://doi.org/10.1145/3763181), interviewed. The hard part begins when a proof is refused:
   is the statement false, or was the proof not found? *"Who's wrong, you or Dafny?"* Here the two are different answers,
-  *broken* with an example and *undecided*, and the second does not say why yet
-  ([#281](https://github.com/bhogesararam23/aporia-engine/issues/281)).
+  *broken* with an example and *undecided*, and the second says why and what to do
+  ([how](instrument.md#when-a-rule-is-not-proven)).
 - [30 practitioners of deductive verification](https://arxiv.org/abs/2510.20514), from industry and universities. The barriers
   are cost against benefit, the effort of writing specifications, the expertise, automation nobody can look into, and proofs
   that break when the code changes. They advise a low entrance with a high ceiling, and languages made for a field, because
@@ -132,6 +133,11 @@ warning, and `prove` then said PROVEN for a wrong number ([#266](https://github.
   verification in them. Counterexamples a person can read come first.
 - [16 users of verifiers for cryptographic protocols](https://arxiv.org/abs/2609.16323). They miss messages that point to the
   place and say what to do.
+
+That a failed proof has one of a few reasons, and that trying points tells them apart, is known for longer: StaDy, a tool for C,
+sorts failures into "non-compliance, subcontract weakness and prover incapacity"
+([Petiot and others, 2015](https://arxiv.org/abs/1508.01691)). Here too, trying points turned out to matter most: `sin(x*y)*cos(y*z) - sin(z*x) <= 1.9999`
+was *undecided* until a point was tried, and it is false.
 
 From this comes the order of the plan: first that what one means can be written, then the first ten minutes, then the parts
 nobody sees.

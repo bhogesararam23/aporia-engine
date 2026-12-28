@@ -56,7 +56,7 @@ cargo clippy --release --workspace --all-targets
 The whole test suite takes some minutes. While you work, test one crate (`cargo test --release -p aporia-cli`). If a
 check cannot run on your machine, say which one in the pull request instead of implying that it passed.
 
-`unsafe` code is forbidden outside `aporia-hardening` and `aporia-kernel`, and clippy runs with its pedantic rules; fix the warning or add
+`unsafe` code is forbidden outside `aporia-hardening`, `aporia-kernel` and `aporia-web`, and clippy runs with its pedantic rules; fix the warning or add
 a narrow `#[expect(..., reason = "...")]`.
 
 ## What a good change looks like

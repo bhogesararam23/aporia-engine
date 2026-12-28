@@ -954,6 +954,11 @@ impl Parser<'_> {
     /// written the same way.
     fn require(&mut self, assumed: bool) -> Parsed<RequireStmt> {
         let start = self.bump().span;
+        if matches!(self.peek_kind(), TokenKind::Str(_)) {
+            let bail = self.unexpected("the rule itself");
+            self.advise("a sentence about a rule comes after it: require speed > 0 \"it moves\"");
+            return Err(bail);
+        }
         let value = self.rule()?;
         if self.at_punct(Punct::Equals) {
             let bail = self.unexpected("a comparison");

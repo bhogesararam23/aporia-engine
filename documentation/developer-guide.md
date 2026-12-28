@@ -70,6 +70,9 @@ The crates:
                     a reference evaluator that shares no arithmetic with the runtime
   aporia-proof      interval arithmetic and branch and bound: does a rule hold for every input; its own
                     arithmetic and elementary functions, nothing shared with the runtime
+  aporia-verdict    what is said about a model: verdicts in words and as JSON, the reason when a rule is not proven,
+                    certificates, statements in Lean, the catalogue of laws. No terminal, no process: the command
+                    line, the editor and the page in a browser call the same functions
   aporia-kernel     the four operations that are rounded outward, and sums of products of intervals in assembly
                     for x86-64 and AArch64 with the processor's own rounding; a reference in Rust gives the same
                     bits. Allowed `unsafe`, because a block of assembly has to be called
@@ -109,9 +112,24 @@ The crates:
                     plan validation and evidence grounding, the provider boundary (scripted, HTTP,
                     HTTPS), the originals of changed files, resume, the hash-chained journal and the
                     host-generated report; and the orchestrator of `aporia investigate`
-  aporia-cli        the command line: words, the terminal and exit statuses for every command in
+  aporia-web        the language and the prover as WebAssembly: one question in JSON, one answer
+  (web/)            the page around it, built into one file by web/build.py
+  (editors/)        the extension for VS Code; its colours are made from the tables of the compiler
+  aporia-cli        the command line: arguments, the terminal and exit statuses for every command in
                     cli.md, and the demonstration that `aporia demo` carries inside the binary
 ```
+
+## Releasing
+
+1. Set the version in `software/Cargo.toml` and `software/editors/vscode/package.json`, and give `CHANGELOG.md` a section for it. Merge that.
+2. `git tag v0.1.0` on that commit of `main`, and push the tag. Only the owner does this.
+3. `.github/workflows/release.yml` builds four archives, unpacks each somewhere else and uses it, runs the installers against a server that
+   lies and one that does not, installs on clean Ubuntu, Debian and Fedora, on macOS through Homebrew and on Windows in both PowerShells, makes
+   the wheels and the page, signs all of it with GitHub's attestations, and leaves a **draft**.
+4. Read the draft, and publish it. From then on the lines in [getting started](getting-started.md#1-install) work.
+
+Before that, a pull request that changes the workflow or `software/install` runs everything but the signature and the draft. So the signature
+is the one step that the first tag tries for the first time.
 
 ## Build, test, gate
 
@@ -205,7 +223,7 @@ which is why `scripts/test.sh` re-links rather than merely sleeping. None of tha
 machine-specific scaffolding around a machine-specific policy, and the portable gates are the four
 commands above.
 
-Lints live in `software/Cargo.toml` under `[workspace.lints]`: `unsafe_code = "forbid"` (with two exceptions: `aporia-hardening`, the Linux seccomp and Landlock crate, and `aporia-kernel`, which
+Lints live in `software/Cargo.toml` under `[workspace.lints]`: `unsafe_code = "forbid"` (with three exceptions: `aporia-web`, which hands texts between a page and WebAssembly, `aporia-hardening`, the Linux seccomp and Landlock crate, and `aporia-kernel`, which
 calls assembly, do not inherit the workspace table because a forbid cannot be relaxed per crate; they deny
 `unsafe_op_in_unsafe_fn` and `clippy::undocumented_unsafe_blocks` instead, so every `unsafe` block carries a
 safety argument), clippy

@@ -71,7 +71,19 @@ model stop "a car that reacts in one second stops within 50 m" {
 | `state e = 1.0` | has a first value and is moved on by [steps](#steps) |
 
 A text in quotes behind a line describes it. A comment begins with `#` or `//` and ends with the line; `/* … */` can be longer.
-One statement per line, or several with `;` between them. Inside `(` and `[` a line may be broken anywhere.
+One statement per line, or several with `;` between them. A line goes on inside `(` and `[`, after an operator, and when the next line
+begins with one:
+
+```aporia proven
+input x in [0, 1]
+let y = (x + 1
+         + x^2)
+        / 3
+require y <= 1
+    and y >= 0
+```
+
+[`aporia fmt`](cli.md#aporia-fmt) puts spaces and indentation into one form.
 
 **Names** are made of letters, digits and `_`. A Greek letter *is* the word for it: `θ` and `theta` are the same name, `Δt` is `Delta_t`,
 `π` is `pi`. Letters of other scripts are refused, because some look like Latin ones. A dot stands only between
@@ -290,6 +302,8 @@ That is a statement about every triangle there is, and it is proven as one.
 - An assumption is an inequality between formulas of the inputs, or several with `and`. It may use `let` lines above it that need
   no state. What is true of a *result* is a rule and not an assumption.
 - It applies to the whole model, wherever it stands outside of a loop.
+- What exists only because of it exists: with `assume x >= y` there is `sqrt(x - y)`, and with `assume x^2 + y^2 < 4` there is
+  `1 / sqrt(4 - x^2 - y^2)`.
 - `aporia run` draws again when a point does not meet it, and says how often.
 - Where no input that meets all of them is found, the model is refused. Every rule about nothing is true.
 

@@ -56,12 +56,12 @@ dependencies = [
  "aporia-dsl",
  "aporia-evidence",
  "aporia-ir",
- "aporia-numerics",
  "aporia-proof",
  "aporia-runtime",
  "aporia-sandbox",
  "aporia-search",
  "aporia-store",
+ "aporia-verdict",
  "native-tls",
 ]
 
@@ -173,6 +173,29 @@ dependencies = [
  "aporia-evidence",
  "aporia-ir",
  "aporia-runtime",
+]
+
+[[package]]
+name = "aporia-verdict"
+version = "0.1.0"
+dependencies = [
+ "aporia-dsl",
+ "aporia-ir",
+ "aporia-numerics",
+ "aporia-proof",
+ "aporia-runtime",
+ "aporia-store",
+]
+
+[[package]]
+name = "aporia-web"
+version = "0.1.0"
+dependencies = [
+ "aporia-dsl",
+ "aporia-ir",
+ "aporia-proof",
+ "aporia-store",
+ "aporia-verdict",
 ]
 
 [[package]]
@@ -334,6 +357,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7e036b411754132fd6b74e94b74e9a13c5cf606fa93d1885c35860d3060820b1"
 
 [[package]]
+name = "openssl-src"
+version = "300.6.1+3.6.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "46eb8fb9fb3b61ce1c0f8a026c4c1a0714d3a9e138e7fbde78753ce2babc3846"
+dependencies = [
+ "cc",
+]
+
+[[package]]
 name = "openssl-sys"
 version = "0.9.118"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -341,6 +373,7 @@ checksum = "19c413d6ec9ebaf5e1c829d355cb3e9f783778d700f135be0921d52fce3c60ae"
 dependencies = [
  "cc",
  "libc",
+ "openssl-src",
  "pkg-config",
  "vcpkg",
 ]
