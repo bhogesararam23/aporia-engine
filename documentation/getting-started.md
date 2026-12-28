@@ -52,7 +52,7 @@ somebody else, is a signed statement which GitHub's own tool checks:
 gh attestation verify aporia-x86_64-unknown-linux-gnu.tar.gz -R bhogesararam23/aporia-engine
 ```
 
-The archives are for Linux with glibc 2.35 or newer and OpenSSL 3 (Ubuntu 22.04, Debian 12, a current Fedora) on Intel and ARM, macOS 11 or
+The archives are for Linux with glibc 2.35 or newer (Ubuntu 22.04, Debian 12, a current Fedora) on Intel and ARM, macOS 11 or
 newer on Apple's processors, and Windows on Intel.
 
 </details>

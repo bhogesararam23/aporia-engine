@@ -16,6 +16,12 @@ aporia-store = { path = "../aporia-store" }
 # the wire shape stays OpenAI-compatible behind the same ModelProvider trait.
 native-tls = "0.2"
 
+[features]
+# OpenSSL inside of the program, for the archives of a release: distributions do not agree on its version, and the
+# newest Fedora has none that the others have. Certificates still come from the system. A build from source uses
+# the system's library, which the system keeps up to date.
+vendored-tls = ["native-tls/vendored"]
+
 # The child `tests/execute.rs` uses to observe a completed task, a missing archive and a timeout.
 [[bin]]
 name = "agent-fixture"

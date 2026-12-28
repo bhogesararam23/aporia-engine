@@ -83,7 +83,6 @@ FORMULA = """class Aporia < Formula
   end
 
   on_linux do
-    depends_on "openssl@3"
     on_arm do
       url "{base}/aporia-aarch64-unknown-linux-gnu.tar.gz"
       sha256 "{linux_arm}"
