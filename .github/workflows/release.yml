@@ -112,7 +112,7 @@ jobs:
           test -d "$bin" || bin="$RUNNER_TEMP/venv/Scripts"
           "$bin/python" -m pip install --no-index --find-links dist aporia-engine
           "$bin/aporia" --version
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: aporia-${{ matrix.target }}
           path: dist/*
@@ -182,7 +182,7 @@ jobs:
         with:
           targets: wasm32-unknown-unknown
       - run: python3 software/web/build.py dist/aporia.html
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: aporia-page
           path: dist/aporia.html
