@@ -31,6 +31,10 @@ Starts each toolchain it finds inside the sandbox and looks for a model server o
 11434, LM Studio on 1234, llama.cpp on 8080, vLLM on 8000). With `--model` it asks that model for one tool call.
 Takes the [model flags](#the-model). Status `0` means ready and `3` that something is missing.
 
+It also compares this machine's `exp`, `sin` and the like with true values at 10,500 places, and says how far the library is off, in
+units in the last place. The proofs about binary64 allow 8. If a function is further off than that, it says which, where, and that a
+proof which uses it does not hold on this machine. This does not change the status: nothing else depends on it.
+
 ## `aporia demo`
 
 ```sh
