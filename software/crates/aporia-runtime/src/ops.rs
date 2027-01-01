@@ -33,8 +33,8 @@ fn apply_f64(op: Binop, a: f64, b: f64) -> f64 {
         Binop::Div => a / b,
         Binop::Rem => a.rem_euclid(b),
         Binop::Pow => a.powf(b),
-        Binop::Min => a.min(b),
-        Binop::Max => a.max(b),
+        Binop::Min => smaller(a, b),
+        Binop::Max => larger(a, b),
         other => compare_f64(other, a, b).0,
     }
 }
@@ -47,9 +47,28 @@ fn apply_f32(op: Binop, a: f32, b: f32) -> f32 {
         Binop::Div => a / b,
         Binop::Rem => a.rem_euclid(b),
         Binop::Pow => a.powf(b),
-        Binop::Min => a.min(b),
-        Binop::Max => a.max(b),
+        Binop::Min => smaller(f64::from(a), f64::from(b)) as f32,
+        Binop::Max => larger(f64::from(a), f64::from(b)) as f32,
         other => compare_f64(other, f64::from(a), f64::from(b)).0 as f32,
+    }
+}
+
+/// The smaller of two, or the one that is a number. Of `-0` and `+0` the first is the smaller, as IEEE 754-2019 has
+/// it: Rust's `min` may return either of them, and x86-64 and `AArch64` do return different ones (#312).
+fn smaller(a: f64, b: f64) -> f64 {
+    if a == 0.0 && b == 0.0 {
+        if a.is_sign_negative() { a } else { b }
+    } else {
+        a.min(b)
+    }
+}
+
+/// The larger of two, as [`smaller`].
+fn larger(a: f64, b: f64) -> f64 {
+    if a == 0.0 && b == 0.0 {
+        if a.is_sign_negative() { b } else { a }
+    } else {
+        a.max(b)
     }
 }
 
@@ -415,6 +434,22 @@ mod tests {
             let (value, flags) = of(0.5, low, high);
             assert!(value.is_nan() && flags.invalid_domain, "{low} {high}");
         }
+    }
+
+    #[test]
+    fn of_two_zeros_the_negative_one_is_the_smaller_on_every_processor() {
+        let of = |op, a, b| bin_f64(op, a, b, FpMode::F64).0.to_bits();
+        let (minus, plus) = ((-0.0_f64).to_bits(), 0.0_f64.to_bits());
+        for (a, b) in [(-0.0, 0.0), (0.0, -0.0)] {
+            let (a, b) = (std::hint::black_box(a), std::hint::black_box(b));
+            assert_eq!(of(Binop::Min, a, b), minus);
+            assert_eq!(of(Binop::Max, a, b), plus);
+        }
+        // Else as they were: no number is passed over.
+        assert_eq!(of(Binop::Min, f64::NAN, 1.0), 1.0_f64.to_bits());
+        assert_eq!(of(Binop::Max, 1.0, f64::NAN), 1.0_f64.to_bits());
+        assert_eq!(of(Binop::Min, 2.0, 1.0), 1.0_f64.to_bits());
+        assert_eq!(of(Binop::Max, 2.0, 1.0), 2.0_f64.to_bits());
     }
 
     #[test]

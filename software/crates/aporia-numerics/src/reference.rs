@@ -233,8 +233,13 @@ impl Evaluator<'_> {
             }
             Binop::Min | Binop::Max => {
                 let (x, y) = (a.to_f64(), b.to_f64());
-                let keep = if op == Binop::Min { x <= y } else { x >= y };
-                if keep { a } else { b }
+                // As the interpreter: a number before no number, and `-0` below `+0`.
+                let first = if op == Binop::Min {
+                    x < y || (x == y && x.is_sign_negative())
+                } else {
+                    x > y || (x == y && y.is_sign_negative())
+                };
+                if first || y.is_nan() { a } else { b }
             }
             other => unreachable!("{other:?} handled as a predicate"),
         }
@@ -422,6 +427,25 @@ mod tests {
         let m = model("model c \"\" {\n input x in [0, 2]\n let y = clamp(0.5, x, 1)\n}\n");
         assert_eq!(evaluate(&m, &[0.25], 100).values(), [0.5]);
         assert!(evaluate(&m, &[1.5], 100).values()[0].is_nan());
+    }
+
+    #[test]
+    fn min_and_max_choose_as_the_interpreter_does() {
+        let m = model(
+            "model z \"\" {\n input x in [-1, 1]\n input y in [-1, 1]\n let a = min(x, y)\n let b = max(x, y)\n}\n",
+        );
+        let bits = |x, y| -> Vec<u64> {
+            evaluate(&m, &[x, y], 100)
+                .values()
+                .iter()
+                .map(|v| v.to_bits())
+                .collect()
+        };
+        let (minus, plus) = ((-0.0_f64).to_bits(), 0.0_f64.to_bits());
+        assert_eq!(bits(-0.0, 0.0), [minus, plus]);
+        assert_eq!(bits(0.0, -0.0), [minus, plus]);
+        assert_eq!(bits(f64::NAN, 1.0), [1.0_f64.to_bits(); 2]);
+        assert_eq!(bits(1.0, f64::NAN), [1.0_f64.to_bits(); 2]);
     }
 
     #[test]
