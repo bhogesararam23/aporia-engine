@@ -64,11 +64,26 @@ the inputs: with `a <= b` it reads `b` as `a + d` and `d` as at least zero. That
 - `../scripts/check-proofs.py`: all proofs of the catalogue and the corpus, and then 100 damaged ones. This runs in CI.
 - With 14 binary digits in the place of 256: a bound that is rounded the wrong way is off by one unit, which nobody sees at 256
   digits and everybody at 14.
-- `mutate.py FOLDER`: makes one small mistake at a time in the checker itself, `<` for `<=` or `min` for `max`, and sees whether
-  135 proofs of the catalogue, 120 damaged ones or a test notice it. **Of 240 mistakes at random places, 150 are noticed.** It
-  was 145 before the tests with 14 digits and those about induction, which some of the unnoticed ones asked for: one of them let
-  a closed form pass that is wrong from the second round on. Of the 90 that are left many cannot do harm, because they only make a
-  bound wider or change how a share is printed. Which ones can has not been sorted out
-  ([#284](https://github.com/bhogesararam23/aporia-engine/issues/284)).
+- `contracts.py`: [CrossHair](https://crosshair.readthedocs.io), which is not ours, looks for numbers for which an operation on ranges
+  leaves the exact result outside. This runs in CI, and CI requires it to find a rounding that is planted the wrong way.
+- `mutate.py`: makes one small mistake at a time in the checker itself, `<` for `<=` or `min` for `max`, and sees whether a right
+  proof is then refused, a damaged one accepted, or a test fails. Each mistake is tried against what reaches its line.
+
+**Of 1,996 mistakes, which are all that it makes, 1,435 are noticed** (January 2027; 336 of them by a test, 45 by a damaged proof, and
+some because the checker then crashes or does not end, which accepts nothing either). 512 are reached by a proof or a test and not noticed,
+and 49 are in lines that nothing executes. Many of the 512 can do no harm, because they only make a range wider, or change how a share
+is printed. Which ones can has not been sorted out ([#284](https://github.com/bhogesararam23/aporia-engine/issues/284)): there are most in
+the ends of open ranges, in powers, in the proofs of what a loop leaves, and in `atan2`. A run like it, from `software/`:
+
+```sh
+python3 scripts/check-proofs.py --keep certificates
+python3 checker/random_models.py target/release/aporia 900 50000 --keep certificates
+python3 checker/mutate.py certificates --report survivors.txt
+```
+
+It takes about fifty minutes on four cores.
+
+The tests that say a true and a false thing about every function of the language were written for the mistakes that nothing noticed,
+and they found that the checker could not follow `atan2`, `asin` and `acos` up to -1 and 1, or `cbrt` of a negative number.
 
 Writing it found a defect before it was finished: a value that was kept from before a loop changed with the loop (#263).
