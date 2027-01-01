@@ -4,6 +4,9 @@
 //! "scalar and vector disagree" can only ever mean a real numerical finding, never two copies of
 //! the same arithmetic that drifted apart during development.
 
+use crate::cube::cube_root;
+#[cfg(test)]
+use crate::cube::nearest_cube_root;
 use crate::value::{Flags, FpMode};
 use aporia_ir::{Binop, Builtin, NumType, Unop};
 
@@ -144,7 +147,7 @@ pub fn un_f64(op: Unop, a: f64, mode: FpMode) -> (f64, Flags) {
                 ..Default::default()
             },
         ),
-        Unop::Cbrt => (a.cbrt(), Flags::default()),
+        Unop::Cbrt => (cube_root(a), Flags::default()),
         Unop::Exp => (a.exp(), Flags::default()),
         Unop::Ln => (
             a.ln(),
@@ -450,6 +453,42 @@ mod tests {
         assert_eq!(of(Binop::Max, 1.0, f64::NAN), 1.0_f64.to_bits());
         assert_eq!(of(Binop::Min, 2.0, 1.0), 1.0_f64.to_bits());
         assert_eq!(of(Binop::Max, 2.0, 1.0), 2.0_f64.to_bits());
+    }
+
+    #[test]
+    fn a_cube_root_is_the_nearest_number_on_every_machine() {
+        // Calculated with mpmath at 200 bits. Among them arguments where glibc is two units off.
+        for (x, root) in [
+            (0x4007_c8ad_b6aa_d2b2_u64, 0x3ff7_01ab_9505_e4eb_u64),
+            (0xc007_c8ad_b6aa_d2b2, 0xbff7_01ab_9505_e4eb),
+            (0x4020_0000_0000_0000, 0x4000_0000_0000_0000),
+            (0xc03b_0000_0000_0000, 0xc008_0000_0000_0000),
+            (0x7fe1_ccf3_85eb_c8a0, 0x5540_9438_d5a3_85e9),
+            (0x0000_0000_0000_0001, 0x2990_0000_0000_0000),
+            (0x0000_2e05_5c9a_3f6c, 0x2a82_0f67_4b6d_d24c),
+            (0x3ff0_0000_0000_0001, 0x3ff0_0000_0000_0000),
+            (0x3fef_ffff_ffff_ffff, 0x3ff0_0000_0000_0000),
+            (0x401f_ffff_ffff_ffff, 0x4000_0000_0000_0000),
+            (0x4008_0000_0000_0000, 0x3ff7_1374_4912_3ef6),
+            (0x4024_0000_0000_0000, 0x4001_3c48_4138_704f),
+        ] {
+            assert_eq!(cube_root(f64::from_bits(x)).to_bits(), root, "{x:#x}");
+            // Also from a first guess that is a few numbers off, as another library's may be.
+            let (x, root) = (f64::from_bits(x).abs(), f64::from_bits(root).abs());
+            for off in [root.next_down().next_down(), root.next_up().next_up()] {
+                assert_eq!(nearest_cube_root(x, off).to_bits(), root.to_bits(), "{x:e}");
+            }
+        }
+        for kept in [0.0, -0.0, f64::INFINITY, f64::NEG_INFINITY] {
+            assert_eq!(cube_root(kept).to_bits(), kept.to_bits());
+        }
+        assert!(cube_root(f64::NAN).is_nan());
+        assert_eq!(
+            un_f64(Unop::Cbrt, 2.972_987_582_290_749_7, FpMode::F64)
+                .0
+                .to_bits(),
+            0x3ff7_01ab_9505_e4eb
+        );
     }
 
     #[test]

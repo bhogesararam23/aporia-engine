@@ -15,6 +15,7 @@
 //! evaluation. (A lane-major batch evaluator once lived here for a vector or GPU backend. It had no
 //! caller, zero-seeded the nodes it never computed and padded lanes with a literal NaN, so it was
 //! removed rather than kept as a path nothing exercised; #88.)
+mod cube;
 pub mod exec;
 pub mod interp;
 pub mod observe;
