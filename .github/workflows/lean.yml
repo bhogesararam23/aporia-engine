@@ -19,15 +19,20 @@ on:
         required: false
         type: string
       kernels:
-        description: Have every kernel that comes with Lean check the proofs, and not only Lean's own
+        description: Have each checker that ships with Lean check the proofs, each in a job of its own
         required: false
         type: boolean
+      checkers:
+        description: With kernels, only these checkers, as a JSON list of their names
+        required: false
+        type: string
 
 permissions:
   contents: read
 
+# A run that was started by hand can take hours, and another one does not have to wait for it.
 concurrency:
-  group: lean-${{ github.event_name }}-${{ github.ref }}
+  group: lean-${{ github.event_name }}-${{ github.event_name == 'workflow_dispatch' && github.run_id || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 defaults:
@@ -57,6 +62,18 @@ jobs:
       # Fails when a theorem rests on anything but Lean's own three axioms.
       - name: what all of it rests on
         run: lake env lean Audit.lean
+      # A mistake planted here has to turn the job red: a proof that is wrong, and one that is not there at all.
+      - name: a wrong proof is refused, and one that rests on sorry is found
+        run: |
+          printf 'theorem wrong : (2 : Nat) + 2 = 5 := by decide\n' > Planted.lean
+          if lake env lean Planted.lean; then echo "a wrong proof was accepted"; exit 1; fi
+          cp Proofs.lean "$RUNNER_TEMP/Proofs.lean"
+          printf 'theorem planted_wrong : False := sorry\n' > Proofs/Planted.lean
+          sed -i '1i import Proofs.Planted' Proofs.lean
+          lake build Proofs
+          if lake env lean Audit.lean; then echo "the audit did not find sorry"; exit 1; fi
+          cp "$RUNNER_TEMP/Proofs.lean" Proofs.lean
+          rm Proofs/Planted.lean Planted.lean
       - name: compile the text that was given
         if: github.event_name == 'workflow_dispatch' && inputs.text != ''
         env:
@@ -65,13 +82,16 @@ jobs:
           printf '%s\n' "$TEXT" > Try.lean
           lake env lean Try.lean
 
-  # Lean brings checkers of its proofs that were written by other people. This exports the proofs and has all of them
-  # look, without the network and in a sandbox. It is started by hand, because it takes long.
-  kernels:
-    name: every kernel accepts the proofs
-    if: github.event_name == 'workflow_dispatch' && inputs.kernels
+  # Lean ships checkers of its proofs that were written by other people. Each is shown a small export that is right, and
+  # then the same with one digit changed, which it has to refuse.
+  refuse:
+    name: ${{ matrix.checker }} refuses a wrong export
     runs-on: ubuntu-latest
-    timeout-minutes: 180
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        checker: [leanchecker, leanchecker-paranoid, lean4lean, nanoda_bin, con-leche, con-ron]
     steps:
       - uses: actions/checkout@v7
       - uses: leanprover/lean-action@v1
@@ -80,13 +100,55 @@ jobs:
           use-mathlib-cache: false
           use-github-cache: false
           lake-package-directory: software/lean
-      - name: the sandbox that lake check needs
+      - name: one digit changed in the export of a true statement
         run: |
-          sudo apt-get update -q && sudo apt-get install -y -q bubblewrap time
-          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+          small="$RUNNER_TEMP/small"; mkdir "$small"
+          printf 'theorem planted : 1234567 + 1 = 1234568 := rfl\n' > "$small/Planted.lean"
+          lean -R "$small" -o "$small/Planted.olean" "$small/Planted.lean"
+          LEAN_PATH="$small" "$(dirname "$(elan which lean)")/leanexport" Planted -- planted > "$small/right.ndjson"
+          sed 's/1234568/1234569/g' "$small/right.ndjson" > "$small/wrong.ndjson"
+          if cmp -s "$small/right.ndjson" "$small/wrong.ndjson"; then echo "nothing was changed"; exit 1; fi
+          ./check-export.sh "${{ matrix.checker }}" "$small/right.ndjson"
+          if ./check-export.sh "${{ matrix.checker }}" "$small/wrong.ndjson"; then
+            echo "a wrong export was accepted"; exit 1
+          fi
+
+  # All the proofs, by each of these checkers (`lake check --paranoid` runs them one after the other, and was stopped
+  # before the third had finished). Each is a job of its own, so that a slow one does not hold up the rest. They are
+  # started by hand, because they take hours.
+  kernels:
+    name: the proofs, checked by ${{ matrix.checker }}
+    if: github.event_name == 'workflow_dispatch' && inputs.kernels
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    strategy:
+      fail-fast: false
+      matrix:
+        checker: ${{ fromJSON(inputs.checkers || '["leanchecker","leanchecker-paranoid","lean4lean","nanoda_bin","con-leche","con-ron"]') }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: leanprover/lean-action@v1
+        with:
+          auto-config: false
+          use-mathlib-cache: false
+          use-github-cache: false
+          lake-package-directory: software/lean
       - run: lake exe cache get
       - run: lake build Aporia Proofs Laws
-      - run: free -g; df -h .; /usr/bin/time -v lake check --paranoid
+      - name: export every theorem and all that it rests on
+        run: |
+          lake env leanexport Aporia Proofs Laws > "$RUNNER_TEMP/proofs.ndjson"
+          ls -l "$RUNNER_TEMP/proofs.ndjson"
+      - name: the checker
+        env:
+          CHECKER: ${{ matrix.checker }}
+        run: |
+          sudo apt-get install -y -q time >/dev/null 2>&1 || true
+          start=$(date +%s)
+          status=0
+          /usr/bin/time -v ./check-export.sh "$CHECKER" "$RUNNER_TEMP/proofs.ndjson" || status=$?
+          echo "$CHECKER: status $status after $(( ($(date +%s) - start) / 60 )) minutes" | tee -a "$GITHUB_STEP_SUMMARY"
+          exit "$status"
 
   # The agent's tool that asks Lean what a proof rests on, with the real Lean in the box.
   agent:

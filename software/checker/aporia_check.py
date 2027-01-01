@@ -23,6 +23,7 @@ import math
 import re
 import sys
 from fractions import Fraction
+from typing import Any, Callable
 
 sys.setrecursionlimit(20000)
 
@@ -168,7 +169,8 @@ SIGNS = {"\u2264": "<=", "\u2265": ">=", "\u2260": "!=", "\u2248": "~", "\xb7": 
 
 def spelled(text):
     """The text with the letters and signs that are on no keyboard spelled out: \u03b8 is `theta`, \u0394t is `Delta_t`."""
-    out, greek = [], False
+    out: list[str] = []
+    greek = False
     inside = lambda c: c.isascii() and (c.isalnum() or c == "_")
     for c in text:
         if c in LETTERS:
@@ -211,11 +213,12 @@ class Reader:
     """Recursive descent over the tokens. An expression is a tuple whose first entry says what it is."""
 
     def __init__(self, text):
-        self.tokens, self.places = [], []
+        self.tokens: list[tuple[str, str]] = []
+        self.places: list[tuple[int, int]] = []
         depth = 0
         text = without_blocks(spelled(text))
         for m in TOKEN.finditer(text):
-            kind, word = m.lastgroup, m.group()
+            kind, word = m.lastgroup or "", m.group()
             if kind == "other":
                 raise ValueError(f"unexpected character {word!r}")
             if kind in ("space", "comment") or (kind == "line" and depth):
@@ -297,7 +300,7 @@ class Reader:
 
     def block(self):
         """The lines as they are written. What they mean is worked out by `Meaning`."""
-        body = []
+        body: list[tuple[Any, ...]] = []
         while True:
             self.lines()
             if self.eat("}"):
@@ -324,7 +327,8 @@ class Reader:
                 value = self.expression()
                 body.append((word, name, unit or self.unit(), value))
             elif word == "fn":
-                name, given = self.name(), []
+                name = self.name()
+                given: list[tuple[str, Any]] = []
                 self.take("(")
                 while not self.eat(")"):
                     if given:
@@ -386,7 +390,7 @@ class Reader:
         return lo, hi, (below, self.take("]", ")") == ")")
 
     def rates(self):
-        out = []
+        out: list[tuple[Any, ...]] = []
         while True:
             self.lines()
             if self.eat("}"):
@@ -402,7 +406,7 @@ class Reader:
                 self.take("=")
                 out.append(("rate", word, self.expression()))
 
-    def require(self):
+    def require(self) -> list[tuple[Any, ...]]:
         value = self.expression()
         premises = [value]
         while self.kind() == "name" and self.eat("implies"):
@@ -410,7 +414,7 @@ class Reader:
         value = premises.pop()
         while premises:
             value = ("or", ("not", premises.pop()), value)
-        out = []
+        out: list[tuple[Any, ...]] = []
         if self.eat("in"):
             lo, hi, left_out = self.ends()
             for sign, end, out_of_it in ((">", lo, left_out[0]), ("<", hi, left_out[1])):
@@ -472,7 +476,8 @@ class Reader:
             link = ("compare", sign, left, right)
             if out is not None and (sign[0] != way or sign in ("!=", "~")):
                 raise ValueError("two comparisons that do not go the same way")
-            out, left, way = link if out is None else ("and", out, link), right, sign[0]
+            both: tuple[Any, ...] = link if out is None else ("and", out, link)
+            out, left, way = both, right, sign[0]
         return left if out is None else out
 
     def sum(self):
@@ -558,7 +563,7 @@ class Reader:
         return out
 
     def unit_power(self):
-        out = ("name", self.name())
+        out: tuple[Any, ...] = ("name", self.name())
         if self.word() == "^" and self.close():
             self.take()
             out = ("^", out, self.signed())
@@ -664,7 +669,8 @@ class Meaning:
         there.others, there.using, there.renamed = self.others, (*self.using, name), {}
         there.constants, there.functions = {}, {}
         inputs = [(line[1], line[2]) for line in lines if line[0] == "input"]
-        lets, meant = {}, set()
+        lets: dict[str, Any] = {}
+        meant: set[str] = set()
 
         def offer(own, given, unit, body):
             aside = {n: ("name", n + "'") for n, _ in given}
@@ -898,7 +904,10 @@ class Meaning:
     def pair(self, a, b, expected):
         """Two expressions that are added or compared, both counted in one unit, and that unit."""
         (x, u), (y, v) = self.typed(a, expected), self.typed(b, expected)
-        plain = lambda e: e[0] == "number" or (e[0] == "minus" and plain(e[1])) or (e[0] == "name" and e[1] in NAMED)
+
+        def plain(e: Any) -> Any:
+            return e[0] == "number" or (e[0] == "minus" and plain(e[1])) or (e[0] == "name" and e[1] in NAMED)
+
         if u is None or v is None or plain(a) or plain(b):
             return x, y, (v if plain(a) else u)
         up, down = u_factors(v, u)
@@ -1536,7 +1545,7 @@ class Bounds:
             return self.through(r, (div(UNIT, scale(r, 2)), a[0]))
         if name in ("floor", "ceil", "round", "trunc"):
             step = {"floor": math.floor, "ceil": math.ceil, "trunc": math.trunc, "round": nearest}[name]
-            low, high = step(Fraction(x[0], ONE)), step(Fraction(x[1], ONE))
+            low, high = step(Fraction(x[0], ONE)), step(Fraction(x[1], ONE))  # type: ignore[operator]
             return Value((low << BITS, high << BITS), self.flat if low == high else None)
         if name == "mod_pow":
             base, exponent, modulus = (self.known(v) for v in a)
@@ -1544,11 +1553,25 @@ class Bounds:
         if name == "hypot":
             both = self.binary("+", self.binary("*", a[0], a[0]), self.binary("*", a[1], a[1]))
             return self.call("sqrt", [both])
+        if name == "atan2":
+            return self.angle(a[0], a[1])
         if name == "fma":
             return self.binary("+", self.binary("*", a[0], a[1]), a[2])
         if name == "lerp":
             return self.binary("+", a[0], self.binary("*", self.binary("-", a[1], a[0]), a[2]))
         return self.function(name, a[0], x)
+
+    def angle(self, y, x):
+        """atan2(y, x), where the angle cannot jump from pi to -pi: to the right of the y axis, above it or below it."""
+        quarter = Value((pi()[0] >> 1, (pi()[1] + 1) >> 1), self.flat)
+        if x.v[0] > 0:
+            return self.call("atan", [self.binary("/", y, x)])
+        turned = self.call("atan", [self.binary("/", x, y)]) if y.v[0] > 0 or y.v[1] < 0 else None
+        if y.v[0] > 0:
+            return self.binary("-", quarter, turned)
+        if y.v[1] < 0:
+            return self.binary("-", self.minus(quarter), turned)
+        raise Unknown("the angle of a point near the half line where it jumps, or near the origin")
 
     def function(self, name, a, x):
         one_plus_square = lambda: add(UNIT, square(x))
@@ -1576,16 +1599,20 @@ class Bounds:
         if name == "atan":
             return self.through(atan(x), (div(UNIT, one_plus_square()), a))
         if name in ("asin", "acos"):
-            sine = self.call("atan", [self.binary("/", a, self.call("sqrt", [
-                self.binary("-", self.number(1), self.binary("*", a, a))]))])
+            # asin x = 2 atan(x / (1 + sqrt(1 - x^2))), which divides by nothing that can be zero, also at -1 and 1.
+            rest = self.call("sqrt", [self.binary("-", self.number(1), self.binary("*", a, a))])
+            half_angle = self.call("atan", [self.binary("/", a, self.binary("+", self.number(1), rest))])
+            sine = self.binary("*", self.number(2), half_angle)
             if name == "asin":
                 return sine
             half = Value((pi()[0] >> 1, (pi()[1] + 1) >> 1), self.flat)
             return self.binary("-", half, sine)
         if name in ("sinh", "cosh"):
             up, down = exp(x), exp(neg(x))
-            half = lambda v: (v[0] >> 1, (v[1] + 1) >> 1)
-            s, c = half(sub(up, down)), half(add(up, down))
+            def halved(v: Any) -> tuple[int, int]:
+                return (v[0] >> 1, (v[1] + 1) >> 1)
+
+            s, c = halved(sub(up, down)), halved(add(up, down))
             c = (max(c[0], ONE), c[1])
             return self.through(s, (c, a)) if name == "sinh" else self.through(c, (s, a))
         if name == "tanh":
@@ -1594,8 +1621,12 @@ class Bounds:
             t = rising(at, x)
             return self.through(t, (sub(UNIT, square(t)), a))
         if name == "cbrt":
+            if x[1] < 0:
+                return self.minus(self.call("cbrt", [self.minus(a)]))
             if x[0] <= 0:
-                raise Unknown("the cube root of what may not be positive")
+                # It rises everywhere, and the slope at 0 is not bounded.
+                at = lambda end: self.call("cbrt", [Value((end,) * 2, self.flat)]).v if end != 0 else ZERO
+                return Value(hull(at(x[0]), at(x[1])), None)
             r = exp(div(ln(x), (3 * ONE,) * 2))
             return self.through(r, (div(r, scale(x, 3)), a))
         raise Unknown(f"`{name}` is not followed here")
@@ -1678,7 +1709,9 @@ def compared(op, gap, left_out=(False, False)):
 class Run:
     """The model from its first line to a rule, in some arithmetic."""
 
-    formulas, inputs, again = {}, set(), False
+    formulas: dict[str, Any] = {}
+    inputs: set[str] = set()
+    again = False
 
     def __init__(self, model, arithmetic):
         self.model, self.a = model, arithmetic
@@ -1827,7 +1860,7 @@ def p_add(a, b, factor=1):
 def p_mul(a, b):
     if len(a) * len(b) > 60000:
         raise Unknown("a polynomial that grows too large")
-    out = {}
+    out: dict[Any, Any] = {}
     for m, c in a.items():
         for n, d in b.items():
             if not m or not n:
@@ -1854,11 +1887,11 @@ def p_power(a, n):
 
 def p_with(a, variable, instead):
     """Put a polynomial in the place of a variable."""
-    parts = {}
+    parts: dict[Any, Any] = {}
     for m, c in a.items():
         power = dict(m).get(variable, 0)
         parts.setdefault(power, {})[tuple(x for x in m if x[0] != variable)] = c
-    out = {}
+    out: dict[Any, Any] = {}
     for power in range(max(parts, default=0), -1, -1):
         out = p_add(p_mul(out, instead), parts.get(power, {}))
     return out
@@ -1866,10 +1899,11 @@ def p_with(a, variable, instead):
 
 def p_divided(a, variable, at):
     """a / (variable - at), where a is zero at that number: Horner's rule."""
-    parts = {}
+    parts: dict[Any, Any] = {}
     for m, c in a.items():
         parts.setdefault(dict(m).get(variable, 0), {})[tuple(x for x in m if x[0] != variable)] = c
-    out, carry = {}, {}
+    out: dict[Any, Any] = {}
+    carry: dict[Any, Any] = {}
     for power in range(max(parts), 0, -1):
         carry = p_add(parts.get(power, {}), carry, at)
         step = p_variable(variable)
@@ -2354,7 +2388,7 @@ class Algebra:
         if name in ("floor", "ceil", "round", "trunc"):
             if values[0] is None:
                 raise Unknown("a step in a formula")
-            return self.number({"floor": math.floor, "ceil": math.ceil, "trunc": math.trunc, "round": nearest}[name](values[0]))
+            return self.number({"floor": math.floor, "ceil": math.ceil, "trunc": math.trunc, "round": nearest}[name](values[0]))  # type: ignore[operator]
         return self.atom(name, a, lambda f, v: f.call(name, v))
 
     def truth(self, op, a, b):
@@ -2588,7 +2622,7 @@ def of_sign(algebra, p, op, help_):
 
 
 def read_polynomial(data, renamed):
-    out = {}
+    out: dict[Any, Any] = {}
     for factor, monomial in data:
         key = tuple(sorted((renamed[v], n) for v, n in monomial))
         out[key] = out.get(key, 0) + Fraction(factor)
@@ -2641,7 +2675,7 @@ def sum_of_squares(algebra, form, proof, renamed):
         line = p_add(p_number((lo + hi) / 2), p_variable(shift + i), (hi - lo) / 2)
         moved, unit_box[i] = p_with(moved, v, line), (Fraction(-1), Fraction(1))
     names = {i: shift + i for i in range(len(variables))}
-    total = {}
+    total: dict[Any, Any] = {}
     for term in proof["terms"]:
         weight = read_polynomial(term["weight"], {i: i for i in names})
         if p_sign(weight, unit_box) not in ("+", "0+"):
@@ -2652,7 +2686,7 @@ def sum_of_squares(algebra, form, proof, renamed):
         for i in range(len(basis)):
             for j in range(i, len(basis)):
                 matrix[i][j] = matrix[j][i] = Fraction(next(entries))
-        inner = {}
+        inner: dict[Any, Any] = {}
         for i, row in enumerate(matrix):
             for j, c in enumerate(row):
                 if c:
@@ -2999,7 +3033,8 @@ def solutions(model, rule, box, stretches):
 
     sign = lambda v: 1 if v[0] > 0 else -1 if v[1] < 0 else 0
     line = Run(model, Bounds(box)).steps(model["body"], rule)
-    place, runs = exact(line[2][0]), []
+    place = exact(line[2][0])
+    runs: list[Any] = []
     for hi, kind in stretches:
         x = (place[0], exact(hi)[1])
         place = exact(hi)
@@ -3115,12 +3150,13 @@ class Series:
         if name == "pow":
             return self.binary("^", *args)
         if name == "exp":
-            out = Coefficients(lambda k: self.chain(x, out, k) if k else a.call("exp", [x[0]]))
+            out: Any = Coefficients(lambda k: self.chain(x, out, k) if k else a.call("exp", [x[0]]))
             return out
         if name in pairs:
             other, sign = pairs[name]
             back = pairs[other][1]
             signed = lambda v, s: v if s == 1 else a.minus(v)
+            second: Any
             out = Coefficients(lambda k: signed(self.chain(x, second, k), sign) if k else a.call(name, [x[0]]))
             second = Coefficients(lambda k: signed(self.chain(x, out, k), back) if k else a.call(other, [x[0]]))
             return out
@@ -3182,7 +3218,8 @@ def followed(a, rates, duration, given):
             run.values[n] = Coefficients(
                 lambda k, n=n: states[n] if k == 0
                 else series.part(a.binary("*", found[n][k - 1], length), 1, k))
-        found, out = {}, {n: run.values[n] for n in names}
+        found: dict[str, Any] = {}
+        out = {n: run.values[n] for n in names}
         for word, n, e in rates:
             if word == "let":
                 run.values[n] = run.evaluate(e)
@@ -3212,7 +3249,7 @@ def followed(a, rates, duration, given):
     if any(v.d is None for v in (*states.values(), duration)):
         raise Unknown("a differential equation from a start without slopes")
     now, h, steps = Fraction(0), Fraction(1, 16), 0
-    path = []
+    path: list[Any] = []
     guide = a.guides[len(a.paths)] if len(a.paths) < len(a.guides) else None
     a.paths.append(path)
 

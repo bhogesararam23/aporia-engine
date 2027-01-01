@@ -9,6 +9,13 @@ those are read later, possibly by another build.
 
 ### Changed behaviour you can see
 
+- **`aporia doctor` measures the machine's `exp` and `sin`** (#286): 15 functions at 700 places each, against values that mpmath calculated. The proofs about
+  binary64 allow 8 units in the last place, and nothing looked at that before.
+- **The second checker confirms proofs that use `atan2`, `asin` or `acos` up to -1 and 1, and `cbrt` of a negative number** (#284). It refused them
+  before, so no false proof got through, but a true one could not be confirmed.
+- **Our own code is checked by programs that are not ours** (#282 to #287): Kani on the compiled Rust, Miri, valgrind and the sanitizers on the
+  `unsafe` code, mypy on the checker, and a gate that plants a mistake in each part a verdict rests on. [The table](documentation/trust.md#what-a-verdict-rests-on)
+  says which, and what is still checked by nothing.
 - **[In a browser](documentation/browser.md)** (#280): the language, the prover and 151 laws in one file of 0.8 MB. Nothing to install, no
   request can leave it, and a link carries the model.
 - **[In your editor](documentation/editors.md)** (#277): `aporia language-server` with messages and proofs while you type, an extension for VS Code, and

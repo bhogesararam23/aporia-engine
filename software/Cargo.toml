@@ -34,6 +34,8 @@ authors = ["Ram Bhogesara <bhogesara.ram23@gmail.com>"]
 repository = "https://github.com/bhogesararam23/aporia-engine"
 
 [workspace.lints.rust]
+# Kani sets this when it compiles a crate to prove it.
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(kani)"] }
 unsafe_code = "forbid"
 missing_debug_implementations = "warn"
 

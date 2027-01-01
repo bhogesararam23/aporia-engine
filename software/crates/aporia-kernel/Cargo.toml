@@ -13,6 +13,8 @@ description = "Sums of products of intervals, rounded outward by the processor i
 # clippy half of the workspace table is repeated here on purpose; keep them in step.
 [lints.rust]
 unsafe_op_in_unsafe_fn = "deny"
+# Kani sets this when it compiles the crate to prove it.
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(kani)"] }
 missing_debug_implementations = "warn"
 
 [lints.clippy]

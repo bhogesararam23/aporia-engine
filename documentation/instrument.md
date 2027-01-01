@@ -335,7 +335,9 @@ model with 64-bit integers and reports the overflow.
 - It decides `require`. The `check` relations (monotone, symmetric, conserved) are measured by `aporia run` and are not
   proven.
 - For `exp`, `sin` and the like, IEEE 754 promises no accuracy. The binary64 reading assumes 8 units in the last place
-  and the right sign, and says so under every result that uses it.
+  and the right sign, and says so under every result that uses it. `aporia doctor` measures the C library of the machine at
+  hand at 10,500 places, the hard ones among them, against true values calculated by [mpmath](https://mpmath.org) with 200
+  binary digits, and says what it finds. Places are tried and not all of them: it is a measurement and no proof.
 - A model whose values come from a program, or are in binary32, is not followed.
 - The proof depends on this code being right. It is tested by running the programs at points of the proven boxes: the
   whole corpus, every operation, and hundreds of programs made at random. It need not be believed alone:

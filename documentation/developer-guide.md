@@ -149,7 +149,8 @@ the corpus gate (`aporia bench verify` on grids 20, 33, 40, 41, 51, 64, 79, 101 
 `scripts/verify-commits.sh` over the branch, a dedicated `Windows AppContainer boundary` job that runs the
 Windows boundary tests alone (so their result is visible in minutes, not behind the whole Windows run), and a
 type-check of musl, FreeBSD and Windows on ARM64 (`type-checks (musl, FreeBSD, Windows on ARM)`: a check,
-not a test, and not a claim that anything works there). A separate workflow (`.github/workflows/audit.yml`)
+not a test, and not a claim that anything works there). Four more jobs look at our own code with programs that are not
+ours: Kani on the compiled Rust, Miri, valgrind and the sanitizers, and the planted mistakes of `scripts/planted.py`. A separate workflow (`.github/workflows/audit.yml`)
 runs `cargo audit --deny warnings` when the lockfile changes and every Monday. Dependabot proposes cargo
 and workflow-action updates weekly (`.github/dependabot.yml`). It calls `cargo` directly, and it runs no ladder, so green means "builds and passes", not "a published number reproduces".
 The scripts in `software/scripts/` are wrappers that add things `cargo` cannot do alone:
@@ -160,6 +161,10 @@ The scripts in `software/scripts/` are wrappers that add things `cargo` cannot d
 | `scripts/test.sh` | runs the release suite and, when Smart App Control refuses a freshly linked binary, forces a genuine re-link and retries with the reason printed |
 | `scripts/clippy.sh` | the clippy gate on a machine where `cargo-clippy.exe` is refused: sets `RUSTC_WORKSPACE_WRAPPER` to the allowed `clippy-driver` and re-enters `cargo check` |
 | `scripts/verify-commits.sh` | exports each commit's own tree and builds it, because the test suite runs against the working tree and an uncommitted file can hide a broken commit |
+| `scripts/kani.sh` | the proofs about the compiled Rust; needs `cargo install --locked kani-verifier && cargo kani setup` |
+| `scripts/memory.sh` | Miri, valgrind and the sanitizers on the `unsafe` code, the assembly and the C; needs nightly Rust with `miri` and `rust-src`, and valgrind |
+| `scripts/planted.py` | plants a mistake in each part a verdict rests on and requires its check to fail; add a row here when a new part carries a verdict |
+| `scripts/libm_table.py` | writes the true values that `aporia doctor` compares a library with; needs `mpmath` |
 
 ### Performance and the evaluator's digest
 

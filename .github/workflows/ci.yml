@@ -137,6 +137,17 @@ jobs:
           workspaces: software
       - run: cargo build --release -p aporia-cli
       - run: python3 checker/test_checker.py
+      # CrossHair looks for numbers for which the checker's interval arithmetic leaves the exact result outside.
+      - name: contracts of the checker's interval arithmetic
+        run: |
+          pip install --quiet crosshair-tool==0.0.119
+          cd checker && crosshair check contracts.py --analysis_kind=PEP316 --per_condition_timeout=30
+          cd .. && python3 scripts/planted.py crosshair
+      - name: the types inside every function of the checker
+        run: pip install --quiet mypy==2.3.1 && mypy --check-untyped-defs checker/aporia_check.py
+      # The true values that `aporia doctor` compares a machine's library with are what mpmath calculates.
+      - name: the table of true values is what mpmath writes
+        run: pip install --quiet mpmath==1.4.1 && python3 scripts/libm_table.py --check
       - run: python3 scripts/check-proofs.py 200
       # Always the same models, so that a red run is about the change. Another first number tries others.
       - run: python3 checker/random_models.py target/release/aporia 6000
@@ -186,6 +197,51 @@ jobs:
       - uses: actions/checkout@v7
       - run: sudo apt-get update -q && sudo apt-get install -y -q cbmc cadical
       - run: verification/check.sh
+
+  # The compiled Rust itself, for every binary64 number, by the model checker Kani. The one about a product takes
+  # about ten minutes. Then a mistake is planted, which a proof has to notice.
+  kani:
+    name: proofs of the Rust itself (Kani)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: software
+      - run: cargo install --locked kani-verifier --version 0.69.0 && cargo kani setup
+      - run: scripts/kani.sh
+      - run: python3 scripts/planted.py kani
+
+  # Undefined behaviour in the `unsafe` code, the assembly and the C: Miri, valgrind and the sanitizers, and then a
+  # read past a buffer is planted in the assembly, which valgrind has to find.
+  memory:
+    name: memory, by Miri, valgrind and the sanitizers
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      # Nightly first, so that plain `cargo` is the stable one.
+      - uses: dtolnay/rust-toolchain@nightly
+        with:
+          components: miri, rust-src
+      - uses: dtolnay/rust-toolchain@stable
+      - run: sudo apt-get update -q && sudo apt-get install -y -q valgrind
+      # The sandbox's tests need unprivileged user namespaces, which Ubuntu 24.04 restricts.
+      - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+      - run: scripts/memory.sh
+      - run: python3 scripts/planted.py memory
+
+  # A mistake planted in each part that a verdict rests on turns the check of that part red.
+  planted:
+    name: planted mistakes are noticed
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - run: python3 scripts/planted.py rust second
 
   # Targets nobody runs on yet, type-checked so that a change cannot quietly break them. This is a
   # check, not a test: nothing here is claimed to *work* on these targets (see documentation/status.md).

@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Models put together at random, before three judges: `aporia prove`, the checker beside this file, and the points.
 
-usage: random_models.py APORIA [HOW_MANY [THE_FIRST]]
+usage: random_models.py APORIA [HOW_MANY [THE_FIRST]] [--keep FOLDER]
+
+With `--keep` the certificates that the checker accepts are written to that folder, for `mutate.py`.
 
 What the prover claims about a part of a domain is tried at points of that part, with the plain arithmetic of Python,
 and the checker reads the certificate. A claim that a point speaks against fails, whether the checker accepted it or
@@ -166,7 +168,7 @@ def answer_contradicted(certificate, rules, rng, count):
 
 
 def tried(job):
-    aporia, seed = job
+    aporia, seed, keep = job
     text = model(seed)
     with tempfile.TemporaryDirectory() as folder:
         file, proof = pathlib.Path(folder, "m.ap"), pathlib.Path(folder, "m.json")
@@ -182,19 +184,27 @@ def tried(job):
     if against:
         return seed, "CONTRADICTED", f"{against}\n{text}", count
     try:
-        return seed, "accepted" if c.check(certificate, lambda _: None) else "refused", text, count
+        accepted = c.check(certificate, lambda _: None)
+        if accepted and keep:
+            pathlib.Path(keep, f"r{seed}.json").write_text(json.dumps(certificate), encoding="utf-8")
+        return seed, "accepted" if accepted else "refused", text, count
     except Exception as error:  # A checker that stops says nothing, but it should not stop.
         return seed, "CRASHED", f"{type(error).__name__}: {error}\n{text}", count
 
 
 def main(words):
+    keep = None
+    if "--keep" in words:
+        at = words.index("--keep")
+        keep, words = words[at + 1], words[:at] + words[at + 2:]
+        pathlib.Path(keep).mkdir(parents=True, exist_ok=True)
     if not words:
         print(__doc__)
         return 2
     many, first = (int(words[i]) if len(words) > i else other for i, other in ((1, 2000), (2, 0)))
     counts, wrong, answers = {}, [], dict.fromkeys(ANSWERS, 0)
     with ProcessPoolExecutor(os.cpu_count()) as pool:
-        for seed, what, text, count in pool.map(tried, [(words[0], first + i) for i in range(many)], chunksize=8):
+        for seed, what, text, count in pool.map(tried, [(words[0], first + i, keep) for i in range(many)], chunksize=8):
             counts[what] = counts.get(what, 0) + 1
             answers = {k: n + count[k] for k, n in answers.items()}
             if what.isupper():

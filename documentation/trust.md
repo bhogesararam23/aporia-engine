@@ -13,18 +13,32 @@ in other languages than Rust. It is the reading behind milestones 3 to 6 of the 
 
 ## What a verdict rests on
 
-From the text of a model to the word *proven*. "Another program" means one that shares no code with the part.
+From the text of a model to the word *proven*. "A program that is not ours" is one that somebody else wrote and that shares no code with the
+part. The last column says what a mistake planted in the part turns red: [`scripts/planted.py`](../software/scripts/planted.py) changes one line in
+a copy of the repository, runs the check, and fails if the check did not notice it. It runs on every push.
 
-| part | written in | what checks it today | what is missing |
-|---|---|---|---|
-| reading a model: names, units, functions, sums, cases | Rust, `aporia-dsl` | the second checker reads the text once more, with a parser and a table of units of its own; `aporia examine` says the statement back | a second reader that was written by somebody else |
-| the four operations, rounded outward | Rust, [`aporia-kernel/src/up.rs`](../software/crates/aporia-kernel/src/up.rs) | [the same text in C](../software/verification/README.md): CBMC for every sum of binary32, every pair of a format of 16 bits for all four, and a comparison of the two texts | the product, the quotient and the root in binary64; the compiled Rust ([#283](https://github.com/bhogesararam23/aporia-engine/issues/283)) |
-| sums of products of intervals | assembly for x86-64 and AArch64 | the reference in Rust, bit for bit, for every pair of special values and random sums; one switch turns it off | a proof about the machine code: no program that was read does it for floating point |
-| the proof as a tree of regions | Rust, `aporia-proof` | a certificate, read by [another program](../software/checker/README.md) in Python with exact fractions. Of 240 mistakes planted in *that* program, 150 are noticed | [#284](https://github.com/bhogesararam23/aporia-engine/issues/284) |
-| the same laws for the real numbers | Lean, [`software/lean`](../software/lean/README.md) | Lean's kernel, with three standard axioms | [#285](https://github.com/bhogesararam23/aporia-engine/issues/285) |
-| the statement in Lean is the model's | Rust, `aporia-verdict/src/lean` | reading; damaged statements in tests | a proof about the translation, not planned |
-| `exp`, `sin` and the like on this machine | the C library | **nothing: assumed right to 8 units in the last place**, and the report says so | [#286](https://github.com/bhogesararam23/aporia-engine/issues/286) |
-| the compiled program does what the model does | the reader's compiler | the [adapter](adapter-protocol.md) runs it; that is sampling | [#289](https://github.com/bhogesararam23/aporia-engine/issues/289), [#290](https://github.com/bhogesararam23/aporia-engine/issues/290) |
+| part | written in | checked by a program that is not ours | also checked by | a planted mistake |
+|---|---|---|---|---|
+| reading a model: names, units, functions, sums, cases | Rust, `aporia-dsl` | **none**: nobody else has written a reader of the language | the [second checker](../software/checker/README.md), which reads the text again with a parser and units of its own; `aporia examine` | a unit of 999 m in a km is refused by the second checker |
+| the four operations, rounded outward | Rust, [`up.rs`](../software/crates/aporia-kernel/src/up.rs) | [CBMC](https://www.cprover.org/cbmc/) on [the same text in C](../software/verification/README.md): every sum of binary32; [Kani](https://model-checking.github.io/kani/) on the compiled Rust: every binary64 number gives a number and no panic, every sum of two far apart, every product between 2⁻⁴⁰⁰ and 2⁴⁰⁰ | every pair of a format of 16 bits, in C, tied to the Rust by a test | a sum that is not rounded up fails against the C text and in Kani |
+| sums of products of intervals | assembly for x86-64 and AArch64 | valgrind, for memory: every read and write. **None** reads floating-point assembly for its numbers | the reference in Rust, bit for bit, for every pair of special values and random sums; `APORIA_KERNEL=reference` turns it off | rounding down fails the comparison; reading past a buffer fails under valgrind |
+| the proof as a tree of regions | Rust, `aporia-proof` | **none**: the certificate is ours to read | the [second checker](../software/checker/README.md) (Python, exact fractions); 6,000 random models; Miri and the sanitizers on the `unsafe` code | a fact of one part used beyond it is contradicted by random models |
+| the second checker | Python | [CrossHair](https://crosshair.readthedocs.io) on its interval arithmetic, and mypy for the types inside every function | [every mistake it can be given](../software/checker/README.md#how-it-is-tested), one at a time, and damaged certificates | a product rounded down at both ends fails its tests, and CrossHair names the numbers |
+| the same laws for the real numbers | Lean, [`software/lean`](../software/lean/README.md) | Lean's kernel, with three standard axioms; on request [other checkers](#lean-has-other-checkers) | [which of them accepted](../software/lean/README.md#checked-by-other-checkers-than-leans-own) | in the [Lean job](../.github/workflows/lean.yml): a wrong proof is refused, one that rests on `sorry` is found, and each of the six refuses an export with a digit changed |
+| the statement in Lean is the model's | Rust, `aporia-verdict/src/lean` | **none** | committed statements are compared with what the program writes; damaged ones in tests | the end of a range read wrongly fails a test |
+| `exp`, `sin` and the like on this machine | the C library | [mpmath](https://mpmath.org) calculates the true values that the library is compared with, at 10,500 places | `aporia doctor` on the machine at hand; the [test](../software/crates/aporia-proof/src/machine/mod.rs) on every platform | an `exp` that is off by 16 units is noticed |
+| the compiled program does what the model does | the reader's compiler | **none** | the [adapter](adapter-protocol.md) runs it; that is sampling | nothing: [#289](https://github.com/bhogesararam23/aporia-engine/issues/289), [#290](https://github.com/bhogesararam23/aporia-engine/issues/290) |
+
+What is not shown by any of them is stated here as well as where it belongs. The sum of two numbers that are *close*, and the quotient and the
+root, have no proof for every binary64 number: a solver did not finish them ([which](../software/verification/README.md#what-this-does-not-show)). A proof of
+the reading of the model would need a second reader written by somebody else, and there is none.
+
+### Lean has other checkers
+
+Since Lean 4.35 the toolchain ships checkers of exported proofs that were written independently of Lean's own kernel: `leanchecker` and a
+hardened build of it, `lean4lean`, `nanoda`, `con-leche` and `con-ron`. A [manual job](../.github/workflows/lean.yml) exports every theorem and
+gives it to each of them in a job of its own, because running them one after the other did not finish. [What they
+said](../software/lean/README.md#checked-by-other-checkers-than-leans-own): `nanoda`, `con-leche`, `con-ron` and `leanchecker` accept all of it.
 
 ## Programs that check programs
 
