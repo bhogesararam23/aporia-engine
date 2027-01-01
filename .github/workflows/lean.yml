@@ -57,6 +57,18 @@ jobs:
       # Fails when a theorem rests on anything but Lean's own three axioms.
       - name: what all of it rests on
         run: lake env lean Audit.lean
+      # A mistake planted here has to turn the job red: a proof that is wrong, and one that is not there at all.
+      - name: a wrong proof is refused, and one that rests on sorry is found
+        run: |
+          printf 'theorem wrong : (2 : Nat) + 2 = 5 := by decide\n' > Planted.lean
+          if lake env lean Planted.lean; then echo "a wrong proof was accepted"; exit 1; fi
+          cp Proofs.lean "$RUNNER_TEMP/Proofs.lean"
+          printf 'theorem planted_wrong : False := sorry\n' > Proofs/Planted.lean
+          sed -i '1i import Proofs.Planted' Proofs.lean
+          lake build Proofs
+          if lake env lean Audit.lean; then echo "the audit did not find sorry"; exit 1; fi
+          cp "$RUNNER_TEMP/Proofs.lean" Proofs.lean
+          rm Proofs/Planted.lean Planted.lean
       - name: compile the text that was given
         if: github.event_name == 'workflow_dispatch' && inputs.text != ''
         env:
