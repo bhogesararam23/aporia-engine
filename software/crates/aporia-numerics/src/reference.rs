@@ -305,10 +305,9 @@ impl Evaluator<'_> {
             // `fma` in reference precision is a product and a sum, each with its own error term,
             // which is strictly better than the single rounding the production path gets.
             Builtin::Fma => args[0].mul(args[1]).add(args[2]),
-            Builtin::Clamp => {
-                let v = f[0].clamp(f[1], f[2]);
-                Dd::from_f64(v)
-            }
+            // As the interpreter: with the ends in the wrong order there is no value.
+            Builtin::Clamp if f[1] <= f[2] => Dd::from_f64(f[0].clamp(f[1], f[2])),
+            Builtin::Clamp => Dd::from_f64(f64::NAN),
             Builtin::Lerp => args[0].add(args[1].sub(args[0]).mul(args[2])),
             Builtin::Select if f[0] == 0.0 => args[2],
             Builtin::Select => args[1],
@@ -416,6 +415,13 @@ mod tests {
                 [sampled.trunc() * 0.5]
             );
         }
+    }
+
+    #[test]
+    fn a_clamp_whose_bounds_cross_has_no_value() {
+        let m = model("model c \"\" {\n input x in [0, 2]\n let y = clamp(0.5, x, 1)\n}\n");
+        assert_eq!(evaluate(&m, &[0.25], 100).values(), [0.5]);
+        assert!(evaluate(&m, &[1.5], 100).values()[0].is_nan());
     }
 
     #[test]

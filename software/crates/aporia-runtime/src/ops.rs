@@ -200,13 +200,21 @@ pub fn call_f64(builtin: Builtin, args: &[f64], mode: FpMode) -> (f64, Flags) {
         // `fma` is one rounding instead of two. That difference is the point: it is an independent
         // path to the same answer, not merely a faster one.
         Builtin::Fma => (args[0].mul_add(args[1], args[2]), Flags::default()),
-        Builtin::Clamp => (
-            args[0].clamp(args[1], args[2]),
-            Flags {
-                invalid_domain: args[1] > args[2],
-                ..Default::default()
-            },
-        ),
+        // With the ends in the wrong order, or no number for one, there is no value.
+        Builtin::Clamp => {
+            let ordered = args[1] <= args[2];
+            (
+                if ordered {
+                    args[0].clamp(args[1], args[2])
+                } else {
+                    f64::NAN
+                },
+                Flags {
+                    invalid_domain: !ordered,
+                    ..Default::default()
+                },
+            )
+        }
         Builtin::Lerp => (args[0] + (args[1] - args[0]) * args[2], Flags::default()),
         Builtin::Select => (
             if args[0] == 0.0 { args[2] } else { args[1] },
@@ -395,6 +403,17 @@ mod tests {
         ] {
             let (rest, flags) = call_f64(Builtin::ModPow, &[a, n, m], FpMode::F64);
             assert!(rest.is_nan() && flags.invalid_domain);
+        }
+    }
+
+    #[test]
+    fn a_clamp_whose_bounds_cross_has_no_value() {
+        let of = |v, low, high| call_f64(Builtin::Clamp, &[v, low, high], FpMode::F64);
+        assert_eq!(of(0.5, 0.0, 1.0).0, 0.5);
+        assert_eq!(of(2.0, 0.0, 1.0).0, 1.0);
+        for (low, high) in [(2.0, 1.0), (f64::NAN, 1.0), (0.0, f64::NAN)] {
+            let (value, flags) = of(0.5, low, high);
+            assert!(value.is_nan() && flags.invalid_domain, "{low} {high}");
         }
     }
 
