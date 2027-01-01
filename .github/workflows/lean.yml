@@ -19,7 +19,7 @@ on:
         required: false
         type: string
       kernels:
-        description: Have every kernel that comes with Lean check the proofs, and not only Lean's own
+        description: Have each checker that ships with Lean check the proofs, each in a job of its own
         required: false
         type: boolean
 
@@ -65,13 +65,19 @@ jobs:
           printf '%s\n' "$TEXT" > Try.lean
           lake env lean Try.lean
 
-  # Lean brings checkers of its proofs that were written by other people. This exports the proofs and has all of them
-  # look, without the network and in a sandbox. It is started by hand, because it takes long.
+  # Lean ships checkers of its proofs that were written by other people (`lake check --paranoid` runs them all, one
+  # after the other, and was stopped before the third of them had finished). Here each is a job of its own, so that a
+  # slow one does not hold up the rest: the proofs are exported, and the checker reads the export as `lake check`
+  # would have it do. They are started by hand, because they take hours.
   kernels:
-    name: every kernel accepts the proofs
+    name: the proofs, checked by ${{ matrix.checker }}
     if: github.event_name == 'workflow_dispatch' && inputs.kernels
     runs-on: ubuntu-latest
-    timeout-minutes: 180
+    timeout-minutes: 355
+    strategy:
+      fail-fast: false
+      matrix:
+        checker: [leanchecker, leanchecker-paranoid, lean4lean, nanoda_bin, con-leche, con-ron]
     steps:
       - uses: actions/checkout@v7
       - uses: leanprover/lean-action@v1
@@ -80,13 +86,33 @@ jobs:
           use-mathlib-cache: false
           use-github-cache: false
           lake-package-directory: software/lean
-      - name: the sandbox that lake check needs
-        run: |
-          sudo apt-get update -q && sudo apt-get install -y -q bubblewrap time
-          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
       - run: lake exe cache get
       - run: lake build Aporia Proofs Laws
-      - run: free -g; df -h .; /usr/bin/time -v lake check --paranoid
+      - name: export every theorem and all that it rests on
+        run: |
+          lake env leanexport Aporia Proofs Laws > "$RUNNER_TEMP/proofs.ndjson"
+          ls -l "$RUNNER_TEMP/proofs.ndjson"
+      - name: the checker
+        env:
+          LEAN_ABORT_ON_PANIC: "1"
+          CHECKER: ${{ matrix.checker }}
+        run: |
+          export="$RUNNER_TEMP/proofs.ndjson"
+          program="$(dirname "$(elan which lean)")/$CHECKER"
+          case "$CHECKER" in
+            leanchecker*) words=(--silent --from-export "$export") ;;
+            lean4lean) words=(--import "$export") ;;
+            nanoda_bin)
+              printf '{"use_stdin": false, "export_file_path": "%s", "permitted_axioms": ["propext", "Classical.choice", "Quot.sound"], "unpermitted_axiom_hard_error": true, "num_threads": 4, "nat_extension": true, "string_extension": true}' "$export" > "$RUNNER_TEMP/nanoda.json"
+              words=("$RUNNER_TEMP/nanoda.json") ;;
+            *) words=("$export") ;;
+          esac
+          sudo apt-get install -y -q time >/dev/null 2>&1 || true
+          start=$(date +%s)
+          status=0
+          /usr/bin/time -v "$program" "${words[@]}" || status=$?
+          echo "$CHECKER: status $status after $(( ($(date +%s) - start) / 60 )) minutes" | tee -a "$GITHUB_STEP_SUMMARY"
+          exit "$status"
 
   # The agent's tool that asks Lean what a proof rests on, with the real Lean in the box.
   agent:
