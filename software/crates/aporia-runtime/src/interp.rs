@@ -40,6 +40,20 @@ pub fn run(model: &Model, x: &[f64], cfg: ExecConfig) -> Outcome {
     Machine::new(model, x, cfg).execute()
 }
 
+/// A run, and then the values of these operands as they stand at its end.
+pub(crate) fn run_reading(
+    model: &Model,
+    x: &[f64],
+    cfg: ExecConfig,
+    read: &[Operand],
+) -> (Outcome, Vec<f64>) {
+    let mut machine = Machine::new(model, x, cfg);
+    let mut outcome = machine.execute();
+    let values = read.iter().map(|o| machine.operand(o).as_f64()).collect();
+    outcome.flags.step_budget |= machine.flags.step_budget;
+    (outcome, values)
+}
+
 /// Whether the inputs are among those that the model is about: all that its `assume` lines say is true of
 /// them. Only what these lines need is calculated.
 #[must_use]
@@ -84,7 +98,7 @@ impl<'a> Machine<'a> {
         }
     }
 
-    fn execute(mut self) -> Outcome {
+    fn execute(&mut self) -> Outcome {
         self.init_slots();
         self.block(0);
         let outputs = self
@@ -103,7 +117,7 @@ impl<'a> Machine<'a> {
             .collect();
         Outcome {
             outputs,
-            traces: self.traces,
+            traces: std::mem::take(&mut self.traces),
             flags: self.flags,
             steps: self.steps,
             rule_values,
