@@ -271,3 +271,21 @@ fn only_what_lean_can_confirm_is_called_a_theorem() {
     assert_eq!(code, Some(3), "{said}");
     assert!(said.contains("was not written"), "{said}");
 }
+
+/// A range that is assumed, and an end of it left out, become conditions of the claim. No law of the catalogue
+/// assumes a range, so this is the only place that says how one is translated.
+#[test]
+fn an_assumed_range_is_a_condition_of_the_claim_and_its_ends_are_as_written() {
+    let folder = Folder::new("assumed");
+    let model = folder.0.join("m.ap");
+    let text = "model m \"\" {\ninput x in [0, 4]\ninput y in [0, 4]\nassume y in (1, 3)\nassume x in [0, 2]\nrequire x + y <= 5\n}\n";
+    std::fs::write(&model, text).unwrap();
+    let to = folder.0.join("M.lean");
+    let (status, said) = lean(&model, &to);
+    assert_eq!(status, Some(0), "{said}");
+    let written = std::fs::read_to_string(to).unwrap();
+    assert!(
+        written.contains("(y > 1) → (y < 3) → (x ≥ 0) → (x ≤ 2) → Rule1 x y"),
+        "{written}"
+    );
+}
