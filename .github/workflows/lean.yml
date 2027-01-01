@@ -22,12 +22,17 @@ on:
         description: Have each checker that ships with Lean check the proofs, each in a job of its own
         required: false
         type: boolean
+      checkers:
+        description: With kernels, only these checkers, as a JSON list of their names
+        required: false
+        type: string
 
 permissions:
   contents: read
 
+# A run that was started by hand can take hours, and another one does not have to wait for it.
 concurrency:
-  group: lean-${{ github.event_name }}-${{ github.ref }}
+  group: lean-${{ github.event_name }}-${{ github.event_name == 'workflow_dispatch' && github.run_id || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 defaults:
@@ -77,10 +82,40 @@ jobs:
           printf '%s\n' "$TEXT" > Try.lean
           lake env lean Try.lean
 
-  # Lean ships checkers of its proofs that were written by other people (`lake check --paranoid` runs them all, one
-  # after the other, and was stopped before the third of them had finished). Here each is a job of its own, so that a
-  # slow one does not hold up the rest: the proofs are exported, and the checker reads the export as `lake check`
-  # would have it do. They are started by hand, because they take hours.
+  # Lean ships checkers of its proofs that were written by other people. Each is shown a small export that is right, and
+  # then the same with one digit changed, which it has to refuse.
+  refuse:
+    name: ${{ matrix.checker }} refuses a wrong export
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        checker: [leanchecker, leanchecker-paranoid, lean4lean, nanoda_bin, con-leche, con-ron]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: leanprover/lean-action@v1
+        with:
+          auto-config: false
+          use-mathlib-cache: false
+          use-github-cache: false
+          lake-package-directory: software/lean
+      - name: one digit changed in the export of a true statement
+        run: |
+          small="$RUNNER_TEMP/small"; mkdir "$small"
+          printf 'theorem planted : 1234567 + 1 = 1234568 := rfl\n' > "$small/Planted.lean"
+          lean -R "$small" -o "$small/Planted.olean" "$small/Planted.lean"
+          LEAN_PATH="$small" "$(dirname "$(elan which lean)")/leanexport" Planted -- planted > "$small/right.ndjson"
+          sed 's/1234568/1234569/g' "$small/right.ndjson" > "$small/wrong.ndjson"
+          if cmp -s "$small/right.ndjson" "$small/wrong.ndjson"; then echo "nothing was changed"; exit 1; fi
+          ./check-export.sh "${{ matrix.checker }}" "$small/right.ndjson"
+          if ./check-export.sh "${{ matrix.checker }}" "$small/wrong.ndjson"; then
+            echo "a wrong export was accepted"; exit 1
+          fi
+
+  # All the proofs, by each of these checkers (`lake check --paranoid` runs them one after the other, and was stopped
+  # before the third had finished). Each is a job of its own, so that a slow one does not hold up the rest. They are
+  # started by hand, because they take hours.
   kernels:
     name: the proofs, checked by ${{ matrix.checker }}
     if: github.event_name == 'workflow_dispatch' && inputs.kernels
@@ -89,7 +124,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        checker: [leanchecker, leanchecker-paranoid, lean4lean, nanoda_bin, con-leche, con-ron]
+        checker: ${{ fromJSON(inputs.checkers || '["leanchecker","leanchecker-paranoid","lean4lean","nanoda_bin","con-leche","con-ron"]') }}
     steps:
       - uses: actions/checkout@v7
       - uses: leanprover/lean-action@v1
@@ -106,23 +141,12 @@ jobs:
           ls -l "$RUNNER_TEMP/proofs.ndjson"
       - name: the checker
         env:
-          LEAN_ABORT_ON_PANIC: "1"
           CHECKER: ${{ matrix.checker }}
         run: |
-          export="$RUNNER_TEMP/proofs.ndjson"
-          program="$(dirname "$(elan which lean)")/$CHECKER"
-          case "$CHECKER" in
-            leanchecker*) words=(--silent --from-export "$export") ;;
-            lean4lean) words=(--import "$export") ;;
-            nanoda_bin)
-              printf '{"use_stdin": false, "export_file_path": "%s", "permitted_axioms": ["propext", "Classical.choice", "Quot.sound"], "unpermitted_axiom_hard_error": true, "num_threads": 4, "nat_extension": true, "string_extension": true}' "$export" > "$RUNNER_TEMP/nanoda.json"
-              words=("$RUNNER_TEMP/nanoda.json") ;;
-            *) words=("$export") ;;
-          esac
           sudo apt-get install -y -q time >/dev/null 2>&1 || true
           start=$(date +%s)
           status=0
-          /usr/bin/time -v "$program" "${words[@]}" || status=$?
+          /usr/bin/time -v ./check-export.sh "$CHECKER" "$RUNNER_TEMP/proofs.ndjson" || status=$?
           echo "$CHECKER: status $status after $(( ($(date +%s) - start) / 60 )) minutes" | tee -a "$GITHUB_STEP_SUMMARY"
           exit "$status"
 
