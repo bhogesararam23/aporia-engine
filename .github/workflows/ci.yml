@@ -137,6 +137,12 @@ jobs:
           workspaces: software
       - run: cargo build --release -p aporia-cli
       - run: python3 checker/test_checker.py
+      # CrossHair looks for numbers for which the checker's interval arithmetic leaves the exact result outside.
+      - name: contracts of the checker's interval arithmetic
+        run: |
+          pip install --quiet crosshair-tool==0.0.119
+          cd checker && crosshair check contracts.py --analysis_kind=PEP316 --per_condition_timeout=30
+          cd .. && python3 scripts/planted.py crosshair
       - name: the types inside every function of the checker
         run: pip install --quiet mypy==2.3.1 && mypy --check-untyped-defs checker/aporia_check.py
       # The true values that `aporia doctor` compares a machine's library with are what mpmath calculates.

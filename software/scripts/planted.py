@@ -8,9 +8,9 @@ is, changes one line in a copy of it, and runs the check that is named for the r
 it is, or it would pass this for the wrong reason, and to fail with the change in. A change whose text is not there
 exactly once is an error too: a check of a line that has since moved shows nothing.
 
-Without an argument every group runs except `kani`, which needs Kani. Groups: `rust` (reading a model, the four
+Without an argument every group runs except `kani` and `crosshair`, which need those programs. Groups: `rust` (reading a model, the four
 operations, the assembly, the prover, the translation to Lean, this machine's library), `second` (the second checker),
-`memory` (needs valgrind) and `kani`. Needs a C compiler and Python. Only x86-64 for the assembly.
+`memory` (needs valgrind), `kani` and `crosshair`. Needs a C compiler and Python. Only x86-64 for the assembly.
 """
 import os
 import pathlib
@@ -48,6 +48,10 @@ PLANTS = [
     ("second", "the second checker: a product rounded down at both ends", "checker/aporia_check.py",
      "    return (low >> BITS, -(-high >> BITS))\n\n\ndef ", "    return (low >> BITS, high >> BITS)\n\n\ndef ",
      "python3 checker/test_checker.py"),
+    ("crosshair", "the second checker's arithmetic, by CrossHair: a product rounded down at both ends",
+     "checker/aporia_check.py", "    return (low >> BITS, -(-high >> BITS))\n\n\ndef ",
+     "    return (low >> BITS, high >> BITS)\n\n\ndef ",
+     "cd checker && crosshair check contracts.py --analysis_kind=PEP316 --per_condition_timeout=30"),
     ("memory", "the assembly: one element read beyond its buffer", "crates/aporia-kernel/src/x86_64.s",
      "movupd  xmm0, xmmword ptr [r8 + r9]\n", "movupd  xmm0, xmmword ptr [r8 + r9 + 8]\n",
      "scripts/memory.sh valgrind"),
