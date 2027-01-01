@@ -66,17 +66,18 @@ fn a_sum_of_numbers_far_apart_is_rounded_up() {
     assert!(sum_up(b, a) == r);
 }
 
-/// Sizes between 2^-400 and 2^400, where neither the product nor its error leaves the range of the format.
+/// Sizes between 2^-400 and 2^400, where neither the product nor its error leaves the range of the format. Written as a
+/// comparison of the number, which the solver manages in minutes; written with the exponent it had not in twenty.
 fn middle() -> f64 {
+    const LEAST: f64 = f64::from_bits((1023 - 400) << 52);
+    const MOST: f64 = f64::from_bits((1023 + 400) << 52);
     let v: f64 = kani::any();
-    let size = exponent(v) - 1023;
-    kani::assume(v.is_finite() && v != 0.0 && (-400..=400).contains(&size));
+    kani::assume(v.abs() >= LEAST && v.abs() <= MOST);
     v
 }
 
 /// A fused multiply-add rounds once, so its sign is that of the exact `a * b - r`.
 #[kani::proof]
-#[kani::solver(cadical)]
 fn a_product_is_never_below_the_exact_one() {
     let (a, b) = (middle(), middle());
     let r = product_up(a, b);
