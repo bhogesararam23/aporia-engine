@@ -327,11 +327,12 @@ impl Executor for Program {
                     }
                 }
                 Outcome {
+                    // What a rule calculates with the answer is calculated here (#313).
+                    rule_values: aporia_runtime::interp::rule_values(model, x, &answer.y),
                     outputs: answer.y,
                     traces: Vec::new(),
                     flags,
                     steps: answer.steps,
-                    rule_values: Vec::new(),
                 }
             }
             Err(e) => {

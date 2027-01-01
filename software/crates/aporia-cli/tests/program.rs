@@ -72,6 +72,34 @@ fn an_external_model_runs_from_the_command_line_through_a_real_program() {
     );
 }
 
+/// A rule may calculate with what the program answers, and is then calculated here (#313).
+#[test]
+fn a_rule_that_calculates_with_a_programs_output_is_judged() {
+    let model =
+        std::env::temp_dir().join(format!("aporia-computed-rule-{}.ap", std::process::id()));
+    let written = std::fs::read_to_string(fixture("beam.ap"))
+        .unwrap()
+        .replace("require deflection >= 0", "require deflection * 2 >= 0");
+    assert!(written.contains("* 2"), "the fixture has changed");
+    std::fs::write(&model, written).unwrap();
+    let out = aporia("answer")
+        .arg("run")
+        .arg(&model)
+        .arg("--program")
+        .arg(PROGRAM)
+        .arg("--budget")
+        .arg("160")
+        .output()
+        .expect("aporia runs");
+    std::fs::remove_file(&model).unwrap();
+    let body = text(&out.stdout);
+    assert_eq!(out.status.code(), Some(1), "stdout was:\n{body}");
+    assert!(
+        body.contains("violated"),
+        "the rule was not judged:\n{body}"
+    );
+}
+
 #[test]
 fn the_interpreted_path_still_says_it_used_the_interpreter() {
     // The `.ap` workflow the previous commit shipped must be unchanged apart from the provenance

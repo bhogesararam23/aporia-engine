@@ -54,6 +54,16 @@ pub(crate) fn run_reading(
     (outcome, values)
 }
 
+/// The values of the expressions that the rules read, for outputs that a program outside the model gave.
+///
+/// A rule may calculate with them (`require y - x >= 0`), and that is calculated here, as for any model (#313).
+#[must_use]
+pub fn rule_values(model: &Model, x: &[f64], outputs: &[f64]) -> Vec<(u32, f64)> {
+    let mut machine = Machine::new(model, x, ExecConfig::default());
+    machine.answers = outputs;
+    machine.execute().rule_values
+}
+
 /// Whether the inputs are among those that the model is about: all that its `assume` lines say is true of
 /// them. Only what these lines need is calculated.
 #[must_use]
@@ -80,6 +90,8 @@ struct Machine<'a> {
     aborted: bool,
     /// See [`Model::guards`].
     guards: Vec<Option<Guard>>,
+    /// The outputs that a program gave, in the model's order; empty where none did.
+    answers: &'a [f64],
 }
 
 impl<'a> Machine<'a> {
@@ -95,6 +107,7 @@ impl<'a> Machine<'a> {
             traces: model.traces.iter().map(|_| Vec::new()).collect(),
             aborted: false,
             guards: model.guards(),
+            answers: &[],
         }
     }
 
@@ -222,14 +235,24 @@ impl<'a> Machine<'a> {
                 Value::Unit
             }
             InstrKind::Opaque => {
-                // The model does not say how this value arises, so the interpreter cannot produce it.
-                // NaN rather than zero, and the flag raised alongside it, because the failure mode
-                // this instruction exists to prevent is a plausible answer: a silently-zero output
-                // would flow through the rules, the atlas and the report and come out looking like a
-                // measurement. NaN cannot be mistaken for one — it reaches the divergence channel, so
-                // a campaign run this way by mistake reports rather than agrees.
-                self.flags.nan = true;
-                Value::F64(f64::NAN)
+                let given = self
+                    .model
+                    .outputs
+                    .iter()
+                    .position(|o| o.value == Operand::Node(id))
+                    .and_then(|at| self.answers.get(at));
+                if let Some(given) = given {
+                    given.to_value(instr.ty.num)
+                } else {
+                    // The model does not say how this value arises, so the interpreter cannot produce it.
+                    // NaN rather than zero, and the flag raised alongside it, because the failure mode
+                    // this instruction exists to prevent is a plausible answer: a silently-zero output
+                    // would flow through the rules, the atlas and the report and come out looking like a
+                    // measurement. NaN cannot be mistaken for one — it reaches the divergence channel, so
+                    // a campaign run this way by mistake reports rather than agrees.
+                    self.flags.nan = true;
+                    Value::F64(f64::NAN)
+                }
             }
             InstrKind::Bin { op, a, b } => {
                 let (x, y) = (self.operand(a), self.operand(b));
