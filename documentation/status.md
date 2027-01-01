@@ -47,7 +47,10 @@ evidence, so that it can be checked against the code in the same commit. What co
   (`software/web/same.js`, `software/web/test.js`).
 - **[In an editor](editors.md)** (#277): `aporia fmt`, a language server, an extension for VS Code. Tested through its pipes and with a stand-in;
   nobody has used it in a real editor yet.
-- Open: what [a verdict rests on](trust.md) and nobody else has checked, first of all the C library's `exp` and `sin`;
+- **Our own code, looked at by programs that are not ours** (#282 to #287): Kani and CBMC on the arithmetic, Miri, valgrind and the sanitizers on
+  the `unsafe` code, CrossHair and mypy on the second checker, mpmath on the machine's library, and [a mistake planted in each part](../software/scripts/planted.py)
+  that its check has to notice.
+- Open: what [a verdict rests on](trust.md) and nobody else has checked, first of all the reading of a model and the translation into Lean;
   and what [cannot be written](language.md#what-cannot-be-written) in the language.
 
 ## The agent

@@ -164,19 +164,24 @@ What can be built for it is built. It is **not finished**: nobody has tried it y
 in [a table](trust.md#what-a-verdict-rests-on).
 
 - [ ] **The arithmetic everything rests on, proven for every number** (#282): the outward rounding of a sum, a product, a quotient
-      and a root. [Done](../software/verification/README.md): a sum of binary32 by the model checker CBMC, and all four on every
-      pair of numbers with 8 digits, in C, tied to the Rust by a test. Open: a proof for binary64, which wants a theorem and
-      not a larger search.
-- [ ] **Kani on the Rust itself** (#283), so that no copy can differ: the interval arithmetic, the exact numbers, the reader of
-      certificates, and the parser.
-- [ ] **The second checker is checked** (#284). [150 of 240 mistakes](../software/checker/README.md#how-it-is-tested) that were planted in it are
-      noticed. The other 90 have to be sorted into harmless ones and missing tests; then types, and CrossHair.
-- [ ] **More than one kernel for the Lean proofs** (#285): Lean brings independent checkers since 4.35.
-- [ ] **No assumption about `exp` and `sin`** (#286): measured on the machine at hand, then replaced by correctly rounded functions.
-- [ ] **Undefined behaviour is looked for** (#287), with Miri and the sanitizers, in all `unsafe`, C and assembly.
+      and a root. [Done](../software/verification/README.md): a sum of binary32 by CBMC, all four on every pair of numbers with 8
+      digits, and on the compiled binary64 Rust by Kani: a product between 2⁻⁴⁰⁰ and 2⁴⁰⁰ is never below the exact one, and a sum of two
+      numbers far apart is the exact one rounded up. **Open:** a quotient, a root, and a sum of two numbers that are close, which a SAT
+      solver does not finish. They want a theorem: Flocq has Knuth's and Dekker's in Rocq.
+- [ ] **Kani on the Rust itself** (#283). The four operations and the exact whole numbers have [harnesses](../software/scripts/kani.sh) that
+      run on every push. Not done: the reader of certificates is in Python and not Rust, and the parser has none.
+- [ ] **The second checker is checked** (#284). [Every mistake it can be given is tried](../software/checker/README.md#how-it-is-tested),
+      against what reaches its line, and the tests that they asked for found that it could not follow `atan2`, `asin` and `acos` up to
+      ±1, or `cbrt` of a negative number. Types by mypy, and CrossHair on the interval arithmetic. The mistakes that nothing notices
+      have still to be sorted into harmless ones and missing tests.
+- [ ] **More than one kernel for the Lean proofs** (#285): every checker that comes with Lean, in a job of its own, by hand.
+- [ ] **No assumption about `exp` and `sin`** (#286). [Measured](cli.md#aporia-doctor) on the machine at hand. Correctly rounded functions in
+      the place of the library are not done.
+- [x] **Undefined behaviour is looked for** (#287): Miri, valgrind for the assembly, AddressSanitizer, and the C text with the
+      sanitizers, on every push.
 
 **Finished when** every row of that table names a program that we did not write, or says that there is none; and a mistake planted
-in any of the rows turns CI red.
+in any of the rows turns CI red. **Both are true now.** The items above that stay open are what the programs could not do.
 
 ## 6. Down to the machine
 
