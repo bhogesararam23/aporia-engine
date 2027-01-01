@@ -441,6 +441,58 @@ class Lines(unittest.TestCase):
             read("let a = x\n2")
 
 
+class Builtins(unittest.TestCase):
+    """Every function of the language, said of the numbers from 1 to 2: what is true is shown, and what is false by a
+    little is not. The proofs of the catalogue call few of them, so a wrong formula in the checker for one of the rest
+    would not have been noticed."""
+
+    # A true claim and a false one about the same, each a condition on x and y between 1 and 2.
+    PAIRS = [
+        ("hypot(x, y) <= 3", "hypot(x, y) <= 2.8"), ("hypot(x, y) >= x", "hypot(x, y) <= x"),
+        ("min(x, y) <= x", "min(x, y) >= x"), ("max(x, y) >= x", "max(x, y) <= x"),
+        ("min(x, y) + max(x, y) >= x + y", "min(x, y) + max(x, y) > x + y"),
+        ("clamp(x, y, 3) >= y", "clamp(x, y, 3) <= y"), ("clamp(x, 0, y) <= y", "clamp(x, 0, y) >= y"),
+        ("lerp(x, y, 0) >= x", "lerp(x, y, 1) >= x"), ("lerp(x, y, 0.5) <= 2", "lerp(x, y, 0.5) <= 1.9"),
+        ("fma(x, y, 1) >= x * y + 1", "fma(x, y, 1) > x * y + 1"),
+        ("x % 3 <= x", "x % 3 < x"),
+        # Steps, said of what they are on all of the box: one box is not cut here.
+        ("floor(x) >= 1", "floor(x) >= 2"), ("ceil(x) <= 2", "ceil(x) <= 1"),
+        ("round(x) >= 1", "round(x) >= 1.5"), ("trunc(x) <= 2", "trunc(x) <= 1"),
+        ("pow(x, 3) >= x", "pow(x, 3) <= x"), ("x^(-2) <= 1", "x^(-2) < 1"),
+        ("x^1.5 >= x", "x^1.5 <= x"), ("cbrt(x) <= x", "cbrt(x) >= x"),
+        ("atan2(y, x) <= 1.2", "atan2(y, x) <= 0.7"),
+        ("log2(x) <= 1", "log2(x) <= 0.9"), ("log10(x) <= 0.4", "log10(x) <= 0.2"),
+        ("asin(x / 2) <= 1.6", "asin(x / 2) <= 1.5"), ("acos(x / 2) >= -0.1", "acos(x / 2) >= 0.1"),
+        # Up to the ends of their domain, -1 and 1.
+        ("asin(x - 1) <= 1.58", "asin(x - 1) <= 1.5"), ("acos(x - 1) <= 1.58", "acos(x - 1) <= 1"),
+        ("asin(1 - x) >= -1.58", "asin(1 - x) >= -1.5"),
+        # The three places where atan2 cannot jump: to the right of the y axis, above it and below it.
+        ("atan2(y - 3, x - 3) <= -1.9", "atan2(y - 3, x - 3) <= -2.5"),
+        ("atan2(y, x - 3) >= 1.9", "atan2(y, x - 3) >= 2.5"),
+        ("cbrt(x - 1.5) <= 0.8", "cbrt(x - 1.5) <= 0.7"), ("cbrt(0 - x) <= -1", "cbrt(0 - x) <= -1.2"),
+        ("sinh(x) >= x", "sinh(x) <= x"), ("cosh(x) >= 1", "cosh(x) <= 2"),
+        ("tanh(x) < 1", "tanh(x) < 0.9"), ("tan(x / 2) > 0", "tan(x / 2) < 1"),
+        ("abs(x - y) <= 1", "abs(x - y) <= 0.5"),
+        ("x > 1.5 and y > 1.5 implies x + y > 3", "x > 1.5 or y > 1.5 implies x + y > 3"),
+        ("(if x > y then x else y) >= 1", "(if x > y then x else y) >= 1.5"),
+        ("sqrt(x * x) >= x", "sqrt(x * x) > x"),
+    ]
+
+    @staticmethod
+    def claim(body, by):
+        model = "model m {\n input x in [1, 2]\n input y in [1, 2]\n require " + body + "\n}\n"
+        return accepted(certificate(model, {"starts": [{"holds": True, "by": by}]}))
+
+    def test_what_is_true_is_shown(self):
+        for right, _ in self.PAIRS:
+            self.assertTrue(self.claim(right, "formula") or self.claim(right, "bounds"), right)
+
+    def test_what_is_false_somewhere_is_refused(self):
+        for _, wrong in self.PAIRS:
+            for by in ("formula", "bounds"):
+                self.assertFalse(self.claim(wrong, by), f"{by}: {wrong}")
+
+
 class Induction(unittest.TestCase):
     SUM = ("model m {\n input n : count in [1, 40]\n state k = 0.0\n state sum = 0.0\n loop n {\n advance k = k + 1\n"
            " advance sum = sum + k\n }\n RULE\n}\n")
