@@ -87,7 +87,14 @@ fn the_rust_and_the_c_give_the_same_numbers() {
         return;
     };
     let built = Command::new(compiler)
-        .args(["-O2", "-std=gnu11", "-ffp-contract=off", "-o"])
+        .args(["-O2", "-std=gnu11", "-ffp-contract=off"])
+        // `scripts/memory.sh` asks for the sanitizers here.
+        .args(
+            std::env::var("APORIA_CFLAGS")
+                .unwrap_or_default()
+                .split_whitespace(),
+        )
+        .arg("-o")
         .arg(&program)
         .arg(folder.join("answers.c"))
         .arg("-lm")

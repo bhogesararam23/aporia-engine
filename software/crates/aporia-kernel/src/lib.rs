@@ -84,7 +84,11 @@ pub fn products(acc: &mut [Ends], terms: &[Term<'_>]) {
 /// Is the assembly used? It is there for x86-64 and 64-bit ARM, and `APORIA_KERNEL=reference` turns it off.
 pub fn in_assembly() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    let there = cfg!(any(target_arch = "x86_64", target_arch = "aarch64"));
+    // Miri runs Rust and not assembly, so under it there is the reference alone.
+    let there = cfg!(all(
+        any(target_arch = "x86_64", target_arch = "aarch64"),
+        not(miri)
+    ));
     there && *ON.get_or_init(|| std::env::var_os("APORIA_KERNEL").is_none_or(|v| v != "reference"))
 }
 
