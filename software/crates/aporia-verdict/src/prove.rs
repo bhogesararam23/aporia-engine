@@ -299,7 +299,7 @@ fn describe(loaded: &Loaded, proofs: &[Proof], errors: &[Option<f64>]) -> String
         let _ = writeln!(
             out,
             "\nassumed  that this machine's exp, sin and the like are right to {LIBRARY_ULPS} units in \
-             the last place\n         and in their sign. IEEE 754 does not promise that."
+             the last place\n         and in their sign. IEEE 754 does not promise that; `aporia doctor` measures it."
         );
     }
     out.push_str(

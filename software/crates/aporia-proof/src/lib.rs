@@ -22,6 +22,7 @@ mod flow;
 mod gradient;
 mod induction;
 mod interval;
+pub mod machine;
 mod polynomial;
 mod prove;
 mod rounding;

@@ -10,6 +10,7 @@ use crate::run::Exit;
 use crate::terminal::{Plain, line};
 use aporia_agent::isolation::{IsolationConfig, IsolationSettings, Role};
 use aporia_agent::{Message, ModelRequest, ProviderSpec, ToolSchema};
+use aporia_proof::machine::Measured;
 use aporia_sandbox::{ExecSpec, ExecStatus, ResourceLimits, exec_in, minimal_environment};
 use aporia_store::Json;
 use std::io::Write;
@@ -79,6 +80,7 @@ pub fn command(flags: &[String], out: &mut dyn Write, err: &mut dyn Write) -> Ex
             None
         }
     };
+    check_library(out, &aporia_proof::machine::measure());
     let model = match &provider {
         Some(choice) => check_provider(choice, out),
         None => look_for_servers(out),
@@ -250,6 +252,31 @@ fn check_programs(bench: &Bench, out: &mut dyn Write) -> Option<&'static str> {
     first
 }
 
+/// Say whether this machine's `exp`, `sin` and the like are as good as the proofs about binary64 assume. It does not
+/// change the status: nothing but those proofs depends on it.
+fn check_library(out: &mut dyn Write, all: &[Measured]) {
+    let _ = writeln!(out, "\nexp, sin and the like, against true values");
+    let wrong: Vec<&Measured> = all.iter().filter(|m| m.beyond > 0).collect();
+    if wrong.is_empty() {
+        let worst = all.iter().map(|m| m.worst).fold(0.0, f64::max);
+        let places = all.iter().map(|m| m.tried).sum::<usize>();
+        let _ = writeln!(
+            out,
+            "  ok     {} functions at {places} places: off by {worst:.2} units in the last place at most, of {} that proofs allow",
+            all.len(),
+            aporia_proof::LIBRARY_ULPS
+        );
+    }
+    for m in wrong {
+        let _ = writeln!(
+            out,
+            "  no     {} is off by {:.1} units in the last place at {:e}, {} of {} places: a proof about binary64 that \
+             uses it does not hold on this machine",
+            m.name, m.worst, m.at.0, m.beyond, m.tried
+        );
+    }
+}
+
 /// What to do on a machine that cannot build the view.
 pub const VIEW_ADVICE: &str = if cfg!(target_os = "linux") {
     "The view needs unprivileged user namespaces. Ubuntu 24.04 restricts them; an administrator can \
@@ -417,4 +444,39 @@ pub fn usable(bench: &Bench, name: &str, config: IsolationConfig) -> Result<(), 
 pub fn shown_path(path: &Path) -> String {
     let text = path.display().to_string();
     text.strip_prefix(r"\\?\").unwrap_or(&text).to_string()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Measured, check_library};
+
+    fn said(all: &[Measured]) -> String {
+        let mut out = Vec::new();
+        check_library(&mut out, all);
+        String::from_utf8(out).unwrap()
+    }
+
+    #[test]
+    fn a_library_that_is_wrong_is_said_to_be() {
+        let good = Measured {
+            name: "exp",
+            tried: 700,
+            beyond: 0,
+            worst: 0.51,
+            at: (1.0, 0.0),
+        };
+        assert!(
+            said(std::slice::from_ref(&good))
+                .contains("ok     1 functions at 700 places: off by 0.51")
+        );
+        let bad = Measured {
+            name: "sin",
+            beyond: 3,
+            worst: 41.0,
+            ..good.clone()
+        };
+        let text = said(&[good, bad]);
+        assert!(text.contains("no     sin is off by 41.0"), "{text}");
+        assert!(!text.contains("ok     "), "{text}");
+    }
 }
