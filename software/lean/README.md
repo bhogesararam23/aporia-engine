@@ -11,6 +11,22 @@ A project for [Lean](https://lean-lang.org) 4.37.0 with Mathlib of the same vers
 It does not depend on APORIA, on this checker's author, or on a compiler: `Audit.lean` fails if a theorem rests on any other
 axiom than Lean's own three (`propext`, `Classical.choice`, `Quot.sound`). On 27 December 2026 it counted 1762 theorems.
 
+## Checked by other checkers than Lean's own
+
+Lean ships checkers that read an export of the proofs. A workflow gives every theorem, and all that it rests on, to each of them in a
+job of its own (`lean.yml`, started by hand with `kernels`). On 1 January 2027, on a runner of GitHub's with 16 GB:
+
+| checker | result | time | most memory |
+|---|---|---|---|
+| `con-ron` | accepts, 743,861 declarations | 4 min | 7 GB |
+| `con-leche` | accepts, 743,861 declarations | 7 min | 9 GB |
+| `nanoda` | accepts | 13 min | 10 GB |
+| `leanchecker`, Lean's kernel on the export | accepts | 45 min | 10 GB |
+
+The hardened build of Lean's kernel and `lean4lean` take longer. What they said is recorded in
+[#285](https://github.com/bhogesararam23/aporia-engine/issues/285). Every push to this project also shows each of the six an export with
+one digit changed, which it has to refuse.
+
 ## Check it yourself
 
 You need neither APORIA nor Rust. With Lean's version manager `elan` installed:

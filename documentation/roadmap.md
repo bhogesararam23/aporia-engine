@@ -174,7 +174,9 @@ in [a table](trust.md#what-a-verdict-rests-on).
       against what reaches its line, and the tests that they asked for found that it could not follow `atan2`, `asin` and `acos` up to
       ±1, or `cbrt` of a negative number. Types by mypy, and CrossHair on the interval arithmetic. The mistakes that nothing notices
       have still to be sorted into harmless ones and missing tests.
-- [ ] **More than one kernel for the Lean proofs** (#285): every checker that comes with Lean, in a job of its own, by hand.
+- [x] **More than one kernel for the Lean proofs** (#285): `nanoda`, `con-leche`, `con-ron` and `leanchecker`
+      [accept all of them](../software/lean/README.md#checked-by-other-checkers-than-leans-own). Each checker that comes with Lean has a job of
+      its own, started by hand; the two slowest had not answered when this was written.
 - [ ] **No assumption about `exp` and `sin`** (#286). [Measured](cli.md#aporia-doctor) on the machine at hand. Correctly rounded functions in
       the place of the library are not done.
 - [x] **Undefined behaviour is looked for** (#287): Miri, valgrind for the assembly, AddressSanitizer, and the C text with the

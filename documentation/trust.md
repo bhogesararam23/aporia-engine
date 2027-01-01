@@ -24,7 +24,7 @@ a copy of the repository, runs the check, and fails if the check did not notice 
 | sums of products of intervals | assembly for x86-64 and AArch64 | valgrind, for memory: every read and write. **None** reads floating-point assembly for its numbers | the reference in Rust, bit for bit, for every pair of special values and random sums; `APORIA_KERNEL=reference` turns it off | rounding down fails the comparison; reading past a buffer fails under valgrind |
 | the proof as a tree of regions | Rust, `aporia-proof` | **none**: the certificate is ours to read | the [second checker](../software/checker/README.md) (Python, exact fractions); 6,000 random models; Miri and the sanitizers on the `unsafe` code | a fact of one part used beyond it is contradicted by random models |
 | the second checker | Python | [CrossHair](https://crosshair.readthedocs.io) on its interval arithmetic, and mypy for the types inside every function | [every mistake it can be given](../software/checker/README.md#how-it-is-tested), one at a time, and damaged certificates | a product rounded down at both ends fails its tests, and CrossHair names the numbers |
-| the same laws for the real numbers | Lean, [`software/lean`](../software/lean/README.md) | Lean's kernel, with three standard axioms; [other checkers](#lean-has-other-checkers) on request | | a wrong proof is refused, and one that rests on `sorry` is found, in the [Lean job](../.github/workflows/lean.yml) |
+| the same laws for the real numbers | Lean, [`software/lean`](../software/lean/README.md) | Lean's kernel, with three standard axioms; on request [other checkers](#lean-has-other-checkers) | [which of them accepted](../software/lean/README.md#checked-by-other-checkers-than-leans-own) | in the [Lean job](../.github/workflows/lean.yml): a wrong proof is refused, one that rests on `sorry` is found, and each of the six refuses an export with a digit changed |
 | the statement in Lean is the model's | Rust, `aporia-verdict/src/lean` | **none** | committed statements are compared with what the program writes; damaged ones in tests | the end of a range read wrongly fails a test |
 | `exp`, `sin` and the like on this machine | the C library | [mpmath](https://mpmath.org) calculates the true values that the library is compared with, at 10,500 places | `aporia doctor` on the machine at hand; the [test](../software/crates/aporia-proof/src/machine/mod.rs) on every platform | an `exp` that is off by 16 units is noticed |
 | the compiled program does what the model does | the reader's compiler | **none** | the [adapter](adapter-protocol.md) runs it; that is sampling | nothing: [#289](https://github.com/bhogesararam23/aporia-engine/issues/289), [#290](https://github.com/bhogesararam23/aporia-engine/issues/290) |
@@ -37,8 +37,8 @@ the reading of the model would need a second reader written by somebody else, an
 
 Since Lean 4.35 the toolchain ships checkers of exported proofs that were written independently of Lean's own kernel: `leanchecker` and a
 hardened build of it, `lean4lean`, `nanoda`, `con-leche` and `con-ron`. A [manual job](../.github/workflows/lean.yml) exports every theorem and
-gives it to each of them in a job of its own, because running them one after the other did not finish. What each of them said is recorded in
-[#285](https://github.com/bhogesararam23/aporia-engine/issues/285).
+gives it to each of them in a job of its own, because running them one after the other did not finish. [What they
+said](../software/lean/README.md#checked-by-other-checkers-than-leans-own): `nanoda`, `con-leche`, `con-ron` and `leanchecker` accept all of it.
 
 ## Programs that check programs
 
