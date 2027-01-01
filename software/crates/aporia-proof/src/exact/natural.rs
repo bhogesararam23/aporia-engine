@@ -12,6 +12,12 @@ pub struct Natural(Vec<u32>);
 const BITS: usize = 32;
 
 impl Natural {
+    /// A number of exactly these digits, for the proofs, which fix how many there are. The highest is not zero.
+    #[cfg(kani)]
+    pub(super) fn of_digits<const N: usize>(digits: [u32; N]) -> Self {
+        Self(digits.to_vec())
+    }
+
     pub fn zero() -> Self {
         Self(Vec::new())
     }
@@ -202,7 +208,7 @@ impl Natural {
         (Self::trimmed(out), Self::trimmed(u).shifted_right(shift))
     }
 
-    fn to_u128(&self) -> Option<u128> {
+    pub(super) fn to_u128(&self) -> Option<u128> {
         (self.0.len() <= 4).then(|| {
             let high_first = self.0.iter().rev();
             high_first.fold(0, |total, d| total << BITS | u128::from(*d))

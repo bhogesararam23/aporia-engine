@@ -7,6 +7,8 @@ mod bernstein;
 mod budget;
 mod form;
 mod natural;
+#[cfg(kani)]
+mod proofs;
 mod rational;
 
 pub use bernstein::{Side, Sign, sign};

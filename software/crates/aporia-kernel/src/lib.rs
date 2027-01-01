@@ -18,6 +18,9 @@
 mod up;
 
 use std::sync::OnceLock;
+
+#[cfg(kani)]
+mod proofs;
 pub use up::{product_up, quotient_up, root_down, root_up, sum_up};
 
 /// The two ends of an interval: the lower one, and the upper one.

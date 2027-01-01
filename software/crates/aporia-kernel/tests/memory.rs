@@ -15,10 +15,8 @@ fn every_length_stays_inside_its_buffers() {
                     (0..n).map(|j| [from, from + f64::from(j)]).collect()
                 })
                 .collect();
-            let list: Box<[Term<'_>]> = sources
-                .iter()
-                .map(|s| Term { s, by: [0.5, 1.5] })
-                .collect();
+            let list: Box<[Term<'_>]> =
+                sources.iter().map(|s| Term { s, by: [0.5, 1.5] }).collect();
             let mut acc: Box<[Ends]> = (0..n).map(|j| [0.0, f64::from(j)]).collect();
             products(&mut acc, &list);
             assert!(acc.iter().all(|e| !e[0].is_nan() && !e[1].is_nan()));
