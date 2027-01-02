@@ -73,7 +73,8 @@ pub fn name(model: &Model) -> String {
         .chars()
         .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
         .collect();
-    format!("aporia_{stem}")
+    // `model_` keeps it apart from the helpers, whatever the model is called.
+    format!("aporia_model_{stem}")
 }
 
 /// Text that cannot end the comment it is written into.
@@ -270,6 +271,9 @@ struct Writer<'m> {
     slots: Vec<Kind>,
     helpers: BTreeSet<&'static str>,
     library: BTreeSet<&'static str>,
+    /// While the states are set up, a value that is not there yet is calculated when it is asked for, as the
+    /// interpreter does.
+    starting: bool,
 }
 
 impl<'m> Writer<'m> {
@@ -281,6 +285,7 @@ impl<'m> Writer<'m> {
             slots: Vec::new(),
             helpers: BTreeSet::new(),
             library: BTreeSet::new(),
+            starting: false,
         }
     }
 
@@ -319,13 +324,18 @@ impl<'m> Writer<'m> {
                 }),
                 None => unsupported("a state that is not declared"),
             },
-            Operand::Node(id) => match self.nodes.get(*id as usize).copied().flatten() {
-                Some(kind) => Ok(Held {
-                    text: format!("n{id}"),
-                    kind,
-                }),
-                None => unsupported("a value that is used before it is calculated"),
-            },
+            Operand::Node(id) => {
+                if self.starting && self.nodes.get(*id as usize) == Some(&None) {
+                    self.instruction(1, *id)?;
+                }
+                match self.nodes.get(*id as usize).copied().flatten() {
+                    Some(kind) => Ok(Held {
+                        text: format!("n{id}"),
+                        kind,
+                    }),
+                    None => unsupported("a value that is used before it is calculated"),
+                }
+            }
         }
     }
 
@@ -370,6 +380,10 @@ impl<'m> Writer<'m> {
             return Ok(());
         };
         for &id in &block.instrs {
+            // What a state started from is there already.
+            if self.nodes.get(id as usize).is_some_and(Option::is_some) {
+                continue;
+            }
             self.instruction(depth, id)?;
         }
         Ok(())
@@ -623,7 +637,10 @@ impl<'m> Writer<'m> {
             self.line(1, &format!("(void)p{i};"));
         }
         for (i, slot) in model.slots.iter().enumerate() {
-            let init = self.operand(&slot.init)?;
+            self.starting = true;
+            let init = self.operand(&slot.init);
+            self.starting = false;
+            let init = init?;
             let ty = match init.kind {
                 Kind::Real => "double",
                 Kind::Whole => "int64_t",
@@ -875,6 +892,16 @@ const STEPS: u64 = 10_000_000;
 /// What the interpreter says about this input. `None` if it does not get to the end of the model.
 #[must_use]
 pub fn interpret(model: &Model, x: &[f64]) -> Option<Row> {
+    row(model, x, &[])
+}
+
+/// What the rules of a model say about outputs that a program gave for this input.
+#[must_use]
+pub fn judge(model: &Model, x: &[f64], outputs: &[f64]) -> Option<Row> {
+    row(model, x, outputs)
+}
+
+fn row(model: &Model, x: &[f64], answers: &[f64]) -> Option<Row> {
     let operands: Vec<Operand> = model
         .constraints
         .iter()
@@ -884,7 +911,7 @@ pub fn interpret(model: &Model, x: &[f64]) -> Option<Row> {
         fp: FpMode::F64,
         max_steps: STEPS,
     };
-    let (outcome, values) = crate::interp::run_reading(model, x, config, &operands);
+    let (outcome, values) = crate::interp::run_reading(model, x, answers, config, &operands);
     if outcome.flags.step_budget {
         return None;
     }
@@ -895,18 +922,7 @@ pub fn interpret(model: &Model, x: &[f64]) -> Option<Row> {
         .map(|rule| {
             let (here, rest) = left.split_at(sides(&rule.kind).len());
             left = rest;
-            match (&rule.kind, here) {
-                (ConstraintKind::Cmp { cmp, tolerance, .. }, [l, r]) => {
-                    let within = if *tolerance == 0.0 { 1e-9 } else { *tolerance };
-                    cmp.holds(*l, *r, within)
-                }
-                (ConstraintKind::Finite { .. }, [v]) => v.is_finite(),
-                (ConstraintKind::Any { of }, both) => of
-                    .iter()
-                    .zip(both.as_chunks::<2>().0)
-                    .any(|(claim, side)| claim.holds(side[0], side[1])),
-                _ => false,
-            }
+            holds(&rule.kind, here)
         })
         .collect();
     Some(Row {
@@ -915,6 +931,22 @@ pub fn interpret(model: &Model, x: &[f64]) -> Option<Row> {
         holds,
         sides: values,
     })
+}
+
+/// Whether a rule holds, given what it compares.
+fn holds(rule: &ConstraintKind, sides: &[f64]) -> bool {
+    match (rule, sides) {
+        (ConstraintKind::Cmp { cmp, tolerance, .. }, [l, r]) => {
+            let within = if *tolerance == 0.0 { 1e-9 } else { *tolerance };
+            cmp.holds(*l, *r, within)
+        }
+        (ConstraintKind::Finite { .. }, [v]) => v.is_finite(),
+        (ConstraintKind::Any { of }, both) => of
+            .iter()
+            .zip(both.as_chunks::<2>().0)
+            .any(|(claim, side)| claim.holds(side[0], side[1])),
+        _ => false,
+    }
 }
 
 /// A line that [`driver`] wrote. `None` if it is not one.

@@ -40,14 +40,17 @@ pub fn run(model: &Model, x: &[f64], cfg: ExecConfig) -> Outcome {
     Machine::new(model, x, cfg).execute()
 }
 
-/// A run, and then the values of these operands as they stand at its end.
+/// A run, and then the values of these operands as they stand at its end. `answers` are the outputs that a
+/// program outside the model gave, and empty where none did.
 pub(crate) fn run_reading(
     model: &Model,
     x: &[f64],
+    answers: &[f64],
     cfg: ExecConfig,
     read: &[Operand],
 ) -> (Outcome, Vec<f64>) {
     let mut machine = Machine::new(model, x, cfg);
+    machine.answers = answers;
     let mut outcome = machine.execute();
     let values = read.iter().map(|o| machine.operand(o).as_f64()).collect();
     outcome.flags.step_budget |= machine.flags.step_budget;

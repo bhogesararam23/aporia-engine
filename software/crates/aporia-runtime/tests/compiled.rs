@@ -57,6 +57,19 @@ const MOTION: &str = r#"model motion "a fall with drag" {
 }
 "#;
 
+/// States that start from something calculated, one of them from the state before it.
+const STARTED: &str = r#"model started "states that start from an expression" {
+  input n : count in [1, 100]
+  state x = n * 1.0 + pi / 2
+  state lowest = x * 2
+  loop 10 {
+    advance x = x / 2
+    advance lowest = min(lowest, x)
+  }
+  require lowest <= x
+}
+"#;
+
 fn model(text: &str) -> Model {
     let compiled = compile("t.ap", text);
     assert!(
@@ -171,6 +184,11 @@ fn every_operation_gives_the_same_bits_in_c() {
 #[test]
 fn units_assumptions_and_a_differential_equation_give_the_same_bits_in_c() {
     check(MOTION, "motion");
+}
+
+#[test]
+fn states_that_start_from_an_expression_give_the_same_bits_in_c() {
+    check(STARTED, "started");
 }
 
 #[test]
