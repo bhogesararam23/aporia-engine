@@ -163,17 +163,23 @@ fn everywhere(form: &Form, old: &[usize], sides: &[Side]) -> Option<Found> {
     if basis.is_empty() || basis.len() > MOST_BEFORE_ZEROS {
         return None;
     }
-    let zeros = zeros(&own, n, 1)?;
-    let basis = vanishing(&basis, &Form::one(), &zeros, n)?;
-    if basis.is_empty() || basis.len() > LARGEST_MATRIX {
-        return None;
-    }
-    let mut monomials = BTreeMap::new();
-    let blocks = [block_of(Form::one(), basis, &mut monomials)?];
-    let (mut summands, matrices) = propose(&blocks, &wanted(&own, &monomials)?)?;
-    let ([block], [summand], [entries]) = (&blocks, &mut summands[..], &matrices[..]) else {
+    let found = zeros(&own, n, 1)?;
+    // Near a place where many inputs are 0 a zero can look flatter than it is, and then too much is asked of
+    // the squares. So, where that finds nothing, each is asked only to vanish.
+    let plain: Vec<Zero> = found
+        .iter()
+        .map(|z| Zero {
+            at: z.at.clone(),
+            order: z.order.min(2),
+        })
+        .collect();
+    let flatter = found.iter().any(|z| z.order > 2);
+    let (block, mut summands, matrices) = squares_over(&own, &basis, &found, n)
+        .or_else(|| squares_over(&own, &basis, &plain, n).filter(|_| flatter))?;
+    let ([summand], [entries]) = (&mut summands[..], &matrices[..]) else {
         return None;
     };
+    let block = &block;
     let squared = completed(block, entries)?
         .into_iter()
         .map(|square| {
@@ -194,6 +200,24 @@ fn everywhere(form: &Form, old: &[usize], sides: &[Side]) -> Option<Found> {
         .map(|b| moved(b, sides, old, &unit).map(|f| f.written()))
         .collect::<Option<_>>()?;
     Some(Found { summands, squared })
+}
+
+/// A matrix over those combinations of `basis` that vanish at the zeros, with no weight.
+fn squares_over(
+    form: &Form,
+    basis: &[Form],
+    zeros: &[Zero],
+    n: usize,
+) -> Option<(Block, Vec<Summand>, Vec<Vec<Rational>>)> {
+    let basis = vanishing(basis, &Form::one(), zeros, n)?;
+    if basis.is_empty() || basis.len() > LARGEST_MATRIX {
+        return None;
+    }
+    let mut monomials = BTreeMap::new();
+    let blocks = [block_of(Form::one(), basis, &mut monomials)?];
+    let (summands, matrices) = propose(&blocks, &wanted(form, &monomials)?)?;
+    let [block] = blocks;
+    Some((block, summands, matrices))
 }
 
 /// `form`, whose variable `new` is the input `old[new]`, in the variables that run from -1 to 1.
@@ -1003,6 +1027,20 @@ mod tests {
             }
         }
         out
+    }
+
+    /// `|Av|² <= (the sum of the squares of A) |v|²` for a matrix of two rows: two squares that share `v`.
+    #[test]
+    fn the_rows_of_a_matrix_times_a_vector() {
+        let square = |i: usize, j: usize| vec![(i, 2), (j, 2)];
+        let mut gap = Form::zero();
+        // (p y - q x)² + (r y - s x)², with p, q, r, s, x, y the variables 0 to 5.
+        for (a, b) in [(0, 1), (2, 3)] {
+            gap.gain(square(a, 5), &Rational::one());
+            gap.gain(square(b, 4), &Rational::one());
+            gap.gain(vec![(a, 1), (b, 1), (4, 1), (5, 1)], &Rational::whole(-2));
+        }
+        assert!(never_negative(&gap, &cube(6, -1, 1)));
     }
 
     #[test]
