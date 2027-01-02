@@ -162,7 +162,10 @@ impl Writer {
             | Expr::Convert { .. }
             | Expr::In { .. }
             | Expr::Inlined { .. }
-            | Expr::Series { .. } => {
+            | Expr::Series { .. }
+            | Expr::Array { .. }
+            | Expr::Index { .. }
+            | Expr::Shaped { .. } => {
                 Err("a unit or a function in the middle of a formula".to_string())
             }
         }
@@ -437,12 +440,20 @@ pub fn names(e: &Expr, into: &mut HashSet<String>) {
         Expr::Unary { expr, .. }
         | Expr::Convert { expr, .. }
         | Expr::In { expr, .. }
-        | Expr::Inlined { expr, .. } => names(expr, into),
+        | Expr::Inlined { expr, .. }
+        | Expr::Shaped { expr, .. } => names(expr, into),
         Expr::Binary { lhs, rhs, .. } | Expr::Compare { lhs, rhs, .. } => {
             names(lhs, into);
             names(rhs, into);
         }
         Expr::Call { args, .. } => args.iter().for_each(|a| names(a, into)),
+        Expr::Array { items, .. } => items.iter().for_each(|a| names(a, into)),
+        Expr::Index { base, indices, .. } => {
+            names(base, into);
+            for a in indices {
+                names(a, into);
+            }
+        }
         Expr::If {
             condition,
             then,

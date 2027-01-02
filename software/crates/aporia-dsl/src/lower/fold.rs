@@ -140,6 +140,10 @@ impl Binder {
                 self.error(format!("{what} cannot be a sum"), *span);
                 None
             }
+            Expr::Array { span, .. } | Expr::Index { span, .. } | Expr::Shaped { span, .. } => {
+                self.error(format!("{what} cannot be a list"), *span);
+                None
+            }
             Expr::Ident { name, span } => self.known_name(name, *span, what),
             Expr::Unary { op, expr, .. } => {
                 let known = self.known(expr, what)?;

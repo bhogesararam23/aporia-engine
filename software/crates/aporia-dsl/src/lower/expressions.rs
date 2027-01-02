@@ -110,6 +110,11 @@ impl Binder {
             Expr::In { .. } | Expr::Inlined { .. } | Expr::Series { .. } => {
                 self.put_in_place(e, expected)
             }
+            // [`crate::shapes`] writes these out. One that is left stands where a single number has to.
+            Expr::Array { span, .. } | Expr::Index { span, .. } | Expr::Shaped { span, .. } => {
+                self.error("a single number is needed here, and not a list", *span);
+                None
+            }
         }
     }
 

@@ -5,6 +5,7 @@
 //! the prover, the second checker and the statement in Lean read a model that was written the long way, and
 //! none of them can understand a function differently from the others.
 
+use crate::ast::ShapeSyntax;
 use crate::ast::{AdvanceStmt, DomainSyntax, RelationSyntax, RequireKind, StateDecl};
 use crate::ast::{AstModel, BinOp, Expr, FlowLine, FnDecl, LetDecl, LitValue, LoopStmt, Member};
 use crate::builtins;
@@ -49,6 +50,10 @@ pub(crate) fn expand(ast: &mut AstModel, out: &mut Diagnostics) {
                 members.push(other);
             }
         }
+    }
+    // Vectors, matrices and complex numbers, once the sums that count through them are written out.
+    if crate::shapes::used(&members) {
+        crate::shapes::write_out(&mut pass, &mut members);
     }
     ast.members = members;
 }
@@ -275,6 +280,7 @@ impl<'a> Pass<'a> {
                 name: name.clone(),
                 span,
                 unit: None,
+                shape: None,
                 init: first.clone(),
                 hidden: true,
             }));
@@ -331,7 +337,8 @@ impl<'a> Pass<'a> {
                 Expr::Unary { expr, .. }
                 | Expr::Convert { expr, .. }
                 | Expr::In { expr, .. }
-                | Expr::Inlined { expr, .. } => at = expr,
+                | Expr::Inlined { expr, .. }
+                | Expr::Shaped { expr, .. } => at = expr,
                 Expr::Lit { .. } | Expr::Quantity { .. } => return,
                 Expr::Ident { name, span } => {
                     if let Some(value) = self.constants.get(name).cloned() {
@@ -367,6 +374,18 @@ impl<'a> Pass<'a> {
                     self.series(at);
                     return;
                 }
+                Expr::Array { items, .. } => {
+                    for a in items {
+                        self.expr(a);
+                    }
+                    return;
+                }
+                Expr::Index { base, indices, .. } => {
+                    for a in indices {
+                        self.expr(a);
+                    }
+                    at = base;
+                }
                 Expr::If {
                     condition,
                     then,
@@ -382,7 +401,7 @@ impl<'a> Pass<'a> {
     }
 
     /// A copy whose numbers with a unit are numbers of their own.
-    fn copied(&mut self, mut e: Expr) -> Expr {
+    pub(crate) fn copied(&mut self, mut e: Expr) -> Expr {
         self.renumber(&mut e);
         e
     }
@@ -406,7 +425,10 @@ impl<'a> Pass<'a> {
                     *id = self.ids;
                     return;
                 }
-                Expr::Unary { expr, .. } | Expr::In { expr, .. } | Expr::Inlined { expr, .. } => {
+                Expr::Unary { expr, .. }
+                | Expr::In { expr, .. }
+                | Expr::Inlined { expr, .. }
+                | Expr::Shaped { expr, .. } => {
                     at = expr;
                 }
                 Expr::Call { args, .. } => {
@@ -416,6 +438,18 @@ impl<'a> Pass<'a> {
                     return;
                 }
                 Expr::Series { body, .. } => at = body,
+                Expr::Array { items, .. } => {
+                    for a in items {
+                        self.renumber(a);
+                    }
+                    return;
+                }
+                Expr::Index { base, indices, .. } => {
+                    for a in indices {
+                        self.renumber(a);
+                    }
+                    at = base;
+                }
                 Expr::If {
                     condition,
                     then,
@@ -432,7 +466,7 @@ impl<'a> Pass<'a> {
     }
 
     /// Too much would be written out. Said once.
-    fn too_long(&mut self, span: Span) -> bool {
+    pub(crate) fn too_long(&mut self, span: Span) -> bool {
         if self.written <= MAX_WRITTEN {
             return false;
         }
@@ -489,10 +523,8 @@ impl<'a> Pass<'a> {
                 p.name.trim_end_matches('\'')
             );
             let id = self.id();
-            given.insert(
-                p.name.clone(),
-                in_unit(take(value), p.unit.clone(), what, id),
-            );
+            let value = shaped(take(value), p.shape.as_ref(), &what);
+            given.insert(p.name.clone(), in_unit(value, p.unit.clone(), what, id));
         }
         // The arguments first: one of them may have the name of a constant, and then it is the argument.
         let mut body = self.copied(f.value.clone());
@@ -500,12 +532,9 @@ impl<'a> Pass<'a> {
         self.open.push(name.clone());
         self.expr(&mut body);
         self.open.pop();
-        let body = in_unit(
-            body,
-            f.unit.clone(),
-            format!("the value of `{name}`"),
-            self.id(),
-        );
+        let what = format!("the value of `{name}`");
+        let body = shaped(body, f.shape.as_ref(), &what);
+        let body = in_unit(body, f.unit.clone(), what, self.id());
         *at = Expr::Inlined {
             expr: Box::new(body),
             name,
@@ -525,7 +554,8 @@ impl<'a> Pass<'a> {
                 Expr::Unary { expr, .. }
                 | Expr::Convert { expr, .. }
                 | Expr::In { expr, .. }
-                | Expr::Inlined { expr, .. } => at = expr,
+                | Expr::Inlined { expr, .. }
+                | Expr::Shaped { expr, .. } => at = expr,
                 Expr::Call { args, .. } => {
                     for a in args {
                         self.put_in(a, given);
@@ -544,6 +574,18 @@ impl<'a> Pass<'a> {
                     self.put_in(from, given);
                     self.put_in(to, given);
                     at = body;
+                }
+                Expr::Array { items, .. } => {
+                    for a in items {
+                        self.put_in(a, given);
+                    }
+                    return;
+                }
+                Expr::Index { base, indices, .. } => {
+                    for a in indices {
+                        self.put_in(a, given);
+                    }
+                    at = base;
                 }
                 Expr::If {
                     condition,
@@ -648,6 +690,20 @@ pub(crate) fn in_unit(value: Expr, unit: Option<Expr>, what: String, id: u32) ->
     }
 }
 
+/// `value` as an argument or a result with a declared shape, which [`crate::shapes`] checks.
+fn shaped(value: Expr, shape: Option<&ShapeSyntax>, what: &str) -> Expr {
+    let Some(shape) = shape else {
+        return value;
+    };
+    let span = value.span();
+    Expr::Shaped {
+        expr: Box::new(value),
+        shape: Box::new(shape.clone()),
+        what: what.to_string(),
+        span,
+    }
+}
+
 /// Take an expression out of the tree. What stays is thrown away.
 fn take(e: &mut Expr) -> Expr {
     let span = e.span();
@@ -712,7 +768,7 @@ fn rounds(last: Expr, first: Expr, span: Span) -> Expr {
 }
 
 /// The whole number that an expression of whole numbers comes to.
-fn whole_number(e: &Expr) -> Option<i64> {
+pub(crate) fn whole_number(e: &Expr) -> Option<i64> {
     let small = |v: i64| (v.abs() < 1 << 52).then_some(v);
     match e {
         Expr::Lit {
@@ -752,7 +808,8 @@ fn first_unknown(e: &Expr, known: &HashSet<String>) -> Option<(String, Span)> {
             Expr::Unary { expr, .. }
             | Expr::Convert { expr, .. }
             | Expr::In { expr, .. }
-            | Expr::Inlined { expr, .. } => at = expr,
+            | Expr::Inlined { expr, .. }
+            | Expr::Shaped { expr, .. } => at = expr,
             Expr::Call { args, .. } => return args.iter().find_map(|a| first_unknown(a, known)),
             Expr::Series {
                 index,
@@ -765,6 +822,15 @@ fn first_unknown(e: &Expr, known: &HashSet<String>) -> Option<(String, Span)> {
                 let mut inside = known.clone();
                 inside.insert(index.clone());
                 return ends.or_else(|| first_unknown(body, &inside));
+            }
+            Expr::Array { items, .. } => {
+                return items.iter().find_map(|a| first_unknown(a, known));
+            }
+            Expr::Index { base, indices, .. } => {
+                if let Some(found) = indices.iter().find_map(|a| first_unknown(a, known)) {
+                    return Some(found);
+                }
+                at = base;
             }
             Expr::Ident { name, span } => {
                 let fine = known.contains(name)
@@ -854,7 +920,8 @@ pub fn rename_in(e: &mut Expr, from: &str, to: &Expr) {
             Expr::Unary { expr, .. }
             | Expr::Convert { expr, .. }
             | Expr::In { expr, .. }
-            | Expr::Inlined { expr, .. } => at = expr,
+            | Expr::Inlined { expr, .. }
+            | Expr::Shaped { expr, .. } => at = expr,
             Expr::Call { args, .. } => {
                 for a in args {
                     rename_in(a, from, to);
@@ -874,6 +941,18 @@ pub fn rename_in(e: &mut Expr, from: &str, to: &Expr) {
                     return;
                 }
                 at = body;
+            }
+            Expr::Array { items, .. } => {
+                for a in items {
+                    rename_in(a, from, to);
+                }
+                return;
+            }
+            Expr::Index { base, indices, .. } => {
+                for a in indices {
+                    rename_in(a, from, to);
+                }
+                at = base;
             }
             Expr::Ident { name, span } => {
                 if name == from {

@@ -127,7 +127,12 @@ impl Written {
                     self.each([condition, then]);
                     at = other;
                 }
-                Expr::Lit { .. } | Expr::Ident { .. } | Expr::Series { .. } => return,
+                Expr::Lit { .. }
+                | Expr::Ident { .. }
+                | Expr::Series { .. }
+                | Expr::Array { .. }
+                | Expr::Index { .. }
+                | Expr::Shaped { .. } => return,
             }
         }
     }
