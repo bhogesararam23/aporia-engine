@@ -21,6 +21,7 @@ pub mod lexer;
 pub mod library;
 pub mod lower;
 pub mod parser;
+pub mod shapes;
 pub mod span;
 pub mod token;
 pub mod units;

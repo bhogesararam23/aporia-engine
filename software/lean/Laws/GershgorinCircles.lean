@@ -10,7 +10,7 @@ namespace Aporia.GershgorinCircles
 
 /-- `determinant > 0` -/
 def Rule1 (a : ℝ) (b : ℝ) (c : ℝ) (d : ℝ) : Prop :=
-  let determinant : ℝ := d * (d * d - c * c) - a * (a * d - b * c) + b * (a * c - b * d)
+  let determinant : ℝ := d * (d * d - c * c) - a * (a * d - c * b) + b * (a * c - d * b)
   determinant > 0
 
 /-- The statement that it holds for every input of the model. -/
@@ -20,7 +20,7 @@ def Claim1 : Prop :=
 /-- The rule, for the checker. -/
 noncomputable abbrev Checked1 : Rule := Rule.lt
       (.num 0 0 1 (by norm_num))
-      (.add (.sub (.mul (.var 3) (.sub (.mul (.var 3) (.var 3)) (.mul (.var 2) (.var 2)))) (.mul (.var 0) (.sub (.mul (.var 0) (.var 3)) (.mul (.var 1) (.var 2))))) (.mul (.var 1) (.sub (.mul (.var 0) (.var 2)) (.mul (.var 1) (.var 3)))))
+      (.add (.sub (.mul (.var 3) (.sub (.mul (.var 3) (.var 3)) (.mul (.var 2) (.var 2)))) (.mul (.var 0) (.sub (.mul (.var 0) (.var 3)) (.mul (.var 2) (.var 1))))) (.mul (.var 1) (.sub (.mul (.var 0) (.var 2)) (.mul (.var 3) (.var 1)))))
 
 theorem meaning1 (a : ℝ) (b : ℝ) (c : ℝ) (d : ℝ)
     (h : Checked1.Holds (values [a, b, c, d])) : Rule1 a b c d :=

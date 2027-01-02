@@ -11,6 +11,7 @@
 //! the same `expr`, which is why there is only one precedence table to reason about and only one
 //! place where `-x^2` is decided.
 
+use crate::ast::ShapeSyntax;
 use crate::ast::{
     AdvanceStmt, AstModel, BinOp, CheckStmt, CmpSyntax, DomainSyntax, Expr, FlowLine, FlowStmt,
     FnDecl, FnParam, InputDecl, LetDecl, LitValue, LoopIndex, LoopStmt, Member, MonotoneDir,
@@ -459,10 +460,59 @@ impl Parser<'_> {
         }
     }
 
+    /// `: m/s`, or a shape with or without a unit behind `of`: `: vector 3 of m/s`.
+    fn annotated(&mut self) -> Parsed<(Option<ShapeSyntax>, Option<Expr>)> {
+        if !self.eat_punct(Punct::Colon) {
+            return Ok((None, None));
+        }
+        let Some(shape) = self.shape()? else {
+            return Ok((None, Some(self.expr()?)));
+        };
+        if !self.at_word("of") {
+            return Ok((Some(shape), None));
+        }
+        self.bump();
+        Ok((Some(shape), Some(self.expr()?)))
+    }
+
+    /// `vector 3`, `matrix 2 by 3`, `symmetric 3`, `complex`, `complex vector 2`. A unit of that name there
+    /// is none.
+    fn shape(&mut self) -> Parsed<Option<ShapeSyntax>> {
+        let start = self.peek_span();
+        let complex = self.at_word("complex");
+        if complex {
+            self.bump();
+        }
+        let mut shape = ShapeSyntax {
+            complex,
+            dims: Vec::new(),
+            symmetric: false,
+            span: start,
+        };
+        if self.at_word("vector") {
+            self.bump();
+            shape.dims.push(self.side()?);
+        } else if self.at_word("matrix") {
+            self.bump();
+            shape.dims.push(self.side()?);
+            self.word("by", "a matrix has rows and columns: `matrix 2 by 3`")?;
+            shape.dims.push(self.side()?);
+        } else if self.at_word("symmetric") {
+            self.bump();
+            let size = self.side()?;
+            shape.dims = vec![size.clone(), size];
+            shape.symmetric = true;
+        } else if !complex {
+            return Ok(None);
+        }
+        shape.span = start.merge(self.look_behind());
+        Ok(Some(shape))
+    }
+
     fn input_decl(&mut self) -> Parsed<InputDecl> {
         let start = self.bump().span;
         let (name, name_span) = self.expect_ident()?;
-        let unit = self.annotated_unit()?;
+        let (shape, unit) = self.annotated()?;
         if !self.at_keyword(Keyword::In) {
             let comma = self.at_punct(Punct::Comma);
             let bail = self.unexpected("`in` followed by the domain");
@@ -480,6 +530,7 @@ impl Parser<'_> {
             name,
             span: start.merge(name_span),
             unit,
+            shape,
             domain,
             doc,
         })
@@ -522,7 +573,7 @@ impl Parser<'_> {
     fn state_decl(&mut self) -> Parsed<StateDecl> {
         let start = self.bump().span;
         let (name, name_span) = self.expect_ident()?;
-        let leading = self.annotated_unit()?;
+        let (shape, leading) = self.annotated()?;
         self.expect_punct(Punct::Equals)?;
         let init = self.expr()?;
         let trailing = self.annotated_unit()?;
@@ -543,6 +594,7 @@ impl Parser<'_> {
             name,
             span: start.merge(name_span),
             unit,
+            shape,
             init,
             hidden: false,
         })
@@ -565,7 +617,7 @@ impl Parser<'_> {
     fn let_decl(&mut self) -> Parsed<LetDecl> {
         let start = self.bump().span;
         let (name, name_span) = self.expect_ident()?;
-        let leading = self.annotated_unit()?;
+        let (shape, leading) = self.annotated()?;
         self.expect_punct(Punct::Equals)?;
         let value = self.expr()?;
         let trailing = self.annotated_unit()?;
@@ -583,6 +635,7 @@ impl Parser<'_> {
             name,
             span: start.merge(name_span),
             unit,
+            shape,
             value,
         })
     }
@@ -598,11 +651,16 @@ impl Parser<'_> {
                 self.expect_punct(Punct::Comma)?;
             }
             let (name, span) = self.expect_ident()?;
-            let unit = self.annotated_unit()?;
-            params.push(FnParam { name, span, unit });
+            let (shape, unit) = self.annotated()?;
+            params.push(FnParam {
+                name,
+                span,
+                unit,
+                shape,
+            });
         }
         self.bump();
-        let leading = self.annotated_unit()?;
+        let (shape, leading) = self.annotated()?;
         self.expect_punct(Punct::Equals)?;
         let value = self.expr()?;
         let trailing = self.annotated_unit()?;
@@ -610,6 +668,7 @@ impl Parser<'_> {
             name,
             span: start.merge(name_span),
             params,
+            shape,
             unit: leading.or(trailing),
             value,
         })
@@ -791,6 +850,13 @@ impl Parser<'_> {
             value,
             span,
         })
+    }
+
+    /// The span of the token that was read last.
+    fn look_behind(&self) -> Span {
+        self.toks
+            .get(self.i.saturating_sub(1))
+            .map_or_else(|| self.peek_span(), |t| t.span)
     }
 
     fn at_word(&self, word: &str) -> bool {
@@ -990,7 +1056,10 @@ impl Parser<'_> {
                     op: BinOp::And | BinOp::Or,
                     ..
                 } => true,
-                Expr::Call { func, .. } => func == "finite",
+                Expr::Call { func, .. } => matches!(
+                    func.as_str(),
+                    "finite" | "positive_definite" | "positive_semidefinite"
+                ),
                 _ => false,
             };
             if !boolean_shape {
@@ -1225,8 +1294,7 @@ impl Parser<'_> {
         if !units::is_known(&name) {
             let span = self.peek_span();
             let help = if ["i", "j"].contains(&name.as_str()) {
-                "there are no complex numbers here: write the real and the imaginary part as two \
-                 quantities"
+                "the imaginary unit is `complex(0, 1)`, and an input is declared `input z : complex`"
                     .to_string()
             } else {
                 match crate::lower::nearest(&name, units::names()) {
@@ -1510,8 +1578,35 @@ impl Parser<'_> {
 
     /// `^` binds tighter than unary minus on its left, so `-x^2` is `-(x^2)` as a scientist writes
     /// it, and `2^-1` is still accepted.
+    /// The length of a side. The word behind it is not its unit, as it would be in `2 m`.
+    fn side(&mut self) -> Parsed<Expr> {
+        let span = self.peek_span();
+        if let TokenKind::Number { value, int } = self.peek_kind().clone() {
+            self.bump();
+            return Ok(Expr::Lit {
+                value: LitValue::Number { value, int },
+                span,
+            });
+        }
+        self.atom()
+    }
+
     fn power_expr(&mut self) -> Parsed<Expr> {
-        let base = self.atom()?;
+        let mut base = self.atom()?;
+        while self.at_punct(Punct::LBracket) {
+            self.bump();
+            let mut indices = vec![self.expr()?];
+            while self.eat_punct(Punct::Comma) {
+                indices.push(self.expr()?);
+            }
+            let close = self.expect_punct(Punct::RBracket)?;
+            self.descend()?;
+            base = Expr::Index {
+                span: base.span().merge(close),
+                base: Box::new(base),
+                indices,
+            };
+        }
         if self.eat_punct(Punct::Caret) {
             let op_span = self.peek_span();
             let saved = self.depth;
@@ -1548,6 +1643,19 @@ impl Parser<'_> {
                     span,
                 })
             }
+            TokenKind::Punct(Punct::LBracket) => {
+                self.bump();
+                self.descend()?;
+                let mut items = vec![self.expr()?];
+                while self.eat_punct(Punct::Comma) {
+                    items.push(self.expr()?);
+                }
+                let close = self.expect_punct(Punct::RBracket)?;
+                Ok(Expr::Array {
+                    items,
+                    span: span.merge(close),
+                })
+            }
             TokenKind::Keyword(Keyword::True | Keyword::False) => {
                 let value = matches!(self.bump().kind, TokenKind::Keyword(Keyword::True));
                 Ok(Expr::Lit {
@@ -1578,13 +1686,7 @@ impl Parser<'_> {
                 }
                 Ok(Expr::Ident { name, span })
             }
-            other => {
-                let bail = self.unexpected("a number, a name or `(`");
-                if other == TokenKind::Punct(Punct::LBracket) {
-                    self.advise("there are no lists here: give each entry a name of its own");
-                }
-                Err(bail)
-            }
+            _ => Err(self.unexpected("a number, a name or `(`")),
         }
     }
 
@@ -1598,16 +1700,21 @@ impl Parser<'_> {
             }
         }
         let close = self.expect_punct(Punct::RParen)?;
-        if let Some(f) = builtins::lookup(&func)
-            && f.arity != args.len()
+        let own = self.toks.windows(2).any(|w| {
+            matches!(&w[0].kind, TokenKind::Ident(k) if k == "fn")
+                && matches!(&w[1].kind, TokenKind::Ident(n) if *n == func)
+        });
+        let arity = builtins::lookup(&func)
+            .map(|f| f.arity)
+            .or_else(|| crate::shapes::operation(&func).filter(|_| !own));
+        if let Some(arity) = arity
+            && arity != args.len()
         {
             self.errors.push(
                 Diagnostic::error(
                     format!(
-                        "`{}` takes {} argument{}, found {}",
-                        f.name,
-                        f.arity,
-                        if f.arity == 1 { "" } else { "s" },
+                        "`{func}` takes {arity} argument{}, found {}",
+                        if arity == 1 { "" } else { "s" },
                         args.len()
                     ),
                     name_span.merge(open).merge(close),
@@ -1616,12 +1723,8 @@ impl Parser<'_> {
             );
             return Err(Bail);
         }
-        let own = self.toks.windows(2).any(|w| {
-            matches!(&w[0].kind, TokenKind::Ident(k) if k == "fn")
-                && matches!(&w[1].kind, TokenKind::Ident(n) if *n == func)
-        });
         // Whether `beam.area` is one is known when the other models have been read.
-        if builtins::lookup(&func).is_none() && !own && !func.contains('.') {
+        if arity.is_none() && !own && !func.contains('.') {
             let mut found = Diagnostic::error(
                 format!("`{func}` is not a function APORIA knows"),
                 name_span,

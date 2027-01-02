@@ -323,3 +323,24 @@ fn a_border_that_is_linear_is_a_theorem_in_both_directions() {
         assert!(!text.contains("exactly"), "{body}\n{text}");
     }
 }
+
+/// Where a rule is a sum of squares, Lean is given the squares, and finds the factors by itself (#252).
+#[test]
+fn a_sum_of_squares_is_a_theorem_for_every_input() {
+    let (code, text, said) = written(
+        "input a in [-1, 1]\ninput b in [-1, 1]\ninput c in [-1, 1]\ninput x in [-1, 1]\ninput y in [-1, 1]\ninput z in [-1, 1]\n\
+         let dot = a*x + b*y + c*z\nrequire dot^2 <= (a^2 + b^2 + c^2) * (x^2 + y^2 + z^2)",
+    );
+    assert!(said.contains("1 rule in Lean, with 1 theorem"), "{said}");
+    let claim = text
+        .split("theorem claim1 : ")
+        .nth(1)
+        .unwrap_or_else(|| panic!("{text}{said}"));
+    assert!(
+        claim.contains("  simp only [Rule1]\n  nlinarith [sq_nonneg ("),
+        "{claim}"
+    );
+    // Lagrange's identity: the three differences of the products.
+    assert_eq!(claim.matches("sq_nonneg").count(), 3, "{claim}");
+    assert_eq!(code, Some(0), "{said}");
+}

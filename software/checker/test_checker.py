@@ -15,6 +15,70 @@ import aporia_check as c
 decimal.getcontext().prec = 60
 
 
+# A model with vectors, matrices or complex numbers, and the same model written by hand. The checker works out both
+# on its own, and in the same order as APORIA, so that the rounding of each operation is the same.
+XY = "input x : vector 2 in [-1, 1]\ninput y : vector 2 in [-1, 1]\n"
+H = "input x_1 in [-1, 1]\ninput x_2 in [-1, 1]\ninput y_1 in [-1, 1]\ninput y_2 in [-1, 1]\n"
+A = "input a : matrix 2 by 2 in [-1, 1]\ninput v : vector 2 in [-1, 1]\n"
+AH = "".join(f"input {n} in [-1, 1]\n" for n in "a_1_1 a_1_2 a_2_1 a_2_2 v_1 v_2".split())
+Z = "input z : complex in [-1, 1]\ninput w : complex in [-1, 1]\n"
+ZH = "".join(f"input {n} in [-1, 1]\n" for n in "z_re z_im w_re w_im".split())
+S2 = "input s : symmetric 2 in [-1, 1]\n"
+S2H = "".join(f"input {n} in [-1, 1]\n" for n in "s_1_1 s_1_2 s_2_2".split())
+SHAPED_AND_BY_HAND = [
+    (XY + "let s = dot(x, y)", H + "let s = x_1 * y_1 + x_2 * y_2"),
+    (XY + "let n = norm(x)", H + "let n = sqrt(x_1 * x_1 + x_2 * x_2)"),
+    (XY + "let z = 2 * x - y / 4", H + "let z_1 = 2 * x_1 - y_1 / 4\nlet z_2 = 2 * x_2 - y_2 / 4"),
+    (XY + "let z = [x[1] + y[1], 0]", H + "let z_1 = x_1 + y_1\nlet z_2 = 0"),
+    (XY + "let s = sum(k in 1..2 : x[k]^2)", H + "let s = x_1^2 + x_2^2"),
+    (XY + "require x == x", H + "require x_1 == x_1\nrequire x_2 == x_2"),
+    (XY + "require x in [-1, 1]", H + "require x_1 in [-1, 1]\nrequire x_2 in [-1, 1]"),
+    (XY + "require finite(x + y)", H + "require finite(x_1 + y_1)\nrequire finite(x_2 + y_2)"),
+    (XY + "require x != y", H + "require x_1 != y_1 or x_2 != y_2"),
+    (XY + "require x == y within 1e-6", H + "require x_1 == y_1 within 1e-6\nrequire x_2 == y_2 within 1e-6"),
+    (XY + "require dot(x, y)^2 <= dot(x, x) * dot(y, y)",
+     H + "require (x_1*y_1 + x_2*y_2)^2 <= (x_1*x_1 + x_2*x_2) * (y_1*y_1 + y_2*y_2)"),
+    (A + "let w = a * v", AH + "let w_1 = a_1_1*v_1 + a_1_2*v_2\nlet w_2 = a_2_1*v_1 + a_2_2*v_2"),
+    (A + "let b = transpose(a) * [[1, 0], [0, 1]]",
+     AH + "let b_1_1 = a_1_1*1 + a_2_1*0\nlet b_1_2 = a_1_1*0 + a_2_1*1\nlet b_2_1 = a_1_2*1 + a_2_2*0\nlet b_2_2 = a_1_2*0 + a_2_2*1"),
+    (A + "let d = det(a)", AH + "let d = a_1_1*a_2_2 - a_1_2*a_2_1"),
+    (A + "let t = trace(a)", AH + "let t = a_1_1 + a_2_2"),
+    (A + "let t = a[2, 1]", AH + "let t = a_2_1"),
+    (A + "let w = a^2 * v", AH + "let w_1 = (a_1_1*a_1_1 + a_1_2*a_2_1)*v_1 + (a_1_1*a_1_2 + a_1_2*a_2_2)*v_2\nlet w_2 = (a_2_1*a_1_1 + a_2_2*a_2_1)*v_1 + (a_2_1*a_1_2 + a_2_2*a_2_2)*v_2"),
+    (S2 + "assume positive_definite(s)\nrequire det(s) > 0",
+     S2H + "assume s_1_1 > 0\nassume s_1_1*s_2_2 - s_1_2*s_1_2 > 0\nrequire s_1_1*s_2_2 - s_1_2*s_1_2 > 0"),
+    (S2 + "assume positive_semidefinite(s)\nrequire s[1, 2] == s[2, 1]",
+     S2H + "assume s_1_1 >= 0\nassume s_2_2 >= 0\nassume s_1_1*s_2_2 - s_1_2*s_1_2 >= 0\nrequire s_1_2 == s_1_2"),
+    (Z + "let p = z * w", ZH + "let p_re = z_re*w_re - z_im*w_im\nlet p_im = z_re*w_im + z_im*w_re"),
+    (Z + "let m = abs(z)", ZH + "let m = hypot(z_re, z_im)"),
+    (Z + "let c = conj(z)", ZH + "let c_re = z_re\nlet c_im = -z_im"),
+    (Z + "let r = re(z) + im(w)", ZH + "let r = z_re + w_im"),
+    (Z + "let s = z + 1", ZH + "let s_re = z_re + 1\nlet s_im = z_im + 0"),
+    (Z + "let q = z / w", ZH + "let q_re = (z_re*w_re - z_im*(-w_im)) / (w_re*w_re + w_im*w_im)\nlet q_im = (z_re*(-w_im) + z_im*w_re) / (w_re*w_re + w_im*w_im)"),
+    ("state v : vector 2 = [1.0, 0.0]\nloop 3 {\n advance v = [[0, 1], [1, 0]] * v\n}\nlet a = v[1]",
+     "state v_1 = 1.0\nstate v_2 = 0.0\nloop 3 {\n let v_1_new = 0*v_1 + 1*v_2\n let v_2_new = 1*v_1 + 0*v_2\n advance v_1 = v_1_new\n advance v_2 = v_2_new\n}\nlet a = v_1"),
+    ("state v : vector 2 = 1.0\nloop 3 {\n advance v = 2 * v\n}\nlet a = v[2]",
+     "state v_1 = 1.0\nstate v_2 = 1.0\nloop 3 {\n advance v_1 = 2 * v_1\n advance v_2 = 2 * v_2\n}\nlet a = v_2"),
+    ("input f : vector 2 of N in [0, 1]\ninput d : vector 2 of m in [0, 1]\nlet w : J = dot(f, d)",
+     "input f_1 : N in [0, 1]\ninput f_2 : N in [0, 1]\ninput d_1 : m in [0, 1]\ninput d_2 : m in [0, 1]\nlet w : J = f_1*d_1 + f_2*d_2"),
+    ("fn twice(v : vector 2) : vector 2 = 2 * v\n" + XY + "let s = dot(twice(x), y)", H + "let s = (2*x_1)*y_1 + (2*x_2)*y_2"),
+]
+
+
+class Shapes(unittest.TestCase):
+    def test_a_shaped_model_is_the_model_written_by_hand(self):
+        def meant(body):
+            return c.Reader(f'model m "" {{\n{body}\n}}\n').models()
+
+        for shaped, written in SHAPED_AND_BY_HAND:
+            self.assertEqual(meant(shaped), meant(written), shaped)
+
+    def test_what_does_not_go_together_is_refused(self):
+        for body in ("let s = x * y", "let s = x + [1, 2, 3]", "let s = x[3]", "require x <= y", "let s = sqrt(x)"):
+            with self.assertRaises(ValueError, msg=body):
+                c.Reader(f'model m "" {{\n{XY}{body}\n}}\n').models()
+
+
 def bounds_of(v):
     return tuple(decimal.Decimal(x) / decimal.Decimal(c.ONE) for x in v)
 

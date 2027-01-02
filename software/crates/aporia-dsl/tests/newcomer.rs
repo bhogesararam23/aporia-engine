@@ -20,7 +20,7 @@ const MODELS: [(&str, Outcome); 40] = [
     ("input x in [-1, 1]\nlet y = x > 0 ? x : -x\nrequire y >= 0", Refused(2, "`?`", "if a < b then x else y")),
     ("input x in [-1, 1]\nlet y = select(x > 0, x, -x)\nrequire y >= 0", Refused(2, "`select`", "if a < b then x else y")),
     ("fn f(a) = a * a\ninput x in [-1, 1]\nlet y = f(x)\nrequire y >= 0", Works),
-    ("input x in [0, 1]\nlet v = [x, 2*x]\nlet y = 1\nrequire y >= 0", Refused(2, "found `[`", "a name of its own")),
+    ("input x in [0, 1]\nlet v = [x, 2*x]\nlet y = dot(v, v)\nrequire y >= 0", Works),
     ("input x in [1, 2]\nstate a = x\nwhile a > 0.1 {\nadvance a = a / 2\n}\nlet b = a\nrequire b < 1", Refused(3, "`while`", "loop 100 {")),
     ("input x in [1, 2]\nstate a = x\nfor i in 1..10 {\nadvance a = a + i\n}\nlet b = a\nrequire b > 1", Refused(3, "`for`", "loop k in 1..10")),
     ("input x in [1, 2]\nstate a = 0.0\nloop 10 {\nadvance a = a + index\n}\nlet b = a\nrequire b > 1", Refused(4, "`index` is not defined", "")),
@@ -30,7 +30,7 @@ const MODELS: [(&str, Outcome); 40] = [
     ("input t : h in [0, 1]\nlet y : s = t\nrequire y <= 3600", Refused(2, "mixes s and h, a factor of 3600", "(... to s)")),
     ("input t : mm in [0, 1]\nlet y = t\nrequire y <= 1", Works),
     ("input v : vec3 in [0, 1]\nlet y = v\nrequire y <= 2", Refused(1, "`vec3` is not a unit", "")),
-    ("input x in [0, 1]\nlet y = abs(x + 1i)\nrequire y >= 1", Refused(2, "`i` is not a unit", "no complex numbers")),
+    ("input x in [0, 1]\nlet y = abs(x + 1i)\nrequire y >= 1", Refused(2, "`i` is not a unit", "complex(0, 1)")),
     ("input x in [0, 1]\nlet y = integral(t, 0, x, t*t)\nrequire y >= 0", Refused(2, "`integral`", "`flow`")),
     ("input n : count in [1, 10]\nlet y = sum(k, 1, n, k)\nrequire y >= 1", Refused(2, "`sum`", "sum(k in 1..10")),
     ("input x in [0, 1]\nlet y = diff(x*x, x)\nrequire y >= 0", Refused(2, "`diff` is not a function", "")),
@@ -89,7 +89,7 @@ fn each_model_works_or_is_told_what_to_write() {
         wrong.len(),
         wrong.join("\n")
     );
-    assert_eq!(works, 17);
+    assert_eq!(works, 18);
 }
 
 #[test]

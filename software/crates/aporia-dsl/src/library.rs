@@ -120,6 +120,7 @@ impl Pass<'_> {
                     name: d.name.clone(),
                     span: d.span,
                     unit: d.unit.clone(),
+                    shape: d.shape.clone(),
                 });
             }
         }
@@ -144,6 +145,7 @@ impl Pass<'_> {
                             span: d.span,
                             params: inputs.clone(),
                             unit: d.unit,
+                            shape: d.shape,
                             value: d.value,
                         });
                     } else {
@@ -263,7 +265,8 @@ fn names(e: &Expr, into: &mut HashSet<String>) {
             Expr::Unary { expr, .. }
             | Expr::Convert { expr, .. }
             | Expr::In { expr, .. }
-            | Expr::Inlined { expr, .. } => at = expr,
+            | Expr::Inlined { expr, .. }
+            | Expr::Shaped { expr, .. } => at = expr,
             Expr::Call { args, .. } => {
                 for a in args {
                     names(a, into);
@@ -284,6 +287,18 @@ fn names(e: &Expr, into: &mut HashSet<String>) {
                 names(condition, into);
                 names(then, into);
                 at = other;
+            }
+            Expr::Array { items, .. } => {
+                for a in items {
+                    names(a, into);
+                }
+                return;
+            }
+            Expr::Index { base, indices, .. } => {
+                for a in indices {
+                    names(a, into);
+                }
+                at = base;
             }
             Expr::Ident { name, .. } => {
                 if !name.ends_with('\'') {

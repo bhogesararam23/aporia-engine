@@ -16,6 +16,7 @@ import Laws.BraggLaw
 import Laws.CarbonDioxideForcing
 import Laws.CarnotEfficiency
 import Laws.CassiniIdentity
+import Laws.CauchySchwarzInThreeDimensions
 import Laws.CauchySchwarzInequality
 import Laws.ChebyshevSumInequality
 import Laws.CollatzConjecture

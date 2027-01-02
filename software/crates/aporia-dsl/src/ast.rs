@@ -134,6 +134,26 @@ pub enum Expr {
         name: String,
         span: Span,
     },
+    /// `[a, b, c]`, and `[[a, b], [c, d]]` for a matrix. Only between the parser and [`crate::shapes`].
+    Array {
+        items: Vec<Expr>,
+        span: Span,
+    },
+    /// An argument or a value that was declared to have a shape. Only between [`crate::expand`] and
+    /// [`crate::shapes`].
+    Shaped {
+        expr: Box<Expr>,
+        shape: Box<ShapeSyntax>,
+        /// How a message calls it.
+        what: String,
+        span: Span,
+    },
+    /// `x[2]`, `A[1, 2]`. Only between the parser and [`crate::shapes`].
+    Index {
+        base: Box<Expr>,
+        indices: Vec<Expr>,
+        span: Span,
+    },
 }
 
 /// A left-associative chain is copied from its first term on, in a loop: it is as deep as it is long, and the
@@ -171,7 +191,9 @@ impl Drop for Expr {
             };
             match e {
                 Expr::Lit { .. } | Expr::Ident { .. } => {}
-                Expr::Unary { expr, span, .. } | Expr::Inlined { expr, span, .. } => {
+                Expr::Unary { expr, span, .. }
+                | Expr::Inlined { expr, span, .. }
+                | Expr::Shaped { expr, span, .. } => {
                     into.push(std::mem::replace(&mut **expr, leaf(*span)));
                 }
                 Expr::Binary { lhs, rhs, span, .. } | Expr::Compare { lhs, rhs, span, .. } => {
@@ -179,6 +201,15 @@ impl Drop for Expr {
                     into.push(std::mem::replace(&mut **rhs, leaf(*span)));
                 }
                 Expr::Call { args, .. } => into.append(args),
+                Expr::Array { items, .. } => into.append(items),
+                Expr::Index {
+                    base,
+                    indices,
+                    span,
+                } => {
+                    into.push(std::mem::replace(&mut **base, leaf(*span)));
+                    into.append(indices);
+                }
                 Expr::Quantity { unit, span, .. } => {
                     into.push(std::mem::replace(&mut **unit, leaf(*span)));
                 }
@@ -335,6 +366,30 @@ impl Expr {
                 name: name.clone(),
                 span: *span,
             },
+            Self::Shaped {
+                expr,
+                shape,
+                what,
+                span,
+            } => Self::Shaped {
+                expr: expr.clone(),
+                shape: shape.clone(),
+                what: what.clone(),
+                span: *span,
+            },
+            Self::Array { items, span } => Self::Array {
+                items: items.clone(),
+                span: *span,
+            },
+            Self::Index {
+                base,
+                indices,
+                span,
+            } => Self::Index {
+                base: base.clone(),
+                indices: indices.clone(),
+                span: *span,
+            },
             other => other.copied_alone(),
         }
     }
@@ -353,6 +408,9 @@ impl Expr {
             | Self::If { span, .. }
             | Self::In { span, .. }
             | Self::Inlined { span, .. }
+            | Self::Array { span, .. }
+            | Self::Shaped { span, .. }
+            | Self::Index { span, .. }
             | Self::Call { span, .. } => *span,
         }
     }
@@ -369,7 +427,8 @@ impl Expr {
                 Self::Unary { expr, .. }
                 | Self::Convert { expr, .. }
                 | Self::In { expr, .. }
-                | Self::Inlined { expr, .. } => pending.push(expr),
+                | Self::Inlined { expr, .. }
+                | Self::Shaped { expr, .. } => pending.push(expr),
                 Self::Binary { lhs, rhs, op, .. } => {
                     if *op == BinOp::And || *op == BinOp::Or {
                         return false;
@@ -378,6 +437,11 @@ impl Expr {
                     pending.push(rhs);
                 }
                 Self::Compare { .. } | Self::Series { .. } | Self::If { .. } => return false,
+                Self::Array { items, .. } => pending.extend(items),
+                Self::Index { base, indices, .. } => {
+                    pending.push(base);
+                    pending.extend(indices);
+                }
                 Self::Call { func, args, .. } => {
                     if !crate::builtins::is_constant_callable(func) {
                         return false;
@@ -402,12 +466,25 @@ pub enum DomainSyntax {
     Choices(Vec<Expr>),
 }
 
+/// What a name stands for where it is more than one number: `vector 3`, `matrix 2 by 3 of N/m`,
+/// `symmetric 3`, `complex`, `complex vector 2`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ShapeSyntax {
+    pub complex: bool,
+    /// None for one number, the length of a vector, or the rows and columns of a matrix.
+    pub dims: Vec<Expr>,
+    /// The two entries on both sides of the diagonal are one.
+    pub symmetric: bool,
+    pub span: Span,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct InputDecl {
     pub name: String,
     pub span: Span,
     /// Unit annotation, still an expression, resolved by the checker.
     pub unit: Option<Expr>,
+    pub shape: Option<ShapeSyntax>,
     pub domain: DomainSyntax,
     pub doc: Option<String>,
 }
@@ -417,6 +494,7 @@ pub struct StateDecl {
     pub name: String,
     pub span: Span,
     pub unit: Option<Expr>,
+    pub shape: Option<ShapeSyntax>,
     pub init: Expr,
     /// Made by the compiler to count a loop, so it is not reported as a result.
     pub hidden: bool,
@@ -430,6 +508,8 @@ pub struct FnDecl {
     pub params: Vec<FnParam>,
     /// The unit of its value.
     pub unit: Option<Expr>,
+    /// The shape of its value.
+    pub shape: Option<ShapeSyntax>,
     pub value: Expr,
 }
 
@@ -439,6 +519,7 @@ pub struct FnParam {
     pub span: Span,
     /// Without one it takes whatever it is given.
     pub unit: Option<Expr>,
+    pub shape: Option<ShapeSyntax>,
 }
 
 /// A quantity the model declares but does not compute: an external program produces it.
@@ -462,6 +543,7 @@ pub struct LetDecl {
     pub name: String,
     pub span: Span,
     pub unit: Option<Expr>,
+    pub shape: Option<ShapeSyntax>,
     pub value: Expr,
 }
 

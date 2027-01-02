@@ -23,13 +23,13 @@ evidence, so that it can be checked against the code in the same commit. What co
 - **A second program checks the proofs** (#241): `software/checker/aporia_check.py`, in Python, without a line of APORIA's code. CI
   runs it on the proofs of all laws and of 42 corpus models, and on 200 damaged certificates, which it has to refuse.
 - **Lean confirms it** (#242, #243). `aporia prove --lean` writes a model as statements in Lean 4.37 with Mathlib. A checker that is
-  written and proven in Lean decides 118 of the 151 laws in Lean's kernel, 30 more have a proof by hand, and three are stated and
+  written and proven in Lean decides 119 of the 152 laws in Lean's kernel, 30 more have a proof by hand, and three are stated and
   not proven. CI builds all of it and refuses any axiom that is not Lean's own ([`software/lean`](../software/lean/README.md)).
 - **The agent and Lean** (#244, #246): `check_proof` says what a theorem rests on and whether its statement was changed, and
   `find_theorem` whether Mathlib has it already.
 - **Is it the statement that was meant?** (#245) `aporia examine` says a statement back with its units and shows where it stops
   being true. It brings the slips that nobody notices in laws without exception from 29% to 9%.
-- **[151 laws in 54 fields](domains.md)**, 15 of the fields in mathematics. The share of the inputs for which each holds was
+- **[152 laws in 54 fields](domains.md)**, 15 of the fields in mathematics. The share of the inputs for which each holds was
   worked out by hand, and `crates/aporia-cli/tests/domains.rs` proves all of them again and compares.
 - **The units of the SI**: seven base units, 22 with special names, and eleven constants that are exact by definition.
 - **The agent can prove** a model's rules in the sandbox, with `prove_model`; an undecided proof does not count as passed.
@@ -40,14 +40,14 @@ evidence, so that it can be checked against the code in the same commit. What co
   missing, and other models as functions. Proofs of 700 random models with such conditions are tried at a hundred thousand points.
 - **The arithmetic under it** (#282, #288): the four rounded operations are [proven or tried](../software/verification/README.md) outside of Rust, and
   sums of products of intervals run in assembly on Intel and ARM, with the same bits as the reference.
-- **From a model to C** (#289, #290): [`aporia compile` and `aporia flags`](compile.md). All 151 laws give the same bits as C with GCC and
+- **From a model to C** (#289, #290): [`aporia compile` and `aporia flags`](compile.md). All 152 laws give the same bits as C with GCC and
   Clang on x86-64 and on AArch64; CI does it on both processors at every change. Young's inequality is the law that a fused
   multiply-add breaks. Writing it found three results that depended on the machine (#311, #312, `cbrt`) and a rule about a
   program's output that was never judged (#313).
 - **Why a rule is not proven** (#281): one of eight reasons, with its place in the text and a next step, and a range of one input on which
   it is proven as it stands. 9,000 random models: 1,296 counterexamples and 4,243 such ranges were tried at points, and none was contradicted;
   449 of the counterexamples were too close to a tie to be judged that way (`software/checker/random_models.py`).
-- **[In a browser](browser.md)** (#280): one file, no request can leave it, and the same words as the program for all 151 laws
+- **[In a browser](browser.md)** (#280): one file, no request can leave it, and the same words as the program for all 152 laws
   (`software/web/same.js`, `software/web/test.js`).
 - **[In an editor](editors.md)** (#277): `aporia fmt`, a language server, an extension for VS Code. Tested through its pipes and with a stand-in;
   nobody has used it in a real editor yet.

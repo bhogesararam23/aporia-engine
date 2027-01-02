@@ -3,6 +3,6 @@ model gershgorin_circles "Gershgorin's circle theorem: a matrix whose diagonal e
   input b in [-1, 1]
   input c in [-1, 1]
   input d in [2.5, 4]
-  let determinant = d * (d * d - c * c) - a * (a * d - b * c) + b * (a * c - b * d)
+  let determinant = det([[d, a, b], [a, d, c], [b, c, d]])
   require determinant > 0
 }

@@ -266,7 +266,23 @@ class Reader:
         return self.take()
 
     def unit(self):
-        return self.expression() if self.eat(":") else None
+        """What stands behind a colon: a unit, or a shape with or without one."""
+        if not self.eat(":"):
+            return None
+        complex_ = self.eat("complex")
+        sides, symmetric = [], False
+        if self.eat("vector"):
+            sides = [self.atom()]
+        elif self.eat("matrix"):
+            sides = [self.atom()]
+            self.take("by")
+            sides.append(self.atom())
+        elif self.eat("symmetric"):
+            side = self.atom()
+            sides, symmetric = [side, side], True
+        elif not complex_:
+            return self.expression()
+        return ("shaped", complex_, tuple(sides), symmetric, self.expression() if self.eat("of") else None)
 
     def close(self, ahead=0):
         """Does a token follow the one before it without a space?"""
@@ -360,7 +376,7 @@ class Reader:
                     name = re.sub(r"\.ap$", "", re.split(r"[/\\]", name[1:-1])[-1]).replace("-", "_")
                 body.append((word, name))
             elif word in ("require", "assume"):
-                body.extend((word, *line[1:]) for line in self.require())
+                body.append((word, *self.require()))
             elif word == "solve":
                 body.append(self.solve())
             elif word == "flow":
@@ -406,7 +422,8 @@ class Reader:
                 self.take("=")
                 out.append(("rate", word, self.expression()))
 
-    def require(self) -> list[tuple[Any, ...]]:
+    def require(self) -> tuple[Any, ...]:
+        """What is required as it is written. `Meaning` splits it into its rules, once it knows the names."""
         value = self.expression()
         premises = [value]
         while self.kind() == "name" and self.eat("implies"):
@@ -414,26 +431,10 @@ class Reader:
         value = premises.pop()
         while premises:
             value = ("or", ("not", premises.pop()), value)
-        out: list[tuple[Any, ...]] = []
-        if self.eat("in"):
-            lo, hi, left_out = self.ends()
-            for sign, end, out_of_it in ((">", lo, left_out[0]), ("<", hi, left_out[1])):
-                if not endless(end):
-                    out.append(("require", sign if out_of_it else sign + "=", value, ("end", end), None))
-        else:
-            tolerance = self.expression() if self.eat("within") else None
-            parts = [value]
-            while parts[0][0] == "and":
-                parts[0:1] = parts[0][1:]
-            for part in parts:
-                if part[0] == "call" and part[1] == "finite":
-                    out.append(("require", "finite", part[2][0], None, None))
-                elif part[0] == "compare" and part[1] != "!=":
-                    out.append(("require", part[1], part[2], part[3], tolerance or ("number", 0.0)))
-                else:
-                    out.extend(("require", "any", clause, None, None) for clause in clauses(part, False))
+        ends = self.ends() if self.eat("in") else None
+        tolerance = self.expression() if ends is None and self.eat("within") else None
         self.note()
-        return out
+        return (value, ends, tolerance)
 
     def solve(self):
         name, unit = self.name(), self.unit()
@@ -500,6 +501,12 @@ class Reader:
             inner = self.signed()
             return ("quantity", -inner[1], inner[2]) if inner[0] == "quantity" else ("minus", inner)
         base = self.atom()
+        while self.kind() == "sign" and self.eat("["):
+            at = [self.expression()]
+            while self.eat(","):
+                at.append(self.expression())
+            self.take("]")
+            base = ("index", base, *at)
         if self.kind() == "sign" and self.eat("^"):
             return ("^", base, self.signed())
         return base
@@ -518,6 +525,12 @@ class Reader:
             out = self.expression()
             self.take(")")
             return out
+        if self.eat("["):
+            items = [self.expression()]
+            while self.eat(","):
+                items.append(self.expression())
+            self.take("]")
+            return ("list", *items)
         name = self.name()
         if name == "if" and (self.kind() in ("name", "number") or self.word() in ("(", "-")):
             condition = self.either()
@@ -574,6 +587,28 @@ def endless(e):
     return e == ("name", "inf") or (e[0] == "minus" and endless(e[1]))
 
 
+def split(value, ends, tolerance) -> list[tuple[Any, ...]]:
+    """The rules that one `require` line is: its comparisons."""
+    out: list[tuple[Any, ...]] = []
+    if ends:
+        lo, hi, left_out = ends
+        for sign, end, out_of_it in ((">", lo, left_out[0]), ("<", hi, left_out[1])):
+            if not endless(end):
+                out.append(("require", sign if out_of_it else sign + "=", value, ("end", end), None))
+        return out
+    parts = [value]
+    while parts[0][0] == "and":
+        parts[0:1] = parts[0][1:]
+    for part in parts:
+        if part[0] == "call" and part[1] == "finite":
+            out.append(("require", "finite", part[2][0], None, None))
+        elif part[0] == "compare" and part[1] != "!=":
+            out.append(("require", part[1], part[2], part[3], tolerance or ("number", 0.0)))
+        else:
+            out.extend(("require", "any", clause, None, None) for clause in clauses(part, False))
+    return out
+
+
 def clauses(e, denied):
     """A formula of comparisons as a list of which each has to be true, and each a list of which one has to be: its
     conjunctive normal form. An entry is (denied, sign, left, right). `a != b` is `a < b or a > b`."""
@@ -622,6 +657,108 @@ def names_of(e):
     return set().union(*(names_of(x) for x in parts if isinstance(x, tuple)), set())
 
 
+# The functions of vectors, matrices and complex numbers.
+OPERATIONS = {"dot", "cross", "norm", "transpose", "dagger", "det", "trace", "inverse", "identity", "complex", "re",
+              "im", "conj", "arg", "positive_definite", "positive_semidefinite"}
+ZERO_ = ("number", 0.0)
+
+
+def each(entries, to):
+    return [(to(x), None if im is None else to(im)) for x, im in entries]
+
+
+def joined(word, parts):
+    return functools.reduce(lambda a, b: (word, a, b), parts)
+
+
+def conjugate(x):
+    return (x[0], None if x[1] is None else ("minus", x[1]))
+
+
+def times(x, y):
+    """`(a + bi)(c + di)` is `ac - bd + (ad + bc)i`."""
+    (a, b), (c, d) = x, y
+    if b is None:
+        return ("*", a, c), None if d is None else ("*", a, d)
+    if d is None:
+        return ("*", a, c), ("*", b, c)
+    return ("-", ("*", a, c), ("*", b, d)), ("+", ("*", a, d), ("*", b, c))
+
+
+def over(x, y):
+    """For complex numbers, times the conjugate over the square of the size."""
+    c, d = y
+    if d is None:
+        return ("/", x[0], c), None if x[1] is None else ("/", x[1], c)
+    top = times(x, (c, ("minus", d)))
+    size = ("+", ("*", c, c), ("*", d, d))
+    return ("/", top[0], size), None if top[1] is None else ("/", top[1], size)
+
+
+def added(sign, x, y):
+    (a, b), (c, d) = x, y
+    if b is None:
+        im = d if d is None or sign == "+" else ("minus", d)
+    else:
+        im = b if d is None else (sign, b, d)
+    return (sign, a, c), im
+
+
+def total(terms):
+    return functools.reduce(lambda a, b: added("+", a, b), terms)
+
+
+def determinant(a, side, rows, columns):
+    """Laplace's expansion along the first row."""
+    if len(rows) == 1:
+        return a[rows[0] * side + columns[0]]
+    out = None
+    for at, column in enumerate(columns):
+        minor = determinant(a, side, rows[1:], [c for c in columns if c != column])
+        term = times(a[rows[0] * side + column], minor)
+        out = term if out is None else added("-" if at % 2 else "+", out, term)
+    return out
+
+
+def product(x, y):
+    (a_shape, a), (b_shape, b) = x, y
+    if not a_shape:
+        return b_shape, [times(a[0], v) for v in b]
+    if not b_shape:
+        return a_shape, [times(v, b[0]) for v in a]
+    if len(a_shape) != 2 or a_shape[1] != b_shape[0]:
+        raise ValueError("two shapes that are not multiplied")
+    rows, inner = a_shape
+    columns = b_shape[1] if len(b_shape) == 2 else 1
+    out = [total([times(a[i * inner + k], b[k * columns + j]) for k in range(inner)])
+           for i in range(rows) for j in range(columns)]
+    return (rows, *b_shape[1:]), out
+
+
+def combined(sign, x, y):
+    (a_shape, a), (b_shape, b) = x, y
+    real = not a_shape and not b_shape and a[0][1] is None and b[0][1] is None
+    if sign in "+-":
+        if a_shape != b_shape:
+            raise ValueError("two shapes that are not added")
+        if any(im is not None for _, im in a + b):
+            a = [(v, ZERO_ if im is None else im) for v, im in a]
+            b = [(v, ZERO_ if im is None else im) for v, im in b]
+        return a_shape, [added(sign, u, v) for u, v in zip(a, b)]
+    if sign == "*":
+        return product(x, y)
+    if sign == "/":
+        if b_shape:
+            raise ValueError("a division by a vector or a matrix")
+        return a_shape, [over(v, b[0]) for v in a]
+    if real:
+        return (), [(("^", a[0][0], b[0][0]), None)]
+    out = x
+    for _ in range(1, int(constant(b[0][0]))):
+        out = product(out, x)
+    return out
+
+
 class Meaning:
     """What the lines of a model say, with constants, functions, sums, units and the numbers of steps written out.
 
@@ -631,6 +768,9 @@ class Meaning:
 
     def __init__(self, name, lines, others=None, using=()):
         self.constants, self.functions, self.units, self.renamed = {}, {}, {}, {}
+        # Names with a shape: the shape, and the names of the parts of each entry.
+        self.shaped: dict[str, Any] = {}
+        self.temporaries = 0
         self.others, self.using = others or {}, (*using, name)
         self.taken = set(self.declared(lines))
         self.model = {"name": name, "inputs": [], "states": [], "body": [], "assumed": []}
@@ -667,7 +807,7 @@ class Meaning:
         lines = self.others[name]
         there = Meaning.__new__(Meaning)
         there.others, there.using, there.renamed = self.others, (*self.using, name), {}
-        there.constants, there.functions = {}, {}
+        there.constants, there.functions, there.shaped = {}, {}, {}
         inputs = [(line[1], line[2]) for line in lines if line[0] == "input"]
         lets: dict[str, Any] = {}
         meant: set[str] = set()
@@ -714,6 +854,18 @@ class Meaning:
 
     def input(self, line):
         _, name, unit, values, ends = line
+        if unit and unit[0] == "shaped":
+            shape = self.sides(unit)
+            places = self.places(name, shape, unit[1])
+            columns = shape[1] if len(shape) == 2 else 1
+            for at, place in enumerate(places):
+                if unit[3] and at // columns > at % columns:
+                    places[at] = places[(at % columns) * columns + at // columns]
+                    continue
+                for part in place:
+                    self.input(("input", part, unit[4], values, ends))
+            self.shaped[name] = (shape, places)
+            return
         own = self.unit(unit) if unit else PLAIN
         whole = unit == ("name", "count")
         values = [self.known(self.short(v), own) for v in values]
@@ -734,36 +886,86 @@ class Meaning:
         self.model["inputs"].append(row)
 
     def state(self, name, unit, value):
+        if (unit and unit[0] == "shaped") or self.shapy(value):
+            shape, entries = self.fitted(value, unit, broadcast=True)
+            base = unit[4] if unit and unit[0] == "shaped" else unit
+            complex_ = any(im is not None for _, im in entries)
+            places = self.places(name, shape, complex_)
+            for place, entry in zip(places, entries):
+                for part, value in zip(place, entry):
+                    self.state(part, base, value)
+            if shape or complex_:
+                self.shaped[name] = (shape, places)
+            return
         value, own = self.typed(value, self.unit(unit) if unit else None)
         self.units[name] = self.unit(unit) if unit else own
         self.model["states"].append(("state", name, value))
+
+    def let(self, name, unit, value, inside):
+        value, own = self.typed(value, self.unit(unit) if unit else None)
+        self.units[name] = own
+        if not inside:
+            self.lets[name] = replaced(value, self.lets)
+        return ("let", name, value)
+
+    def advance(self, name, value):
+        return ("advance", name, self.typed(value, self.units.get(name))[0])
+
+    def assume(self, line, inside):
+        _, op, left, right, _ = self.rule(line)
+        all_ = left if op == "any" else [(False, op, left, right)]
+        if len(all_) != 1 or all_[0][1] not in ("<", "<=", ">", ">=") or inside:
+            raise ValueError("an assumption is one inequality")
+        denied, op, left, right = all_[0]
+        pair = replaced(left, self.lets), replaced(right, self.lets)
+        if any(names_of(x) - {row[0] for row in self.model["inputs"]} - set(NAMED) - set(NATURE) for x in pair):
+            raise ValueError("an assumption is about the inputs")
+        self.model["assumed"].append((denied, op, *pair))
+
+    def rules(self, value, ends, tolerance):
+        """The rules of a `require` or `assume` line. One about vectors is about each of their entries."""
+        meant = self.short(value)
+        if not self.shapy(meant):
+            return split(value, ends, tolerance)
+        if ends:
+            return [row for re_, _ in self.spread(meant)[1] for row in split(re_, ends, tolerance)]
+        parts, out = [self.truth(meant)], []
+        while parts:
+            part = parts.pop(0)
+            if part[0] == "and":
+                parts[0:0] = part[1:]
+            else:
+                out.extend(split(part, None, tolerance))
+        return out
 
     def line(self, line, inside):
         word = line[0]
         if word == "let":
             _, name, unit, value = line
-            value, own = self.typed(self.short(value), self.unit(unit) if unit else None)
-            self.units[name] = own
-            if not inside:
-                self.lets[name] = replaced(value, self.lets)
-            return [(word, name, value)]
-        if word == "assume":
-            _, op, left, right, _ = self.rule(line)
-            all_ = left if op == "any" else [(False, op, left, right)]
-            if len(all_) != 1 or all_[0][1] not in ("<", "<=", ">", ">=") or inside:
-                raise ValueError("an assumption is one inequality")
-            denied, op, left, right = all_[0]
-            pair = replaced(left, self.lets), replaced(right, self.lets)
-            if any(names_of(x) - {row[0] for row in self.model["inputs"]} - set(NAMED) - set(NATURE) for x in pair):
-                raise ValueError("an assumption is about the inputs")
-            self.model["assumed"].append((denied, op, *pair))
+            value = self.short(value)
+            if not ((unit and unit[0] == "shaped") or self.shapy(value)):
+                return [self.let(name, unit, value, inside)]
+            shape, entries = self.fitted(value, unit)
+            base = unit[4] if unit and unit[0] == "shaped" else unit
+            complex_ = any(im is not None for _, im in entries)
+            if not shape and not complex_:
+                return [self.let(name, base, entries[0][0], inside)]
+            places = self.places(name, shape, complex_)
+            out = [self.let(part, base, x, inside)
+                   for place, entry in zip(places, entries) for part, x in zip(place, entry)]
+            self.shaped[name] = (shape, places)
+            return out
+        if word in ("require", "assume"):
+            rows = [(word, *row[1:]) for row in self.rules(*line[1:])]
+            if word == "require":
+                return [self.rule(row) for row in rows]
+            for row in rows:
+                self.assume(row, inside)
             return []
         if word == "advance":
-            return [(word, line[1], self.typed(self.short(line[2]), self.units.get(line[1]))[0])]
+            return self.advanced(line[1], self.short(line[2]))
         if word == "loop":
             return self.loop(line, inside)
-        if word == "require":
-            return [self.rule(line)]
         if word == "solve":
             _, name, unit, ends, left, right, count = line
             own = self.unit(unit) if unit else PLAIN
@@ -776,7 +978,7 @@ class Meaning:
 
     def loop(self, line, inside):
         _, trip, body, index = line
-        trip, out = self.short(trip), []
+        trip, out = self.one(self.short(trip)), []
         step = []
         if index:
             name, first = index
@@ -821,20 +1023,64 @@ class Meaning:
         within = self.known(self.short(tolerance), PLAIN)
         return ("require", op, left, right, within or 1e-9)
 
+    def advanced(self, name, value):
+        """The entries of a state take their new values at once."""
+        if name not in self.shaped:
+            return [self.advance(name, self.one(value))]
+        shape, places = self.shaped[name]
+        own, entries = self.spread(value)
+        if own != shape:
+            raise ValueError(f"`{name}` and its new value have different shapes")
+        given: list[tuple[str, tuple]] = []
+        for place, (re_, im) in zip(places, entries):
+            given.extend(zip(place, (re_, ZERO_ if im is None else im)))
+        if not any(earlier in names_of(x) for at, (_, x) in enumerate(given) for earlier, _ in given[:at]):
+            return [self.advance(part, x) for part, x in given]
+        kept, out = [], []
+        for part, x in given:
+            self.temporaries += 1
+            spare = f"{part}_new"
+            while spare in self.taken:
+                self.temporaries += 1
+                spare = f"{part}_new{self.temporaries}"
+            self.taken.add(spare)
+            out.append(self.let(spare, None, x, True))
+            kept.append((part, spare))
+        return out + [self.advance(part, ("name", spare)) for part, spare in kept]
+
     def flow(self, line):
         _, duration, rows = line
-        duration, time = self.typed(self.short(duration), None)
+        duration, time = self.typed(self.one(self.short(duration)), None)
         out, before = [], dict(self.units)
         for row in rows:
             if row[0] == "let":
                 _, name, value, unit = row
-                value, self.units[name] = self.typed(self.short(value), self.unit(unit) if unit else None)
+                value = self.short(value)
+                if (unit and unit[0] == "shaped") or self.shapy(value):
+                    shape, entries = self.fitted(value, unit)
+                    unit = unit[4] if unit and unit[0] == "shaped" else unit
+                    places = self.places(name, shape, any(im is not None for _, im in entries))
+                    self.shaped[name] = (shape, places)
+                    given = [(part, x) for place, entry in zip(places, entries) for part, x in zip(place, entry)]
+                else:
+                    given = [(name, value)]
+                for part, x in given:
+                    x, self.units[part] = self.typed(x, self.unit(unit) if unit else None)
+                    out.append(("let", part, x))
+                continue
+            _, name, value = row
+            value = self.short(value)
+            if name in self.shaped:
+                _, places = self.shaped[name]
+                _, entries = self.spread(value)
+                given = [(part, ZERO_ if x is None else x)
+                         for place, entry in zip(places, entries) for part, x in zip(place, entry)]
             else:
-                _, name, value = row
-                state = self.units.get(name)
+                given = [(name, self.one(value))]
+            for part, x in given:
+                state = self.units.get(part)
                 expected = u_times(state, time, -1) if state and time else None
-                value = self.typed(self.short(value), expected)[0]
-            out.append((row[0], name, value))
+                out.append(("rate", part, self.typed(x, expected)[0]))
         self.units = before
         return ("flow", duration, out)
 
@@ -844,6 +1090,8 @@ class Meaning:
         kind = e[0]
         if kind == "name":
             return self.renamed.get(e[1]) or self.constants.get(e[1], e)
+        if kind == "as":
+            return ("as", self.short(e[1], open_), e[2])
         if kind in ("number", "quantity"):
             return e
         if kind == "call":
@@ -871,8 +1119,210 @@ class Meaning:
             return (kind, self.short(e[1], open_), e[2])
         return (kind, *(self.short(x, open_) for x in e[1:]))
 
+    # Vectors, matrices and complex numbers. An entry is a pair: its real part, and its imaginary part or None.
+
+    def sides(self, declared):
+        return tuple(int(constant(self.short(x))) for x in declared[2])
+
+    def places(self, name, shape, complex_):
+        """The names of the parts of the entries of `name`, row by row."""
+        if not shape:
+            entries = [name]
+        elif len(shape) == 1:
+            entries = [f"{name}_{i}" for i in range(1, shape[0] + 1)]
+        else:
+            entries = [f"{name}_{i}_{j}" for i in range(1, shape[0] + 1) for j in range(1, shape[1] + 1)]
+        return [[f"{x}_re", f"{x}_im"] if complex_ else [x] for x in entries]
+
+    def shapy(self, e):
+        if e[0] in ("list", "index", "as"):
+            return True
+        if e[0] == "name":
+            return e[1] in self.shaped
+        if e[0] == "call":
+            return e[1] in OPERATIONS or any(self.shapy(x) for x in e[2])
+        return any(self.shapy(x) for x in e[1:] if isinstance(x, tuple))
+
+    def fitted(self, value, unit, broadcast=False):
+        """The entries of the value of a declaration, which have the declared shape."""
+        shape, entries = self.spread(value)
+        if not (unit and unit[0] == "shaped"):
+            return shape, entries
+        wanted = self.sides(unit)
+        if broadcast and not shape and entries[0][1] is None and wanted:
+            shape, entries = wanted, entries * math.prod(wanted)
+        if shape != wanted or (not unit[1] and any(im is not None for _, im in entries)):
+            raise ValueError("a value that does not have the declared shape")
+        if unit[1]:
+            entries = [(x, ZERO_ if im is None else im) for x, im in entries]
+        return shape, entries
+
+    def one(self, e):
+        """An expression that is one real number."""
+        if not self.shapy(e):
+            return e
+        shape, entries = self.spread(e)
+        if shape or entries[0][1] is not None:
+            raise ValueError("one real number is needed")
+        return entries[0][0]
+
+    def truth(self, e):
+        """A condition, with what it says about every entry."""
+        if not self.shapy(e):
+            return e
+        kind = e[0]
+        if kind in ("and", "or"):
+            return (kind, self.truth(e[1]), self.truth(e[2]))
+        if kind == "not":
+            return (kind, self.truth(e[1]))
+        if kind == "compare":
+            _, sign, left, right = e
+            (a_shape, a), (b_shape, b) = self.spread(left), self.spread(right)
+            complex_ = any(im is not None for _, im in a + b)
+            if not a_shape and not b_shape and not complex_:
+                return ("compare", sign, a[0][0], b[0][0])
+            if a_shape != b_shape or sign not in ("==", "!=", "~"):
+                raise ValueError("two shapes that cannot be compared so")
+            parts: list[tuple] = []
+            for x, y in zip(a, b):
+                parts.append(("compare", sign, x[0], y[0]))
+                if complex_:
+                    parts.append(("compare", sign, ZERO_ if x[1] is None else x[1], ZERO_ if y[1] is None else y[1]))
+            return joined("or" if sign == "!=" else "and", parts)
+        if kind == "call" and e[1] == "finite":
+            parts = [("call", "finite", [x]) for entry in self.spread(e[2][0])[1] for x in entry if x is not None]
+            return joined("and", parts)
+        if kind == "call" and e[1] in ("positive_definite", "positive_semidefinite"):
+            shape, entries = self.spread(e[2][0])
+            n = shape[0]
+            if e[1] == "positive_definite":
+                sets, sign = [list(range(k)) for k in range(1, n + 1)], ">"
+            else:
+                sets, sign = [[i for i in range(n) if s >> i & 1] for s in range(1, 1 << n)], ">="
+            return joined("and", [("compare", sign, determinant(entries, n, r, r)[0], ZERO_) for r in sets])
+        return self.one(e)
+
+    def spread(self, e) -> tuple[tuple[int, ...], list[tuple[Any, Any]]]:
+        """The shape of an expression, and its entries row by row."""
+        if not self.shapy(e):
+            return (), [(e, None)]
+        kind = e[0]
+        if kind == "name":
+            shape, places = self.shaped[e[1]]
+            return shape, [(("name", p[0]), ("name", p[1]) if len(p) == 2 else None) for p in places]
+        if kind == "list":
+            parts = [self.spread(x) for x in e[1:]]
+            first = parts[0][0]
+            if any(shape != first for shape, _ in parts) or len(first) > 1:
+                raise ValueError("a list of things of different shapes")
+            return (len(parts), *first), [x for _, entries in parts for x in entries]
+        if kind == "index":
+            shape, entries = self.spread(e[1])
+            at = [int(constant(self.short(x))) for x in e[2:]]
+            if len(at) != len(shape) or any(not 1 <= i <= n for i, n in zip(at, shape)):
+                raise ValueError("no such entry")
+            flat = at[0] - 1 if len(at) == 1 else (at[0] - 1) * shape[1] + at[1] - 1
+            return (), [entries[flat]]
+        if kind == "as":
+            declared = e[2]
+            shape, entries = self.spread(e[1])
+            if shape != self.sides(declared):
+                raise ValueError("a value that does not have the declared shape")
+            if declared[4] is not None:
+                entries = each(entries, lambda x: self.with_unit(x, declared[4]))
+            return shape, entries
+        if kind in ("in", "to"):
+            shape, entries = self.spread(e[1])
+            return shape, each(entries, lambda x: self.with_unit(x, e[2]) if kind == "in" else (kind, x, e[2]))
+        if kind == "minus":
+            shape, entries = self.spread(e[1])
+            return shape, each(entries, lambda x: ("minus", x))
+        if kind == "if":
+            condition = self.truth(e[1])
+            (shape, a), (other, b) = self.spread(e[2]), self.spread(e[3])
+            if shape != other:
+                raise ValueError("the two cases have different shapes")
+            complex_ = any(im is not None for _, im in a + b)
+            out = []
+            for x, y in zip(a, b):
+                im = None
+                if complex_:
+                    im = ("if", condition, ZERO_ if x[1] is None else x[1], ZERO_ if y[1] is None else y[1])
+                out.append((("if", condition, x[0], y[0]), im))
+            return shape, out
+        if kind == "call":
+            return self.called(e[1], e[2])
+        if kind in ("+", "-", "*", "/", "^"):
+            return combined(kind, self.spread(e[1]), self.spread(e[2]))
+        shape, entries = self.spread(e[1])
+        other, more = self.spread(e[2])
+        if shape or other or entries[0][1] is not None or more[0][1] is not None:
+            raise ValueError("this is for one real number")
+        return (), [((kind, entries[0][0], more[0][0]), None)]
+
+    def called(self, name, given):
+        values = [self.spread(x) for x in given]
+        if name not in OPERATIONS:
+            if all(not shape and entries[0][1] is None for shape, entries in values):
+                return (), [(("call", name, [entries[0][0] for _, entries in values]), None)]
+            re_, im = values[0][1][0]
+            if values[0][0] or len(values) != 1 or im is None or name not in ("abs", "exp"):
+                raise ValueError(f"`{name}` is about one real number")
+            if name == "abs":
+                return (), [(("call", "hypot", [re_, im]), None)]
+            return (), [(("*", ("call", "exp", [re_]), ("call", "cos", [im])),
+                         ("*", ("call", "exp", [re_]), ("call", "sin", [im])))]
+        shape, a = values[0]
+        if name == "dot":
+            return (), [total([times(conjugate(x), y) for x, y in zip(a, values[1][1])])]
+        if name == "norm":
+            squares = [("*", x, x) for entry in a for x in entry if x is not None]
+            added_up = squares[0]
+            for square in squares[1:]:
+                added_up = ("+", added_up, square)
+            return (), [(("call", "sqrt", [added_up]), None)]
+        if name == "cross":
+            b = values[1][1]
+            return (3,), [added("-", times(a[i], b[j]), times(a[j], b[i])) for i, j in ((1, 2), (2, 0), (0, 1))]
+        if name in ("transpose", "dagger"):
+            rows, columns = shape
+            out = [a[i * columns + j] for j in range(columns) for i in range(rows)]
+            return (columns, rows), [conjugate(x) for x in out] if name == "dagger" else out
+        if name == "trace":
+            return (), [total([a[i * shape[1] + i] for i in range(shape[0])])]
+        if name == "det":
+            every = list(range(shape[0]))
+            return (), [determinant(a, shape[0], every, every)]
+        if name == "inverse":
+            n = shape[0]
+            every, out = list(range(n)), []
+            for i in every:
+                for j in every:
+                    cofactor = (("number", 1.0), None) if n == 1 else determinant(
+                        a, n, [r for r in every if r != j], [c for c in every if c != i])
+                    if (i + j) % 2:
+                        cofactor = each([cofactor], lambda x: ("minus", x))[0]
+                    out.append(over(cofactor, determinant(a, n, every, every)))
+            return shape, out
+        if name == "identity":
+            n = int(constant(a[0][0]))
+            return (n, n), [(("number", float(i == j)), None) for i in range(n) for j in range(n)]
+        if name == "complex":
+            return (), [(a[0][0], values[1][1][0][0])]
+        if name == "re":
+            return shape, [(x, None) for x, _ in a]
+        if name == "im":
+            return shape, [(ZERO_ if im is None else im, None) for _, im in a]
+        if name == "conj":
+            return shape, [conjugate(x) for x in a]
+        if name == "arg":
+            return (), [(("call", "atan2", [ZERO_ if a[0][1] is None else a[0][1], a[0][0]]), None)]
+        raise ValueError(f"`{name}` is a condition")
+
     @staticmethod
     def with_unit(e, unit):
+        if unit[0] == "shaped":
+            return ("as", e, unit)
         return ("quantity", e[1], unit) if e[0] == "number" else ("in", e, unit)
 
     # Units

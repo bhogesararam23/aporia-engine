@@ -1,6 +1,6 @@
 # The laws in Lean
 
-All 151 laws of the [catalogue](../../documentation/domains.md) are stated in Lean. 118 are proven by the checker of this
+All 152 laws of the [catalogue](../../documentation/domains.md) are stated in Lean. 119 are proven by the checker of this
 project, 30 by hand, and 3 are stated and not proven. A law with a border is proven on both sides of it, up to a small
 distance; with several inputs, on the largest box of each kind. Where the border is linear, one theorem says exactly
 when the law holds, with no distance left out. Written by a test (`crates/aporia-cli/tests/lean.rs`).
@@ -25,6 +25,7 @@ when the law holds, with no distance left out. Written by a test (`crates/aporia
 | [`CarbonDioxideForcing`](Laws/CarbonDioxideForcing.lean) | Arrhenius's greenhouse law: carbon dioxide alone adds at most 2.5 W/m² up to 444 parts per million | holds on 1 range and is broken on 1 range, by the checker |
 | [`CarnotEfficiency`](Laws/CarnotEfficiency.lean) | Carnot's theorem: no engine between 500 K and 300 K turns more than 40% of the heat into work | holds on 1 range and is broken on 1 range, by the checker; and exactly where, as one theorem |
 | [`CassiniIdentity`](Laws/CassiniIdentity.lean) | Cassini's identity for the Fibonacci numbers: F(n + 1)² - F(n + 1)·F(n) - F(n)² is 1 and -1 in turn | for every input, by the checker |
+| [`CauchySchwarzInThreeDimensions`](Laws/CauchySchwarzInThreeDimensions.lean) | The Cauchy–Schwarz inequality in three dimensions: the square of the scalar product of two vectors is at most the product of the squares of their lengths | for every input, by the checker |
 | [`CauchySchwarzInequality`](Laws/CauchySchwarzInequality.lean) | The Cauchy–Schwarz inequality: the square of a·c + b·d is at most (a² + b²)(c² + d²) | for every input, by hand |
 | [`ChebyshevSumInequality`](Laws/ChebyshevSumInequality.lean) | Chebyshev's sum inequality: where two lists rise together, the mean of the products is at least the product of the means | for every input, by hand |
 | [`CollatzConjecture`](Laws/CollatzConjecture.lean) | The Collatz conjecture, for the first hundred numbers: halving an even number, and tripling an odd one and adding 1, reaches 1 within 118 steps | for every input, by the checker |

@@ -264,6 +264,7 @@ becomes a question about the sign of one polynomial. What decided it is named un
 | the sign of a polynomial on a box | its Bernstein coefficients, with de Casteljau's algorithm for the halves |
 | `x^3 - 3 * x * y^2 + 2 * y^3` is `(x - y)^2 * (x + 2 * y)` | a factor that occurs twice is one the polynomial shares with its derivative (Euclid's algorithm); a square is never negative |
 | never negative, and no square to be seen | a sum of squares, by Putinar's Positivstellensatz. A numerical method (Douglas and Rachford's) proposes it; only an exact check of the identity and of each matrix counts |
+| the same with five to ten inputs, as Cauchy-Schwarz in three dimensions | a sum of squares that holds everywhere, over only the monomials that can take part (the Newton polytope). `--lean` hands the squares to `nlinarith` |
 | `sqrt(x)`, `sin(x)`, `abs(x)` in a formula | a variable of its own, with `sqrt(x)^2 = x` and `sin^2 + cos^2 = 1` |
 | `-p * log2(p) - (1 - p) * log2(1 - p) <= 1` at p = 1/2 | the derivative as a formula, in which terms cancel; if it has one sign, an end decides |
 
@@ -416,7 +417,7 @@ APORIA: it reads the model from its text, calculates with 77 digits and with fra
 It reads conditions, rules with `or` and ranges without an end as well, and other models that are used, whose text is in the
 certificate.
 
-On every push, it has to accept the proofs of all 151 laws and of 42 models of the benchmark corpus, and to refuse 200
+On every push, it has to accept the proofs of all 152 laws and of 42 models of the benchmark corpus, and to refuse 200
 certificates that were damaged so that each claims something false. What it covers is the reading in the real numbers. The
 binary64 half of `aporia prove` has no certificate, and the units are checked by APORIA alone.
 
@@ -461,7 +462,7 @@ The theorems are not APORIA's word. They call a checker that is [written in Lean
 Lean's kernel carries it out. Before a theorem is written, the same steps are tried in Rust, so that a file with theorems is one
 that builds. Where bounds are not enough, because the two sides meet, the statement stands alone and is not called a theorem.
 
-All 151 laws of the catalogue are stated that way, and [148 of them are proven](../software/lean/LAWS.md): 118 by the checker and 30 by
+All 152 laws of the catalogue are stated that way, and [149 of them are proven](../software/lean/LAWS.md): 119 by the checker and 30 by
 hand. CI builds them and makes sure that they rest on Lean's own three axioms and nothing else.
 
 ## The research question

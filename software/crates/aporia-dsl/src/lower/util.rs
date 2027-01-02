@@ -236,8 +236,19 @@ pub(super) fn name_of(e: &Expr) -> String {
             name_of(then),
             name_of(other)
         ),
-        Expr::In { expr, .. } => name_of(expr),
+        Expr::In { expr, .. } | Expr::Shaped { expr, .. } => name_of(expr),
         Expr::Inlined { name, .. } => format!("{name}(...)"),
+        Expr::Array { items, .. } => {
+            format!(
+                "[{}]",
+                items.iter().map(name_of).collect::<Vec<_>>().join(",")
+            )
+        }
+        Expr::Index { base, indices, .. } => format!(
+            "{}[{}]",
+            name_of(base),
+            indices.iter().map(name_of).collect::<Vec<_>>().join(",")
+        ),
     }
 }
 

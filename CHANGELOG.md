@@ -9,6 +9,14 @@ those are read later, possibly by another build.
 
 ### Changed behaviour you can see
 
+- **[Vectors, matrices and complex numbers](documentation/language.md#vectors-matrices-and-complex-numbers)** (#252):
+  `input A : symmetric 3`, `let y = A * x`, `det`, `dot`, `norm`, `positive_definite`, `z : complex`. Each is written out
+  into its entries, so a report and a proof name `x_1`, `A_1_2` and `z_re`. The second checker reads them on its own.
+- **Names that are new to the language**: a unit annotation may not begin with `vector`, `matrix`, `symmetric` or `complex`,
+  and an input called `dot` or `det` can still be used, since the functions are read as calls only.
+- **Catalogue**: Cauchy-Schwarz in three dimensions is new, and the linear algebra is written with matrices.
+- **Sums of squares with up to ten inputs** (#252): a polynomial rule that holds everywhere, such as Cauchy-Schwarz in three
+  dimensions, is proven, and `--lean` writes it as a theorem.
 - **`aporia prove` says exactly when a rule holds** (#247) where it is broken for some input: `exactly when  step <= 0.04`. With
   `--lean`, 13 laws of the catalogue now have that as a theorem in both directions ([from a guess to a theorem](documentation/discovery.md)).
 - **`aporia decide`** (#248) takes a model whose inputs have few values each and finds values at which every rule holds, or proves

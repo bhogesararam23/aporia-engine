@@ -66,6 +66,10 @@ pub const MODELS: &[(&str, &str)] = &[
         include_str!("../../../../domains/linear-algebra/jacobi-iteration.ap"),
     ),
     (
+        "cauchy-schwarz-in-three-dimensions",
+        include_str!("../../../../domains/linear-algebra/cauchy-schwarz-in-three-dimensions.ap"),
+    ),
+    (
         "bernoulli-inequality",
         include_str!("../../../../domains/inequalities/bernoulli-inequality.ap"),
     ),

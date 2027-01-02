@@ -9,7 +9,7 @@ behind it, and no network needed.
   the word at the cursor is explained below.
 - **On the right** is each rule: proven for every input, false with an example, or open with the reason. Below it is a picture of where the
   rule holds. With more than two inputs you choose which two it shows, and move the others.
-- **Start from** has the [151 laws](domains.md) of the catalogue.
+- **Start from** has the [152 laws](domains.md) of the catalogue.
 - **Copy link** makes a link that contains the model. It stands behind a `#`, and browsers do not send that part to a server.
 - **The whole answer** is what [`aporia prove`](cli.md#aporia-prove) prints. From there come `aporia examine`, the certificate for
   the [second checker](trust.md), and the statement in Lean.
