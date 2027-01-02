@@ -12,6 +12,7 @@ so. New here? Read [getting started](getting-started.md); it has pictures.
 | [In a browser](browser.md) | try it without installing anything: the whole prover in one file |
 | [Editors](editors.md) | messages, proofs while you type, colours and formatting in VS Code and others |
 | [The command line](cli.md) | every command, flag, variable and exit status |
+| [From a model to C](compile.md) | a model as C with the same bits, and which compiler flag changes the answer |
 | [Troubleshooting and questions](troubleshooting.md) | what an error means and what to do; what people ask |
 | [Examples](../software/examples/README.md) | the demonstration projects, and programs in other languages |
 | [Glossary](glossary.md) | words that mean something particular here |

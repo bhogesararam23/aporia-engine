@@ -9,6 +9,15 @@ those are read later, possibly by another build.
 
 ### Changed behaviour you can see
 
+- **`aporia compile`** (#289) writes a model as a C function that gives the same bits, and with `--check` builds it and compares the two.
+  All 151 laws give the same bits with GCC and Clang, on x86-64 and on AArch64.
+- **`aporia flags`** (#290) builds that C, or a C or C++ program of yours, with one set of compiler flags after another and names the
+  first that changes what a rule says, and where. [Young's inequality breaks under a fused multiply-add](documentation/compile.md#what-this-one-shows).
+- **A rule that calculates with a program's output was not judged** (#313): `require y * 2 >= 0`, broken at every input, was reported
+  trusted. It is judged now.
+- **Three results differed between machines** and are one now: `clamp` with crossed bounds has no value (#311), `-0` is smaller than `+0`
+  in `min` and `max` (#312), and `cbrt` is the nearest number to the root everywhere (#289).
+- **`aporia prove` takes a sixth less time** (#291) and prints the same, byte for byte.
 - **`aporia doctor` measures the machine's `exp` and `sin`** (#286): 15 functions at 700 places each, against values that mpmath calculated. The proofs about
   binary64 allow 8 units in the last place, and nothing looked at that before.
 - **The second checker confirms proofs that use `atan2`, `asin` or `acos` up to -1 and 1, and `cbrt` of a negative number** (#284). It refused them

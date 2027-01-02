@@ -78,8 +78,25 @@ One run each, before and after next to each other, and every answer the same.
    ([why](trust.md#why-assembly)). It is used for the Taylor coefficients of a differential equation, and brings Lotka and Volterra
    from 12.2 s to 5.3 s on its own.
 
-What is left is asking for memory, about a quarter of the instructions: each number of a long loop carries its derivatives in
-a list of its own (#291).
+What was left then was asking for memory, about a quarter of the instructions.
+
+## Memory the prover did not need to ask for (January 2027)
+
+Two changes (#291). The values of a proof are numbered by what they were made from, and that table used the standard library's
+hash, which guards against keys that somebody else chooses; these keys are the prover's own. And a gradient was a list of its
+own, made and copied with every value; up to three slopes are now held in the value.
+
+| `aporia prove` on | before | after |
+|---|---|---|
+| explicit Euler with two free inputs, 41 rounds | 31.1 s | 26.8 s |
+| explicit Euler with one | 22.4 s | 19.2 s |
+| a symplectic spring | 13.9 s | 12.4 s |
+| all 196 models of the corpus and the catalogue, one after the other | 138 s | 117 s |
+
+One run each on x86-64. All 196 reports and exit statuses are the same, byte for byte.
+
+About a quarter of the instructions is still asking for memory. It goes into the exact fractions and polynomials that the real
+reading and the binary64 reading both use, and into polynomials of the error bounds (#291).
 
 ## What was measured and **not** built
 
