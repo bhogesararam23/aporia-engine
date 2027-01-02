@@ -10,8 +10,8 @@ use crate::refuse::unknown_flag;
 use crate::{certificate, lean};
 use aporia_ir::Model;
 use aporia_proof::{
-    Interval, LIBRARY_ULPS, Limits, Method, Part, Proof, Reading, applies, largest_rounding_error,
-    prove,
+    By, Hypothesis, Interval, LIBRARY_ULPS, Limits, Method, Part, Proof, Reading, applies,
+    hypothesis, largest_rounding_error, prove,
 };
 use aporia_store::Json;
 use std::fmt::Write as _;
@@ -172,17 +172,19 @@ pub struct Answer {
     pub proofs: Vec<Proof>,
     /// How far rounding can move the two sides apart, where the reading is that of the machine.
     pub errors: Vec<Option<f64>>,
+    /// For a rule that holds for some inputs and not for others: exactly when, about the real numbers.
+    pub hypotheses: Vec<Option<Hypothesis>>,
 }
 
 impl Answer {
     #[must_use]
     pub fn words(&self, loaded: &Loaded) -> String {
-        describe(loaded, &self.proofs, &self.errors)
+        describe(loaded, self)
     }
 
     #[must_use]
     pub fn json(&self, loaded: &Loaded) -> Json {
-        json(loaded, &self.proofs, &self.errors)
+        json(loaded, self)
     }
 
     #[must_use]
@@ -211,7 +213,7 @@ pub fn answer(loaded: &Loaded, wanted: &[Reading], limits: Limits) -> Result<Ans
     if !met_somewhere(model) {
         return Err(nobody_meets(model));
     }
-    let (mut proofs, mut errors) = (Vec::new(), Vec::new());
+    let (mut proofs, mut errors, mut hypotheses) = (Vec::new(), Vec::new(), Vec::new());
     for rule in 0..model.constraints.len() {
         // The number of solutions is only asked about in the real numbers.
         let readings = if applies(model, rule, Reading::Computed) {
@@ -220,7 +222,9 @@ pub fn answer(loaded: &Loaded, wanted: &[Reading], limits: Limits) -> Result<Ans
             &[Reading::Exact]
         };
         for reading in readings {
-            proofs.push(prove(model, rule, *reading, limits)?);
+            let proof = prove(model, rule, *reading, limits)?;
+            hypotheses.push(border(model, rule, &proof));
+            proofs.push(proof);
             // The bound is about both readings, so it stands with the one that needs it.
             errors.push(match reading {
                 Reading::Exact => None,
@@ -230,7 +234,19 @@ pub fn answer(loaded: &Loaded, wanted: &[Reading], limits: Limits) -> Result<Ans
             });
         }
     }
-    Ok(Answer { proofs, errors })
+    Ok(Answer {
+        proofs,
+        errors,
+        hypotheses,
+    })
+}
+
+/// When the rule is false for some input, and the reading is that of mathematics: exactly when it holds.
+fn border(model: &Model, rule: usize, proof: &Proof) -> Option<Hypothesis> {
+    let some_false = proof.broken > 0.0 || proof.counterexample.is_some();
+    (proof.reading == Reading::Exact && some_false)
+        .then(|| hypothesis(model, rule))
+        .flatten()
 }
 
 fn counted(n: usize, what: &str) -> String {
@@ -259,7 +275,8 @@ fn verdict(proofs: &[Proof]) -> Exit {
     }
 }
 
-fn describe(loaded: &Loaded, proofs: &[Proof], errors: &[Option<f64>]) -> String {
+fn describe(loaded: &Loaded, found: &Answer) -> String {
+    let (proofs, errors) = (&found.proofs, &found.errors);
     let (model, used) = (&loaded.model, &loaded.used);
     let mut out = String::new();
     let _ = writeln!(out, "model  {}  {}", model.name, model.doc);
@@ -271,12 +288,15 @@ fn describe(loaded: &Loaded, proofs: &[Proof], errors: &[Option<f64>]) -> String
         let _ = writeln!(out, "given  {}", all.join(", "));
     }
     let mut rule = "";
-    for (proof, error) in proofs.iter().zip(errors) {
+    for ((proof, error), when) in proofs.iter().zip(errors).zip(&found.hypotheses) {
         if proof.rule != rule {
             let _ = writeln!(out, "\nrule   {}", proof.rule);
             rule = &proof.rule;
         }
         one(&mut out, model, proof);
+        if let Some(when) = when {
+            let _ = writeln!(out, "  {:<23} exactly when  {}", "", when.text);
+        }
         if let Some(error) = error {
             let line = if *error > 0.0 {
                 format!("rounding moves left minus right by at most {error:.1e}")
@@ -478,10 +498,28 @@ fn help(loaded: &Loaded, proof: &Proof) -> [Json; 2] {
     [said, on]
 }
 
+fn exactly(when: Option<&Hypothesis>) -> Json {
+    when.map_or(Json::Null, |when| {
+        let shown_by = match when.by {
+            By::Solving => "solving",
+            By::EveryValue => "every value",
+        };
+        Json::object(vec![
+            ("condition", Json::text(&when.text)),
+            ("shown_by", Json::text(shown_by)),
+        ])
+    })
+}
+
 /// The same for a program. `everywhere` is the claim; the shares are for a picture of it.
-fn json(loaded: &Loaded, proofs: &[Proof], errors: &[Option<f64>]) -> Json {
+fn json(loaded: &Loaded, found: &Answer) -> Json {
     let model = &loaded.model;
-    let rules = proofs.iter().zip(errors).map(|(proof, error)| {
+    let all = found
+        .proofs
+        .iter()
+        .zip(&found.errors)
+        .zip(&found.hypotheses);
+    let rules = all.map(|((proof, error), when)| {
         let broken = proof.largest_broken().map_or(Json::Null, |part| {
             let sides = model.params.iter().zip(&part.sides);
             Json::Arr(
@@ -543,6 +581,7 @@ fn json(loaded: &Loaded, proofs: &[Proof], errors: &[Option<f64>]) -> Json {
             ("counterexample", point),
             ("explanation", said),
             ("proven_on", on),
+            ("holds_exactly_when", exactly(when.as_ref())),
         ])
     });
     Json::object(vec![

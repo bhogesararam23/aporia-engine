@@ -98,3 +98,37 @@ fn what_cannot_be_proven_is_refused_with_a_reason() {
     assert!(err.contains("did you mean `--reading`"), "{err}");
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+#[test]
+fn a_rule_that_holds_in_part_says_exactly_when() {
+    let model = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("euler_step.ap");
+    let text = "model euler_step \"\" {\n input step in [0, 0.08]\n let growth = abs(1 - 50 * step)\n \
+                require growth <= 1\n}\n";
+    std::fs::write(&model, text).unwrap();
+    let model = model.display().to_string();
+    let (code, out, _) = aporia(&["prove", &model]);
+    assert_eq!(code, 1, "{out}");
+    // A statement about the real numbers, said once and under that reading.
+    assert_eq!(
+        out.matches("exactly when  step <= 0.04").count(),
+        1,
+        "{out}"
+    );
+    let real = out.find("in the real numbers").unwrap();
+    let machine = out.find("as binary64 calculates").unwrap();
+    let said = out.find("exactly when").unwrap();
+    assert!(real < said && said < machine, "{out}");
+    let (_, out, _) = aporia(&["prove", &model, "--json"]);
+    let json = aporia_store::Json::parse(&out).expect("JSON");
+    let rules = json.get("rules").unwrap().as_array().unwrap();
+    let when = rules[0].get("holds_exactly_when").unwrap();
+    assert_eq!(
+        when.get("condition").unwrap().as_str(),
+        Some("step <= 0.04")
+    );
+    assert_eq!(when.get("shown_by").unwrap().as_str(), Some("solving"));
+    assert_eq!(
+        rules[1].get("holds_exactly_when"),
+        Some(&aporia_store::Json::Null)
+    );
+}
