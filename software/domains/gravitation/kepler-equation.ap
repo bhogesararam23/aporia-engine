@@ -3,4 +3,5 @@ model kepler_equation "Kepler's equation: M = E - e·sin E has exactly one solut
   input eccentricity in [0, 0.99]
   let closest = 1 - eccentricity
   solve anomaly : rad in [0, 6.283185307179586] : anomaly - eccentricity * sin(anomaly) = mean
+  require mean <= 3.14159265 implies anomaly >= mean
 }

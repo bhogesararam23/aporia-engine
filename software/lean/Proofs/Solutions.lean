@@ -56,4 +56,25 @@ theorem KeplerEquation.claim1 : KeplerEquation.Claim1 := by
   have z : |y - x| = 0 := le_antisymm (by nlinarith [abs_nonneg (y - x)]) (abs_nonneg _)
   linarith [abs_eq_zero.1 z]
 
+-- Below half a turn the anomaly is below π, where the sine is not negative, so it is the mean anomaly and more.
+theorem KeplerEquation.claim2 : KeplerEquation.Claim2 := by
+  intro m hm e he
+  unfold KeplerEquation.Rule2
+  intro x hx heq hhalf
+  have p1 := Real.pi_gt_d20
+  have hx1 : x ≤ Real.pi := by
+    by_contra h
+    push_neg at h
+    have s : Real.sin x ≤ 0 := by
+      rw [← Real.sin_sub_two_pi]
+      apply Real.sin_nonpos_of_nonpos_of_neg_pi_le
+      · have := hx.2; norm_num at this p1 ⊢; linarith
+      · linarith
+    have := mul_nonneg he.1 (neg_nonneg.2 s)
+    norm_num at hhalf p1
+    linarith
+  have s : 0 ≤ Real.sin x := Real.sin_nonneg_of_nonneg_of_le_pi hx.1 hx1
+  have := mul_nonneg he.1 s
+  linarith
+
 end Aporia

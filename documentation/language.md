@@ -452,6 +452,22 @@ input p in [-3, -2]
 solve x in [-3, 3] : x^3 + p * x = 0.1 has 3 solutions
 ```
 
+Where there is exactly one solution, the lines below can use its name. Here it is Kepler's equation, and the rule is that the
+body is never behind where it would be on a circle:
+
+```aporia proven
+input mean : rad in [0, 3.14159265]
+input e in [0, 0.99]
+solve anomaly : rad in [0, 3.141592653589793] : anomaly - e * sin(anomaly) = mean
+require anomaly >= mean
+```
+
+`run` finds the number by halving the step in which the sign changed, and has no value where there is not exactly one. A proof
+is about the solution itself: an enclosure of it (Newton's method with intervals), and how it moves with each input (the
+implicit function theorem). Where one side of the equation is an input, as `mean` is here, that input is read as the other
+side, and `anomaly - mean` is `e * sin(anomaly)`. In Lean such a rule is about every number of the range that solves the
+equation. Under `--reading binary64` it stays undecided: how far the halving is from the solution is not bounded yet.
+
 `flow` lets states follow a differential equation for a time. A proof is about the solution of the equation itself, and not about the
 method that samples it:
 

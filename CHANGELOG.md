@@ -9,6 +9,8 @@ those are read later, possibly by another build.
 
 ### Changed behaviour you can see
 
+- **The solution of an equation has a name** (#261): where `solve` finds exactly one, later rules can use it, as in "the
+  eccentric anomaly is never behind the mean anomaly", which is proven and is in the catalogue with a proof in Lean.
 - **[Vectors, matrices and complex numbers](documentation/language.md#vectors-matrices-and-complex-numbers)** (#252):
   `input A : symmetric 3`, `let y = A * x`, `det`, `dot`, `norm`, `positive_definite`, `z : complex`. Each is written out
   into its entries, so a report and a proof name `x_1`, `A_1_2` and `z_re`. The second checker reads them on its own.
