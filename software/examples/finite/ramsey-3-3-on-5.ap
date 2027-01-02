@@ -1,0 +1,24 @@
+// Colour each line between 5 points with colour 0 or 1, so that no triangle has one colour. On 5 points it can be done.
+model ramsey_on_5 "two colours on 5 points without a triangle in one colour" {
+  input e12 : count in [0, 1]
+  input e13 : count in [0, 1]
+  input e14 : count in [0, 1]
+  input e15 : count in [0, 1]
+  input e23 : count in [0, 1]
+  input e24 : count in [0, 1]
+  input e25 : count in [0, 1]
+  input e34 : count in [0, 1]
+  input e35 : count in [0, 1]
+  input e45 : count in [0, 1]
+
+  require e12 != e13 or e13 != e23
+  require e12 != e14 or e14 != e24
+  require e12 != e15 or e15 != e25
+  require e13 != e14 or e14 != e34
+  require e13 != e15 or e15 != e35
+  require e14 != e15 or e15 != e45
+  require e23 != e24 or e24 != e34
+  require e23 != e25 or e25 != e35
+  require e24 != e25 or e25 != e45
+  require e34 != e35 or e35 != e45
+}

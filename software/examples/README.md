@@ -44,6 +44,11 @@ differ as the sample grows; a window that contains `NaN` (the sort panics).
 **Windows:** the demonstrations run there with `--allow-degraded-sandbox`, because toolchains such as `cargo` and `node` do not run
 inside the Windows container yet ([what works today](../../documentation/status.md)).
 
+## Finite problems
+
+The models in `finite/` are for [`aporia decide`](../../documentation/cli.md#aporia-decide): the Ramsey number R(3,3), the
+largest binary code of length 5 and distance 3, and the pigeonhole principle.
+
 ## Running one
 
 ```sh

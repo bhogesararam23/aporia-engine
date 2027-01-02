@@ -1,0 +1,39 @@
+// 5 words of 5 bits, each two different in 3 places at least. There is none: the largest has 4 words, A(5,3) = 4.
+model code_5_words "a binary code of 5 words, length 5, distance 3" {
+  input w0_0 : count in [0, 1]
+  input w0_1 : count in [0, 1]
+  input w0_2 : count in [0, 1]
+  input w0_3 : count in [0, 1]
+  input w0_4 : count in [0, 1]
+  input w1_0 : count in [0, 1]
+  input w1_1 : count in [0, 1]
+  input w1_2 : count in [0, 1]
+  input w1_3 : count in [0, 1]
+  input w1_4 : count in [0, 1]
+  input w2_0 : count in [0, 1]
+  input w2_1 : count in [0, 1]
+  input w2_2 : count in [0, 1]
+  input w2_3 : count in [0, 1]
+  input w2_4 : count in [0, 1]
+  input w3_0 : count in [0, 1]
+  input w3_1 : count in [0, 1]
+  input w3_2 : count in [0, 1]
+  input w3_3 : count in [0, 1]
+  input w3_4 : count in [0, 1]
+  input w4_0 : count in [0, 1]
+  input w4_1 : count in [0, 1]
+  input w4_2 : count in [0, 1]
+  input w4_3 : count in [0, 1]
+  input w4_4 : count in [0, 1]
+
+  require abs(w0_0 - w1_0) + abs(w0_1 - w1_1) + abs(w0_2 - w1_2) + abs(w0_3 - w1_3) + abs(w0_4 - w1_4) >= 3
+  require abs(w0_0 - w2_0) + abs(w0_1 - w2_1) + abs(w0_2 - w2_2) + abs(w0_3 - w2_3) + abs(w0_4 - w2_4) >= 3
+  require abs(w0_0 - w3_0) + abs(w0_1 - w3_1) + abs(w0_2 - w3_2) + abs(w0_3 - w3_3) + abs(w0_4 - w3_4) >= 3
+  require abs(w0_0 - w4_0) + abs(w0_1 - w4_1) + abs(w0_2 - w4_2) + abs(w0_3 - w4_3) + abs(w0_4 - w4_4) >= 3
+  require abs(w1_0 - w2_0) + abs(w1_1 - w2_1) + abs(w1_2 - w2_2) + abs(w1_3 - w2_3) + abs(w1_4 - w2_4) >= 3
+  require abs(w1_0 - w3_0) + abs(w1_1 - w3_1) + abs(w1_2 - w3_2) + abs(w1_3 - w3_3) + abs(w1_4 - w3_4) >= 3
+  require abs(w1_0 - w4_0) + abs(w1_1 - w4_1) + abs(w1_2 - w4_2) + abs(w1_3 - w4_3) + abs(w1_4 - w4_4) >= 3
+  require abs(w2_0 - w3_0) + abs(w2_1 - w3_1) + abs(w2_2 - w3_2) + abs(w2_3 - w3_3) + abs(w2_4 - w3_4) >= 3
+  require abs(w2_0 - w4_0) + abs(w2_1 - w4_1) + abs(w2_2 - w4_2) + abs(w2_3 - w4_3) + abs(w2_4 - w4_4) >= 3
+  require abs(w3_0 - w4_0) + abs(w3_1 - w4_1) + abs(w3_2 - w4_2) + abs(w3_3 - w4_3) + abs(w3_4 - w4_4) >= 3
+}

@@ -19,6 +19,7 @@ pub mod antiderivative;
 pub mod elementary;
 mod evaluate;
 mod exact;
+pub mod finite;
 mod flow;
 mod gradient;
 mod hypothesis;
