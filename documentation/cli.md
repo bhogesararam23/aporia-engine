@@ -337,6 +337,33 @@ and no further is claimed. The way to test one is to calculate more digits and g
 Status `0`: a form was found. `9`: none was. `1`: one was found and does not hold to the digits of `--confirm`. A number
 needs at least six significant digits, and with the default constants usually about fifteen to be recognised.
 
+## `aporia antiderivative`
+
+```sh
+aporia antiderivative "atan(x)" --of "1 / (1 + x^2)" --from -3 --to 3
+aporia antiderivative "2 / sqrt(3) * atan(tan(x / 2) / sqrt(3))" --of "1 / (2 + cos(x))" --from 0 --to 6
+```
+
+Checks a closed form, wherever it came from: a table, a computer algebra system, a model's answer. The first is right. The
+second is the one a computer algebra system may give: its derivative is the integrand at every point where it has one, and it
+is still wrong from 0 to 6, because the tangent has a pole at π and the formula jumps there. The answer is `wrong`, that it
+breaks near x = 3.14159, and that it is right on each side of it.
+
+Two things are asked, both in interval arithmetic, so that what is found is proven: is the formula defined, and with that
+continuous, over the whole range; and is there a point where its derivative and the integrand certainly differ, at any of
+4001 points. **Right** is said only when both come out well and the derivative is then proven to be the integrand. Otherwise
+the answer is `not shown either way`, which is what some true identities of sines and cosines get. The formula may use the
+language's arithmetic, `abs`, roots, powers, and the exponential, logarithm, trigonometric and hyperbolic functions.
+
+| flag | meaning | default |
+|---|---|---|
+| `--of F` | the integrand | required |
+| `--from A`, `--to B` | the range | required |
+| `--variable NAME` | what is integrated over | `x` |
+| `--json` | the same for a program | |
+
+Status `0`: right. `1`: wrong. `9`: not shown either way.
+
 ## Archives
 
 | command | what it does |

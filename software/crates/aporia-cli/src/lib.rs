@@ -21,6 +21,7 @@
 //! `report` or `compare` requires a corpus to exist.
 
 pub mod agent;
+pub mod antiderivative;
 mod approval;
 pub mod archive;
 pub mod bench;
