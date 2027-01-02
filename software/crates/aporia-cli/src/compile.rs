@@ -572,7 +572,7 @@ impl Trial<'_> {
             let Some((name, reference)) = &self.reference else {
                 let _ = writeln!(
                     table,
-                    "  (what the others are set against)  {}",
+                    "  -       -         {}  (the others are set against this one)",
                     build.label
                 );
                 self.reference = Some((build.label.clone(), rows));

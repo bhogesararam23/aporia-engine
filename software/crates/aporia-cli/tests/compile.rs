@@ -134,3 +134,29 @@ fn the_flag_that_changes_a_verdict_is_named_and_where() {
     assert!(said.contains("`lost != 0`"), "{said}");
     assert!(said.contains("k in [1, 1000]"), "{said}");
 }
+
+/// The example of a program of one's own: fused, `(1 + e) * (1 - e) - 1` is below zero.
+#[test]
+fn a_program_of_ones_own_is_built_both_ways() {
+    #[cfg(target_arch = "x86_64")]
+    if !std::arch::is_x86_feature_detected!("fma") {
+        return;
+    }
+    if !has("g++") {
+        return;
+    }
+    let example = concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/cpp-solver");
+    let (solver, model) = (format!("{example}/solver.cpp"), format!("{example}/fma.ap"));
+    let out = aporia(&["flags", &solver, "--model", &model, "--cc", "g++"]);
+    let said = text(&out.stdout);
+    assert_eq!(out.status.code(), Some(1), "{said}{}", text(&out.stderr));
+    assert!(said.contains("`y >= 0` holds with g++ -O0"), "{said}");
+    assert!(
+        said.contains("same    same      g++ -O2 -ffp-contract=off"),
+        "{said}"
+    );
+    // Without a model there is nothing to judge the program by.
+    let out = aporia(&["flags", &solver]);
+    assert_eq!(out.status.code(), Some(2));
+    assert!(text(&out.stderr).contains("--model"));
+}
