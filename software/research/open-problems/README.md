@@ -14,4 +14,6 @@ drawn at random, with the prediction written down first, and every attempt publi
   models; it may not answer. Each problem gets at most 15 minutes of machine time.
 - **What counts.** Settled means the Lean statement is proven or refuted. Nothing else is called progress.
 
+**What came out:** [none of the fifty settled](results.md), as predicted; a finite part of seven decided.
+
 The statements belong to the authors of Formal Conjectures (Apache-2.0); `drawn.json` holds the fifty that were drawn.

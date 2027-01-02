@@ -57,7 +57,8 @@ evidence, so that it can be checked against the code in the same commit. What co
 - **[From a guess to a theorem](discovery.md)**: the condition under which a rule holds (#247, in part; `tests/hypothesis_catalogue.rs`
   compares each one of the catalogue with its law), in Lean where it is linear (`aporia-cli/tests/lean.rs`); the constants a number
   is made of (#249); whether a formula is an antiderivative (#250, in part); finite problems, with refutations that a separate checker
-  accepts (#248, `aporia-proof/tests/finite.rs`). Open: open problems (#251).
+  accepts (#248, `aporia-proof/tests/finite.rs`). And [fifty open problems drawn at random](../software/research/open-problems/results.md) (#251): none settled, a finite part
+  of seven decided.
 - Open: what [a verdict rests on](trust.md) and nobody else has checked, first of all the reading of a model and the translation into Lean;
   and what [cannot be written](language.md#what-cannot-be-written) in the language.
 

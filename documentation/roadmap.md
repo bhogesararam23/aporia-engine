@@ -225,8 +225,9 @@ processor stay open.
 - [ ] **A closed form is checked** (#250), whoever found it: by differentiating, and by enclosures of both sides. The answer is
       the intervals on which it is right. Built for antiderivatives ([how](cli.md#aporia-antiderivative)). Missing: ten *published*
       wrong ones as the test (ours are the usual traps, written for it), and sums and limits in closed form.
-- [ ] **Open problems as the measure** (#251): drawn at random, with the prediction written down first, and every attempt
-      published.
+- [x] **Open problems as the measure** (#251): drawn at random, with the prediction written down first, and every attempt
+      published. [Fifty were drawn and none settled](../software/research/open-problems/results.md); 43 cannot even be stated
+      in the language.
 
 **Finished when** one investigation starts from a guess, refutes it, returns with the right hypothesis, and ends with a theorem
 that Lean's kernel accepts; and when a run on fifty open problems is in the repository, whatever came out of it.

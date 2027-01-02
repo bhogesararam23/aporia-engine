@@ -13,6 +13,7 @@ those are read later, possibly by another build.
   `--lean`, 13 laws of the catalogue now have that as a theorem in both directions ([from a guess to a theorem](documentation/discovery.md)).
 - **`aporia decide`** (#248) takes a model whose inputs have few values each and finds values at which every rule holds, or proves
   with a checked LRAT refutation that there are none.
+- **Fifty open problems drawn at random** (#251), [none settled](software/research/open-problems/results.md).
 - **`aporia recognise`** (#249) names the constants a number is made of: 1.6449340668482264365 is `pi^2 / 6`.
 - **`aporia antiderivative`** (#250) checks a closed form, and says where it breaks or differs.
 - **`aporia compile`** (#289) writes a model as a C function that gives the same bits, and with `--check` builds it and compares the two.

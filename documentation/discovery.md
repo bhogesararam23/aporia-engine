@@ -119,3 +119,8 @@ wrong: 2 / sqrt(3) * atan(tan(x / 2) / sqrt(3)) is not an antiderivative of 1 / 
 ```
 
 [How to use it](cli.md#aporia-antiderivative). Derivatives are what is checked; sums and limits in closed form are not yet.
+
+## And open problems
+
+The measure of all this is [fifty open problems drawn at random](../software/research/open-problems/results.md), with the
+prediction written down before anything was tried. None was settled.
