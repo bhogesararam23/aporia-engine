@@ -746,7 +746,9 @@ const PRELUDE: &str = r#"#include <float.h>
 #if defined(__FAST_MATH__) || (defined(__FINITE_MATH_ONLY__) && __FINITE_MATH_ONLY__)
 #error "build this without -ffast-math and -ffinite-math-only: they change what it calculates"
 #endif
-#if FLT_EVAL_METHOD != 0
+/* A `double` is done in `double` with 0 and 1, and with 16, 32 and 64, which are about narrower numbers. */
+#if FLT_EVAL_METHOD != 0 && FLT_EVAL_METHOD != 1 && FLT_EVAL_METHOD != 16 && \
+    FLT_EVAL_METHOD != 32 && FLT_EVAL_METHOD != 64
 #error "this needs arithmetic that is done in double, and not in something wider"
 #endif
 #endif

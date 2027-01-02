@@ -269,3 +269,31 @@ fn a_fused_multiply_add_is_noticed_where_the_protection_is_left_out() {
         assert!(differs(&model, &left, &inputs).is_some(), "{compiler}");
     }
 }
+
+/// A processor with 16-bit arithmetic has the compiler say `FLT_EVAL_METHOD` 16, which is about
+/// numbers of 16 bits and not about ours. Only built, since the processor here may not have it.
+#[test]
+fn a_processor_with_sixteen_bit_numbers_is_no_reason_to_refuse() {
+    if !cfg!(target_arch = "x86_64") {
+        return;
+    }
+    let source = c::source(&model(OPERATIONS)).unwrap();
+    for compiler in compilers() {
+        let folder =
+            std::env::temp_dir().join(format!("aporia-c-{}-16-{compiler}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join("model.c"), &source).unwrap();
+        for mode in ["-std=gnu11", "-std=c11"] {
+            let built = Command::new(compiler)
+                .args([mode, "-O2", "-march=sapphirerapids", "-c", "model.c"])
+                .current_dir(&folder)
+                .output()
+                .unwrap();
+            assert!(
+                built.status.success(),
+                "{compiler} {mode}: {}",
+                String::from_utf8_lossy(&built.stderr)
+            );
+        }
+    }
+}
