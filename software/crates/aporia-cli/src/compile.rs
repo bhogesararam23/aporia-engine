@@ -182,13 +182,14 @@ struct Build {
     command: Vec<String>,
 }
 
-/// Each set of flags with each compiler. For a program that runs through `--run`, the processor of this machine is
-/// not the one it is built for, so `-march=native` is left out.
+/// Each set of flags with each compiler. `-march=native` is there for the fused multiply-add of x86-64, and is left
+/// out on other processors, which have it or not whatever is said, and for a program that runs through `--run`,
+/// which is not built for the processor of this machine.
 fn builds(compilers: &[(String, Vec<String>, String)], flags: &[&str], cross: bool) -> Vec<Build> {
     let mut sets: Vec<Vec<String>> = Vec::new();
     for set in flags {
         let mut set = words(set);
-        if cross {
+        if cross || !cfg!(target_arch = "x86_64") {
             set.retain(|flag| flag != "-march=native");
         }
         if !sets.contains(&set) {

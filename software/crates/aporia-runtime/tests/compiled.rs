@@ -158,11 +158,17 @@ fn check(text: &str, name: &str) {
     );
     let inputs = c::inputs(&model, 3000, 1);
     assert!(inputs.len() >= 3000);
+    // On x86-64 a fused multiply-add is used only where the processor is said to have one.
+    let native = if cfg!(target_arch = "x86_64") {
+        "-march=native"
+    } else {
+        "-O3"
+    };
     for compiler in compilers() {
         for flags in [
             &["-O0"][..],
             &["-O2"],
-            &["-O3", "-march=native", "-ffp-contract=fast"],
+            &["-O3", native, "-ffp-contract=fast"],
             &["-O2", "-std=c11", "-Wall", "-Werror"],
         ] {
             let tag = format!("{name}-{compiler}-{}", flags.join(""));
