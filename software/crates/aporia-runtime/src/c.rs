@@ -1006,6 +1006,28 @@ impl Random {
     }
 }
 
+/// A number of any size between the ends: its power of ten is what is drawn at random, mostly a moderate one.
+fn of_any_size(random: &mut Random, low: f64, high: f64) -> f64 {
+    let span = if random.next() % 4 == 0 { 300.0 } else { 9.0 };
+    let size = 10_f64.powf((2.0 * random.part() - 1.0) * span) * (1.0 + random.part());
+    let sign = if low >= 0.0 {
+        1.0
+    } else if high <= 0.0 || random.next() % 2 == 0 {
+        -1.0
+    } else {
+        1.0
+    };
+    // From the end that there is, so that `[5, inf)` is drawn from 5 up.
+    let from = if low > 0.0 {
+        low
+    } else if high < 0.0 {
+        high
+    } else {
+        0.0
+    };
+    (from + sign * size).clamp(low, high)
+}
+
 /// `many` inputs of the model: the ends of every range and their neighbours, the zeros and ones that lie in it, and
 /// numbers at random.
 #[must_use]
@@ -1016,13 +1038,14 @@ pub fn inputs(model: &Model, many: usize, seed: u64) -> Vec<Vec<f64>> {
         .map(|input| match &input.domain {
             Domain::Choices(of) => of.clone(),
             Domain::Interval { lo, hi } => {
-                let (lo, hi) = (*lo, *hi);
+                // A range without an end ends where the numbers do: infinity is not in it.
+                let (lo, hi) = (lo.max(f64::MIN), hi.min(f64::MAX));
                 let mut edges = vec![
                     lo,
                     hi,
                     lo.next_up().min(hi),
                     hi.next_down().max(lo),
-                    input.domain.midpoint(),
+                    (lo / 2.0 + hi / 2.0).clamp(lo, hi),
                 ];
                 for special in [0.0, -0.0, 1.0, -1.0, 0.5, f64::MIN_POSITIVE] {
                     if lo <= special && special <= hi {
@@ -1038,7 +1061,14 @@ pub fn inputs(model: &Model, many: usize, seed: u64) -> Vec<Vec<f64>> {
         let input = &model.params[which];
         let v = match &input.domain {
             _ if edges[which].is_empty() => 0.0,
-            Domain::Interval { lo, hi } if random.next() % 4 != 0 => lo + (hi - lo) * random.part(),
+            Domain::Interval { lo, hi } if random.next() % 4 != 0 => {
+                // Evenly across a range of ordinary width; by size across one that is wider than that.
+                if hi - lo <= 1e9 {
+                    lo + (hi - lo) * random.part()
+                } else {
+                    of_any_size(random, lo.max(f64::MIN), hi.min(f64::MAX))
+                }
+            }
             _ => random.one_of(&edges[which]),
         };
         if input.ty.num == NumType::I64 {

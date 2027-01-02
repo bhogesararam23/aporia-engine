@@ -192,6 +192,26 @@ fn states_that_start_from_an_expression_give_the_same_bits_in_c() {
 }
 
 #[test]
+fn inputs_are_in_the_range_of_the_model_even_where_it_has_no_end() {
+    let model = model(
+        "model wide \"\" {\n input a in (0, inf)\n input b in (-inf, inf)\n input c in [5, inf)\n \
+         require a + b + c >= 0\n}\n",
+    );
+    let inputs = c::inputs(&model, 2000, 1);
+    for x in &inputs {
+        assert!(x.iter().all(|v| v.is_finite()), "{x:?}");
+        // The open end at 0 is an assumption of the model, which the checks ask about.
+        assert!(x[0] >= 0.0 && x[2] >= 5.0, "{x:?}");
+    }
+    // Not only the ends: ordinary sizes, and very large and very small ones.
+    for at in 0..3 {
+        let sizes = |low: f64, high: f64| inputs.iter().any(|x| (low..high).contains(&x[at].abs()));
+        assert!(sizes(1.0, 100.0) && sizes(1e4, 1e12), "input {at}");
+        assert!(inputs.iter().any(|x| x[at].abs() > 1e100), "input {at}");
+    }
+}
+
+#[test]
 fn a_build_that_would_change_the_arithmetic_is_refused() {
     let source = c::source(&model(MOTION)).unwrap();
     for compiler in compilers() {
