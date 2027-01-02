@@ -239,3 +239,17 @@ fn a_mathematical_constant_is_not_for_linear_arithmetic() {
     // Lean keeps `sqrt2` as the root it is, and linear arithmetic cannot take it for a number.
     assert_eq!(atoms("input x in [0, 3]", "require x * sqrt2 <= 2"), None);
 }
+
+#[test]
+fn values_listed_out_of_order_are_put_in_order() {
+    // Taken as they are written, 5 holds, 1 does not and 3 does, which read as `v <= 5 or v >= 3`.
+    assert_eq!(said("input v in {5, 1, 3}", "require v >= 3"), "v >= 3");
+    assert_eq!(said("input v in {9, 2, 7, 4}", "require v <= 4"), "v <= 4");
+}
+
+#[test]
+fn an_input_that_the_rule_does_not_use_is_left_out() {
+    let inputs = "input a : count in [1, 4]\n input b : count in [1, 4]";
+    assert_eq!(said(inputs, "require a >= 3"), "a >= 3");
+    assert_eq!(said(inputs, "assume b >= 2\n require a >= 3"), "a >= 3");
+}

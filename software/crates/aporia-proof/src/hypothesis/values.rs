@@ -5,10 +5,16 @@ use crate::evaluate::{Follow, goals, judge, together};
 use crate::interval::{Interval, Reading};
 use aporia_ir::{Domain, Model};
 
-/// The values of an input, if there are not too many.
+/// The values of an input from the smallest on, if there are not too many. A list is written in any order, and
+/// ranges are only read off values that are in theirs.
 pub(super) fn values(input: &aporia_ir::Param) -> Option<Vec<f64>> {
     match &input.domain {
-        Domain::Choices(of) => Some(of.clone()),
+        Domain::Choices(of) => {
+            let mut sorted = of.clone();
+            sorted.sort_by(f64::total_cmp);
+            sorted.dedup();
+            Some(sorted)
+        }
         Domain::Interval { lo, hi } => {
             let (lo, hi) = (lo.ceil(), hi.floor());
             if hi - lo >= MOST_POINTS as f64 {
@@ -109,6 +115,17 @@ pub(super) fn whole_text(name: &str, points: &[(Vec<f64>, bool)]) -> Option<Stri
     })
 }
 
+/// The points as points of one input, if whether the rule holds hangs on that one alone.
+fn alone(points: &[(Vec<f64>, bool)], at: usize) -> Option<Vec<(Vec<f64>, bool)>> {
+    let mut of: Vec<(f64, bool)> = points.iter().map(|(p, holds)| (p[at], *holds)).collect();
+    of.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
+    of.dedup();
+    let one_answer_each = of
+        .windows(2)
+        .all(|pair| pair[0].0.to_bits() != pair[1].0.to_bits());
+    one_answer_each.then(|| of.into_iter().map(|(v, holds)| (vec![v], holds)).collect())
+}
+
 /// What came of deciding every value.
 pub(super) enum Listed {
     Said(Hypothesis),
@@ -130,8 +147,9 @@ pub(super) fn every_value(model: &Model, rule: usize) -> Option<Listed> {
     if holding == 0 || holding == points.len() {
         return Some(Listed::NoBorder);
     }
-    let text = if let [only] = &model.params[..] {
-        whole_text(&only.name, &points)?
+    let alone = (0..model.params.len()).find_map(|at| Some((at, alone(&points, at)?)));
+    let text = if let Some((at, projected)) = alone {
+        whole_text(&model.params[at].name, &projected)?
     } else {
         let names: Vec<&str> = model.params.iter().map(|p| p.name.as_str()).collect();
         let list = |wanted: bool| {
