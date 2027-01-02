@@ -36,6 +36,34 @@ pub(super) fn exact(e: &E) -> Option<Rational> {
     (value.digits() < 200).then_some(value)
 }
 
+/// A number that is a fraction, so that both this crate and Lean can calculate with it.
+fn constant(e: &E) -> bool {
+    let mut used = Vec::new();
+    inputs_of(e, &mut used);
+    used.is_empty() && !has_pi(e) && exact(e).is_some()
+}
+
+fn has_pi(e: &E) -> bool {
+    match e {
+        E::Num(v) => v.abs() == std::f64::consts::PI,
+        E::Var(_) => false,
+        E::Un(_, a) => has_pi(a),
+        E::Bin(_, a, b) => has_pi(a) || has_pi(b),
+    }
+}
+
+/// A sum of inputs, each taken a fixed number of times, and of numbers.
+pub(super) fn is_linear(e: &E) -> bool {
+    match e {
+        E::Var(_) => true,
+        E::Un(Unop::Neg, a) => is_linear(a),
+        E::Bin(Binop::Add | Binop::Sub, a, b) => is_linear(a) && is_linear(b),
+        E::Bin(Binop::Mul, a, b) => (constant(a) && is_linear(b)) || (constant(b) && is_linear(a)),
+        E::Bin(Binop::Div, a, b) => is_linear(a) && constant(b),
+        _ => constant(e),
+    }
+}
+
 /// A fraction as a decimal, when it ends within twelve places.
 pub(super) fn decimal(value: &Rational) -> Option<String> {
     let mut scale = 1_i64;
@@ -275,6 +303,38 @@ impl Solver {
             .parse()
             .unwrap_or_else(|_| value.midpoint());
         format!("{form} (about {})", numeral(about))
+    }
+
+    /// The comparisons of a conjunction of linear ones, as Lean writes them.
+    pub(super) fn atoms(c: &Condition, names: &[String]) -> Option<Vec<String>> {
+        match c {
+            Condition::Is(left, cmp, right) => {
+                let (left, right) = (tidy(left), tidy(right));
+                if !(is_linear(&left) && is_linear(&right)) {
+                    return None;
+                }
+                // A side that is a number with a short decimal is said as that.
+                let side = |e: &Expr| {
+                    let short = exact(e).as_ref().and_then(decimal);
+                    short.unwrap_or_else(|| {
+                        let mut out = String::new();
+                        written(e, names, 0, &mut out);
+                        out
+                    })
+                };
+                let sign = match cmp.sign() {
+                    "<=" => "≤",
+                    ">=" => "≥",
+                    other => other,
+                };
+                Some(vec![format!("{} {sign} {}", side(&left), side(&right))])
+            }
+            Condition::All(inner) => {
+                let all: Option<Vec<_>> = inner.iter().map(|c| Self::atoms(c, names)).collect();
+                all.map(|a| a.concat())
+            }
+            Condition::Known(_) | Condition::Any(_) => None,
+        }
     }
 
     pub(super) fn text(&self, c: &Condition, names: &[String], inside_and: bool) -> String {

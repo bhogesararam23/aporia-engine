@@ -156,5 +156,6 @@ pub(super) fn every_value(model: &Model, rule: usize) -> Option<Listed> {
     Some(Listed::Said(Hypothesis {
         text,
         by: By::EveryValue,
+        linear: None,
     }))
 }

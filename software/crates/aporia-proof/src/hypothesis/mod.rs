@@ -15,11 +15,12 @@ mod values;
 mod write;
 
 use crate::interval::Interval;
-use aporia_ir::{Claim, CmpOp, ConstraintKind, Domain, Model, NumType};
-use expression::{Expr, expression, has, num, sub};
+use aporia_ir::{Claim, CmpOp, ConstraintKind, Domain, Model, NumType, Unop};
+use expression::{E, Expr, expression, has, num, sub};
 use solve::{Cmp, Condition, Solver, joined};
 use std::collections::HashMap;
 use values::{Listed, every_value};
+use write::is_linear;
 
 /// How a condition was shown.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -35,6 +36,9 @@ pub enum By {
 pub struct Hypothesis {
     pub text: String,
     pub by: By,
+    /// Where the rule and the condition are both linear in the inputs, so that linear arithmetic alone can check
+    /// the one against the other: the comparisons that the condition is the conjunction of, in Lean's signs.
+    pub linear: Option<Vec<String>>,
 }
 
 /// More points than this are not decided one by one.
@@ -158,6 +162,19 @@ fn contradicted(
     })
 }
 
+/// Whether a proof by linear arithmetic can take the rule apart: one comparison of linear sides, or the size of
+/// one from above.
+fn lean_can(claims: &[(Expr, Cmp, Expr)]) -> bool {
+    let [(left, cmp, right)] = claims else {
+        return false;
+    };
+    let left = match &**left {
+        E::Un(Unop::Abs, inner) if cmp.below() => inner,
+        _ => left,
+    };
+    is_linear(left) && is_linear(right)
+}
+
 /// How hard a condition is to read: divisions first, then length.
 fn weight(text: &str) -> (usize, usize) {
     (text.matches(" / ").count(), text.len())
@@ -187,7 +204,7 @@ fn solved(model: &Model, rule: usize) -> Option<Hypothesis> {
     }
     let names: Vec<String> = model.params.iter().map(|p| p.name.clone()).collect();
     let whole: Vec<bool> = model.params.iter().map(counted).collect();
-    let mut best: Option<String> = None;
+    let mut best: Option<(String, Option<Vec<String>>)> = None;
     // An equivalence over every number of a range holds at the whole numbers in it too.
     for x in 0..model.params.len() {
         let parts: Option<Vec<Condition>> = claims
@@ -211,12 +228,16 @@ fn solved(model: &Model, rule: usize) -> Option<Hypothesis> {
             continue;
         }
         let text = solver.text(&condition, &names, false);
-        if best.as_ref().is_none_or(|b| weight(&text) < weight(b)) {
-            best = Some(text);
+        if best.as_ref().is_none_or(|(b, _)| weight(&text) < weight(b)) {
+            let linear = lean_can(&claims)
+                .then(|| Solver::atoms(&condition, &names))
+                .flatten();
+            best = Some((text, linear));
         }
     }
-    best.map(|text| Hypothesis {
+    best.map(|(text, linear)| Hypothesis {
         text,
         by: By::Solving,
+        linear,
     })
 }

@@ -194,3 +194,35 @@ fn nothing_is_left_that_undoes_itself() {
         "{text}"
     );
 }
+
+fn atoms(inputs: &str, body: &str) -> Option<Vec<String>> {
+    let found = hypothesis(&model(inputs, body), 0).expect(body);
+    found.linear
+}
+
+#[test]
+fn what_linear_arithmetic_can_check_is_said_to_be_so() {
+    let euler = "require abs(1 - 50 * step) <= 1";
+    assert_eq!(
+        atoms("input step in [0, 0.08]", euler),
+        Some(vec!["step ≤ 0.04".to_string()])
+    );
+    let routh = "require a * 4 - gain > 0";
+    assert_eq!(
+        atoms("input a in [0, 1]\n input gain in [0, 4]", routh),
+        Some(vec!["gain < a * 4".to_string()])
+    );
+    // A product of inputs, a square and a logarithm are beyond it.
+    assert_eq!(
+        atoms(
+            "input a in [0.5, 2]\n input b in [0, 2]",
+            "require a * b < 1"
+        ),
+        None
+    );
+    assert_eq!(atoms("input x in [-2, 2]", "require x ^ 2 <= 2"), None);
+    assert_eq!(atoms("input x in [0, 3]", "require exp(-x) >= 0.5"), None);
+    // One claim or another, and the size of a number from above, turn into cases.
+    assert_eq!(atoms("input x in [-3, 3]", "require abs(x) >= 1"), None);
+    assert_eq!(atoms("input x in [0, 3]", "require x <= 1 or x >= 2"), None);
+}
