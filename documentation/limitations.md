@@ -104,6 +104,8 @@ every labelled region, a minimised case re-executed at its own witnesses, and ho
 - **"Exactly when" is found by solving for one input** (or by trying every value of whole numbers). A border that is
   several conditions at once, as the triangle inequality is, is not found, and 14 of the 92 rules of the catalogue with a
   border in one or two inputs get none. Only where rule and condition are linear does Lean check it.
+- **`aporia decide` has a small solver.** It reaches R(3,4) = 9 and not R(3,5) = 14. That there is no solution rests on
+  the clauses being made rightly from the model and on the checker of the proof, and neither is proven; no Lean theorem.
 - **`aporia recognise` gives a conjecture.** It searches the constants you give it, with small whole numbers. A miss does not
   say that a number is none of them, and a hit is agreement to the digits given and not a proof.
 - **`aporia antiderivative` looks for a difference at 4001 points.** A difference that only shows between them is not found;

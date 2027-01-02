@@ -1,7 +1,8 @@
 # From a guess to a theorem
 
 "False at step = 0.07125" ends a conversation. "True exactly up to 0.04" is something to work with. This page is about the
-second kind of answer: the condition under which a rule holds, the name of a number, and whether a closed form is right.
+second kind of answer: the condition under which a rule holds, a finite problem decided, the name of a number, and whether a closed
+form is right.
 
 ## One investigation, from the guess to Lean
 
@@ -66,6 +67,30 @@ can lie a rounding away. And it is checked by Lean only where both the rule and 
 which is 13 laws of the catalogue; elsewhere its ground is the steps that were taken, and the points that were tried.
 
 In `--json` it is `holds_exactly_when`, with the `condition` and whether it was `shown_by` `solving` or `every value`.
+
+## A finite problem, decided completely
+
+Two colours on the lines between 6 points: is there a colouring without a triangle in one colour? The model says each
+triangle as one rule ([the file](../software/examples/finite/ramsey-3-3-on-6.ap)):
+
+```
+  require e12 != e13 or e13 != e23
+```
+
+```
+none: there are no values of the 15 inputs at which every rule holds
+  proven: 40 clauses, refuted in 20 steps that a checker which shares nothing with the solver accepts
+```
+
+On [5 points](../software/examples/finite/ramsey-3-3-on-5.ap) a colouring is found, and with that the Ramsey number
+R(3,3) is 6. The [examples](../software/examples/finite) also show that a binary code of length 5 in which every two words
+differ in 3 places has 4 words and no more, and that 7 pigeons do not fit into 6 holes. [How to use it](cli.md#aporia-decide).
+
+How far it goes, measured on this machine: R(3,4) = 9 and 10 pigeons in 9 holes are refuted (13 s for the pigeons);
+R(3,5) = 14 is not, and the command says that it gave up. The clauses can then be written out for a stronger solver, and
+its proof checked here if it uses no deletion lines and no resolution asymmetric tautology steps.
+
+There is no Lean theorem for these yet.
 
 ## A number is recognised
 

@@ -364,6 +364,40 @@ language's arithmetic, `abs`, roots, powers, and the exponential, logarithm, tri
 
 Status `0`: right. `1`: wrong. `9`: not shown either way.
 
+## `aporia decide`
+
+```sh
+aporia decide software/examples/finite/ramsey-3-3-on-5.ap
+aporia decide software/examples/finite/ramsey-3-3-on-6.ap --proof r33.lrat --cnf r33.cnf
+aporia decide software/examples/finite/ramsey-3-3-on-6.ap --check r33.lrat
+```
+
+For a model whose inputs have few values each: counts (`input e : count in [0, 1]`) or a list (`input b in {2.5, 3.5}`).
+It asks whether there are values at which **every** rule and assumption holds, which is the question of a graph, a code or
+a schedule. The other commands ask it the other way around, whether each rule holds for every input.
+
+Each rule is calculated at every combination of the values of the inputs that it uses, and a combination at which it is
+false becomes a clause that forbids it. The clauses go to a solver of our own. **Found**: the values are put back into the
+model before they are printed. **None**: the solver writes a refutation in the LRAT format, and a checker that shares no
+code with the solver accepts it before the answer is printed.
+
+The clauses are written in the DIMACS format with `--cnf`, and the proof with `--proof`, so that another solver or checker
+can have them. `--check` reads a proof, makes the clauses from the model again and checks the one against the other; a proof
+with a line taken out is refused.
+
+| flag | meaning |
+|---|---|
+| `--cnf FILE` | write the clauses |
+| `--proof FILE` | write the refutation, when there is one |
+| `--check FILE` | check a proof instead of solving |
+| `--json` | the same for a program |
+
+Status `0`: found, or the proof checks. `1`: there are none, or the proof is refused. `9`: not decided: too hard for this
+solver, which gives up after a million conflicts, or a rule that cannot be told at some values.
+
+An input may have 256 values, and one rule may use inputs with 65 536 combinations between them: a rule about a hundred
+inputs has to be written as several about few.
+
 ## Archives
 
 | command | what it does |
