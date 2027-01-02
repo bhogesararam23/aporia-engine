@@ -51,4 +51,10 @@ theorem broken1_2 : ∀ missed ∈ Set.Icc (0.02001 : ℝ) 0.1, ¬ Rule1 missed 
       (whole_real whole_nil)
       (by decide +kernel)
 
+theorem exactly1 : ∀ missed ∈ Set.Icc (0 : ℝ) 0.1, (Rule1 missed ↔ missed ≤ 0.02) := by
+  intro missed ⟨mem_lo1, mem_hi1⟩
+  simp only [Rule1, abs_le, abs_lt, gt_iff_lt, ge_iff_le]
+  try norm_num only at *
+  constructor <;> intro told <;> (try casesm* _ ∧ _) <;> (repeat' apply And.intro) <;> linarith
+
 end Aporia.AverageMemoryAccessTime

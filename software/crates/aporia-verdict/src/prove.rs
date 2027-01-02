@@ -242,7 +242,7 @@ pub fn answer(loaded: &Loaded, wanted: &[Reading], limits: Limits) -> Result<Ans
 }
 
 /// When the rule is false for some input, and the reading is that of mathematics: exactly when it holds.
-fn border(model: &Model, rule: usize, proof: &Proof) -> Option<Hypothesis> {
+pub(crate) fn border(model: &Model, rule: usize, proof: &Proof) -> Option<Hypothesis> {
     let some_false = proof.broken > 0.0 || proof.counterexample.is_some();
     (proof.reading == Reading::Exact && some_false)
         .then(|| hypothesis(model, rule))

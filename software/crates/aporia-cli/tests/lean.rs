@@ -116,11 +116,16 @@ fn overview(laws: &BTreeMap<String, String>) -> String {
             )
         };
         counts[kind] += 1;
+        let what = if text.contains("\ntheorem exactly") {
+            format!("{what}; and exactly where, as one theorem")
+        } else {
+            what
+        };
         let says = text.lines().nth(1).unwrap_or_default().replace('|', "\\|");
         let _ = writeln!(rows, "| [`{name}`](Laws/{name}.lean) | {says} | {what} |");
     }
     format!(
-        "# The laws in Lean\n\nAll {} laws of the [catalogue](../../documentation/domains.md) are stated in Lean. {} are proven by the checker of this\nproject, {} by hand, and {} are stated and not proven. A law with a border is proven on both sides of it, up to a small\ndistance; with several inputs, on the largest box of each kind. Written by a test (`crates/aporia-cli/tests/lean.rs`).\n\n| law | what it says | what Lean has |\n|---|---|---|\n{rows}",
+        "# The laws in Lean\n\nAll {} laws of the [catalogue](../../documentation/domains.md) are stated in Lean. {} are proven by the checker of this\nproject, {} by hand, and {} are stated and not proven. A law with a border is proven on both sides of it, up to a small\ndistance; with several inputs, on the largest box of each kind. Where the border is linear, one theorem says exactly\nwhen the law holds, with no distance left out. Written by a test (`crates/aporia-cli/tests/lean.rs`).\n\n| law | what it says | what Lean has |\n|---|---|---|\n{rows}",
         laws.len(),
         counts[0],
         counts[1],
@@ -288,4 +293,33 @@ fn an_assumed_range_is_a_condition_of_the_claim_and_its_ends_are_as_written() {
         written.contains("(y > 1) → (y < 3) → (x ≥ 0) → (x ≤ 2) → Rule1 x y"),
         "{written}"
     );
+}
+
+/// Where linear arithmetic is enough, Lean is given the theorem that says exactly when the rule holds (#247).
+#[test]
+fn a_border_that_is_linear_is_a_theorem_in_both_directions() {
+    let (_, text, said) =
+        written("input step in [0, 0.08]\nlet growth = abs(1 - 50 * step)\nrequire growth <= 1");
+    let theorem = "theorem exactly1 : ∀ step ∈ Set.Icc (0 : ℝ) 0.08, (Rule1 step ↔ step ≤ 0.04) := by\n  \
+                   intro step ⟨mem_lo1, mem_hi1⟩\n  \
+                   simp only [Rule1, abs_le, abs_lt, gt_iff_lt, ge_iff_le]\n  \
+                   try norm_num only at *\n  \
+                   constructor <;> intro told <;> (try casesm* _ ∧ _) <;> (repeat' apply And.intro) <;> linarith\n";
+    assert!(text.contains(theorem), "{text}{said}");
+    // What is assumed stands before both.
+    let (_, text, said) = written(
+        "input a in [0, 1]\ninput gain in [0, 4]\nassume a >= 0.5\nrequire a * 4 - gain > 0",
+    );
+    assert!(
+        text.contains("Set.Icc (0 : ℝ) 4, (a ≥ 0.5) → (Rule1 a gain ↔ gain < a * 4) := by\n  intro a ⟨mem_lo1, mem_hi1⟩ gain ⟨mem_lo2, mem_hi2⟩ given1\n"),
+        "{text}{said}"
+    );
+    // A square is more than linear arithmetic, and a whole number needs casts: neither is claimed.
+    for body in [
+        "input x in [-2, 2]\nlet y = x * x\nrequire y <= 2",
+        "input n : count in [0, 10]\nrequire 2 * n <= 7",
+    ] {
+        let (_, text, _) = written(body);
+        assert!(!text.contains("exactly"), "{body}\n{text}");
+    }
 }

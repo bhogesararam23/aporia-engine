@@ -55,4 +55,10 @@ theorem broken1_2 : ∀ speed ∈ Set.Icc (0.11544 : ℝ) 0.5, ¬ Rule1 speed :=
       (whole_real whole_nil)
       (by decide +kernel)
 
+theorem exactly1 : ∀ speed ∈ Set.Icc (0 : ℝ) 0.5, (Rule1 speed ↔ speed ≤ 2300 * 0.001002 / 0.02 / 998.2) := by
+  intro speed ⟨mem_lo1, mem_hi1⟩
+  simp only [Rule1, abs_le, abs_lt, gt_iff_lt, ge_iff_le]
+  try norm_num only at *
+  constructor <;> intro told <;> (try casesm* _ ∧ _) <;> (repeat' apply And.intro) <;> linarith
+
 end Aporia.ReynoldsNumber

@@ -52,4 +52,10 @@ theorem broken1_2 : ∀ delay ∈ Set.Icc (11.905 : ℝ) 30, ¬ Rule1 delay := b
       (whole_real whole_nil)
       (by decide +kernel)
 
+theorem exactly1 : ∀ delay ∈ Set.Icc (0 : ℝ) 30, (Rule1 delay ↔ delay ≤ 250 / 3.5 / 6) := by
+  intro delay ⟨mem_lo1, mem_hi1⟩
+  simp only [Rule1, abs_le, abs_lt, gt_iff_lt, ge_iff_le]
+  try norm_num only at *
+  constructor <;> intro told <;> (try casesm* _ ∧ _) <;> (repeat' apply And.intro) <;> linarith
+
 end Aporia.OmoriDistance

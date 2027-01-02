@@ -2,14 +2,15 @@
 
 All 151 laws of the [catalogue](../../documentation/domains.md) are stated in Lean. 118 are proven by the checker of this
 project, 30 by hand, and 3 are stated and not proven. A law with a border is proven on both sides of it, up to a small
-distance; with several inputs, on the largest box of each kind. Written by a test (`crates/aporia-cli/tests/lean.rs`).
+distance; with several inputs, on the largest box of each kind. Where the border is linear, one theorem says exactly
+when the law holds, with no distance left out. Written by a test (`crates/aporia-cli/tests/lean.rs`).
 
 | law | what it says | what Lean has |
 |---|---|---|
 | [`AmdahlLaw`](Laws/AmdahlLaw.lean) | Amdahl's law: a program of which 95% runs in parallel is never 20 times as fast | for every input, by the checker |
 | [`ArchimedesPi`](Laws/ArchimedesPi.lean) | Archimedes' bounds for π: π lies between half the circumferences of the regular n-gons inside and around the unit circle | for every input, by the checker |
 | [`ArrheniusEquation`](Laws/ArrheniusEquation.lean) | The Arrhenius equation: a reaction with 50 kJ/mol runs at least twice as fast as at 298.15 K from 308.6 K on | holds on 1 range and is broken on 1 range, by the checker |
-| [`AverageMemoryAccessTime`](Laws/AverageMemoryAccessTime.lean) | The average memory access time: a cache of 1 ns before a memory of 100 ns gives 3 ns or less while at most 2% of the accesses miss | holds on 1 range and is broken on 1 range, by the checker |
+| [`AverageMemoryAccessTime`](Laws/AverageMemoryAccessTime.lean) | The average memory access time: a cache of 1 ns before a memory of 100 ns gives 3 ns or less while at most 2% of the accesses miss | holds on 1 range and is broken on 1 range, by the checker; and exactly where, as one theorem |
 | [`BalmerSeries`](Laws/BalmerSeries.lean) | Rydberg's formula and the Balmer series: seven lines of hydrogen that end on the second level are visible | holds on 1 range and is broken on 1 range, by the checker |
 | [`BarometricFormula`](Laws/BarometricFormula.lean) | The barometric formula: air at 288.15 K keeps at least half of its pressure up to 5846 m | holds on 1 range and is broken on 1 range, by the checker |
 | [`BaselProblem`](Laws/BaselProblem.lean) | Euler's sum of the inverse squares (the Basel problem): 1 + 1/4 + 1/9 + … + 1/n² misses π²/6 by less than 1/n and by more than 1/(n + 1) | for every input, by the checker |
@@ -22,7 +23,7 @@ distance; with several inputs, on the largest box of each kind. Written by a tes
 | [`BirthdayProblem`](Laws/BirthdayProblem.lean) | The birthday problem: among 23 people it is more likely than not that two share a birthday | holds on 1 range and is broken on 1 range, by the checker |
 | [`BraggLaw`](Laws/BraggLaw.lean) | Bragg's law: copper's X-rays of 0.154 nm are reflected by layers only when these lie at least 0.077 nm apart | holds on 1 range and is broken on 1 range, by the checker |
 | [`CarbonDioxideForcing`](Laws/CarbonDioxideForcing.lean) | Arrhenius's greenhouse law: carbon dioxide alone adds at most 2.5 W/m² up to 444 parts per million | holds on 1 range and is broken on 1 range, by the checker |
-| [`CarnotEfficiency`](Laws/CarnotEfficiency.lean) | Carnot's theorem: no engine between 500 K and 300 K turns more than 40% of the heat into work | holds on 1 range and is broken on 1 range, by the checker |
+| [`CarnotEfficiency`](Laws/CarnotEfficiency.lean) | Carnot's theorem: no engine between 500 K and 300 K turns more than 40% of the heat into work | holds on 1 range and is broken on 1 range, by the checker; and exactly where, as one theorem |
 | [`CassiniIdentity`](Laws/CassiniIdentity.lean) | Cassini's identity for the Fibonacci numbers: F(n + 1)² - F(n + 1)·F(n) - F(n)² is 1 and -1 in turn | for every input, by the checker |
 | [`CauchySchwarzInequality`](Laws/CauchySchwarzInequality.lean) | The Cauchy–Schwarz inequality: the square of a·c + b·d is at most (a² + b²)(c² + d²) | for every input, by hand |
 | [`ChebyshevSumInequality`](Laws/ChebyshevSumInequality.lean) | Chebyshev's sum inequality: where two lists rise together, the mean of the products is at least the product of the means | for every input, by hand |
@@ -34,7 +35,7 @@ distance; with several inputs, on the largest box of each kind. Written by a tes
 | [`CubicThreeSolutions`](Laws/CubicThreeSolutions.lean) | The number of real roots of a cubic: x³ + px + q = 0 has three different real solutions exactly when -4p³ - 27q² is positive | stated and not proven |
 | [`CurveSpeed`](Laws/CurveSpeed.lean) | The limiting speed in a curve: a car holds a dry curve of 50 m radius up to 67 km/h | holds on 1 range and is broken on 1 range, by the checker |
 | [`DopplerEffect`](Laws/DopplerEffect.lean) | Doppler's effect: an approaching siren sounds a semitone higher from 69 km/h on | holds on 1 range and is broken on 1 range, by the checker |
-| [`DryAdiabaticLapse`](Laws/DryAdiabaticLapse.lean) | The dry adiabatic lapse rate: dry air that rises from 20 °C at the ground reaches the freezing point after 2050 m | holds on 1 range and is broken on 1 range, by the checker |
+| [`DryAdiabaticLapse`](Laws/DryAdiabaticLapse.lean) | The dry adiabatic lapse rate: dry air that rises from 20 °C at the ground reaches the freezing point after 2050 m | holds on 1 range and is broken on 1 range, by the checker; and exactly where, as one theorem |
 | [`ElasticCollision`](Laws/ElasticCollision.lean) | Conservation of energy in an elastic collision: two bodies that keep their momentum and their energy leave with the speeds of Huygens' formulas | for every input, by hand |
 | [`EliminationHalfLife`](Laws/EliminationHalfLife.lean) | The half-life of a drug: of coffee's caffeine, with a half-life of 5 hours, at most a quarter is left after 10 hours | holds on 1 range and is broken on 1 range, by the checker |
 | [`EpidemicDoublingTime`](Laws/EpidemicDoublingTime.lean) | The doubling time of an epidemic: cases that grow by a rate of at least 9.9% a day double within a week | holds on 1 range and is broken on 1 range, by the checker |
@@ -52,19 +53,19 @@ distance; with several inputs, on the largest box of each kind. Written by a tes
 | [`FermatLittleTheorem`](Laws/FermatLittleTheorem.lean) | Fermat's little theorem: a^p leaves the same remainder as a when it is divided by a prime p | for every input, by hand |
 | [`FermatLittleTheorem40Digits`](Laws/FermatLittleTheorem40Digits.lean) | Fermat's little theorem for a prime of 40 digits: a^(p - 1) leaves the remainder 1 when it is divided by the prime p = 10³⁹ + 3, for a from 2 to 60 | for every input, by hand |
 | [`FermatPseudoprimes`](Laws/FermatPseudoprimes.lean) | Fermat's primality test and its liars: that 2^(n - 1) leaves the remainder 1 does not prove that n is prime | holds on 1 range and is broken on 2 ranges, by the checker |
-| [`ForwardEulerStability`](Laws/ForwardEulerStability.lean) | The stability limit of Euler's method: for u' = -λu the step may be at most 2/λ | holds on 1 range and is broken on 1 range, by the checker |
+| [`ForwardEulerStability`](Laws/ForwardEulerStability.lean) | The stability limit of Euler's method: for u' = -λu the step may be at most 2/λ | holds on 1 range and is broken on 1 range, by the checker; and exactly where, as one theorem |
 | [`GaussSum`](Laws/GaussSum.lean) | Gauss's sum of the first n whole numbers: 1 + 2 + … + n is n(n + 1)/2 | for every input, by the checker |
 | [`GeometricSeries`](Laws/GeometricSeries.lean) | The geometric series: 1 + r + r² + … + rⁿ⁻¹ is (1 - rⁿ)/(1 - r) | for every input, by hand |
 | [`GershgorinCircles`](Laws/GershgorinCircles.lean) | Gershgorin's circle theorem: a matrix whose diagonal entries exceed the rest of their row is never singular | for every input, by the checker |
 | [`GradientDescentStep`](Laws/GradientDescentStep.lean) | The step limit of gradient descent: on a parabola of curvature L the method converges exactly when the step is below 2/L | holds on 1 range and is broken on 1 range, each a box, by the checker |
-| [`GustafsonLaw`](Laws/GustafsonLaw.lean) | Gustafson's law: 64 processors do 60 times the work in the same time while at most 6.35% of it stays serial | holds on 1 range and is broken on 1 range, by the checker |
+| [`GustafsonLaw`](Laws/GustafsonLaw.lean) | Gustafson's law: 64 processors do 60 times the work in the same time while at most 6.35% of it stays serial | holds on 1 range and is broken on 1 range, by the checker; and exactly where, as one theorem |
 | [`GutenbergRichter`](Laws/GutenbergRichter.lean) | The Gutenberg–Richter law: at most one earthquake a year is stronger than magnitude 8 | holds on 1 range and is broken on 1 range, by the checker |
 | [`HaldaneMap`](Laws/HaldaneMap.lean) | Haldane's map function: two genes on one chromosome are separated in fewer than half of the offspring, however far apart they are | for every input, by the checker |
 | [`HammingBound`](Laws/HammingBound.lean) | The Hamming bound: r check bits can correct one flipped bit in m bits only when 2ʳ is at least m + r + 1 | holds on 1 range and is broken on 1 range, each a box, by the checker |
 | [`HardyWeinberg`](Laws/HardyWeinberg.lean) | The Hardy–Weinberg law: never more than half of a population carries two different versions of a gene | for every input, by the checker |
 | [`HarmonicMean`](Laws/HarmonicMean.lean) | The harmonic and the geometric mean: 2/(1/x + 1/y) is at most √(xy) | for every input, by hand |
 | [`HarmonicNumbers`](Laws/HarmonicNumbers.lean) | Euler's constant and the harmonic numbers: 1 + 1/2 + … + 1/n - ln n lies between 0.5772 and 1 and never falls below Euler's constant | for every input, by the checker |
-| [`HeatEquationStep`](Laws/HeatEquationStep.lean) | Von Neumann's stability condition for the heat equation: the explicit scheme is stable for the shortest wave exactly when D·Δt/Δx² is at most 1/2 | holds on 1 range and is broken on 1 range, by the checker |
+| [`HeatEquationStep`](Laws/HeatEquationStep.lean) | Von Neumann's stability condition for the heat equation: the explicit scheme is stable for the shortest wave exactly when D·Δt/Δx² is at most 1/2 | holds on 1 range and is broken on 1 range, by the checker; and exactly where, as one theorem |
 | [`HendersonHasselbalch`](Laws/HendersonHasselbalch.lean) | The Henderson–Hasselbalch equation: an acetate buffer (pKa 4.76) stays between pH 3.76 and 5.76 while the ratio lies between 1/10 and 10 | holds on 1 range and is broken on 2 ranges, by the checker |
 | [`HerdImmunity`](Laws/HerdImmunity.lean) | The threshold of Kermack and McKendrick: an infection dies out exactly when a share of at least 1 - 1/R₀ is immune | holds on 1 range and is broken on 1 range, each a box, by the checker |
 | [`HeronFormula`](Laws/HeronFormula.lean) | Heron's formula: what stands under its root is not negative for any three lengths of which none is longer than the other two together | for every input, by hand |
@@ -83,7 +84,7 @@ distance; with several inputs, on the largest box of each kind. Written by a tes
 | [`KraftInequality`](Laws/KraftInequality.lean) | Kraft's inequality: a code with words of a, b and c bits, none of which begins another, exists unless two of them have one bit | holds on 1 range and is broken on 1 range, each a box, by the checker |
 | [`LargestExactWholeNumber`](Laws/LargestExactWholeNumber.lean) | The whole numbers of IEEE 754 binary64: x + 1 differs from x for every number; in binary64 only up to 2⁵³ | for every input, by hand |
 | [`LeibnizSeries`](Laws/LeibnizSeries.lean) | Leibniz's series for π and his test for alternating series: the sum 1 - 1/3 + 1/5 - … after n terms misses π/4 by less than the next term | for every input, by the checker |
-| [`LittleLaw`](Laws/LittleLaw.lean) | Little's law: a shop in which people stay five minutes has at most ten inside while at most two arrive per minute | holds on 1 range and is broken on 1 range, by the checker |
+| [`LittleLaw`](Laws/LittleLaw.lean) | Little's law: a shop in which people stay five minutes has at most ten inside while at most two arrive per minute | holds on 1 range and is broken on 1 range, by the checker; and exactly where, as one theorem |
 | [`LogarithmTangent`](Laws/LogarithmTangent.lean) | The tangent line of the logarithm: ln(1 + x) is at most x | for every input, by hand |
 | [`LogisticFixedPoint`](Laws/LogisticFixedPoint.lean) | The period-doubling of the logistic map: the fixed point 1 - 1/r of x → rx(1 - x) is stable exactly up to r = 3 | holds on 1 range and is broken on 1 range, by the checker |
 | [`LogisticGrowth`](Laws/LogisticGrowth.lean) | Verhulst's logistic growth: a population below what its habitat carries never grows past it in small steps | for every input, by hand |
@@ -105,15 +106,15 @@ distance; with several inputs, on the largest box of each kind. Written by a tes
 | [`NewtonianKineticEnergy`](Laws/NewtonianKineticEnergy.lean) | The Lorentz factor and Newton's kinetic energy: ½mv² is within 1% of the relativistic value up to 11.5% of the speed of light | holds on 1 range and is broken on 1 range, by the checker |
 | [`NicomachusTheorem`](Laws/NicomachusTheorem.lean) | Nicomachus' theorem: the first n cubes add up to the square of what the first n numbers add up to | for every input, by the checker |
 | [`NyquistShannon`](Laws/NyquistShannon.lean) | The sampling theorem of Nyquist and Shannon: a tone sampled 48 000 times a second keeps its frequency exactly up to 24 kHz | holds on 0 ranges and is broken on 1 range, by the checker |
-| [`OmoriDistance`](Laws/OmoriDistance.lean) | Omori's formula: an earthquake is within 100 km when its two waves arrive at most 11.9 s apart | holds on 1 range and is broken on 1 range, by the checker |
+| [`OmoriDistance`](Laws/OmoriDistance.lean) | Omori's formula: an earthquake is within 100 km when its two waves arrive at most 11.9 s apart | holds on 1 range and is broken on 1 range, by the checker; and exactly where, as one theorem |
 | [`OstwaldDilution`](Laws/OstwaldDilution.lean) | Ostwald's dilution law: a weak acid in water dissociates to one degree and to no other: K = cα²/(1 - α) has one solution α | for every input, by hand |
 | [`OvershootDamping`](Laws/OvershootDamping.lean) | The overshoot of a damped oscillator: a loop goes at most 5% past its target from a damping ratio of 0.69 on | holds on 1 range and is broken on 1 range, by the checker |
 | [`PendulumPeriod`](Laws/PendulumPeriod.lean) | The period of a pendulum: let go at 90°, a pendulum of 1 m reaches its lowest point after 0.5921 s, 18% later than a small swing would | stated and not proven |
-| [`PhotoelectricEffect`](Laws/PhotoelectricEffect.lean) | Einstein's photoelectric equation: light frees electrons from sodium (2.28 eV) exactly above 551 THz | holds on 1 range and is broken on 1 range, by the checker |
+| [`PhotoelectricEffect`](Laws/PhotoelectricEffect.lean) | Einstein's photoelectric equation: light frees electrons from sodium (2.28 eV) exactly above 551 THz | holds on 1 range and is broken on 1 range, by the checker; and exactly where, as one theorem |
 | [`PlanckLaw`](Laws/PlanckLaw.lean) | Planck's law and the Rayleigh–Jeans law: the classical energy of an oscillator is within 1% of Planck's only for photons far below kT | holds on 1 range and is broken on 1 range, by the checker |
-| [`PlanetaryEquilibrium`](Laws/PlanetaryEquilibrium.lean) | The equilibrium temperature of a planet: without a greenhouse effect the Earth freezes for every albedo above 7.2% | holds on 1 range and is broken on 1 range, by the checker |
+| [`PlanetaryEquilibrium`](Laws/PlanetaryEquilibrium.lean) | The equilibrium temperature of a planet: without a greenhouse effect the Earth freezes for every albedo above 7.2% | holds on 1 range and is broken on 1 range, by the checker; and exactly where, as one theorem |
 | [`PlatonicSolids`](Laws/PlatonicSolids.lean) | The five Platonic solids: p-sided faces, q at a corner, close to a solid exactly when 1/p + 1/q is more than 1/2 | holds on 1 range and is broken on 1 range, each a box, by the checker |
-| [`PriceElasticity`](Laws/PriceElasticity.lean) | The price elasticity of demand: with a demand of 100 - 2p a higher price brings in more money exactly up to 25 | holds on 1 range and is broken on 1 range, by the checker |
+| [`PriceElasticity`](Laws/PriceElasticity.lean) | The price elasticity of demand: with a demand of 100 - 2p a higher price brings in more money exactly up to 25 | holds on 1 range and is broken on 1 range, by the checker; and exactly where, as one theorem |
 | [`ProjectileRange`](Laws/ProjectileRange.lean) | Galileo's parabola of a projectile: the range is v² sin 2θ/g, and no angle beats 45° | for every input, by hand |
 | [`QuadraticDiscriminant`](Laws/QuadraticDiscriminant.lean) | The discriminant of a quadratic equation: x² + bx + c = 0 has a real solution exactly when b² - 4c is not negative | holds on 1 range and is broken on 1 range, each a box, by the checker |
 | [`QuantisationNoise`](Laws/QuantisationNoise.lean) | The quantisation noise of Bennett: a full sine wave stands at least 96 dB above the rounding noise from 16 bits on | holds on 1 range and is broken on 1 range, by the checker |
@@ -121,8 +122,8 @@ distance; with several inputs, on the largest box of each kind. Written by a tes
 | [`RayleighCriterion`](Laws/RayleighCriterion.lean) | The Rayleigh criterion: a telescope tells two stars one arcsecond apart in green light from 13.8 cm of aperture on | holds on 1 range and is broken on 1 range, by the checker |
 | [`RepeatedPrisonersDilemma`](Laws/RepeatedPrisonersDilemma.lean) | Cooperation in the repeated prisoner's dilemma: the threat to stop cooperating works exactly when the future counts for at least (T - R)/(T - P) | holds on 1 range and is broken on 1 range, by the checker |
 | [`RepetitionCode`](Laws/RepetitionCode.lean) | The repetition code: sending a bit three times and taking the majority helps exactly while fewer than half of the bits are flipped | holds on 1 range and is broken on 1 range, by the checker |
-| [`ReynoldsNumber`](Laws/ReynoldsNumber.lean) | Reynolds' criterion for laminar flow in a pipe: water in a pipe 2 cm wide flows in layers up to 11.5 cm/s | holds on 1 range and is broken on 1 range, by the checker |
-| [`RouthHurwitz`](Laws/RouthHurwitz.lean) | The Routh–Hurwitz criterion: s³ + as² + 4s + K, with a positive K, has all its roots in the left half-plane exactly when K is below 4a | holds on 1 range and is broken on 1 range, each a box, by the checker |
+| [`ReynoldsNumber`](Laws/ReynoldsNumber.lean) | Reynolds' criterion for laminar flow in a pipe: water in a pipe 2 cm wide flows in layers up to 11.5 cm/s | holds on 1 range and is broken on 1 range, by the checker; and exactly where, as one theorem |
+| [`RouthHurwitz`](Laws/RouthHurwitz.lean) | The Routh–Hurwitz criterion: s³ + as² + 4s + K, with a positive K, has all its roots in the left half-plane exactly when K is below 4a | holds on 1 range and is broken on 1 range, each a box, by the checker; and exactly where, as one theorem |
 | [`RsaRoundTrip`](Laws/RsaRoundTrip.lean) | The correctness of RSA: decrypting an encrypted message gives the message back | for every input, by the checker |
 | [`RuleOf72`](Laws/RuleOf72.lean) | Compound interest and the rule of 72: 72 divided by the interest rate in percent gives the doubling time to within 4% between 4% and 15% a year | for every input, by the checker |
 | [`RungeKuttaStability`](Laws/RungeKuttaStability.lean) | The stability limit of the classical Runge–Kutta method: for u' = -λu the step may be at most 2.7853/λ | holds on 1 range and is broken on 1 range, by the checker |
