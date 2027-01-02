@@ -27,6 +27,7 @@ pub mod machine;
 mod polynomial;
 mod prove;
 mod quick;
+pub mod recognise;
 mod rounding;
 mod series;
 mod solutions;
