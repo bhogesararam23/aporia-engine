@@ -54,6 +54,9 @@ evidence, so that it can be checked against the code in the same commit. What co
 - **Our own code, looked at by programs that are not ours** (#282 to #287): Kani and CBMC on the arithmetic, Miri, valgrind and the sanitizers on
   the `unsafe` code, CrossHair and mypy on the second checker, mpmath on the machine's library, and [a mistake planted in each part](../software/scripts/planted.py)
   that its check has to notice.
+- **[From a guess to a theorem](discovery.md)**: the condition under which a rule holds (#247; `tests/hypothesis_catalogue.rs`
+  compares each one of the catalogue with its law), in Lean where it is linear (`aporia-cli/tests/lean.rs`); the constants a number
+  is made of (#249); whether a formula is an antiderivative (#250). Open: finite problems (#248) and open problems (#251).
 - Open: what [a verdict rests on](trust.md) and nobody else has checked, first of all the reading of a model and the translation into Lean;
   and what [cannot be written](language.md#what-cannot-be-written) in the language.
 

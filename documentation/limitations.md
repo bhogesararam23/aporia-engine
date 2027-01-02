@@ -101,6 +101,13 @@ every labelled region, a minimised case re-executed at its own witnesses, and ho
 - **A proof is about the rule in the file, for the range in the file.** `aporia prove` does not know whether it is the right
   rule. Of 1317 slips of the pen in the laws of the catalogue, 19% pass units and proof unnoticed, and 29% where a law
   holds for every input ([measurement](../software/research/mathematics/README.md)).
+- **"Exactly when" is found by solving for one input** (or by trying every value of whole numbers). A border that is
+  several conditions at once, as the triangle inequality is, is not found, and 14 of the 92 rules of the catalogue with a
+  border in one or two inputs get none. Only where rule and condition are linear does Lean check it.
+- **`aporia recognise` gives a conjecture.** It searches the constants you give it, with small whole numbers. A miss does not
+  say that a number is none of them, and a hit is agreement to the digits given and not a proof.
+- **`aporia antiderivative` looks for a difference at 4001 points.** A difference that only shows between them is not found;
+  the answer is then `not shown either way`, and never `right`.
 - **Lean confirms only the half about real numbers,** and of it what its checker can follow: no `solve`, no `flow`,
   nothing where the two sides meet, except by hand, no rule with `or` or `implies`, nothing without an end, and an `if` only with one comparison and where both sides exist at its border. What is
   assumed is in the statement, and its checker does not use it. For a border it confirms both sides up to a small distance, and with
