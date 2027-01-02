@@ -114,3 +114,10 @@ fn the_derivative_is_written_simply() {
     let found = check("x^2 / 2", "sqrt(x^2)", "x", -2.0, 2.0).expect("reads");
     assert_eq!(found.found.derivative, "x");
 }
+
+#[test]
+fn two_formulas_without_the_variable() {
+    assert_eq!(verdict("0", "5", 0.0, 1.0), Verdict::Right);
+    assert_eq!(verdict("0", "2 * pi", 0.0, 1.0), Verdict::Right);
+    assert_eq!(verdict("5", "x", 0.0, 1.0), Verdict::Wrong);
+}

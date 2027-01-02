@@ -2,6 +2,7 @@
 
 use aporia_proof::antiderivative::{Examined, examine};
 use aporia_proof::{Limits, Reading, prove};
+use std::fmt::Write as _;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Verdict {
@@ -26,6 +27,8 @@ fn compiled(
     rules: &[String],
 ) -> Result<aporia_ir::Model, String> {
     let mut text = format!("model candidate \"\" {{\n  input {variable} in [{lo:?}, {hi:?}]\n");
+    // Two constants are folded away, and a model has to observe something.
+    let _ = writeln!(text, "  let observed_input = {variable}");
     for rule in rules {
         text.push_str("  require ");
         text.push_str(rule);
