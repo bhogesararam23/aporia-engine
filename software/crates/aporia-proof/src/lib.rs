@@ -20,6 +20,7 @@ mod evaluate;
 mod exact;
 mod flow;
 mod gradient;
+mod hypothesis;
 mod induction;
 mod interval;
 pub mod machine;
@@ -37,6 +38,7 @@ mod why;
 pub use algebra::Help;
 pub use evaluate::{EXTERNAL, FLOW, PASSES, SINGLE, STEPS, WHOLE};
 pub use exact::Written;
+pub use hypothesis::{By, Hypothesis, hypothesis};
 pub use induction::Induction;
 pub use interval::{Interval, LIBRARY_ULPS, Reading};
 pub use prove::{
