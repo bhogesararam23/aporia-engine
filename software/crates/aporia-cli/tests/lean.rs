@@ -304,7 +304,7 @@ fn a_border_that_is_linear_is_a_theorem_in_both_directions() {
                    intro step ⟨mem_lo1, mem_hi1⟩\n  \
                    simp only [Rule1, abs_le, abs_lt, gt_iff_lt, ge_iff_le]\n  \
                    try norm_num only at *\n  \
-                   constructor <;> intro told <;> (try casesm* _ ∧ _) <;> (repeat' apply And.intro) <;> linarith\n";
+                   constructor <;> intro told <;> (try casesm* _ ∧ _) <;> (repeat' apply And.intro) <;> first | linarith | norm_num\n";
     assert!(text.contains(theorem), "{text}{said}");
     // What is assumed stands before both.
     let (_, text, said) = written(

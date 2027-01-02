@@ -55,6 +55,6 @@ theorem exactly1 : ∀ a ∈ Set.Icc (0 : ℝ) 1, ∀ gain ∈ Set.Icc (0 : ℝ)
   intro a ⟨mem_lo1, mem_hi1⟩ gain ⟨mem_lo2, mem_hi2⟩
   simp only [Rule1, abs_le, abs_lt, gt_iff_lt, ge_iff_le]
   try norm_num only at *
-  constructor <;> intro told <;> (try casesm* _ ∧ _) <;> (repeat' apply And.intro) <;> linarith
+  constructor <;> intro told <;> (try casesm* _ ∧ _) <;> (repeat' apply And.intro) <;> first | linarith | norm_num
 
 end Aporia.RouthHurwitz

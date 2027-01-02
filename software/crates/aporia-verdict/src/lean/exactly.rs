@@ -52,7 +52,7 @@ pub(super) fn theorem(
         "theorem exactly{number} : {claim}({} ↔ {}) := by\n  intro{names}\n  \
          simp only [Rule{number}, abs_le, abs_lt, gt_iff_lt, ge_iff_le]\n  \
          try norm_num only at *\n  \
-         constructor <;> intro told <;> (try casesm* _ ∧ _) <;> (repeat' apply And.intro) <;> linarith\n",
+         constructor <;> intro told <;> (try casesm* _ ∧ _) <;> (repeat' apply And.intro) <;> first | linarith | norm_num\n",
         statement::applied(model, wanted, number),
         atoms.join(" ∧ ")
     )))

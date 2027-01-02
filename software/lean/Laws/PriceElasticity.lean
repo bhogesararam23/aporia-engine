@@ -55,6 +55,6 @@ theorem exactly1 : ∀ price ∈ Set.Icc (0 : ℝ) 50, (Rule1 price ↔ price �
   intro price ⟨mem_lo1, mem_hi1⟩
   simp only [Rule1, abs_le, abs_lt, gt_iff_lt, ge_iff_le]
   try norm_num only at *
-  constructor <;> intro told <;> (try casesm* _ ∧ _) <;> (repeat' apply And.intro) <;> linarith
+  constructor <;> intro told <;> (try casesm* _ ∧ _) <;> (repeat' apply And.intro) <;> first | linarith | norm_num
 
 end Aporia.PriceElasticity
