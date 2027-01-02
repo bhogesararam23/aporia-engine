@@ -5,7 +5,9 @@
 
 use super::Says;
 use super::formula::{Text, Writer, escaped, literal, names};
-use aporia_dsl::ast::{AstModel, DomainSyntax, Expr, FlowLine, InputDecl, Member, RequireKind};
+use aporia_dsl::ast::{
+    AstModel, DomainSyntax, Expr, FlowLine, InputDecl, Member, RequireKind, SolveStmt,
+};
 use std::collections::HashSet;
 
 /// What of the model a rule needs.
@@ -92,6 +94,17 @@ fn before(member: &Member, live: &mut HashSet<String>) -> bool {
             }
             live.extend(changed);
             names(&f.duration, live);
+            true
+        }
+        // A later line speaks of the solution: it is about every number of the range that solves the equation.
+        Member::Solve(s) => {
+            if s.count != 1 || !live.contains(&s.name) {
+                return false;
+            }
+            for e in [&s.lhs, &s.rhs, &s.lo, &s.hi] {
+                names(e, live);
+            }
+            live.remove(&s.name);
             true
         }
         _ => false,
@@ -540,8 +553,37 @@ fn one_line(
         Member::Advance(a) => define(writer, &a.name, &a.value, out),
         Member::Loop(l) => repeated(writer, l, after, out),
         Member::Flow(f) => followed(writer, f, out),
+        Member::Solve(s) => solved(writer, s, out),
         _ => Ok(()),
     }
+}
+
+/// `∀ x ∈ Set.Icc lo hi, lhs = rhs →`: what follows is said of every solution in the range. That there is one, and no
+/// second one, is what the rule of the `solve` line says.
+fn solved(writer: &Writer, s: &SolveStmt, out: &mut Vec<Line>) -> Result<(), String> {
+    let mut needs = Vec::new();
+    let lo = writer.formula(&s.lo, &mut needs)?;
+    let hi = writer.formula(&s.hi, &mut needs)?;
+    out.extend(needs.into_iter().map(Line::And));
+    let mut inside = Vec::new();
+    let left = writer.formula(&s.lhs, &mut inside)?;
+    let right = writer.formula(&s.rhs, &mut inside)?;
+    let mut line = format!(
+        "∀ {} ∈ Set.Icc {} {},",
+        escaped(&s.name),
+        real(&lo),
+        hi.at(100)
+    );
+    for premise in inside {
+        use std::fmt::Write as _;
+        let _ = write!(line, " {premise} →");
+    }
+    out.push(Line::Let(format!(
+        "{line} {} = {} →",
+        left.at(51),
+        right.at(51)
+    )));
+    Ok(())
 }
 
 /// How many things have to be true before the rule itself begins.
@@ -563,6 +605,11 @@ pub fn rule(
 ) -> Result<String, String> {
     let writer = &wanted.writer;
     let mut out = Vec::new();
+    let solves = |at: &usize| matches!(model.members[*at], Member::Solve(_));
+    // "Every solution has the opposite" is not the opposite of "every solution has it" where there is none.
+    if opposite && wanted.lines.iter().any(solves) {
+        return Err("the opposite of a rule about a solution".to_string());
+    }
     for (at, after) in wanted.lines.iter().zip(&wanted.live) {
         one_line(writer, &model.members[*at], after, &mut out)?;
     }

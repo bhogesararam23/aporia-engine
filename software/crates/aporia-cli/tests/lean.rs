@@ -250,6 +250,20 @@ fn a_loop_an_equation_and_a_flow_have_their_words_in_mathlib() {
     );
 }
 
+#[test]
+fn a_rule_about_a_solution_speaks_of_every_solution_in_the_range() {
+    let (_, text, said) = written(
+        "input p in [1, 4]\nsolve x in [0, 3] : x * x = p\nrequire x >= 0.9\nrequire p <= 4",
+    );
+    assert!(
+        text.contains("∀ x ∈ Set.Icc (0 : ℝ) 3, x * x = p →\n  x ≥ 0.9"),
+        "{text}{said}"
+    );
+    // A rule that does not speak of the solution has no word of it.
+    let last = text.split("def Rule3").nth(1).unwrap();
+    assert!(!last.contains('∀') || !last.contains("x * x = p"), "{text}");
+}
+
 /// A border, a rule that nothing is proven of in Lean, and a file that is there already.
 #[test]
 fn only_what_lean_can_confirm_is_called_a_theorem() {
