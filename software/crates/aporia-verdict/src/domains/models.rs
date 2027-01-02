@@ -150,6 +150,10 @@ pub const MODELS: &[(&str, &str)] = &[
         include_str!("../../../../domains/geometry/heron-formula.ap"),
     ),
     (
+        "euclid-diameter",
+        include_str!("../../../../domains/geometry/euclid-diameter.ap"),
+    ),
+    (
         "stirling-robbins",
         include_str!("../../../../domains/combinatorics/stirling-robbins.ap"),
     ),

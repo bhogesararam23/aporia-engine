@@ -23,7 +23,7 @@ law needs one file and one entry in [`software/domains/index.json`](../software/
 
 <!-- laws -->
 
-152 laws in 54 fields.
+153 laws in 54 fields.
 
 ## Mathematics
 
@@ -66,6 +66,7 @@ law needs one file and one entry in [`software/domains/index.json`](../software/
 | Geometry | [Archimedes' bounds for π](../software/domains/geometry/archimedes-pi.ap) | π lies between half the circumferences of the regular n-gons inside and around the unit circle | every input |
 | Geometry | [The five Platonic solids](../software/domains/geometry/platonic-solids.ap) | p-sided faces, q at a corner, close to a solid exactly when 1/p + 1/q is more than 1/2 | 13.89% of the inputs: five of the 36 pairs: {3,3}, {3,4}, {3,5}, {4,3} and {5,3} |
 | Geometry | [Heron's formula](../software/domains/geometry/heron-formula.ap) | what stands under its root is not negative for any three lengths of which none is longer than the other two together | every input (for every size: the sides have no upper bound) |
+| Geometry | [Euclid's diameter](../software/domains/geometry/euclid-diameter.ap) | a line through the centre of a circle reaches it on both sides, at exactly two points, whatever the slope | every input |
 | Combinatorics | [Stirling's formula with Robbins' bounds](../software/domains/combinatorics/stirling-robbins.ap) | ln n! lies between Stirling's value plus 1/(12n + 1) and plus 1/(12n) | every input |
 | Combinatorics | [The factorial](../software/domains/combinatorics/factorial-overflow.ap) | n! is finite for every n; in IEEE 754 binary64 it overflows from 171! on | every input; in binary64 85.07% |
 | Combinatorics | [Cassini's identity for the Fibonacci numbers](../software/domains/combinatorics/cassini-identity.ap) | F(n + 1)² - F(n + 1)·F(n) - F(n)² is 1 and -1 in turn | every input |

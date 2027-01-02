@@ -396,6 +396,14 @@
       "note": "for every size: the sides have no upper bound"
     },
     {
+      "id": "euclid-diameter",
+      "field": "Geometry",
+      "name": "Euclid's diameter",
+      "says": "a line through the centre of a circle reaches it on both sides, at exactly two points, whatever the slope",
+      "holds": 1,
+      "why": "the two points are the radius over the root of 1 + slope^2, taken both ways"
+    },
+    {
       "id": "stirling-robbins",
       "field": "Combinatorics",
       "name": "Stirling's formula with Robbins' bounds",

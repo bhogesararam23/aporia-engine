@@ -1,7 +1,7 @@
 # The laws in Lean
 
-All 152 laws of the [catalogue](../../documentation/domains.md) are stated in Lean. 119 are proven by the checker of this
-project, 30 by hand, and 3 are stated and not proven. A law with a border is proven on both sides of it, up to a small
+All 153 laws of the [catalogue](../../documentation/domains.md) are stated in Lean. 119 are proven by the checker of this
+project, 31 by hand, and 3 are stated and not proven. A law with a border is proven on both sides of it, up to a small
 distance; with several inputs, on the largest box of each kind. Where the border is linear, one theorem says exactly
 when the law holds, with no distance left out. Written by a test (`crates/aporia-cli/tests/lean.rs`).
 
@@ -44,6 +44,7 @@ when the law holds, with no distance left out. Written by a test (`crates/aporia
 | [`ErdosRamseyBound`](Laws/ErdosRamseyBound.lean) | Erdős's lower bound of a Ramsey number: chance alone colours the edges between 100 people so that no 10 of them all know, or all do not know, each other, and says nothing for 101 | holds on 1 range and is broken on 1 range, by the checker |
 | [`ErlangB`](Laws/ErlangB.lean) | Erlang's loss formula: ten telephone lines turn away at most 1% of the calls up to a load of 4.46 erlang | holds on 1 range and is broken on 1 range, by the checker |
 | [`EscapeVelocity`](Laws/EscapeVelocity.lean) | The escape velocity: a body leaves the Earth for good exactly from √(2GM/r) on, 11.18 km/s at the surface | holds on 1 range and is broken on 1 range, by the checker |
+| [`EuclidDiameter`](Laws/EuclidDiameter.lean) | Euclid, Elements I, definition 17: a line through the centre of a circle reaches it on both sides, at exactly two points | for every input, by hand |
 | [`EulerBuckling`](Laws/EulerBuckling.lean) | Euler's critical load: a steel rod 1 cm thick and 1 m long buckles under 969 N | holds on 1 range and is broken on 1 range, by the checker |
 | [`EulerMethodError`](Laws/EulerMethodError.lean) | The global error of Euler's method: after n steps of the length 1/n, Euler's method for u' = -u misses e⁻¹ by at most 1/(2n) | for every input, by hand |
 | [`EulerPlanarGraphs`](Laws/EulerPlanarGraphs.lean) | Euler's formula for planar graphs: a complete graph with n corners can be drawn without crossings only when n(n - 1)/2 is at most 3n - 6 | holds on 1 range and is broken on 1 range, by the checker |

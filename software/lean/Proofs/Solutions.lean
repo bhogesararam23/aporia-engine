@@ -1,7 +1,9 @@
 /-
 Equations with one solution: it exists because a continuous function takes every value in between, and there is no second one
-because the function rises. The statements are those of the catalogue.
+because the function rises. Where there are two, both are written down and no third is possible. The statements are those of
+the catalogue.
 -/
+import Laws.EuclidDiameter
 import Laws.KeplerEquation
 import Laws.OstwaldDilution
 
@@ -25,6 +27,52 @@ theorem OstwaldDilution.claim1 : OstwaldDilution.Claim1 := by
   · linarith
   · have : 0 ≤ c * (e + d) := mul_nonneg hc0.le (add_nonneg he.1 hd.1)
     linarith
+
+theorem EuclidDiameter.claim1 : EuclidDiameter.Claim1 := by
+  intro r hr t ht
+  have hr1 : (1 : ℝ) ≤ r := hr.1
+  have hr2 : r ≤ 2 := hr.2
+  have hpos : (0 : ℝ) < 1 + t ^ 2 := by positivity
+  obtain ⟨s, hs, hss⟩ : ∃ s : ℝ, 0 < s ∧ s ^ 2 = 1 + t ^ 2 :=
+    ⟨Real.sqrt (1 + t ^ 2), Real.sqrt_pos.mpr hpos, Real.sq_sqrt hpos.le⟩
+  obtain ⟨c, hc, hcs⟩ : ∃ c : ℝ, 0 < c ∧ c ^ 2 * (1 + t ^ 2) = r ^ 2 := by
+    refine ⟨r / s, div_pos (by linarith) hs, ?_⟩
+    have hs0 : s ≠ 0 := hs.ne'
+    rw [← hss]
+    field_simp
+  have hc2 : c ^ 2 ≤ r ^ 2 := by nlinarith [sq_nonneg (t * c)]
+  have htc2 : (t * c) ^ 2 ≤ r ^ 2 := by nlinarith [sq_nonneg c]
+  have hr4 : r ^ 2 ≤ 4 := by nlinarith
+  have hcb : c ≤ 3 := by nlinarith
+  have htlo : -3 ≤ t * c := by nlinarith
+  have hthi : t * c ≤ 3 := by nlinarith
+  have hset : {point : ℝ × ℝ | let x : ℝ := point.1; let y : ℝ := point.2;
+      x ∈ Set.Icc (-3 : ℝ) 3 ∧ y ∈ Set.Icc (-3 : ℝ) 3 ∧ x ^ 2 + y ^ 2 = r ^ 2 ∧ y = t * x}
+      = {(c, t * c), (-c, -(t * c))} := by
+    ext ⟨x, y⟩
+    simp only [Set.mem_setOf_eq, Set.mem_insert_iff, Set.mem_singleton_iff, Prod.mk.injEq, Set.mem_Icc]
+    constructor
+    · rintro ⟨_, _, hcircle, hline⟩
+      rw [hline] at hcircle
+      have h : (x ^ 2 - c ^ 2) * (1 + t ^ 2) = 0 := by linear_combination hcircle - hcs
+      have h' : x ^ 2 - c ^ 2 = 0 := (mul_eq_zero.mp h).resolve_right hpos.ne'
+      have hx : (x - c) * (x + c) = 0 := by linear_combination h'
+      rcases mul_eq_zero.mp hx with h1 | h1
+      · have hxc : x = c := by linarith
+        exact Or.inl ⟨hxc, by rw [hline, hxc]⟩
+      · have hxc : x = -c := by linarith
+        exact Or.inr ⟨hxc, by rw [hline, hxc]; ring⟩
+    · rintro (⟨hx, hy⟩ | ⟨hx, hy⟩)
+      · rw [hx, hy]
+        exact ⟨⟨by linarith, hcb⟩, ⟨htlo, hthi⟩, by linear_combination hcs, rfl⟩
+      · rw [hx, hy]
+        exact ⟨⟨by linarith, by linarith⟩, ⟨by linarith, by linarith⟩, by linear_combination hcs, by ring⟩
+  unfold EuclidDiameter.Rule1
+  rw [hset]
+  refine Set.ncard_pair ?_
+  intro h
+  have h1 : c = -c := congrArg Prod.fst h
+  linarith
 
 theorem KeplerEquation.claim1 : KeplerEquation.Claim1 := by
   intro m hm e he
