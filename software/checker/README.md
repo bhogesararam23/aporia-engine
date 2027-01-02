@@ -37,6 +37,7 @@ A leaf may carry help, which is checked and not believed:
 | `sums` | it is a sum of `weight * basis' matrix basis` | the sum; that no matrix has a negative eigenvalue; the signs of the weights |
 | `variables` | what the variables after the inputs stand for, such as `sqrt` of a polynomial | that the model has them |
 | `stretches` | where each stretch of an equation's range ends, and whether its sides are `apart` or have a `slope` | each of them, and that they cover the range |
+| `boxes` | for equations in several unknowns, boxes of them that hold one solution each | that Krawczyk's operator maps each into itself, that they are apart, and that the rest of the range has no solution |
 
 **`induction`** names the input that counts the rounds of a loop, the number from which the rule holds, and the closed form of
 each state that has one. Checked are the start, one round more, and the rule itself.

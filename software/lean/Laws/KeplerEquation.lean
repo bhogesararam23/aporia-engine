@@ -16,4 +16,13 @@ def Rule1 (mean : ℝ) (eccentricity : ℝ) : Prop :=
 def Claim1 : Prop :=
   ∀ mean ∈ Set.Icc (0 : ℝ) 6.283185307179586, ∀ eccentricity ∈ Set.Icc (0 : ℝ) 0.99, Rule1 mean eccentricity
 
+/-- `mean <= 3.14159265 implies anomaly >= mean` -/
+def Rule2 (mean : ℝ) (eccentricity : ℝ) : Prop :=
+  ∀ anomaly ∈ Set.Icc (0 : ℝ) 6.283185307179586, anomaly - eccentricity * Real.sin anomaly = mean →
+  (mean ≤ 3.14159265 → anomaly ≥ mean)
+
+/-- The statement that it holds for every input of the model. -/
+def Claim2 : Prop :=
+  ∀ mean ∈ Set.Icc (0 : ℝ) 6.283185307179586, ∀ eccentricity ∈ Set.Icc (0 : ℝ) 0.99, Rule2 mean eccentricity
+
 end Aporia.KeplerEquation

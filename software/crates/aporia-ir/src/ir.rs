@@ -667,6 +667,21 @@ pub enum Meaning {
         residual: Operand,
         count: u32,
         constraint: ConstraintId,
+        /// The instruction after the loop whose result is the solution, where a later line uses it. It has a
+        /// value only where there is exactly one solution.
+        value: Option<Id>,
+    },
+    /// The same for several unknowns: the loop over `body` looks for the places in a box at which every one of
+    /// `residuals` is zero, and the rule `constraint` says that there are `count`.
+    System {
+        body: BlockId,
+        /// For each unknown its slot, and the range it is looked for in.
+        unknowns: Vec<(SlotId, f64, f64)>,
+        residuals: Vec<Operand>,
+        count: u32,
+        constraint: ConstraintId,
+        /// The instructions whose results are the solution, one for each unknown, where a later line uses it.
+        values: Vec<Id>,
     },
     /// The loop over `body` follows the solution of a differential equation for `duration` with a numerical
     /// method: each slot changes at the rate beside it, which `body` calculates from the slots as they
@@ -683,7 +698,9 @@ impl Meaning {
     #[must_use]
     pub const fn body(&self) -> BlockId {
         match self {
-            Self::Equation { body, .. } | Self::Flow { body, .. } => *body,
+            Self::Equation { body, .. } | Self::System { body, .. } | Self::Flow { body, .. } => {
+                *body
+            }
         }
     }
 }
@@ -812,12 +829,26 @@ impl Model {
         self.meanings.iter().find(|m| m.body() == body)
     }
 
-    /// The equation a rule counts the solutions of, if it is a rule of that kind.
+    /// The equation or equations whose one solution this instruction is, and which unknown of it.
+    #[must_use]
+    pub fn solution(&self, id: Id) -> Option<(&Meaning, usize)> {
+        self.meanings.iter().find_map(|m| match m {
+            Meaning::Equation { value, .. } if *value == Some(id) => Some((m, 0)),
+            Meaning::System { values, .. } => {
+                let which = values.iter().position(|v| *v == id)?;
+                Some((m, which))
+            }
+            _ => None,
+        })
+    }
+
+    /// The equations a rule counts the solutions of, if it is a rule of that kind.
     #[must_use]
     pub fn equation(&self, rule: ConstraintId) -> Option<&Meaning> {
-        self.meanings
-            .iter()
-            .find(|m| matches!(m, Meaning::Equation { constraint, .. } if *constraint == rule))
+        self.meanings.iter().find(|m| {
+            matches!(m, Meaning::Equation { constraint, .. } | Meaning::System { constraint, .. }
+                if *constraint == rule)
+        })
     }
 
     /// Total number of distinct values reachable as parameters, in declaration order.

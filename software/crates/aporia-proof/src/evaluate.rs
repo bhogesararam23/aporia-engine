@@ -38,6 +38,8 @@ pub const PASSES: &str = "how often a loop runs depends on an input that was not
 pub const STEPS: &str = "the model takes more steps than one evaluation may";
 pub const FLOW: &str = "the solution of a differential equation was not enclosed on so wide a box";
 pub const WHOLE: &str = "a whole number is divided, or grows beyond 2^53";
+pub const SOLUTION: &str =
+    "a solution of an equation is followed in the real numbers only, and where it is the only one";
 
 #[derive(Clone, Debug)]
 struct Dual {
@@ -195,6 +197,10 @@ pub fn judge(
     machine.conclude(goals)
 }
 
+/// A difference of the two sides of an equation: what it can be, and its derivatives, those with respect to the
+/// inputs first and then those with respect to the unknowns.
+pub type Residual = (Interval, Vec<Interval>);
+
 /// The left side of an equation minus its right side, for the inputs of a box and an unknown in `x`:
 /// what it can be, and its derivatives, the last one with respect to the unknown.
 pub fn residual(
@@ -203,44 +209,74 @@ pub fn residual(
     inputs: &[Interval],
     x: Interval,
     steps: &mut u64,
-) -> Option<(Interval, Vec<Interval>)> {
-    let Meaning::Equation {
-        body,
-        unknown,
-        residual,
-        ..
-    } = equation
-    else {
-        return None;
+) -> Option<Residual> {
+    residuals(model, equation, inputs, &[x], steps)?.pop()
+}
+
+/// The same for every equation of a line, with each unknown in its part of `at`.
+pub fn residuals(
+    model: &Model,
+    equation: &Meaning,
+    inputs: &[Interval],
+    at: &[Interval],
+    steps: &mut u64,
+) -> Option<Vec<Residual>> {
+    let (body, unknowns, residuals) = match equation {
+        Meaning::Equation {
+            body,
+            unknown,
+            residual,
+            ..
+        } => (*body, vec![*unknown], std::slice::from_ref(residual)),
+        Meaning::System {
+            body,
+            unknowns,
+            residuals,
+            ..
+        } => (
+            *body,
+            unknowns.iter().map(|u| u.0).collect(),
+            residuals.as_slice(),
+        ),
+        Meaning::Flow { .. } => return None,
     };
+    if unknowns.len() != at.len() {
+        return None;
+    }
     let most = 1_000_000;
     let mut machine = Machine::new(model, inputs, Reading::Exact, most, Follow::Derivatives);
-    machine.directions += 1;
+    machine.directions += unknowns.len();
     // Thousands of these are looked at, and following the polynomials as well rarely pays.
     machine.algebra = false;
     machine.start();
     // The program up to the equation, which may use what was calculated there.
     for id in &model.blocks[0].instrs {
-        if matches!(model.instrs[*id as usize].kind, InstrKind::For { body: b, .. } if b == *body) {
+        if matches!(model.instrs[*id as usize].kind, InstrKind::For { body: b, .. } if b == body) {
             break;
         }
         machine.instruction(*id);
     }
-    let mut slopes = vec![Interval::ZERO; machine.directions];
-    *slopes.last_mut()? = Interval::ONE;
-    machine.slots[*unknown as usize] = Dual {
-        value: Value::of(x),
-        gradient: Some(slopes.into_iter().collect()),
-        // The numbers below this are taken by the inputs.
-        identity: u64::MAX - inputs.len() as u64,
-        ..Dual::unknown()
-    };
-    let out = machine.operand(residual);
-    *steps += machine.steps;
-    if machine.lost || out.value.defined != Defined::Everywhere {
-        return None;
+    for (which, (unknown, x)) in unknowns.iter().zip(at).enumerate() {
+        let mut slopes = vec![Interval::ZERO; machine.directions];
+        *slopes.get_mut(inputs.len() + which)? = Interval::ONE;
+        *machine.slots.get_mut(*unknown as usize)? = Dual {
+            value: Value::of(*x),
+            gradient: Some(slopes.into_iter().collect()),
+            // The numbers below this are taken by the inputs.
+            identity: u64::MAX - (inputs.len() + which) as u64,
+            ..Dual::unknown()
+        };
     }
-    Some((out.value.range, out.gradient?.to_vec()))
+    let mut out = Vec::with_capacity(residuals.len());
+    for residual in residuals {
+        let found = machine.operand(residual);
+        if found.value.defined != Defined::Everywhere {
+            return None;
+        }
+        out.push((found.value.range, found.gradient?.to_vec()));
+    }
+    *steps += machine.steps;
+    (!machine.lost).then_some(out)
 }
 
 /// A system of differential equations while it is put together.
@@ -421,6 +457,8 @@ struct Machine<'a> {
     ends: Vec<[bool; 2]>,
     /// Whether values are also followed as polynomials.
     algebra: bool,
+    /// Inputs that are read as what the solution of an equation makes them.
+    substituted: Vec<(u16, Dual)>,
     environment: Vec<Option<Dual>>,
     slots: Vec<Dual>,
     arithmetic: Arithmetic,
@@ -454,6 +492,7 @@ impl<'a> Machine<'a> {
             directions: if derivatives { inputs.len() } else { 0 },
             ends: vec![[false, false]; inputs.len()],
             algebra: derivatives && reading == Reading::Exact,
+            substituted: Vec::new(),
             environment: vec![None; model.instrs.len()],
             slots: Vec::new(),
             arithmetic: Arithmetic::new(reading),
@@ -535,7 +574,12 @@ impl<'a> Machine<'a> {
             let (lhs, rhs) = (lhs.rounded.as_ref()?, rhs.rounded.as_ref()?);
             Some(lhs.error.as_ref()?.minus(rhs.error.as_ref()?).size())
         });
-        let gap = self.combine(Binop::Sub, &lhs, &rhs);
+        // With an input read in terms of a solution, the two sides share more than their names.
+        let gap = if self.substituted.is_empty() {
+            self.combine(Binop::Sub, &lhs, &rhs)
+        } else {
+            self.combine_exactly(Binop::Sub, &lhs, &rhs)
+        };
         let difference = match gap.gradient {
             Some(slopes) if !slopes.is_empty() => Some((gap.value.range, slopes.to_vec())),
             _ => None,
@@ -575,6 +619,58 @@ impl<'a> Machine<'a> {
         Dual::unknown()
     }
 
+    /// The one solution of an equation: an enclosure of it for every input of the box, and by the implicit function
+    /// theorem how it moves with each of them.
+    fn solution(&mut self, equation: &Meaning, which: usize, id: Id) -> Dual {
+        if self.arithmetic.reading != Reading::Exact || self.rounding.is_some() {
+            return self.give_up(SOLUTION);
+        }
+        let found =
+            crate::solutions::value(self.model, equation, which, self.inputs, &mut self.steps);
+        let Some((range, slopes)) = found else {
+            return self.give_up(SOLUTION);
+        };
+        let gradient = slopes.map(|own| {
+            let rest = std::iter::repeat(Interval::ZERO);
+            own.into_iter().chain(rest).take(self.directions).collect()
+        });
+        let origin = Some(("solution", u64::from(id), 0));
+        let out = self.dual(Value::of(range), gradient, false, origin);
+        self.in_terms_of_the_solution(equation, &out);
+        out
+    }
+
+    /// Where one side of the equation is an input, as in `x - sin(x) = p`, that input *is* the other side at the
+    /// solution. Reading it so lets `x - p` become `sin(x)`, which no enclosure of `x` and `p` apart would show.
+    fn in_terms_of_the_solution(&mut self, equation: &Meaning, solution: &Dual) {
+        let model = self.model;
+        let Meaning::Equation {
+            unknown, residual, ..
+        } = equation
+        else {
+            // For several unknowns this is not done: the other side would speak of solutions not yet read.
+            return;
+        };
+        let Some((input, other)) = input_side(model, residual) else {
+            return;
+        };
+        if !self.algebra || self.substituted.iter().any(|(i, _)| *i == input) {
+            return;
+        }
+        let Some(place) = self.slots.get_mut(*unknown as usize) else {
+            return;
+        };
+        let before = std::mem::replace(place, solution.clone());
+        let there = self.operand(&other);
+        self.slots[*unknown as usize] = before;
+        let mut as_input = self.read(&Operand::Param(input));
+        as_input.value = as_input.value.within(&there.value.range);
+        as_input.identity = there.identity;
+        as_input.polynomial = there.polynomial;
+        as_input.product = there.product;
+        self.substituted.push((input, as_input));
+    }
+
     fn instruction(&mut self, id: Id) -> Dual {
         self.steps += 1;
         if self.steps > self.most_steps {
@@ -585,11 +681,19 @@ impl<'a> Machine<'a> {
         let Some(instruction) = model.instrs.get(id as usize) else {
             return Dual::unknown();
         };
+        // The value that the program reaches by halving is, in the real numbers, the solution itself.
+        if let Some((equation, which)) = model.solution(id) {
+            let out = self.solution(equation, which, id);
+            self.environment[id as usize] = Some(out.clone());
+            return out;
+        }
         let mut out = match &instruction.kind {
             InstrKind::For { trip, body } => {
                 match model.meaning(*body) {
                     // This one only samples an equation, and has nothing for the rest of the program.
-                    Some(Meaning::Equation { .. }) => return Dual::unknown(),
+                    Some(Meaning::Equation { .. } | Meaning::System { .. }) => {
+                        return Dual::unknown();
+                    }
                     // In the real numbers the question is about the equation and not about the method.
                     Some(Meaning::Flow {
                         duration, rates, ..
@@ -1332,6 +1436,9 @@ impl<'a> Machine<'a> {
                 )
             }
             Operand::Param(i) => {
+                if let Some((_, known)) = self.substituted.iter().find(|(s, _)| s == i) {
+                    return known.clone();
+                }
                 let i = *i as usize;
                 let (Some(range), Some(input)) = (self.inputs.get(i), self.model.params.get(i))
                 else {
@@ -1367,4 +1474,43 @@ impl<'a> Machine<'a> {
 
 fn constant(d: &Dual) -> bool {
     d.value.range.is_point()
+}
+
+/// The input that one side of `residual = left - right` is, with the other side, where that side does not read
+/// the input itself.
+fn input_side(model: &Model, residual: &Operand) -> Option<(u16, Operand)> {
+    let Operand::Node(id) = residual else {
+        return None;
+    };
+    let InstrKind::Bin {
+        op: Binop::Sub,
+        a,
+        b,
+    } = &model.instrs.get(*id as usize)?.kind
+    else {
+        return None;
+    };
+    for (side, other) in [(a, b), (b, a)] {
+        if let Operand::Param(input) = side
+            && !reads(model, other, *input)
+        {
+            return Some((*input, *other));
+        }
+    }
+    None
+}
+
+fn reads(model: &Model, operand: &Operand, input: u16) -> bool {
+    let mut pending = vec![*operand];
+    let mut seen = std::collections::BTreeSet::new();
+    while let Some(operand) = pending.pop() {
+        match operand {
+            Operand::Param(p) if p == input => return true,
+            Operand::Node(id) if (id as usize) < model.instrs.len() && seen.insert(id) => {
+                pending.extend(crate::statement::operands(model, id));
+            }
+            _ => {}
+        }
+    }
+    false
 }

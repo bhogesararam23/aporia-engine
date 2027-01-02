@@ -193,6 +193,66 @@ class DifferentialEquations(unittest.TestCase):
             self.end("flow 1 {\n x' = x * x\n }")
 
 
+class Solutions(unittest.TestCase):
+    KEPLER = ("model m {\n input mean in [0, 3.14159265]\n input e in [0, 0.99]\n"
+              " solve x in [0, 3.141592653589793] : x - e * sin(x) = mean\n require RULE\n}\n")
+
+    def judged(self, text):
+        return accepted(certificate(text, {"starts": [{"holds": True, "by": "stretches",
+                                                      "stretches": [[3.141592653589793, "slope"]]}]},
+                                    {"starts": [{"holds": True, "by": "slopes"}]}))
+
+    def test_a_rule_about_the_one_solution(self):
+        # The anomaly minus the mean anomaly is e sin x, which is seen once `mean` is read as the left side.
+        self.assertTrue(self.judged(self.KEPLER.replace("RULE", "x >= mean")))
+        for wrong in ("x <= mean", "x >= mean + 0.001", "x >= 1.5 * mean"):
+            self.assertFalse(self.judged(self.KEPLER.replace("RULE", wrong)), wrong)
+
+    def test_the_solution_is_enclosed_to_many_digits(self):
+        text = "model m {\n input p in [1, 4]\n solve x in [0, 3] : x * x = p\n require x > 0\n}\n"
+        model = c.Reader(text).models()
+        low, high = c.the_solution(model, 0, [c.exact(2)])[0]
+        real = c.root(c.exact(2))
+        self.assertTrue(low <= real[1] and real[0] <= high)
+        self.assertLess(high - low, c.ONE >> 40)
+
+    def test_no_value_where_there_are_two(self):
+        text = "model m {\n input p in [1, 4]\n solve x in [-3, 3] : x * x = p\n require x <= 5\n}\n"
+        with self.assertRaises(c.Unknown):
+            c.the_solution(c.Reader(text).models(), 0, [c.exact(2)])
+
+
+class Systems(unittest.TestCase):
+    TEXT = ("model m {\n input p in [1, 1.25]\n solve x in [0, 3], y in [0, 3] : x * x + y * y = p * p, y = x\n"
+            " require RULE\n}\n")
+
+    def boxes(self):
+        # x = y = p / sqrt(2) lies in [0.70, 0.89].
+        return c.sides_of([[0.4, 1.4], [0.4, 1.4]])
+
+    def test_one_solution_for_every_input(self):
+        model = c.Reader(self.TEXT.replace("RULE", "x <= p")).models()
+        _, roots, wanted = c.counted_in_boxes(model, 0, [c.hull(c.exact(1), c.exact(1.25))], [self.boxes()])
+        self.assertEqual((len(roots), wanted), (1, 1))
+
+    def test_boxes_that_do_not_show_it_are_refused(self):
+        model = c.Reader(self.TEXT.replace("RULE", "x <= p")).models()
+        box = [c.hull(c.exact(1), c.exact(1.25))]
+        empty = c.sides_of([[2.0, 2.5], [2.0, 2.5]])
+        half = c.sides_of([[0.4, 1.4], [2.0, 2.5]])
+        for shut in ([], [empty], [half], [self.boxes(), self.boxes()], [self.boxes()[:1]]):
+            with self.assertRaises(c.Refused):
+                c.counted_in_boxes(model, 0, box, shut)
+
+    def test_a_rule_about_a_solution_of_two(self):
+        solve = {"starts": [{"holds": True, "by": "boxes", "boxes": [[[0.4, 1.4], [0.4, 1.4]]]}]}
+        rule = {"starts": [{"holds": True, "by": "slopes"}]}
+        self.assertTrue(accepted(certificate(self.TEXT.replace("RULE", "x <= p"), solve, rule)))
+        self.assertFalse(accepted(certificate(self.TEXT.replace("RULE", "x >= p"), solve, rule)))
+        twice = self.TEXT.replace("y = x\n", "y = x has 2 solutions\n").replace("RULE", "p > 0")
+        self.assertFalse(accepted(certificate(twice, solve, rule)))
+
+
 class Polynomials(unittest.TestCase):
     def test_a_matrix_with_a_negative_eigenvalue(self):
         q = lambda a, b, d: c.no_negative_eigenvalue([[Fraction(a), Fraction(b)], [Fraction(b), Fraction(d)]])

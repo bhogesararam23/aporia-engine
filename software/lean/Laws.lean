@@ -35,6 +35,7 @@ import Laws.EqualTemperament
 import Laws.ErdosRamseyBound
 import Laws.ErlangB
 import Laws.EscapeVelocity
+import Laws.EuclidDiameter
 import Laws.EulerBuckling
 import Laws.EulerMethodError
 import Laws.EulerPlanarGraphs

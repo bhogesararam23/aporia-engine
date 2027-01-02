@@ -545,10 +545,17 @@ impl<'a> Algebra<'a> {
         }
         let model = self.model;
         let instruction = model.instrs.get(id as usize)?;
+        // A solution is no polynomial in the inputs, and the instructions that halve towards it are not followed.
+        if model.solution(id).is_some() {
+            return None;
+        }
         let out = match &instruction.kind {
             InstrKind::For { body, .. } if model.meaning(*body).is_some() => {
                 // The solution of a differential equation is hardly ever a polynomial.
-                let samples = matches!(model.meaning(*body), Some(Meaning::Equation { .. }));
+                let samples = matches!(
+                    model.meaning(*body),
+                    Some(Meaning::Equation { .. } | Meaning::System { .. })
+                );
                 return samples.then(|| Quotient::of(Form::zero()));
             }
             InstrKind::For { trip, body } => {

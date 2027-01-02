@@ -94,8 +94,12 @@ fn check_meanings(model: &Model, scope: &Scope, report: &mut Report) {
                 hi,
                 residual,
                 constraint,
+                value,
                 ..
             } => {
+                if value.is_some_and(|id| scope.def_block.get(id as usize) != Some(&0)) {
+                    wrong("has a solution that the first block does not calculate");
+                }
                 if *unknown as usize >= model.slots.len() {
                     wrong("names a slot that does not exist");
                 }
@@ -110,6 +114,41 @@ fn check_meanings(model: &Model, scope: &Scope, report: &mut Report) {
                     && scope.def_block.get(*id as usize) != Some(&0)
                 {
                     wrong("has a residual that its loop does not calculate");
+                }
+            }
+            Meaning::System {
+                body,
+                unknowns,
+                residuals,
+                constraint,
+                values,
+                ..
+            } => {
+                if unknowns.is_empty() || unknowns.len() != residuals.len() {
+                    wrong("does not have an equation for each unknown");
+                }
+                for (slot, lo, hi) in unknowns {
+                    if *slot as usize >= model.slots.len() {
+                        wrong("names a slot that does not exist");
+                    }
+                    if !(lo.is_finite() && hi.is_finite() && lo < hi) {
+                        wrong("has no range to look in");
+                    }
+                }
+                if *constraint as usize >= model.constraints.len() {
+                    wrong("names a rule that does not exist");
+                }
+                for residual in residuals {
+                    if let Operand::Node(id) = residual
+                        && scope.def_block.get(*id as usize) != Some(body)
+                        && scope.def_block.get(*id as usize) != Some(&0)
+                    {
+                        wrong("has a residual that its loop does not calculate");
+                    }
+                }
+                let stray = |id: &u32| scope.def_block.get(*id as usize) != Some(&0);
+                if values.iter().any(stray) {
+                    wrong("has a solution that the first block does not calculate");
                 }
             }
             Meaning::Flow {

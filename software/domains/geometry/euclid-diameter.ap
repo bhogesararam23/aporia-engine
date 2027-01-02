@@ -1,0 +1,7 @@
+model euclid_diameter "Euclid, Elements I, definition 17: a line through the centre of a circle reaches it on both sides, at exactly two points" {
+  input radius : m in [1, 2]
+  input slope in [-3, 3]
+  solve x : m in [-3, 3], y : m in [-3, 3] :
+      x^2 + y^2 = radius^2,
+      y = slope * x has 2 solutions
+}

@@ -31,7 +31,7 @@ method and an example.
 | do it for the real numbers and, apart from that, for what IEEE 754 binary64 calculates | find the single binary64 numbers for which a rule that is true for the real numbers is false |
 | say how many solutions an equation has, and enclose the solution of a differential equation | do that for several equations with several unknowns (#261), or for partial differential equations |
 | refuse a rule whose two sides have different units | work out a sum of squares, an invariant or a substitution that it was not built for |
-| be tried on 152 laws with a known answer, be checked by a second program, and be confirmed by Lean's kernel | have its binary64 half checked by anybody else |
+| be tried on 153 laws with a known answer, be checked by a second program, and be confirmed by Lean's kernel | have its binary64 half checked by anybody else |
 
 ## What Lean is, and what it leaves open
 
@@ -40,7 +40,7 @@ program of that type. A small part of it, the kernel, checks every proof. Mathli
 builds with it. When people say that a proof was checked by a machine, they mostly mean this.
 
 It is the baseline here too: **a result counts as proven to the world when Lean's kernel has checked it.** That is the
-second milestone, and it is reached: Lean's kernel has checked [149 of the 152 laws](../software/lean/LAWS.md). Three things are not in what the kernel says, and they are where APORIA has something to add:
+second milestone, and it is reached: Lean's kernel has checked [150 of the 153 laws](../software/lean/LAWS.md). Three things are not in what the kernel says, and they are where APORIA has something to add:
 
 1. **Whether the statement is the one that was meant.** The kernel cannot know. In five benchmarks that people use to
    compare provers, 398 defects could be certified by machine, among them statements about nothing. Of all that was read

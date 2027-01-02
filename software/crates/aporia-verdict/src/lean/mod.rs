@@ -30,12 +30,11 @@ pub enum Says {
     Finite(Expr),
     /// One of these holds: `left cmp right`, or with `true` that it does not.
     Any(Vec<(bool, String, Expr, Expr)>),
-    /// So many numbers of the range make the two sides equal.
+    /// So many numbers of the range, or points of the box, make the two sides of every equation equal.
     Solutions {
-        unknown: String,
-        range: (Expr, Expr),
-        left: Expr,
-        right: Expr,
+        /// Each with its range.
+        unknowns: Vec<(String, Expr, Expr)>,
+        equations: Vec<(Expr, Expr)>,
         count: u32,
     },
 }
@@ -166,10 +165,10 @@ fn rules(model: &AstModel) -> Result<Vec<(usize, Says)>, String> {
             Member::Solve(s) => out.push((
                 at,
                 Says::Solutions {
-                    unknown: s.name.clone(),
-                    range: (s.lo.clone(), s.hi.clone()),
-                    left: s.lhs.clone(),
-                    right: s.rhs.clone(),
+                    unknowns: (s.unknowns.iter())
+                        .map(|u| (u.name.clone(), u.lo.clone(), u.hi.clone()))
+                        .collect(),
+                    equations: s.equations.clone(),
                     count: s.count,
                 },
             )),

@@ -422,14 +422,37 @@ pub fn to_text(model: &Model) -> String {
                 residual,
                 count,
                 constraint,
+                value,
             } => {
-                let _ = writeln!(
+                let _ = write!(
                     s,
                     "equation {body} s{unknown} {} {} {} {count} {constraint}",
                     hexf(*lo),
                     hexf(*hi),
                     residual.to_canonical()
                 );
+                if let Some(value) = value {
+                    let _ = write!(s, " n{value}");
+                }
+                s.push('\n');
+            }
+            Meaning::System {
+                body,
+                unknowns,
+                residuals,
+                count,
+                constraint,
+                values,
+            } => {
+                let _ = write!(s, "system {body} {count} {constraint} {}", unknowns.len());
+                for ((slot, lo, hi), residual) in unknowns.iter().zip(residuals) {
+                    let (lo, hi) = (hexf(*lo), hexf(*hi));
+                    let _ = write!(s, " s{slot} {lo} {hi} {}", residual.to_canonical());
+                }
+                for value in values {
+                    let _ = write!(s, " n{value}");
+                }
+                s.push('\n');
             }
             Meaning::Flow {
                 body,
@@ -448,8 +471,24 @@ pub fn to_text(model: &Model) -> String {
 }
 
 fn parse_equation(fs: &[String]) -> Option<Meaning> {
-    let [_, body, unknown, lo, hi, residual, count, constraint] = fs else {
+    let [
+        _,
+        body,
+        unknown,
+        lo,
+        hi,
+        residual,
+        count,
+        constraint,
+        rest @ ..,
+    ] = fs
+    else {
         return None;
+    };
+    let value = match rest {
+        [] => None,
+        [value] => Some(value.strip_prefix('n')?.parse().ok()?),
+        _ => return None,
     };
     Some(Meaning::Equation {
         body: body.parse().ok()?,
@@ -459,6 +498,35 @@ fn parse_equation(fs: &[String]) -> Option<Meaning> {
         residual: parse_operand(residual).ok()?,
         count: count.parse().ok()?,
         constraint: constraint.parse().ok()?,
+        value,
+    })
+}
+
+fn parse_system(fs: &[String]) -> Option<Meaning> {
+    let [_, body, count, constraint, n, rest @ ..] = fs else {
+        return None;
+    };
+    let n: usize = n.parse().ok()?;
+    let lines = n.checked_mul(4).filter(|l| *l <= rest.len())?;
+    let (lines, values) = rest.split_at(lines);
+    let mut unknowns = Vec::new();
+    let mut residuals = Vec::new();
+    for [slot, lo, hi, residual] in lines.as_chunks::<4>().0 {
+        let slot = slot.strip_prefix('s')?.parse().ok()?;
+        unknowns.push((slot, unhexf(lo).ok()?, unhexf(hi).ok()?));
+        residuals.push(parse_operand(residual).ok()?);
+    }
+    if !(values.is_empty() || values.len() == n) {
+        return None;
+    }
+    let value = |v: &String| v.strip_prefix('n')?.parse().ok();
+    Some(Meaning::System {
+        body: body.parse().ok()?,
+        unknowns,
+        residuals,
+        count: count.parse().ok()?,
+        constraint: constraint.parse().ok()?,
+        values: values.iter().map(value).collect::<Option<_>>()?,
     })
 }
 
@@ -829,6 +897,11 @@ pub fn from_text(text: &str) -> Result<Model, TextError> {
             "equation" => {
                 let equation = parse_equation(&fs).ok_or_else(|| err(line, "bad equation"))?;
                 model.meanings.push(equation);
+            }
+            "system" => {
+                let system =
+                    parse_system(&fs).ok_or_else(|| err(line, "bad system of equations"))?;
+                model.meanings.push(system);
             }
             "flow" => {
                 let flow = parse_flow(&fs).ok_or_else(|| err(line, "bad flow"))?;

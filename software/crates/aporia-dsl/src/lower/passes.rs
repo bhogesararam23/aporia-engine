@@ -22,6 +22,13 @@ impl Binder {
         if self.refused.contains(name) {
             return;
         }
+        if let Some(count) = self.several.get(name) {
+            let message = format!(
+                "`{name}` has no one value: its equation is said to have {count} solutions"
+            );
+            self.error(message, span);
+            return;
+        }
         let mut names: Vec<&str> = self.scope.keys().map(String::as_str).collect();
         names.extend(builtins::NAMED_CONSTANTS.iter().map(|c| c.0));
         names.extend(builtins::PHYSICAL_CONSTANTS.iter().map(|c| c.0));
@@ -123,6 +130,7 @@ impl Binder {
 
     pub(super) fn body(&mut self, ast: &AstModel) {
         self.in_loop = false;
+        self.read_names = super::equations::read_names(&ast.members);
         let last = ast
             .members
             .iter()

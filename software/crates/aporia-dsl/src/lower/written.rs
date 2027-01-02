@@ -54,7 +54,7 @@ impl Written {
                 }
                 RequireKind::InRange { value, lo, hi, .. } => self.each([value, lo, hi]),
             },
-            Member::Solve(s) => self.each([&mut s.lo, &mut s.hi, &mut s.lhs, &mut s.rhs]),
+            Member::Solve(s) => s.formulas_mut().for_each(|e| self.expr(e)),
             Member::Flow(f) => {
                 self.expr(&mut f.duration);
                 for line in &mut f.body {

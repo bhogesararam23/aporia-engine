@@ -289,7 +289,12 @@ fn members(all: &[Member], text: &str, tokens: &[Token], out: &mut Vec<Named>) {
             Member::Const(d) => ("const", &d.name, None),
             Member::Let(d) => ("let", &d.name, None),
             Member::Fn(d) => ("fn", &d.name, None),
-            Member::Solve(d) => ("solve", &d.name, None),
+            Member::Solve(d) => {
+                for u in &d.unknowns {
+                    out.push(named(text, tokens, "solve", &u.name, member.span(), None));
+                }
+                continue;
+            }
             Member::Use(d) => ("use", &d.name, None),
             Member::Loop(l) => {
                 members(&l.body, text, tokens, out);

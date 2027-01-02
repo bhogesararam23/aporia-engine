@@ -73,6 +73,7 @@ fn leaf(part: &Part) -> Json {
                 Method::Intervals => "bounds",
                 Method::MeanValue | Method::Flow => "slopes",
                 Method::Solutions => "stretches",
+                Method::Krawczyk => "boxes",
                 _ => "formula",
             }),
         ));
@@ -84,6 +85,11 @@ fn leaf(part: &Part) -> Json {
         };
         let all = part.stretches.iter().map(stretch).collect();
         out.push(("stretches", Json::Arr(all)));
+    }
+    if part.by == Some(Method::Krawczyk) {
+        let side = |(lo, hi): &(f64, f64)| Json::Arr(vec![Json::Num(*lo), Json::Num(*hi)]);
+        let one = |b: &Vec<(f64, f64)>| Json::Arr(b.iter().map(side).collect());
+        out.push(("boxes", Json::Arr(part.boxes.iter().map(one).collect())));
     }
     help(&part.help, &mut out);
     Json::object(out)

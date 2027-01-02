@@ -81,6 +81,8 @@ fn begins_a_statement(kind: &TokenKind) -> bool {
 /// Whether a line goes on with this token at its beginning, or after it at its end.
 pub(crate) fn goes_on(kind: &TokenKind, here: bool) -> bool {
     match kind {
+        // After `not`, and after the `:` of `solve`, whose equations may begin on the next line.
+        TokenKind::Punct(Punct::Colon) | TokenKind::Keyword(Keyword::Not) => !here,
         TokenKind::Punct(p) => matches!(
             p,
             Punct::Plus
@@ -101,7 +103,6 @@ pub(crate) fn goes_on(kind: &TokenKind, here: bool) -> bool {
                 | Punct::DotDot
         ),
         TokenKind::Keyword(Keyword::And | Keyword::Or) => true,
-        TokenKind::Keyword(Keyword::Not) => !here,
         TokenKind::Ident(word) => matches!(word.as_str(), "implies" | "then" | "else"),
         _ => false,
     }

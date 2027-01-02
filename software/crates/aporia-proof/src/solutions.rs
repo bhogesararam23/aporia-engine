@@ -13,6 +13,9 @@ use aporia_ir::{Meaning, Model};
 
 /// Evaluations of the equation for one box, and the narrowest stretch as a share of the range.
 const MOST_LOOKS: usize = 100;
+/// Steps towards the solution, and then halvings towards each end of its enclosure.
+const NARROWING: usize = 60;
+const FEW_HALVINGS: usize = 12;
 const NARROWEST: f64 = 1.0 / 4096.0;
 
 /// What is known about a stretch.
@@ -26,6 +29,12 @@ enum Stretch {
     Open,
 }
 
+/// Where a solution is, in the order of the range, and whether the difference rises through it.
+type Root = (Interval, bool);
+
+/// The roots, and the stretches that show them: where each ends, and whether the two sides are never equal on it.
+type Found = (Vec<Root>, Vec<(f64, bool)>);
+
 /// The number of solutions, if it is one number for every input of the box.
 ///
 /// With it come the stretches that show it: where each ends, and whether the two sides are never equal on
@@ -36,6 +45,82 @@ pub fn count(
     inputs: &[Interval],
     steps: &mut u64,
 ) -> Option<(u32, Vec<(f64, bool)>)> {
+    find(model, equation, inputs, steps).map(|(roots, shown)| (roots.len() as u32, shown))
+}
+
+/// An enclosure of the one solution for every input of the box, and how it moves with each input: by the implicit
+/// function theorem, minus the slope of the difference in that input over its slope in the unknown.
+pub(crate) fn value(
+    model: &Model,
+    equation: &Meaning,
+    which: usize,
+    inputs: &[Interval],
+    steps: &mut u64,
+) -> Option<(Interval, Option<Vec<Interval>>)> {
+    if matches!(equation, Meaning::System { .. }) {
+        let solved = crate::system::solve(model, equation, inputs, steps)?;
+        let [root] = &solved.roots[..] else {
+            return None;
+        };
+        let moves = crate::system::moves(model, equation, inputs, root, steps);
+        let own = moves.and_then(|mut all| (which < all.len()).then(|| all.swap_remove(which)));
+        return Some((*root.get(which)?, own));
+    }
+    let (roots, _) = find(model, equation, inputs, steps)?;
+    let [(stretch, rises)] = roots[..] else {
+        return None;
+    };
+    let mut look = Look {
+        model,
+        equation,
+        inputs,
+        // A sign takes the value, and for the mean value theorem three more.
+        left: 8 * NARROWING + 1,
+        steps,
+    };
+    // Newton's method with intervals first, which doubles the digits at each step where the inputs are narrow.
+    let stretch = look.newton(stretch)?;
+    // Where that has stopped, a few halvings take off what is left at the ends; far more where it got nowhere.
+    let narrow = stretch.width() < 1e-6 * look.range().width();
+    let halvings = if narrow { FEW_HALVINGS } else { NARROWING };
+    // The difference only rises (or only falls) on the stretch. Where it is still below (above) for every input,
+    // the solution is further on.
+    let mut end = |upper: bool| {
+        let (mut left, mut right) = (stretch.lo, stretch.hi);
+        for _ in 0..halvings {
+            let middle = f64::midpoint(left, right);
+            if middle <= left || middle >= right {
+                break;
+            }
+            let there = look.end(middle)?;
+            let before = if rises {
+                there.hi < 0.0
+            } else {
+                there.lo > 0.0
+            };
+            let after = if rises {
+                there.lo > 0.0
+            } else {
+                there.hi < 0.0
+            };
+            if upper && after || !upper && !before {
+                right = middle;
+            } else {
+                left = middle;
+            }
+        }
+        Some(if upper { right } else { left })
+    };
+    let range = Interval::new(end(false)?, end(true)?);
+    let (_, slopes) = residual(model, equation, inputs, range, look.steps)?;
+    let (own, by_inputs) = slopes.split_last()?;
+    let moved = by_inputs.iter().map(|s| s.neg().div(own, Exact));
+    let moves: Option<Vec<Interval>> = moved.collect();
+    let moves = moves.filter(|_| own.lo > 0.0 || own.hi < 0.0);
+    Some((range, moves))
+}
+
+fn find(model: &Model, equation: &Meaning, inputs: &[Interval], steps: &mut u64) -> Option<Found> {
     let Meaning::Equation { lo, hi, .. } = equation else {
         return None;
     };
@@ -68,7 +153,7 @@ pub fn count(
         waiting.push(Interval::new(middle, part.hi));
         waiting.push(Interval::new(part.lo, middle));
     }
-    let mut total = 0;
+    let mut roots = Vec::new();
     for (at, (part, known)) in stretches.iter().enumerate() {
         let Stretch::Slope(rises) = known else {
             continue;
@@ -87,12 +172,12 @@ pub fn count(
         let right = beside(stretches.get(at + 1), part.hi, &mut look)?;
         let (low, high) = if *rises { (left, right) } else { (right, left) };
         if low.hi <= 0.0 && high.lo >= 0.0 {
-            total += 1;
+            roots.push((*part, *rises));
         } else if low.lo <= 0.0 && high.hi >= 0.0 {
             return None;
         }
     }
-    Some((total, shown))
+    Some((roots, shown))
 }
 
 struct Look<'a> {
@@ -125,6 +210,37 @@ impl Look<'_> {
         }
         let range = self.tighter(x, range, &slopes)?;
         Some(sign(&range).map_or(Stretch::Open, Stretch::Apart))
+    }
+
+    fn range(&self) -> Interval {
+        match self.equation {
+            Meaning::Equation { lo, hi, .. } => Interval::new(*lo, *hi),
+            Meaning::System { .. } | Meaning::Flow { .. } => Interval::ZERO,
+        }
+    }
+
+    /// `x` cut down by `m - f(m) / f'(x)`, which holds every solution in `x`, as long as that makes it much
+    /// narrower.
+    fn newton(&mut self, mut x: Interval) -> Option<Interval> {
+        for _ in 0..NARROWING {
+            let middle = x.midpoint();
+            let there = self.end(middle)?;
+            let (_, slopes) = self.residual(self.inputs, x)?;
+            let step = slopes.last().and_then(|own| there.div(own, Exact));
+            let Some(step) = step.filter(Interval::is_bounded) else {
+                break;
+            };
+            let next = x.meet(&Interval::point(middle).sub(&step, Exact));
+            if next.lo > next.hi {
+                break;
+            }
+            let much = next.width() < 0.5 * x.width();
+            x = next;
+            if !much {
+                break;
+            }
+        }
+        Some(x)
     }
 
     /// The difference at one point of the range.

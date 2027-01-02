@@ -118,7 +118,7 @@ it can do something that Rust cannot, or when a second program in *another* lang
 | language | what for | today |
 |---|---|---|
 | Rust | the engine, the prover, the agent, the sandbox | all of it |
-| Lean | statements and proofs that nobody has to believe us | 152 laws, 149 proven |
+| Lean | statements and proofs that nobody has to believe us | 153 laws, 150 proven |
 | Python | the second checker, on purpose without a line in common | one file |
 | assembly | sums of products of intervals, with the processor's own rounding | [two kernels](../software/crates/aporia-kernel/src), x86-64 and AArch64 |
 | C | what CBMC reads, and what every other language can call | [the four rounded operations](../software/verification/README.md) |

@@ -324,7 +324,26 @@ fn walk(
             aporia_ir::Operand::Param(i) => used[i as usize] = true,
             aporia_ir::Operand::Node(id) => {
                 nodes.insert(id);
-                if seen.insert(u64::from(id)) {
+                // A solution is made of its equation, and not of the steps that halve towards it.
+                let equations = match model.solution(id).map(|s| s.0) {
+                    Some(aporia_ir::Meaning::Equation {
+                        unknown, residual, ..
+                    }) => Some((vec![*unknown], vec![*residual])),
+                    Some(aporia_ir::Meaning::System {
+                        unknowns,
+                        residuals,
+                        ..
+                    }) => Some((unknowns.iter().map(|u| u.0).collect(), residuals.clone())),
+                    _ => None,
+                };
+                if let Some((unknowns, residuals)) = equations {
+                    for unknown in unknowns {
+                        seen.insert(u64::from(unknown) | 1 << 40);
+                    }
+                    if seen.insert(u64::from(id)) {
+                        waiting.extend(residuals);
+                    }
+                } else if seen.insert(u64::from(id)) {
                     waiting.extend(operands(model, id));
                 }
             }
@@ -354,7 +373,7 @@ fn walk(
     (used, nodes)
 }
 
-fn operands(model: &Model, id: u32) -> Vec<aporia_ir::Operand> {
+pub(crate) fn operands(model: &Model, id: u32) -> Vec<aporia_ir::Operand> {
     use aporia_ir::InstrKind;
     match &model.instrs[id as usize].kind {
         InstrKind::Bin { a, b, .. } => vec![*a, *b],

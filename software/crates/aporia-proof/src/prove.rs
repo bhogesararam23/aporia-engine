@@ -10,8 +10,9 @@ use crate::evaluate::{Follow, Goal, Judged, assumed_ends, ends, goals, judge, to
 use crate::exact::with_budget;
 use crate::induction::{Induction, for_every_number};
 use crate::interval::{Interval, Reading::Exact};
+use crate::statement::uses_of;
 use crate::why;
-use crate::{Reading, evaluate, solutions};
+use crate::{Reading, evaluate, solutions, system};
 use aporia_ir::{CmpOp, Domain, Meaning, Model, NumType, Param};
 use std::collections::{BTreeSet, BinaryHeap};
 
@@ -75,6 +76,8 @@ pub enum Method {
     /// The number of solutions of an equation, from the signs at the ends of every stretch on which the
     /// slope has one sign.
     Solutions,
+    /// The number of solutions of several equations, each shut into a box of its own.
+    Krawczyk,
 }
 
 impl Method {
@@ -90,6 +93,7 @@ impl Method {
             Self::Bernstein => "Bernstein polynomials",
             Self::Square => "a squared factor that was taken out",
             Self::Solutions => "the intermediate value theorem and Rolle's theorem",
+            Self::Krawczyk => "Krawczyk's operator and Brouwer's fixed point theorem",
             Self::Given => "a substitution that writes the condition in",
             Self::Induction => "mathematical induction",
             Self::SumOfSquares => "a sum of squares (Putinar's Positivstellensatz)",
@@ -221,6 +225,8 @@ pub struct Part {
     pub help: Help,
     /// For an equation: where each stretch of the range ends, and whether its two sides are never equal there.
     pub stretches: Vec<(f64, bool)>,
+    /// For several unknowns: boxes of them that have exactly one solution each.
+    pub boxes: Vec<Vec<(f64, f64)>>,
     pub sides: Sides,
     /// `Some(true)` holds, `Some(false)` broken, `None` undecided.
     pub verdict: Option<bool>,
@@ -390,10 +396,13 @@ pub fn first_boxes(model: &Model, reading: Reading) -> Result<Vec<Sides>, String
 }
 
 /// Whether the question makes sense in this reading. How many solutions an equation has is a question
-/// about real numbers: among binary64 numbers it mostly has none.
+/// about real numbers: among binary64 numbers it mostly has none. A rule that uses a solution is about that
+/// real number as well.
 #[must_use]
 pub fn applies(model: &Model, rule: usize, reading: Reading) -> bool {
-    reading == Reading::Exact || model.equation(rule as u16).is_none()
+    reading == Reading::Exact
+        || model.equation(rule as u16).is_none()
+            && (uses_of(model, rule).iter()).all(|id| model.solution(*id).is_none())
 }
 
 /// Prove rule number `rule` of `model` on its whole domain, as far as the limits allow.
@@ -407,7 +416,7 @@ pub fn prove(
     limits: Limits,
 ) -> Result<Proof, String> {
     if !applies(model, rule, reading) {
-        return Err("the number of solutions is a question about real numbers only".to_string());
+        return Err("equations are solved in the real numbers only".to_string());
     }
     if rule >= model.constraints.len() {
         return Err(format!("the model has no rule number {rule}"));
@@ -441,6 +450,7 @@ struct Found {
     outside: bool,
     help: Help,
     stretches: Vec<(f64, bool)>,
+    boxes: Vec<Vec<(f64, f64)>>,
 }
 
 impl Found {
@@ -610,6 +620,7 @@ impl<'a> Search<'a> {
             by: found.by,
             help: found.help,
             stretches: found.stretches,
+            boxes: found.boxes,
             outside: found.outside,
         });
     }
@@ -657,19 +668,30 @@ impl<'a> Search<'a> {
                 ..Found::of(Some(true), Method::Intervals)
             };
         }
-        let Some((found, stretches)) =
-            solutions::count(self.model, equation, ranges, &mut self.steps)
-        else {
-            return Found::default();
+        let (found, mut out) = if matches!(equation, Meaning::System { .. }) {
+            let Some(solved) = system::solve(self.model, equation, ranges, &mut self.steps) else {
+                return Found::default();
+            };
+            let mut out = Found::of(Some(true), Method::Krawczyk);
+            out.boxes = (solved.shut.iter())
+                .map(|b| b.iter().map(|r| (r.lo, r.hi)).collect())
+                .collect();
+            (solved.roots.len() as u32, out)
+        } else {
+            let found = solutions::count(self.model, equation, ranges, &mut self.steps);
+            let Some((found, stretches)) = found else {
+                return Found::default();
+            };
+            let mut out = Found::of(Some(true), Method::Solutions);
+            out.stretches = stretches;
+            (found, out)
         };
         let holds = found == wanted;
         if !holds && outside.contains(&None) {
             return Found::default();
         }
-        Found {
-            stretches,
-            ..Found::of(Some(holds), Method::Solutions)
-        }
+        out.verdict = Some(holds);
+        out
     }
 
     /// Judge one box: plainly, then with the derivatives.
@@ -677,7 +699,8 @@ impl<'a> Search<'a> {
     fn look(&mut self, sides: &Sides) -> (Found, Option<Vec<Interval>>, BTreeSet<&'static str>) {
         let ranges = ranges(sides);
         if let Some(equation) = self.model.equation(self.rule as u16)
-            && let Meaning::Equation { count: wanted, .. } = equation
+            && let Meaning::Equation { count: wanted, .. } | Meaning::System { count: wanted, .. } =
+                equation
         {
             let found = self.solutions(equation, *wanted, &ranges);
             return (found, None, BTreeSet::new());
