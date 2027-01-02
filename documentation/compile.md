@@ -138,7 +138,7 @@ On AArch64 the processor always has the fused multiply-add, and GCC uses it unde
 processors ([`check-c.sh`](../software/scripts/check-c.sh)) and fails if the answer changes.
 
 The proof about the machine does not cover the fused build, which is other arithmetic than the one it is about. Of the rules that
-are proven **as binary64 calculates them**, no flag tried here broke any. What the other laws of the catalogue did: 18 of 151 have
+are proven **as binary64 calculates them**, no flag tried here broke any. What the other laws of the catalogue did, measured when it had 151 of them: 18 have
 a verdict that some flag changes on x86-64, and 17 on AArch64. Most of them need `-ffast-math`, which also switches on flushing of
 very small numbers to zero; Young's and [Samuelson's inequality](../software/domains/statistics/samuelson-inequality.ap) need
 only the fused multiply-add.

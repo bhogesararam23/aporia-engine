@@ -10,7 +10,7 @@ namespace Aporia.JacobiIteration
 
 /-- `spectral_radius_squared < 1` -/
 def Rule1 (a : ℝ) (b : ℝ) : Prop :=
-  let spectral_radius_squared : ℝ := a * b
+  let spectral_radius_squared : ℝ := -(0 * 0 - -a * -b)
   spectral_radius_squared < 1
 
 /-- The statement that it holds for every input of the model. -/
@@ -19,7 +19,7 @@ def Claim1 : Prop :=
 
 /-- The rule, for the checker. -/
 noncomputable abbrev Checked1 : Rule := Rule.lt
-      (.mul (.var 0) (.var 1))
+      (.neg (.sub (.mul (.num 0 0 1 (by norm_num)) (.num 0 0 1 (by norm_num))) (.mul (.neg (.var 0)) (.neg (.var 1)))))
       (.num 1 1 1 (by norm_num))
 
 theorem meaning1 (a : ℝ) (b : ℝ)
@@ -29,7 +29,7 @@ theorem meaning1 (a : ℝ) (b : ℝ)
 /-- The opposite of the rule, for the checker. -/
 noncomputable abbrev CheckedOpposite1 : Rule := Rule.le
       (.num 1 1 1 (by norm_num))
-      (.mul (.var 0) (.var 1))
+      (.neg (.sub (.mul (.num 0 0 1 (by norm_num)) (.num 0 0 1 (by norm_num))) (.mul (.neg (.var 0)) (.neg (.var 1)))))
 
 theorem meaningOpposite1 (a : ℝ) (b : ℝ)
     (h : CheckedOpposite1.Holds (values [a, b])) : ¬ Rule1 a b :=

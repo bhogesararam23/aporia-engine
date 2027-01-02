@@ -1,0 +1,5 @@
+model cauchy_schwarz_in_three_dimensions "The Cauchy–Schwarz inequality in three dimensions: the square of the scalar product of two vectors is at most the product of the squares of their lengths" {
+  input x : vector 3 in [-10, 10]
+  input y : vector 3 in [-10, 10]
+  require dot(x, y)^2 <= dot(x, x) * dot(y, y)
+}

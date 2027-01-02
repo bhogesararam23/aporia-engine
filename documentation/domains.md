@@ -23,7 +23,7 @@ law needs one file and one entry in [`software/domains/index.json`](../software/
 
 <!-- laws -->
 
-151 laws in 54 fields.
+152 laws in 54 fields.
 
 ## Mathematics
 
@@ -45,6 +45,7 @@ law needs one file and one entry in [`software/domains/index.json`](../software/
 | Linear algebra | [Sylvester's criterion](../software/domains/linear-algebra/sylvester-criterion.ap) | a symmetric matrix with diagonal 2, d and side entry a is positive definite exactly when 2d - a² is positive | 66.67% of the inputs: the area above d = a²/2 |
 | Linear algebra | [Gershgorin's circle theorem](../software/domains/linear-algebra/gershgorin-circles.ap) | a matrix whose diagonal entries exceed the rest of their row is never singular | every input (for the symmetric matrix with diagonal d and side entries a, b and c) |
 | Linear algebra | [The spectral radius and Jacobi's iteration](../software/domains/linear-algebra/jacobi-iteration.ap) | Jacobi's method for the matrix with rows (1, a) and (b, 1), neither of them negative, converges exactly when ab is less than 1 | 59.66% of the inputs: the area below ab = 1 is 1 + ln 4 of 4 |
+| Linear algebra | [The Cauchy–Schwarz inequality in three dimensions](../software/domains/linear-algebra/cauchy-schwarz-in-three-dimensions.ap) | the square of the scalar product of two vectors is at most the product of the squares of their lengths | every input |
 | Inequalities | [Bernoulli's inequality](../software/domains/inequalities/bernoulli-inequality.ap) | (1 + x)ⁿ is at least 1 + nx for every x of at least -1 and every whole n of at least 1 | every input |
 | Inequalities | [Jordan's inequality](../software/domains/inequalities/jordan-inequality.ap) | sin x lies between 2x/π and x for x between 0 and π/2 | every input |
 | Inequalities | [Young's inequality for products](../software/domains/inequalities/young-inequality.ap) | ab is at most a³/3 + b^(3/2)/(3/2) | every input |

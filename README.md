@@ -20,7 +20,7 @@ the sandbox, the measurements and the fix are real.</sub>
   appear in none of them are flagged, and a change is reported with what happened when it was run.
 
 - **What can be proven is proven.** For a formula with a range, `aporia prove` says for *every* input where a rule holds and
-  where it breaks. [151 laws](documentation/domains.md) from number theory to economics are ready to start from.
+  where it breaks. [152 laws](documentation/domains.md) from number theory to economics are ready to start from.
 
 You bring the model: a server that speaks the OpenAI chat API and supports tool calls, on your own machine
 (llama.cpp, Ollama, LM Studio) or hosted.
@@ -189,7 +189,7 @@ That is the stability limit of Euler's method, 2/λ, found by a program that was
 inequalities whose two sides touch, sums for every n by induction, how many solutions an equation has, and what a
 differential equation does, and it bounds the rounding errors of the machine. `aporia domains` lists the other laws.
 Nobody has to believe this prover: a second program checks its proofs, and [Lean's kernel](software/lean/README.md) has
-confirmed 148 of the 151 laws. [Mathematics and proofs](documentation/mathematics.md) says how far this goes.
+confirmed 149 of the 152 laws. [Mathematics and proofs](documentation/mathematics.md) says how far this goes.
 
 What runs in the end is C or C++ after a compiler. `aporia compile` writes a model as C that gives the same bits, and
 `aporia flags` says which compiler flag breaks a rule. Young's inequality, proven for every real number of its range, is false

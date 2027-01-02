@@ -6,6 +6,7 @@ of functions, units and constants are compared with those in the program, so the
 
 - [A model in five minutes](#a-model-in-five-minutes)
 - [Quantities](#quantities) · [Units](#units) · [Formulas](#formulas) · [Functions](#functions)
+- [Vectors, matrices and complex numbers](#vectors-matrices-and-complex-numbers)
 - [Steps](#steps) · [Rules](#rules) · [Conditions](#conditions) · [Relations between runs](#relations-between-runs)
 - [Another model in this one](#another-model-in-this-one)
 - [Equations and differential equations](#equations-and-differential-equations)
@@ -55,7 +56,7 @@ model stop "a car that reacts in one second stops within 50 m" {
 ```
 
 **Something was not accepted?** The message says what to write instead. More models to start from: `aporia domains` lists
-[151 laws](domains.md), and `aporia domains show NAME` prints one.
+[152 laws](domains.md), and `aporia domains show NAME` prints one.
 
 ## Quantities
 
@@ -229,6 +230,78 @@ else might read differently.
 | `stefan_boltzmann_constant` | 2π⁵k⁴ / (15h³c²) | W/(m² K⁴) |
 
 Newton's constant of gravitation is measured and not exact, so a model writes the value it means.
+
+## Vectors, matrices and complex numbers
+
+Behind the colon of an input, a state, a `let` or an argument of a function can stand a shape:
+
+```aporia proven
+input x : vector 3 in [-1, 1]
+input y : vector 3 in [-1, 1]
+require dot(x, y)^2 <= dot(x, x) * dot(y, y)
+```
+
+| shape | what it is |
+|---|---|
+| `vector 3` | three numbers, `x[1]` to `x[3]`, and `[a, b, c]` written out |
+| `matrix 2 by 3` | rows and columns, `A[2, 1]`, and `[[1, 0, 0], [0, 1, 0]]` written out row by row |
+| `symmetric 3` | an input that is its own transpose: one value for each pair of entries |
+| `complex`, `complex vector 2` | numbers with a real and an imaginary part |
+
+A unit goes behind `of`, as in `input f : vector 3 of N in [-5, 5]`, and a range is for every entry. The sides are known when
+the model is read, and are at most 16.
+
+| | |
+|---|---|
+| `A * B`, `A * x`, `s * A`, `x / s`, `A ^ 3`, `x + y` | the algebra of matrices. `x * y` of two vectors is refused: say which product |
+| `dot(x, y)`, `norm(x)`, `cross(x, y)` | the scalar product, which conjugates `x`; the length; and the vector product in three dimensions |
+| `transpose(A)`, `dagger(A)` | the transpose, and the conjugate transpose |
+| `det(A)`, `trace(A)`, `inverse(A)`, `identity(3)` | a determinant of at most 5 rows, an inverse of at most 4 |
+| `positive_definite(A)`, `positive_semidefinite(A)` | conditions on a symmetric matrix, by Sylvester's criterion: its minors |
+| `complex(a, b)`, `re(z)`, `im(z)`, `conj(z)`, `arg(z)` | and `abs(z)` and `exp(z)` of a complex number |
+
+Each of them is **written out into its entries** before the model gets a meaning. `x : vector 3` is the inputs `x_1`, `x_2`,
+`x_3`; `A[2, 1]` is `A_2_1`; a complex `z` is `z_re` and `z_im`. These are the names in a report, in a counterexample and in
+the statement in Lean. So a proof about a matrix is a proof about its entries, and nothing has to be trusted about how a
+matrix product is evaluated.
+
+A rule with `==` is about every entry, and `!=` says that some entry differs. Vectors and complex numbers are not smaller or
+larger than one another. `assume` takes a condition on a matrix:
+
+```aporia proven
+input a : matrix 2 by 2 in [-1, 1]
+input v : vector 2 in [-1, 1]
+require dot(a * v, a * v) <= trace(transpose(a) * a) * dot(v, v)
+```
+
+```aporia proven
+input s : symmetric 2 in [-1, 1]
+assume positive_definite(s)
+require trace(s) > 0
+```
+
+```aporia proven
+input z : complex in [-2, 2]
+require re(z * conj(z)) >= 0
+require im(z * conj(z)) == 0
+```
+
+The entries of a state take their new values at once, so `advance v = R * v` is about the old `v` on the right:
+
+```aporia proven
+state v : vector 2 = [1.0, 0.0]
+loop 4 {
+  advance v = [[0, -1], [1, 0]] * v
+}
+let length_squared = dot(v, v)
+require length_squared == 1
+```
+
+```aporia refused is not multiplied by
+input x : vector 3 in [0, 1]
+let s = x * x
+require s >= 0
+```
 
 ## Steps
 
@@ -419,9 +492,9 @@ that begins with `1` only whole numbers fit: begin with `1.0` for real ones, unl
 
 ## What cannot be written
 
-Each of these is refused with a message, and has an issue with a plan:
+Each of these is refused with a message:
 
-- vectors, matrices, lists and complex numbers ([#252](https://github.com/bhogesararam23/aporia-engine/issues/252));
+- a vector or a matrix whose size is an input, and eigenvalues and decompositions of a matrix;
 - probabilities of an input ([#253](https://github.com/bhogesararam23/aporia-engine/issues/253)).
 
 ## Grammar
@@ -433,17 +506,20 @@ FILE      = MODEL { MODEL }*
 MODEL     = model NAME [TEXT] "{" { LINE }* "}"
 LINE      = use NAME | use TEXT
           | const NAME [: UNIT] = EXPR
-          | fn NAME ( [ NAME [: UNIT] { , NAME [: UNIT] }* ] ) [: UNIT] = EXPR
-          | input NAME [: UNIT] in RANGE [TEXT]
+          | fn NAME ( [ NAME [: TYPE] { , NAME [: TYPE] }* ] ) [: TYPE] = EXPR
+          | input NAME [: TYPE] in RANGE [TEXT]
           | output NAME [: UNIT]
-          | state NAME [: UNIT] = EXPR
-          | let NAME [: UNIT] = EXPR
+          | state NAME [: TYPE] = EXPR
+          | let NAME [: TYPE] = EXPR
           | loop [ NAME in EXPR .. ] EXPR "{" { STEP }* "}"
           | flow EXPR [ in NUMBER steps ] "{" { let NAME = EXPR | NAME ' = EXPR }* "}"
           | ( require | assume ) RULE [ in ENDS ] [ within EXPR ] [TEXT]
           | solve NAME [: UNIT] in "[" EXPR , EXPR "]" : EXPR = EXPR [ has NUMBER solutions ] [TEXT]
           | check NAME ( NAME [ wrt NAME | wrt "(" NAME , NAME ")" ] [ , EXPR ] ) [TEXT]
-STEP      = let NAME [: UNIT] = EXPR | advance NAME = EXPR | watch [ NAME = ] EXPR | loop ...
+STEP      = let NAME [: TYPE] = EXPR | advance NAME = EXPR | watch [ NAME = ] EXPR | loop ...
+TYPE      = UNIT | SHAPE [ of UNIT ]
+SHAPE     = [ complex ] vector SIZE | [ complex ] matrix SIZE by SIZE | [ complex ] symmetric SIZE | complex
+SIZE      = NUMBER | NAME
 RULE      = EXPR { implies EXPR }*
 RANGE     = ENDS | "{" EXPR { , EXPR }* "}"
 ENDS      = ( "[" | "(" ) EXPR , EXPR ( "]" | ")" )
@@ -454,8 +530,9 @@ COMPARE   = SUM { ( < | <= | > | >= | == | != | ~ ) SUM }*
 SUM       = PRODUCT { ( + | - ) PRODUCT }*
 PRODUCT   = SIGNED { ( * | / | % ) SIGNED }*
 SIGNED    = - SIGNED | not SIGNED | POWER
-POWER     = ATOM [ ^ SIGNED ]
-ATOM      = NUMBER [ UNIT ] | true | false | NAME | NAME ( EXPR { , EXPR }* ) | ( EXPR )
+POWER     = ENTRY [ ^ SIGNED ]
+ENTRY     = ATOM { "[" EXPR { , EXPR }* "]" }*
+ATOM      = NUMBER [ UNIT ] | true | false | NAME | NAME ( EXPR { , EXPR }* ) | ( EXPR ) | "[" EXPR { , EXPR }* "]"
           | if OR then OR else OR
           | ( sum | product ) ( NAME in SUM .. SUM : EXPR )
 UNIT      = a product of names of units with whole powers, such as kg*m/s^2 or J/(mol*K)

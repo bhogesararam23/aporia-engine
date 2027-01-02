@@ -96,6 +96,14 @@ fn the_lists_are_complete() {
             function.name
         );
     }
+    let shaped = quoted("Vectors, matrices and complex numbers");
+    for (name, _) in aporia_dsl::shapes::OPERATIONS {
+        let call = format!("{name}(");
+        assert!(
+            shaped.iter().any(|s| s.starts_with(&call)),
+            "the page does not have `{name}`"
+        );
+    }
     let constants = NAMED_CONSTANTS.iter().map(|c| c.0);
     for name in constants.chain(PHYSICAL_CONSTANTS.iter().map(|c| c.0)) {
         assert!(shown.contains(name), "the page does not have `{name}`");

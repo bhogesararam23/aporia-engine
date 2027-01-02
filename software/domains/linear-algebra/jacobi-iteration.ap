@@ -1,6 +1,7 @@
 model jacobi_iteration "The spectral radius and Jacobi's iteration: Jacobi's method for the matrix with rows (1, a) and (b, 1), neither of them negative, converges exactly when ab is less than 1" {
   input a in [0, 2]
   input b in [0, 2]
-  let spectral_radius_squared = a * b
+  // With zeros on its diagonal, the two eigenvalues of the iteration matrix are a root of -det and its opposite.
+  let spectral_radius_squared = -det([[0, -a], [-b, 0]])
   require spectral_radius_squared < 1
 }

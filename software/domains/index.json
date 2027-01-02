@@ -222,6 +222,14 @@
       "why": "the area below ab = 1 is 1 + ln 4 of 4"
     },
     {
+      "id": "cauchy-schwarz-in-three-dimensions",
+      "field": "Linear algebra",
+      "name": "The Cauchy–Schwarz inequality in three dimensions",
+      "says": "the square of the scalar product of two vectors is at most the product of the squares of their lengths",
+      "holds": 1,
+      "why": "every input: by Lagrange's identity the difference is the squared length of the vector product"
+    },
+    {
       "id": "bernoulli-inequality",
       "field": "Inequalities",
       "name": "Bernoulli's inequality",
