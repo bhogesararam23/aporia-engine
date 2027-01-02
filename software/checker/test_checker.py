@@ -193,6 +193,35 @@ class DifferentialEquations(unittest.TestCase):
             self.end("flow 1 {\n x' = x * x\n }")
 
 
+class Solutions(unittest.TestCase):
+    KEPLER = ("model m {\n input mean in [0, 3.14159265]\n input e in [0, 0.99]\n"
+              " solve x in [0, 3.141592653589793] : x - e * sin(x) = mean\n require RULE\n}\n")
+
+    def judged(self, text):
+        return accepted(certificate(text, {"starts": [{"holds": True, "by": "stretches",
+                                                      "stretches": [[3.141592653589793, "slope"]]}]},
+                                    {"starts": [{"holds": True, "by": "slopes"}]}))
+
+    def test_a_rule_about_the_one_solution(self):
+        # The anomaly minus the mean anomaly is e sin x, which is seen once `mean` is read as the left side.
+        self.assertTrue(self.judged(self.KEPLER.replace("RULE", "x >= mean")))
+        for wrong in ("x <= mean", "x >= mean + 0.001", "x >= 1.5 * mean"):
+            self.assertFalse(self.judged(self.KEPLER.replace("RULE", wrong)), wrong)
+
+    def test_the_solution_is_enclosed_to_many_digits(self):
+        text = "model m {\n input p in [1, 4]\n solve x in [0, 3] : x * x = p\n require x > 0\n}\n"
+        model = c.Reader(text).models()
+        low, high = c.the_solution(model, 0, [c.exact(2)])[0]
+        real = c.root(c.exact(2))
+        self.assertTrue(low <= real[1] and real[0] <= high)
+        self.assertLess(high - low, c.ONE >> 40)
+
+    def test_no_value_where_there_are_two(self):
+        text = "model m {\n input p in [1, 4]\n solve x in [-3, 3] : x * x = p\n require x <= 5\n}\n"
+        with self.assertRaises(c.Unknown):
+            c.the_solution(c.Reader(text).models(), 0, [c.exact(2)])
+
+
 class Polynomials(unittest.TestCase):
     def test_a_matrix_with_a_negative_eigenvalue(self):
         q = lambda a, b, d: c.no_negative_eigenvalue([[Fraction(a), Fraction(b)], [Fraction(b), Fraction(d)]])

@@ -2168,6 +2168,8 @@ class Run:
         self.values = {}
         # What a `let` is made of, when it is made of inputs only, for the ones that are looked at again below.
         self.formulas = {}
+        # Inputs that the equation of a solution says are something else, `x - sin(x) = p`.
+        self.replaced: dict[str, Any] = {}
         self.inputs = {row[0] for row in model["inputs"]}
         for i, row in enumerate(model["inputs"]):
             try:
@@ -2249,15 +2251,79 @@ class Run:
     def steps(self, body, stop=None):
         """Carry out the lines. At rule number `stop` its two sides are returned."""
         rule = 0
-        for line in body:
+        for at, line in enumerate(body):
             word = line[0]
             if word in ("require", "solve"):
                 if rule == stop:
                     return line
+                if word == "solve" and isinstance(self.a, Bounds) and read_later(line[1], body[at + 1 :]):
+                    try:
+                        self.solution(line, rule)
+                    except Unknown as reason:
+                        self.values[line[1]] = Missing(reason)
                 rule += 1
             else:
                 self.step(line)
         return None
+
+    def solution(self, line, rule):
+        """Give the one solution of an equation its name: the bounds of it for every input of the box."""
+        name, residual, count = line[1], line[3], line[4]
+        if count != 1:
+            raise Unknown("an equation with more than one solution has no value")
+        x, moves = the_solution(self.model, rule, self.a.box)
+        slopes = self.a.flat
+        if self.a.directions:
+            slopes = None if moves is None else (moves + [ZERO] * self.a.directions)[: self.a.directions]
+        self.values[name] = Value(x, slopes)
+        for side, other in ((residual[1], residual[2]), (residual[2], residual[1])):
+            if side[0] == "name" and side[1] in self.inputs and side[1] not in self.made_of(other):
+                self.replaced.setdefault(side[1], other)
+                break
+
+    def made_of(self, e):
+        """The names a formula reads, through the lines that are made of inputs."""
+        out: set[str] = set()
+        waiting = [e]
+        while waiting:
+            for name in names_of(waiting.pop()) - out:
+                out.add(name)
+                if name in self.formulas:
+                    waiting.append(self.formulas[name])
+        return out
+
+    def reduced(self, line):
+        """The difference of a goal with the replaced inputs written out, so that what is on both sides cancels."""
+        atoms: dict[Any, Any] = {}
+
+        def polynomial(e):
+            kind = e[0]
+            if kind == "number":
+                return p_number(Fraction(e[1]))
+            if kind == "name" and e[1] in self.replaced:
+                return polynomial(self.replaced[e[1]])
+            if kind == "name" and e[1] in self.formulas:
+                return polynomial(self.formulas[e[1]])
+            if kind == "minus":
+                return p_add({}, polynomial(e[1]), -1)
+            if kind in ("+", "-"):
+                return p_add(polynomial(e[1]), polynomial(e[2]), 1 if kind == "+" else -1)
+            if kind == "*":
+                return p_mul(polynomial(e[1]), polynomial(e[2]))
+            key = repr(e)
+            atoms[key] = e
+            return p_variable(key)
+
+        terms = p_add(polynomial(line[2]), polynomial(line[3]), -1)
+        total = self.a.number(0)
+        for monomial, factor in terms.items():
+            term = self.a.number(factor)
+            for key, power in monomial:
+                value = self.evaluate(atoms[key])
+                for _ in range(power):
+                    term = self.a.binary("*", term, value)
+            total = self.a.binary("+", total, term)
+        return total
 
     def step(self, line):
         word = line[0]
@@ -2280,7 +2346,11 @@ class Run:
 
     def gap(self, line):
         """The left side of a goal, or of a rule, minus its right side."""
-        return self.a.binary("-", self.evaluate(line[2]), self.evaluate(line[3]))
+        out = self.a.binary("-", self.evaluate(line[2]), self.evaluate(line[3]))
+        if self.replaced:
+            # Both are bounds of the same number.
+            out = Value(meet(out.v, self.reduced(line).v), out.d)
+        return out
 
 
 # ---------------------------------------------------------------------------------------------- polynomials
@@ -3451,9 +3521,13 @@ class Collecting(Algebra):
 # ------------------------------------------------------------------------------------------------- equations
 
 
-def solutions(model, rule, box, stretches):
-    """The number of solutions of an equation for every input of the box, from stretches that cover its range: on
-    each the two sides are never equal, or their difference has a slope that is never zero."""
+def read_later(name, lines):
+    return any(name in names_in(line) for line in lines)
+
+
+def looking(model, rule, box):
+    """The difference of the two sides of an equation over a box of inputs and a stretch of the unknown: plainly,
+    and with the mean value theorem and the ends at which it only rises or falls."""
 
     def residual(box, x):
         a = Bounds([*box, x], len(box) + 1)
@@ -3480,6 +3554,82 @@ def solutions(model, rule, box, stretches):
             w = residual(end[:-1], end[-1]).v
             v = meet(v, (v[0], w[1]) if highest else (w[0], v[1]))
         return Value(v, whole.d)
+
+    return residual, tight
+
+
+def the_solution(model, rule, box):
+    """Bounds of the one solution for every input of the box, and of how it moves with each input. That there is one
+    is shown here, from stretches found by cutting the range; then the stretch that holds it is cut down."""
+    residual, tight = looking(model, rule, box)
+    sign = lambda v: 1 if v[0] > 0 else -1 if v[1] < 0 else 0
+    line = Run(model, Bounds(box)).steps(model["body"], rule)
+    waiting = [(exact(line[2][0])[0], exact(line[2][1])[1])]
+    stretches: list[Any] = []
+    runs: list[Any] = []
+    looks = 0
+    while waiting:
+        x = waiting.pop()
+        looks += 1
+        if looks > 400:
+            raise Unknown("the number of solutions is not shown")
+        value = residual(box, x)
+        kind, s = "apart", sign(value.v)
+        if not s and value.d:
+            kind, s = "slope", sign(value.d[-1])
+        if not s:
+            kind, s = "apart", sign(tight(x).v)
+        if not s:
+            m = middle(x)[0]
+            if not x[0] < m < x[1]:
+                raise Unknown("the number of solutions is not shown")
+            waiting += [(m, x[1]), (x[0], m)]
+            continue
+        stretches.append((Fraction(x[1], ONE), kind))
+        if runs and runs[-1][:2] == [kind, s]:
+            runs[-1][3] = x[1]
+        else:
+            runs.append([kind, s, *x])
+    if solutions(model, rule, box, stretches)[0] != 1:
+        raise Unknown("there is not one solution")
+    for i, (kind, s, left, right) in enumerate(runs):
+        if kind != "slope":
+            continue
+        # The sign of the difference at the two ends of the stretch.
+        before = runs[i - 1][1] if i else sign(tight((left, left)).v)
+        after = runs[i + 1][1] if i + 1 < len(runs) else sign(tight((right, right)).v)
+        if before * after <= 0:
+            break
+    else:
+        raise Unknown("the stretch of the solution was not found")
+    ends = []
+    for upper in (False, True):
+        a, b = left, right
+        for _ in range(60):
+            m = middle((a, b))[0]
+            if not a < m < b:
+                break
+            # Where the difference has the sign of the far end, the solution is before; of the near end, after.
+            here = sign(tight((m, m)).v)
+            if (here == s) if upper else (here != -s):
+                b = m
+            else:
+                a = m
+        ends.append(b if upper else a)
+    x = (ends[0], ends[1])
+    slopes = residual(box, x).d
+    if slopes is None or not sign(slopes[-1]):
+        return x, None
+    divide = Bounds(box)
+    own = Value(slopes[-1], [])
+    return x, [neg(divide.binary("/", Value(moved, []), own).v) for moved in slopes[:-1]]
+
+
+def solutions(model, rule, box, stretches):
+    """The number of solutions of an equation for every input of the box, from stretches that cover its range: on
+    each the two sides are never equal, or their difference has a slope that is never zero."""
+
+    residual, tight = looking(model, rule, box)
 
     sign = lambda v: 1 if v[0] > 0 else -1 if v[1] < 0 else 0
     line = Run(model, Bounds(box)).steps(model["body"], rule)
