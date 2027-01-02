@@ -310,6 +310,33 @@ with one set of compiler flags after another, and names the first that changes w
 Status `0`: no build changes a verdict at the inputs that were tried. `1`: one does. `4`: no build answers. A program of your
 own runs as you, outside any sandbox.
 
+## `aporia recognise`
+
+```sh
+aporia recognise 1.6449340668482264365
+aporia recognise 0.60792710185402662866 --with pi,e,log2
+```
+
+Names the constants a number is made of: the first is `pi^2 / 6`, the second `6 / pi^2`. It looks for a relation with small
+whole numbers between the number, or one over it, and powers of the constants, by reducing a lattice with the algorithm of
+Lenstra, Lenstra and Lovász in whole numbers only, so nothing is rounded on the way.
+
+With few digits and many constants some relation can always be found, so the answer says how surprising this one is: of the
+digits you gave, how many the whole numbers in it take, how many choosing it among all the forms tried takes, and how many
+are left over. Fewer than six left over and nothing is said. What is said is **a conjecture**: it agrees to the digits given,
+and no further is claimed. The way to test one is to calculate more digits and give them to `--confirm`.
+
+| flag | meaning | default |
+|---|---|---|
+| `--with LIST` | the constants, of `pi`, `e`, `log2`, `log3`, `log5`, `sqrt2`, `sqrt3`, `sqrt5`, `phi`, `zeta3`, `catalan`, `gamma` | all of them |
+| `--degree N` | the highest power of each, up to 4 | 2 |
+| `--together N` | how many constants one form may have, up to 3 | 2 |
+| `--confirm DIGITS` | more digits of the same number, to try the form against | none |
+| `--json` | the same for a program | |
+
+Status `0`: a form was found. `9`: none was. `1`: one was found and does not hold to the digits of `--confirm`. A number
+needs at least six significant digits, and with the default constants usually about fifteen to be recognised.
+
 ## Archives
 
 | command | what it does |

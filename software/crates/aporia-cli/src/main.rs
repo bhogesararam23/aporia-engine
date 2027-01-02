@@ -41,7 +41,7 @@ use aporia_cli::refuse::{did_you_mean, unknown_flag};
 use aporia_cli::run::Exit;
 use aporia_cli::{
     agent, bench, check, compare, compile, demo, doctor, domains, examine, fmt, investigate,
-    language_server, new, prove, replay, report, run, sandbox,
+    language_server, new, prove, recognise, replay, report, run, sandbox,
 };
 use aporia_search::Config;
 use std::path::PathBuf;
@@ -71,7 +71,7 @@ const RUN_FLAGS: &str =
     "--budget --program --timeout --archive --numerical-every --differential-every";
 
 /// The words `aporia` answers to.
-const COMMANDS: [&str; 21] = [
+const COMMANDS: [&str; 22] = [
     "doctor",
     "demo",
     "sandbox",
@@ -86,6 +86,7 @@ const COMMANDS: [&str; 21] = [
     "domains",
     "compile",
     "flags",
+    "recognise",
     "replay",
     "report",
     "compare",
@@ -127,11 +128,11 @@ fn main() {
         }
         Some(
             "new" | "check" | "fmt" | "prove" | "examine" | "domains" | "compile" | "flags"
-            | "language-server",
+            | "recognise" | "language-server",
         ) if help_requested(&args[1..]) => show_help(),
         Some(
-            word
-            @ ("new" | "check" | "fmt" | "prove" | "examine" | "domains" | "compile" | "flags"),
+            word @ ("new" | "check" | "fmt" | "prove" | "examine" | "domains" | "compile" | "flags"
+            | "recognise"),
         ) => {
             let command = match word {
                 "new" => new::command,
@@ -141,6 +142,7 @@ fn main() {
                 "examine" => examine::command,
                 "compile" => compile::command,
                 "flags" => compile::flags_command,
+                "recognise" => recognise::command,
                 _ => domains::command,
             };
             let (mut out, mut err) = (std::io::stdout().lock(), std::io::stderr().lock());

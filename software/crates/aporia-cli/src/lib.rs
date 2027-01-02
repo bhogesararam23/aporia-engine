@@ -31,6 +31,7 @@ pub mod doctor;
 pub mod flags;
 pub mod investigate;
 pub mod language_server;
+pub mod recognise;
 mod records;
 pub mod replay;
 pub mod report;
