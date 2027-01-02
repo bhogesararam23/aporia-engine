@@ -437,19 +437,34 @@ class Reader:
         return (value, ends, tolerance)
 
     def solve(self):
-        name, unit = self.name(), self.unit()
-        self.take("in")
-        lo, hi, _ = self.ends()
+        unknowns = []
+        while True:
+            name, unit = self.name(), self.unit()
+            self.take("in")
+            lo, hi, _ = self.ends()
+            unknowns.append((name, unit, (lo, hi)))
+            if not self.eat(","):
+                break
+            self.lines()
         self.take(":")
-        left = self.expression()
-        self.take("=")
-        right = self.expression()
+        equations: list[tuple[Any, Any]] = []
+        while len(equations) < len(unknowns):
+            if equations:
+                self.take(",")
+            self.lines()
+            left = self.expression()
+            self.take("=")
+            equations.append((left, self.expression()))
         count = 1
         if self.eat("has"):
             count = int(self.take())
             self.take("solution", "solutions")
         self.note()
-        return ("solve", name, unit, (lo, hi), left, right, count)
+        if len(unknowns) == 1:
+            return ("solve", *unknowns[0], *equations[0], count)
+        if len(unknowns) > 3:
+            raise ValueError("at most three unknowns are solved for")
+        return ("system", unknowns, equations, count)
 
     def expression(self):
         out = self.either()
@@ -974,6 +989,21 @@ class Meaning:
             left, right, _ = self.pair(self.short(left), self.short(right), None)
             self.units[name] = before
             return [(word, name, tuple(self.known(self.short(e), own) for e in ends), ("-", left, right), count)]
+        if word == "system":
+            _, unknowns, equations, count = line
+            ranges, units = [], []
+            for name, unit, ends in unknowns:
+                own = self.unit(unit) if unit else PLAIN
+                ranges.append((name, tuple(self.known(self.short(e), own) for e in ends)))
+                units.append((name, self.units.get(name)))
+                self.units[name] = own
+            differences = []
+            for left, right in equations:
+                left, right, _ = self.pair(self.short(left), self.short(right), None)
+                differences.append(("-", left, right))
+            for name, before in units:
+                self.units[name] = before
+            return [(word, ranges, differences, count)]
         return [self.flow(line)]
 
     def loop(self, line, inside):
@@ -2156,6 +2186,10 @@ def compared(op, gap, left_out=(False, False)):
     return True if yes else False if no else None
 
 
+# The lines of a model that are rules.
+RULES = ("require", "solve", "system")
+
+
 class Run:
     """The model from its first line to a rule, in some arithmetic."""
 
@@ -2253,7 +2287,7 @@ class Run:
         rule = 0
         for at, line in enumerate(body):
             word = line[0]
-            if word in ("require", "solve"):
+            if word in RULES:
                 if rule == stop:
                     return line
                 if word == "solve" and isinstance(self.a, Bounds) and read_later(line[1], body[at + 1 :]):
@@ -2261,6 +2295,13 @@ class Run:
                         self.solution(line, rule)
                     except Unknown as reason:
                         self.values[line[1]] = Missing(reason)
+                names = [name for name, _ in line[1]] if word == "system" else []
+                if isinstance(self.a, Bounds) and any(read_later(n, body[at + 1 :]) for n in names):
+                    try:
+                        self.system_solution(line, rule)
+                    except Unknown as reason:
+                        for name in names:
+                            self.values[name] = Missing(reason)
                 rule += 1
             else:
                 self.step(line)
@@ -2280,6 +2321,18 @@ class Run:
             if side[0] == "name" and side[1] in self.inputs and side[1] not in self.made_of(other):
                 self.replaced.setdefault(side[1], other)
                 break
+
+    def system_solution(self, line, rule):
+        """The same for several unknowns."""
+        unknowns, count = line[1], line[3]
+        if count != 1:
+            raise Unknown("equations with more than one solution have no value")
+        root, moves = the_system(self.model, rule, self.a.box)
+        for k, (name, _) in enumerate(unknowns):
+            slopes = self.a.flat
+            if self.a.directions:
+                slopes = None if moves is None else (moves[k] + [ZERO] * self.a.directions)[: self.a.directions]
+            self.values[name] = Value(root[k], slopes)
 
     def made_of(self, e):
         """The names a formula reads, through the lines that are made of inputs."""
@@ -2988,8 +3041,8 @@ def by_sign(op, s):
 def goals_of(model, rule):
     """What makes a rule true for an input, any one of these: (denied, sign, left, right, tolerance, outside). The last
     ones are that an assumption is false, so that the rule is not about that input."""
-    line = [line for line in model["body"] if line[0] in ("require", "solve")][rule]
-    if line[0] == "solve":
+    line = [line for line in model["body"] if line[0] in RULES][rule]
+    if line[0] in ("solve", "system"):
         own = []
     elif line[1] == "any":
         own = [(*atom, 0.0, False) for atom in line[2]]
@@ -3383,7 +3436,7 @@ def for_every_number(model, rule, box, data):
     if len(loops) != 1 or body[loops[0]][1] != ("name", name):
         raise Refused("the loop does not run as often as the input says")
     at, inner = loops[0], body[loops[0]][2]
-    if sum(line[0] in ("require", "solve") for line in body[:at]) > rule:
+    if sum(line[0] in RULES for line in body[:at]) > rule:
         raise Refused("the rule stands before the loop")
 
     def written(lines):
@@ -3396,7 +3449,7 @@ def for_every_number(model, rule, box, data):
     run = Run(model, algebra)
     later = []
     for line in body[:at]:
-        if line[0] in ("require", "solve"):
+        if line[0] in RULES:
             continue
         run.step(line)
         if line[0] == "let" and isinstance(run.values[line[1]], Missing):
@@ -3435,7 +3488,7 @@ def for_every_number(model, rule, box, data):
         run.values[name] = algebra.input(i)
         for line in later:
             run.step(line)
-        count = sum(line[0] in ("require", "solve") for line in body[:at])
+        count = sum(line[0] in RULES for line in body[:at])
         line = run.steps(body[at + 1 :], rule - count)
         if line[1] not in ("<", "<=", ">", ">="):
             raise Refused("no difference with a sign")
@@ -3623,6 +3676,234 @@ def the_solution(model, rule, box):
     divide = Bounds(box)
     own = Value(slopes[-1], [])
     return x, [neg(divide.binary("/", Value(moved, []), own).v) for moved in slopes[:-1]]
+
+
+def sides_of(b):
+    return [(exact(lo)[0], exact(hi)[1]) for lo, hi in b]
+
+
+def residuals(model, rule, box, at):
+    """The differences of the sides of several equations over a box of inputs and a box of the unknowns."""
+    both = [*box, *at]
+    run = Run(model, Bounds(both, len(both)))
+    line = run.steps(model["body"], rule)
+    for k, (name, _) in enumerate(line[1]):
+        run.values[name] = run.a.input(len(box) + k)
+    return [run.evaluate(e) for e in line[2]]
+
+
+def near_inverse(matrix):
+    """The inverse of a small matrix in binary64, by elimination with pivots. It only has to be near."""
+    n = len(matrix)
+    rows = [[*row, *(float(i == j) for j in range(n))] for i, row in enumerate(matrix)]
+    for column in range(n):
+        best = max(range(column, n), key=lambda r: abs(rows[r][column]))
+        if not abs(rows[best][column]) > 1e-300:
+            return None
+        rows[column], rows[best] = rows[best], rows[column]
+        pivot = rows[column][column]
+        rows[column] = [v / pivot for v in rows[column]]
+        for r in range(n):
+            if r != column:
+                factor = rows[r][column]
+                rows[r] = [v - factor * w for v, w in zip(rows[r], rows[column])]
+    out = [row[n:] for row in rows]
+    return out if all(math.isfinite(v) for row in out for v in row) else None
+
+
+def in_binary64(bounds):
+    return middle(bounds)[0] / ONE
+
+
+def krawczyk(model, rule, box, x):
+    """K(X) = m - Y f(m) + (I - Y F'(X)) (X - m), which holds every solution in X (Krawczyk, 1969). Inside X it
+    shows that there is one (Brouwer) and no second (Moore, 1977)."""
+    n = len(x)
+    centre = [middle(v) for v in x]
+    there = residuals(model, rule, box, centre)
+    across = residuals(model, rule, box, x)
+    if any(f.d is None for f in across):
+        return None
+    slopes = [f.d[len(box) :] for f in across]
+    y = near_inverse([[in_binary64(v) for v in row] for row in slopes])
+    if y is None:
+        return None
+    image = []
+    for i in range(n):
+        value = centre[i]
+        for k in range(n):
+            value = sub(value, mul(exact(y[i][k]), there[k].v))
+        for j in range(n):
+            factor = UNIT if i == j else ZERO
+            for k in range(n):
+                factor = sub(factor, mul(exact(y[i][k]), slopes[k][j]))
+            value = add(value, mul(factor, sub(x[j], centre[j])))
+        image.append(value)
+    return image
+
+
+def overlap(a, b):
+    return all(p[0] <= q[1] and q[0] <= p[1] for p, q in zip(a, b))
+
+
+def within(a, b):
+    return all(p[0] >= q[0] and p[1] <= q[1] for p, q in zip(a, b))
+
+
+def range_of(model, rule, box):
+    line = Run(model, Bounds(box)).steps(model["body"], rule)
+    return [(exact(ends[0])[0], exact(ends[1])[1]) for _, ends in line[1]], line[3]
+
+
+def counted_in_boxes(model, rule, box, shut):
+    """The solutions of several equations for every input of the box, from boxes that are said to have one each:
+    that is verified, and that the rest of the range has none. Returned are the range, an enclosure of each
+    solution in it, and how many there are said to be."""
+    span, wanted = range_of(model, rule, box)
+    roots: list[Any] = []
+    for i, around in enumerate(shut):
+        if len(around) != len(span) or any(lo >= hi for lo, hi in around):
+            raise Refused("a box of the wrong shape")
+        if any(overlap(around, other) for other in shut[:i]):
+            raise Refused("two boxes of solutions meet")
+        image = krawczyk(model, rule, box, around)
+        if image is None or not all(k[0] > x[0] and k[1] < x[1] for k, x in zip(image, around)):
+            raise Refused("a box is not shown to have one solution")
+        x = image
+        for _ in range(12):
+            image = krawczyk(model, rule, box, x)
+            if image is None:
+                break
+            x = [meet(a, b) for a, b in zip(x, image)]
+        if within(x, span):
+            roots.append(x)
+        elif overlap(x, span):
+            raise Refused("a solution may be at a side of the range")
+    sign = lambda v: 1 if v[0] > 0 else -1 if v[1] < 0 else 0
+    waiting, looks = [span], 0
+    while waiting:
+        piece = waiting.pop()
+        if any(within(piece, b) for b in shut):
+            continue
+        looks += 1
+        if looks > 2000:
+            raise Unknown("the rest of the range is not shown to be without a solution")
+        if any(sign(f.v) for f in residuals(model, rule, box, piece)):
+            continue
+        image = krawczyk(model, rule, box, piece)
+        if image is not None and any(k[1] < x[0] or k[0] > x[1] for k, x in zip(image, piece)):
+            continue
+        shares = [Fraction(x[1] - x[0], whole[1] - whole[0]) for x, whole in zip(piece, span)]
+        widest = max(range(len(piece)), key=lambda j: shares[j])
+        lo, hi = piece[widest]
+        cut = middle(piece[widest])[0]
+        if shares[widest] <= Fraction(1, 10**7) or not lo < cut < hi:
+            raise Unknown("the rest of the range is not shown to be without a solution")
+        for half in ((lo, cut), (cut, hi)):
+            waiting.append([*piece[:widest], half, *piece[widest + 1 :]])
+    return span, roots, wanted
+
+
+def newton_places(model, rule, box, span):
+    """Where Newton's method settles from a grid of starts, for the inputs in the middle. It is only a guess: what is
+    found is verified afterwards."""
+    centre = [middle(r) for r in box]
+    widths = [(hi - lo) / ONE for lo, hi in span]
+    along = 5 if len(span) < 3 else 3
+    out: list[list[float]] = []
+    for start in range(along ** len(span)):
+        x = [lo / ONE + ((start // along**j) % along + 0.5) / along * widths[j] for j, (lo, _) in enumerate(span)]
+        for _ in range(40):
+            try:
+                found = residuals(model, rule, centre, [exact(v) for v in x])
+            except Refused:
+                break
+            if any(f.d is None for f in found):
+                break
+            y = near_inverse([[in_binary64(v) for v in f.d[len(box) :]] for f in found])
+            if y is None:
+                break
+            steps = [sum(a * in_binary64(f.v) for a, f in zip(row, found)) for row in y]
+            low = [lo / ONE - 0.1 * w for (lo, _), w in zip(span, widths)]
+            high = [hi / ONE + 0.1 * w for (_, hi), w in zip(span, widths)]
+            after = [min(max(v - by, a), b) for v, by, a, b in zip(x, steps, low, high)]
+            arrived = all(abs(a - b) <= 1e-10 * w for a, b, w in zip(after, x, widths))
+            x = after
+            if arrived:
+                if not any(all(abs(a - b) <= 1e-6 * w for a, b, w in zip(x, other, widths)) for other in out):
+                    out.append(x)
+                break
+    return out
+
+
+def boxes_around(model, rule, box, span, places):
+    """A box around each place that has exactly one solution, apart from the ones before it."""
+    widths = [(hi - lo) / ONE for lo, hi in span]
+    shut: list[Any] = []
+    for place in places:
+        if any(all(r[0] <= exact(v)[0] <= r[1] for r, v in zip(b, place)) for b in shut):
+            continue
+        for half in (0.2, 0.08, 0.03, 1e-2, 3e-3, 1e-3, 1e-4, 1e-6, 1e-8):
+            around = [(exact(v - half * w)[0], exact(v + half * w)[1]) for v, w in zip(place, widths)]
+            if any(overlap(around, other) for other in shut):
+                continue
+            try:
+                image = krawczyk(model, rule, box, around)
+            except Refused:
+                continue
+            if image is not None and all(k[0] > x[0] and k[1] < x[1] for k, x in zip(image, around)):
+                shut.append(around)
+                break
+        else:
+            raise Unknown("no box is shown to have exactly one solution")
+    return shut
+
+
+def the_system(model, rule, box):
+    """Bounds of the one solution of several equations for every input of the box, and of how it moves with each
+    input. The places of the box before are tried first."""
+    span, _ = range_of(model, rule, box)
+    remembered = model.setdefault("places", {})
+    roots = None
+    if rule in remembered:
+        try:
+            roots = counted_in_boxes(model, rule, box, boxes_around(model, rule, box, span, remembered[rule]))[1]
+        except Refused:
+            roots = None
+    if roots is None:
+        places = newton_places(model, rule, box, span)
+        roots = counted_in_boxes(model, rule, box, boxes_around(model, rule, box, span, places))[1]
+        remembered[rule] = places
+    if len(roots) != 1:
+        raise Unknown("there is not one solution")
+    root = roots[0]
+    found = residuals(model, rule, box, root)
+    if any(f.d is None for f in found):
+        return root, None
+    first = len(box)
+    own = [f.d[first:] for f in found]
+    whole = by_cofactors(own)
+    if whole[0] <= 0 <= whole[1]:
+        return root, None
+    divide = Bounds(box)
+    moves: list[list[Any]] = [[] for _ in root]
+    for i in range(first):
+        for column, row in enumerate(moves):
+            replaced = [[neg(f.d[i]) if j == column else v for j, v in enumerate(line)] for line, f in zip(own, found)]
+            row.append(divide.binary("/", Value(by_cofactors(replaced), []), Value(whole, [])).v)
+    return root, moves
+
+
+def by_cofactors(rows):
+    """The determinant of at most three rows of bounds."""
+    if len(rows) == 1:
+        return rows[0][0]
+    total = ZERO
+    for column, first in enumerate(rows[0]):
+        minor = by_cofactors([[v for j, v in enumerate(row) if j != column] for row in rows[1:]])
+        term = mul(first, minor)
+        total = sub(total, term) if column % 2 else add(total, term)
+    return total
 
 
 def solutions(model, rule, box, stretches):
@@ -3959,9 +4240,15 @@ def counted_there(model, rule, box, claim, leaf):
             outside.append(None)
     if True in outside:
         return claim is True
-    if "stretches" not in leaf or (claim is False and None in outside):
+    several = [line for line in model["body"] if line[0] in RULES][rule][0] == "system"
+    shows = "boxes" if several else "stretches"
+    if shows not in leaf or (claim is False and None in outside):
         return False
-    found, wanted = solutions(model, rule, box, leaf["stretches"])
+    if several:
+        _, roots, wanted = counted_in_boxes(model, rule, box, [sides_of(b) for b in leaf["boxes"]])
+        found = len(roots)
+    else:
+        found, wanted = solutions(model, rule, box, leaf["stretches"])
     return (found == wanted) is claim
 
 
@@ -3970,7 +4257,7 @@ def check(certificate, say=print):
     if certificate.get("schema") != "aporia.certificate/1" or certificate.get("reading") != "real":
         raise ValueError("this is no certificate that this program knows")
     model = Reader(certificate["model"]).models()
-    rules = [line for line in model["body"] if line[0] in ("require", "solve")]
+    rules = [line for line in model["body"] if line[0] in RULES]
     starts = start_boxes(model)
     sound = True
     seen = [entry["rule"] for entry in certificate["rules"]]
@@ -3996,7 +4283,7 @@ def check(certificate, say=print):
                         done[claim] += share / len(starts)
                         if claim is None:
                             continue
-                        if rules[rule][0] == "solve":
+                        if rules[rule][0] in ("solve", "system"):
                             right = counted_there(model, rule, box, claim, leaf)
                         else:
                             right = shown(model, rule, box, claim, leaf)

@@ -222,6 +222,37 @@ class Solutions(unittest.TestCase):
             c.the_solution(c.Reader(text).models(), 0, [c.exact(2)])
 
 
+class Systems(unittest.TestCase):
+    TEXT = ("model m {\n input p in [1, 1.25]\n solve x in [0, 3], y in [0, 3] : x * x + y * y = p * p, y = x\n"
+            " require RULE\n}\n")
+
+    def boxes(self):
+        # x = y = p / sqrt(2) lies in [0.70, 0.89].
+        return c.sides_of([[0.4, 1.4], [0.4, 1.4]])
+
+    def test_one_solution_for_every_input(self):
+        model = c.Reader(self.TEXT.replace("RULE", "x <= p")).models()
+        _, roots, wanted = c.counted_in_boxes(model, 0, [c.hull(c.exact(1), c.exact(1.25))], [self.boxes()])
+        self.assertEqual((len(roots), wanted), (1, 1))
+
+    def test_boxes_that_do_not_show_it_are_refused(self):
+        model = c.Reader(self.TEXT.replace("RULE", "x <= p")).models()
+        box = [c.hull(c.exact(1), c.exact(1.25))]
+        empty = c.sides_of([[2.0, 2.5], [2.0, 2.5]])
+        half = c.sides_of([[0.4, 1.4], [2.0, 2.5]])
+        for shut in ([], [empty], [half], [self.boxes(), self.boxes()], [self.boxes()[:1]]):
+            with self.assertRaises(c.Refused):
+                c.counted_in_boxes(model, 0, box, shut)
+
+    def test_a_rule_about_a_solution_of_two(self):
+        solve = {"starts": [{"holds": True, "by": "boxes", "boxes": [[[0.4, 1.4], [0.4, 1.4]]]}]}
+        rule = {"starts": [{"holds": True, "by": "slopes"}]}
+        self.assertTrue(accepted(certificate(self.TEXT.replace("RULE", "x <= p"), solve, rule)))
+        self.assertFalse(accepted(certificate(self.TEXT.replace("RULE", "x >= p"), solve, rule)))
+        twice = self.TEXT.replace("y = x\n", "y = x has 2 solutions\n").replace("RULE", "p > 0")
+        self.assertFalse(accepted(certificate(twice, solve, rule)))
+
+
 class Polynomials(unittest.TestCase):
     def test_a_matrix_with_a_negative_eigenvalue(self):
         q = lambda a, b, d: c.no_negative_eigenvalue([[Fraction(a), Fraction(b)], [Fraction(b), Fraction(d)]])
