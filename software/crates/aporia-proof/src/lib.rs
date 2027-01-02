@@ -25,6 +25,7 @@ mod interval;
 pub mod machine;
 mod polynomial;
 mod prove;
+mod quick;
 mod rounding;
 mod series;
 mod solutions;

@@ -12,16 +12,71 @@
 use crate::interval::{Interval, Reading::Exact};
 use crate::value::{Defined, Value};
 use aporia_ir::{Binop, Builtin, Unop};
+use std::ops::{Deref, DerefMut};
+
+/// Up to this many inputs, a gradient needs no memory of its own.
+const FEW: usize = 3;
+
+/// A slope for each input. Every value carries one and is copied often, and a long proof spent a quarter of its
+/// instructions asking for memory and giving it back (#291); most models have no more inputs than [`FEW`].
+#[derive(Clone, Debug)]
+pub enum Slopes {
+    Few(u8, [Interval; FEW]),
+    Many(Vec<Interval>),
+}
+
+impl Slopes {
+    pub fn zeros(count: usize) -> Self {
+        (0..count).map(|_| Interval::ZERO).collect()
+    }
+}
+
+impl Deref for Slopes {
+    type Target = [Interval];
+
+    fn deref(&self) -> &[Interval] {
+        match self {
+            Self::Few(count, all) => &all[..usize::from(*count)],
+            Self::Many(all) => all,
+        }
+    }
+}
+
+impl DerefMut for Slopes {
+    fn deref_mut(&mut self) -> &mut [Interval] {
+        match self {
+            Self::Few(count, all) => &mut all[..usize::from(*count)],
+            Self::Many(all) => all,
+        }
+    }
+}
+
+impl FromIterator<Interval> for Slopes {
+    fn from_iter<T: IntoIterator<Item = Interval>>(slopes: T) -> Self {
+        let mut rest = slopes.into_iter();
+        let mut few = [Interval::ZERO; FEW];
+        for count in 0..FEW {
+            match rest.next() {
+                Some(slope) => few[count] = slope,
+                None => return Self::Few(count as u8, few),
+            }
+        }
+        match rest.next() {
+            None => Self::Few(FEW as u8, few),
+            Some(next) => Self::Many(few.into_iter().chain([next]).chain(rest).collect()),
+        }
+    }
+}
 
 /// The derivative with respect to each input, over the whole box.
-pub type Gradient = Option<Vec<Interval>>;
+pub type Gradient = Option<Slopes>;
 
 /// `sum of factor * gradient` over the parts.
 fn combine(parts: &[(Interval, &Gradient)]) -> Gradient {
     let length = parts.first()?.1.as_ref()?.len();
-    let mut out = vec![Interval::ZERO; length];
+    let mut out = Slopes::zeros(length);
     for (factor, gradient) in parts {
-        for (total, slope) in out.iter_mut().zip(gradient.as_ref()?) {
+        for (total, slope) in out.iter_mut().zip(gradient.as_ref()?.iter()) {
             if *slope != Interval::ZERO {
                 *total = total.add(&factor.mul(slope, Exact), Exact);
             }
@@ -32,7 +87,7 @@ fn combine(parts: &[(Interval, &Gradient)]) -> Gradient {
 
 fn hull(a: &Gradient, b: &Gradient) -> Gradient {
     let (a, b) = (a.as_ref()?, b.as_ref()?);
-    Some(a.iter().zip(b).map(|(x, y)| x.hull(y)).collect())
+    Some(a.iter().zip(b.iter()).map(|(x, y)| x.hull(y)).collect())
 }
 
 /// A gradient that is zero in every direction: the operand does not depend on the inputs.
