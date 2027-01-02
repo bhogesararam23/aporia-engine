@@ -8,6 +8,7 @@ use aporia_runtime::c::{self, Row};
 use aporia_runtime::{ExecConfig, Executor};
 use aporia_verdict::model::{Exit, load_model};
 use aporia_verdict::refuse::unknown_flag;
+use std::collections::HashSet;
 use std::fmt::Write as _;
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -321,6 +322,13 @@ fn written(path: &str, model: &Model) -> Result<(String, String), Stop> {
     Ok((source, both))
 }
 
+/// Those of these inputs that were not seen before. The ends of a range are drawn over and over, and a count of
+/// inputs is a count of different ones.
+fn unseen(mut inputs: Vec<Vec<f64>>, seen: &mut HashSet<Vec<u64>>) -> Vec<Vec<f64>> {
+    inputs.retain(|x| seen.insert(x.iter().map(|v| v.to_bits()).collect()));
+    inputs
+}
+
 /// The inputs that the interpreter gets to the end of, and what it says about them.
 fn interpreted(model: &Model, inputs: Vec<Vec<f64>>) -> (Vec<Vec<f64>>, Vec<Row>) {
     inputs
@@ -340,10 +348,8 @@ fn check(
     out: &mut dyn Write,
 ) -> Result<Exit, Stop> {
     let compilers = compilers(&options.compilers, false)?;
-    let (inputs, expected) = interpreted(
-        model,
-        c::inputs(model, options.samples.unwrap_or(SAMPLES), 1),
-    );
+    let drawn = c::inputs(model, options.samples.unwrap_or(SAMPLES), 1);
+    let (inputs, expected) = interpreted(model, unseen(drawn, &mut HashSet::new()));
     let folder = Folder::new()?;
     let source = folder.0.join("model.c");
     std::fs::write(&source, program).map_err(|e| Stop(Exit::Input, e.to_string()))?;
@@ -627,7 +633,8 @@ fn try_flags(options: &Options, out: &mut dyn Write, err: &mut dyn Write) -> Res
     let compilers = compilers(&options.compilers, plus_plus)?;
     let folder = Folder::new()?;
     let many = options.samples.unwrap_or(SAMPLES);
-    let mut inputs = c::inputs(&model, many, 1);
+    let mut seen = HashSet::new();
+    let mut inputs = unseen(c::inputs(&model, many, 1), &mut seen);
     let mut trial = if own {
         Trial {
             model: &model,
@@ -642,7 +649,7 @@ fn try_flags(options: &Options, out: &mut dyn Write, err: &mut dyn Write) -> Res
         std::fs::write(&source, format!("#define APORIA_UNPROTECTED 1\n{program}"))
             .map_err(|e| Stop(Exit::Input, e.to_string()))?;
         let (first_inputs, rows) = interpreted(&model, inputs);
-        inputs = near_the_rules(&model, &first_inputs, &rows);
+        inputs = unseen(near_the_rules(&model, &first_inputs, &rows), &mut seen);
         let (near, near_rows) = interpreted(&model, inputs);
         let (mut all, mut expected) = (first_inputs, rows);
         all.extend(near);
