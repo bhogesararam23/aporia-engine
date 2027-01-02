@@ -15,17 +15,21 @@
 //! reading and be broken in the other. [`Reading`] says which one a proof is about.
 
 mod algebra;
+pub mod antiderivative;
 pub mod elementary;
 mod evaluate;
 mod exact;
+pub mod finite;
 mod flow;
 mod gradient;
+mod hypothesis;
 mod induction;
 mod interval;
 pub mod machine;
 mod polynomial;
 mod prove;
 mod quick;
+pub mod recognise;
 mod rounding;
 mod series;
 mod solutions;
@@ -37,6 +41,7 @@ mod why;
 pub use algebra::Help;
 pub use evaluate::{EXTERNAL, FLOW, PASSES, SINGLE, STEPS, WHOLE};
 pub use exact::Written;
+pub use hypothesis::{By, Hypothesis, hypothesis};
 pub use induction::Induction;
 pub use interval::{Interval, LIBRARY_ULPS, Reading};
 pub use prove::{

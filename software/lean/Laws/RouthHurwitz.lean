@@ -51,4 +51,10 @@ theorem broken1_box : ∀ a ∈ Set.Icc (0 : ℝ) 0.5, ∀ gain ∈ Set.Icc (2 :
       (whole_real (whole_real whole_nil))
       (by decide +kernel)
 
+theorem exactly1 : ∀ a ∈ Set.Icc (0 : ℝ) 1, ∀ gain ∈ Set.Icc (0 : ℝ) 4, (Rule1 a gain ↔ gain < a * 4) := by
+  intro a ⟨mem_lo1, mem_hi1⟩ gain ⟨mem_lo2, mem_hi2⟩
+  simp only [Rule1, abs_le, abs_lt, gt_iff_lt, ge_iff_le]
+  try norm_num only at *
+  constructor <;> intro told <;> (try casesm* _ ∧ _) <;> (repeat' apply And.intro) <;> first | linarith | norm_num
+
 end Aporia.RouthHurwitz

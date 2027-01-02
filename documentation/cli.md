@@ -310,6 +310,95 @@ with one set of compiler flags after another, and names the first that changes w
 Status `0`: no build changes a verdict at the inputs that were tried. `1`: one does. `4`: no build answers. A program of your
 own runs as you, outside any sandbox.
 
+## `aporia recognise`
+
+```sh
+aporia recognise 1.6449340668482264365
+aporia recognise 0.60792710185402662866 --with pi,e,log2
+```
+
+Names the constants a number is made of: the first is `pi^2 / 6`, the second `6 / pi^2`. It looks for a relation with small
+whole numbers between the number, or one over it, and powers of the constants, by reducing a lattice with the algorithm of
+Lenstra, Lenstra and Lovász in whole numbers only, so nothing is rounded on the way.
+
+With few digits and many constants some relation can always be found, so the answer says how surprising this one is: of the
+digits you gave, how many the whole numbers in it take, how many choosing it among all the forms tried takes, and how many
+are left over. Fewer than six left over and nothing is said. What is said is **a conjecture**: it agrees to the digits given,
+and no further is claimed. The way to test one is to calculate more digits and give them to `--confirm`.
+
+| flag | meaning | default |
+|---|---|---|
+| `--with LIST` | the constants, of `pi`, `e`, `log2`, `log3`, `log5`, `sqrt2`, `sqrt3`, `sqrt5`, `phi`, `zeta3`, `catalan`, `gamma` | all of them |
+| `--degree N` | the highest power of each, up to 4 | 2 |
+| `--together N` | how many constants one form may have, up to 3 | 2 |
+| `--confirm DIGITS` | more digits of the same number, to try the form against | none |
+| `--json` | the same for a program | |
+
+Status `0`: a form was found. `9`: none was. `1`: one was found and does not hold to the digits of `--confirm`. A number
+needs at least six significant digits, and with the default constants usually about fifteen to be recognised.
+
+## `aporia antiderivative`
+
+```sh
+aporia antiderivative "atan(x)" --of "1 / (1 + x^2)" --from -3 --to 3
+aporia antiderivative "2 / sqrt(3) * atan(tan(x / 2) / sqrt(3))" --of "1 / (2 + cos(x))" --from 0 --to 6
+```
+
+Checks a closed form, wherever it came from: a table, a computer algebra system, a model's answer. The first is right. The
+second is the one a computer algebra system may give: its derivative is the integrand at every point where it has one, and it
+is still wrong from 0 to 6, because the tangent has a pole at π and the formula jumps there. The answer is `wrong`, that it
+breaks near x = 3.14159, and that it is right on each side of it.
+
+Two things are asked, both in interval arithmetic, so that what is found is proven: is the formula defined, and with that
+continuous, over the whole range; and is there a point where its derivative and the integrand certainly differ, at any of
+4001 points. **Right** is said only when both come out well and the derivative is then proven to be the integrand. Otherwise
+the answer is `not shown either way`, which is what some true identities of sines and cosines get. The formula may use the
+language's arithmetic, `abs`, roots, powers, and the exponential, logarithm, trigonometric and hyperbolic functions.
+
+| flag | meaning | default |
+|---|---|---|
+| `--of F` | the integrand | required |
+| `--from A`, `--to B` | the range | required |
+| `--variable NAME` | what is integrated over | `x` |
+| `--json` | the same for a program | |
+
+Status `0`: right. `1`: wrong. `9`: not shown either way.
+
+## `aporia decide`
+
+```sh
+aporia decide software/examples/finite/ramsey-3-3-on-5.ap
+aporia decide software/examples/finite/ramsey-3-3-on-6.ap --proof r33.lrat --cnf r33.cnf
+aporia decide software/examples/finite/ramsey-3-3-on-6.ap --check r33.lrat
+```
+
+For a model whose inputs have few values each: counts (`input e : count in [0, 1]`) or a list (`input b in {2.5, 3.5}`).
+It asks whether there are values at which **every** rule and assumption holds, which is the question of a graph, a code or
+a schedule. The other commands ask it the other way around, whether each rule holds for every input.
+
+Each rule is calculated at every combination of the values of the inputs that it uses, and a combination at which it is
+false becomes a clause that forbids it. The clauses go to a solver of our own. **Found**: the values are put back into the
+model before they are printed. **None**: the solver writes a refutation in the LRAT format, and a checker that shares no
+code with the solver accepts it before the answer is printed.
+
+The clauses are written in the DIMACS format with `--cnf`, and the proof with `--proof`, so that another solver or checker
+can have them. `--check` reads a proof, makes the clauses from the model again and checks the one against the other; a proof
+with a line taken out is refused.
+
+| flag | meaning |
+|---|---|
+| `--cnf FILE` | write the clauses |
+| `--proof FILE` | write the refutation, when there is one |
+| `--check FILE` | check a proof instead of solving |
+| `--json` | the same for a program |
+
+Status `0`: found, or the proof checks. `1`: there are none, or the proof is refused. `9`: not decided: too hard for this
+solver, which gives up after a million conflicts, or a rule that cannot be told at some values.
+
+An input may have 256 values. One comparison may use inputs with 65 536 combinations between them. A rule that is an `or`
+of comparisons may use many more, since each alternative is then encoded by itself; any other rule about a hundred inputs has
+to be written as several about few.
+
 ## Archives
 
 | command | what it does |

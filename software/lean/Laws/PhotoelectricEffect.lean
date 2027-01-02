@@ -53,4 +53,10 @@ theorem holds1_2 : ∀ frequency ∈ Set.Icc (551310000000000 : ℝ) 1e15, Rule1
       (whole_real whole_nil)
       (by decide +kernel)
 
+theorem exactly1 : ∀ frequency ∈ Set.Icc (3e14 : ℝ) 1e15, (Rule1 frequency ↔ frequency ≥ 1.602176634e-19 * 2.28 / 6.62607015e-34) := by
+  intro frequency ⟨mem_lo1, mem_hi1⟩
+  simp only [Rule1, abs_le, abs_lt, gt_iff_lt, ge_iff_le]
+  try norm_num only at *
+  constructor <;> intro told <;> (try casesm* _ ∧ _) <;> (repeat' apply And.intro) <;> first | linarith | norm_num
+
 end Aporia.PhotoelectricEffect

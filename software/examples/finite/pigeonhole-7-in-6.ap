@@ -1,0 +1,32 @@
+// 7 pigeons, 6 holes, no hole for two: the pigeonhole principle, which is slow to refute.
+model pigeons "7 pigeons in 6 holes" {
+  input p1 : count in [1, 6]
+  input p2 : count in [1, 6]
+  input p3 : count in [1, 6]
+  input p4 : count in [1, 6]
+  input p5 : count in [1, 6]
+  input p6 : count in [1, 6]
+  input p7 : count in [1, 6]
+
+  require p1 != p2
+  require p1 != p3
+  require p1 != p4
+  require p1 != p5
+  require p1 != p6
+  require p1 != p7
+  require p2 != p3
+  require p2 != p4
+  require p2 != p5
+  require p2 != p6
+  require p2 != p7
+  require p3 != p4
+  require p3 != p5
+  require p3 != p6
+  require p3 != p7
+  require p4 != p5
+  require p4 != p6
+  require p4 != p7
+  require p5 != p6
+  require p5 != p7
+  require p6 != p7
+}

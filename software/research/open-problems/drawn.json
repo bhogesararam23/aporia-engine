@@ -1,0 +1,406 @@
+{
+ "population": 1632,
+ "seed": "4e1a4aab",
+ "problems": [
+  {
+   "number": 1,
+   "name": "Green82.green_82",
+   "source": "GreensOpenProblems",
+   "statement": "theorem green_82 : green_82.answer = minZeros",
+   "docstring": "Let $A \\subset \\mathbb{Z}$ be a set of size $n$. For how many $\\theta \\in \\mathbb{R}/\\mathbb{Z}$\nmust we have $\\sum_{a \\in A} \\cos(2\\pi a\\theta) = 0$? The answer is the function `minZeros`.",
+   "url": "https://github.com/google-deepmind/formal-conjectures/blob/86a2f58a4d7a3a0637d15d5b2ce627592b54b956/FormalConjectures/GreensOpenProblems/82.lean#L47"
+  },
+  {
+   "number": 2,
+   "name": "SquarePacking.least_eleven_square_packing_in_square",
+   "source": "Wikipedia",
+   "statement": "theorem least_eleven_square_packing_in_square :\n    IsLeast {x : ℝ | Nonempty (Packing 11 UnitSquare (Square x))}\n      least_eleven_square_packing_in_square.answer",
+   "docstring": "What is the smallest square that can contain 11 unit squares?\n\nReference: [Wikipedia](https://en.wikipedia.org/wiki/Square_packing#In_a_square)",
+   "url": "https://github.com/google-deepmind/formal-conjectures/blob/86a2f58a4d7a3a0637d15d5b2ce627592b54b956/FormalConjectures/Wikipedia/SquarePacking.lean#L121"
+  },
+  {
+   "number": 3,
+   "name": "UntouchableNumber.unique_odd_untouchable_conjecture",
+   "source": "Wikipedia",
+   "statement": "theorem unique_odd_untouchable_conjecture {m : ℕ} (hodd : Odd m) :\n    m.IsUntouchable ↔ m = 5",
+   "docstring": "**Unique Odd Untouchable Conjecture:** Among odd integers, $5$ is the unique untouchable\nvalue.",
+   "url": "https://github.com/google-deepmind/formal-conjectures/blob/86a2f58a4d7a3a0637d15d5b2ce627592b54b956/FormalConjectures/Wikipedia/UntouchableNumber.lean#L110"
+  },
+  {
+   "number": 4,
+   "name": "Arxiv.«2501.03234».conjecture_4_4",
+   "source": "Arxiv",
+   "statement": "theorem conjecture_4_4 (n : ℕ) : ∀ᶠ (k : ℕ) in Filter.atTop, k.Prime → Odd k → n * k < S k",
+   "docstring": "**Conjecture 4.4**: Given a natural number $n ∈ ℕ$, for all large enough odd prime $k$ (depending on $n$),\n$nk < S(k)$.",
+   "url": "https://github.com/google-deepmind/formal-conjectures/blob/86a2f58a4d7a3a0637d15d5b2ce627592b54b956/FormalConjectures/Arxiv/2501.03234/ArithmeticSumS.lean#L94"
+  },
+  {
+   "number": 5,
+   "name": "Erdos420.erdos_420.parts.i",
+   "source": "ErdosProblems",
+   "statement": "theorem erdos_420.parts.i :\n    ∀ᶠ C : ℝ in atTop, Tendsto (F fun m ↦ Real.log m ^ C) atTop atTop",
+   "docstring": "If $\\tau(n)$ counts the number of divisors of $n$ then let\n$$F(f,n)=\\frac{\\tau((n+\\lfloor f(n)\\rfloor)!)}{\\tau(n!)}.$$\nIs it true that\n$$\\lim_{n\\to \\infty}F((\\log n)^C,n)=\\infty$$\nfor large $C$?\n\n\"For large $C$\" means for all sufficiently large real $C$. Since $(\\log n)^C$ increases with $C$\nfor $n \\geq 3$ and $F(f,n)$ is nondecreasing in $f(n)$, this is equivalent to asking for one\nsuch $C$.",
+   "url": "https://github.com/google-deepmind/formal-conjectures/blob/86a2f58a4d7a3a0637d15d5b2ce627592b54b956/FormalConjectures/ErdosProblems/420.lean#L98"
+  },
+  {
+   "number": 6,
+   "name": "riemannZeta.simple_prop_one_hundred",
+   "source": "Paper",
+   "statement": "theorem simple_prop_one_hundred : ∃ o : ℝ → ℝ, o =o[atTop] (1 : ℝ → ℝ) ∧\n    ∀ T > 0, (1 - o T) * N riemannZeta T (2 * T) ≤ Ns riemannZeta T (2 * T)",
+   "docstring": "Almost all nontrivial zeros of `ζ` are simple and on the critical line.",
+   "url": "https://github.com/google-deepmind/formal-conjectures/blob/86a2f58a4d7a3a0637d15d5b2ce627592b54b956/FormalConjectures/Paper/RiemannZetaZeros.lean#L126"
+  },
+  {
+   "number": 7,
+   "name": "Erdos913.erdos_913",
+   "source": "ErdosProblems",
+   "statement": "theorem erdos_913 :\n    { n | Set.InjOn (n * (n + 1)).factorization (n * (n + 1)).primeFactors }.Infinite",
+   "docstring": "Are there infinitely many $n$ such that if\n$$\n  n(n + 1) = \\prod_i p_i^{k_i}\n$$\nis the factorisation into distinct primes then all exponents $k_i$ are distinct?",
+   "url": "https://github.com/google-deepmind/formal-conjectures/blob/86a2f58a4d7a3a0637d15d5b2ce627592b54b956/FormalConjectures/ErdosProblems/913.lean#L40"
+  },
+  {
+   "number": 8,
+   "name": "ReedOmegaDeltaChi.reed_omega_delta_chi_conjecture_for_finite_graphs",
+   "source": "Paper",
+   "statement": "theorem reed_omega_delta_chi_conjecture_for_finite_graphs :\n  ∀ {V : Type} [Fintype V] [DecidableEq V] (G : SimpleGraph V) [DecidableRel G.Adj],\n    let χ",
+   "docstring": "For a finite graph $G$, we define $\\Delta(G)$ to be the maximum degree, $\\omega(G)$ to be the\nsize of the largest clique subgraph, and $\\chi(G)$ to be the chromatic number. Reed's omega,\ndelta, and chi conjecture states that $$\\chi(G) \\leq \\lceil \\frac{1}{2}(\\omega(G) + \\Delta(G) + 1) \\rceil.$$",
+   "url": "https://github.com/google-deepmind/formal-conjectures/blob/86a2f58a4d7a3a0637d15d5b2ce627592b54b956/FormalConjectures/Paper/ReedOmegaDeltaChi.lean#L55"
+  },
+  {
+   "number": 9,
+   "name": "MonochromaticQuantumGraph.eqSystem10_no_solution_d3",
+   "source": "Paper",
+   "statement": "theorem eqSystem10_no_solution_d3 :\n    ¬ ∃ W : WeightsN 10 3 ℂ, EqSystemN 10 3 W",
+   "docstring": "For $N = 10$ and $D = 3$, does there exist no solution to the monochromatic quantum graph\nequation system over $\\mathbb{C}$?",
+   "url": "https://github.com/google-deepmind/formal-conjectures/blob/86a2f58a4d7a3a0637d15d5b2ce627592b54b956/FormalConjectures/Paper/MonochromaticQuantumGraph.lean#L491"
+  },
+  {
+   "number": 10,
+   "name": "Erdos52.erdos_52",
+   "source": "ErdosProblems",
+   "statement": "theorem erdos_52 : ∀ (ε : ℝ), 0 < ε → ε < 1 → ∃ (C : ℝ), 0 < C ∧ ∀ (A : Finset ℤ),\n    (max (A + A).card (A * A).card : ℝ) ≥ C * (A.card : ℝ) ^ (2 - ε)",
+   "docstring": "Let $A$ be a finite set of integers. Is it true that for every $\\epsilon>0$\n$\\max( \\lvert A+A\\rvert,\\lvert AA\\rvert)\\gg_\\epsilon \\lvert A\\rvert^{2-\\epsilon}?$",
+   "url": "https://github.com/google-deepmind/formal-conjectures/blob/86a2f58a4d7a3a0637d15d5b2ce627592b54b956/FormalConjectures/ErdosProblems/52.lean#L37"
+  },
+  {
+   "number": 11,
+   "name": "Erdos1159.erdos_1159",
+   "source": "ErdosProblems",
+   "statement": "theorem erdos_1159 :\n    ∃ C : ℕ, 1 < C ∧\n      ∀ (P L : Type) (_ : Membership P L) (_ : Fintype P) (_ : Fintype L),\n        ∀ _ : ProjectivePlane P L, ∃ S : Set P, ∀ l : L,\n          1 ≤ (S ∩ {p : P | p ∈ l}).ncard ∧ (S ∩ {p : P | p ∈ l}).ncard ≤ C",
+   "docstring": "Determine whether there exists a constant $C>1$ such that the following holds.\n\nLet $P$ be a finite [projective plane](https://en.wikipedia.org/wiki/Projective_plane). Must there exist a set of points $S$ such that $1\\leq \\lvert S\\cap \\ell\\rvert \\leq C$ for all lines $\\ell$?",
+   "url": "https://github.com/google-deepmind/formal-conjectures/blob/86a2f58a4d7a3a0637d15d5b2ce627592b54b956/FormalConjectures/ErdosProblems/1159.lean#L43"
+  },
+  {
+   "number": 12,
+   "name": "OeisA234246.conjecture_2",
+   "source": "OEIS",
+   "statement": "theorem conjecture_2 (n : ℕ) :\n    a n = 1 ↔ n ∈ ({4, 5, 8, 9, 12, 13, 24, 33, 49} : Finset ℕ)",
+   "docstring": "Conjecture (i): The only values of $n$ with $a(n) = 1$ are $4, 5, 8, 9, 12, 13, 24, 33, 49$.",
+   "url": "https://github.com/google-deepmind/formal-conjectures/blob/86a2f58a4d7a3a0637d15d5b2ce627592b54b956/FormalConjectures/OEIS/234246.lean#L72"
+  },
+  {
+   "number": 13,
+   "name": "Erdos687.erdos_687.parts.i",
+   "source": "ErdosProblems",
+   "statement": "theorem erdos_687.parts.i :\n    (fun x : ℕ ↦ (Y x : ℝ)) =Θ[atTop] erdos_687.parts.i.answer",
+   "docstring": "Let $Y(x)$ be the maximal $y$ such that there exists a choice of congruence classes $a_p$ for\nall primes $p\\leq x$ such that every integer in $[1,y]$ is congruent to at least one of the\n$a_p\\pmod{p}$. Give good estimates for $Y(x)$.\n\nWe formalise this as determining $Y(x)$ up to constant factors.",
+   "url": "https://github.com/google-deepmind/formal-conjectures/blob/86a2f58a4d7a3a0637d15d5b2ce627592b54b956/FormalConjectures/ErdosProblems/687.lean#L164"
+  },
+  {
+   "number": 14,
+   "name": "Erdos18.erdos_18c",
+   "source": "ErdosProblems",
+   "statement": "theorem erdos_18c :\n    ∃ C : ℝ, 0 < C ∧ ∀ᶠ n : ℕ in atTop, (practicalH n.factorial : ℝ) < (log n) ^ C",
+   "docstring": "**Conjecture 3.**\nOr perhaps even $h(n!) < (\\log n)^{O(1)}$?\n\nErdős offered \\$250 for a proof or disproof.",
+   "url": "https://github.com/google-deepmind/formal-conjectures/blob/86a2f58a4d7a3a0637d15d5b2ce627592b54b956/FormalConjectures/ErdosProblems/18.lean#L256"
+  },
+  {
+   "number": 15,
+   "name": "Erdos685.erdos_685.parts.i",
+   "source": "ErdosProblems",
+   "statement": "theorem erdos_685.parts.i :\n    ∀ ε > (0 : ℝ), ∀ δ > (0 : ℝ), ∀ᶠ n : ℕ in atTop, ∀ k : ℕ,\n      (n : ℝ) ^ ε < (k : ℝ) → (k : ℝ) ≤ (n : ℝ) ^ (1 - ε) →\n        |(ω (n.choose k) : ℝ) - (k : ℝ) * primeRecipSum k n| ≤\n          δ * ((k : ℝ) * primeRecipSum k n)",
+   "docstring": "Let $\\epsilon > 0$ and let $n$ be large depending on $\\epsilon$. Is it true that for all\n$n^{\\epsilon} < k \\leq n^{1-\\epsilon}$ the number of distinct prime divisors of $\\binom{n}{k}$ is\n$$(1+o(1))\\, k \\sum_{k < p < n} \\frac{1}{p}?$$\n\nThe $o(1)$ is uniform in $k$.",
+   "url": "https://github.com/google-deepmind/formal-conjectures/blob/86a2f58a4d7a3a0637d15d5b2ce627592b54b956/FormalConjectures/ErdosProblems/685.lean#L54"
+  },
+  {
+   "number": 16,
+   "name": "Green62.green_62",
+   "source": "GreensOpenProblems",
+   "statement": "theorem green_62 :\n    ∀ᶠ p in atTop, p.Prime →\n      let A",
+   "docstring": "Let $p$ be a large prime, and let $A$ be the set of all primes less than $p$.\nIs every $x \\in \\{1, \\ldots, p-1\\}$ congruent to some product $a_1 a_2$ where $a_1, a_2 \\in A$?",
+   "url": "https://github.com/google-deepmind/formal-conjectures/blob/86a2f58a4d7a3a0637d15d5b2ce627592b54b956/FormalConjectures/GreensOpenProblems/62.lean#L41"
+  },
+  {
+   "number": 17,
+   "name": "Erdos1157.erdos_1157",
+   "source": "ErdosProblems",
+   "statement": "theorem erdos_1157 :\n    ∀ r k s : ℕ, 2 ≤ r → 2 ≤ k → 2 ≤ s → ∀ n : ℕ,\n      Hypergraph.configurationExtremalNumber n r k s = erdos_1157.answer n r k s",
+   "docstring": "Let $s,k,r\\geq 2$. Let $\\mathcal{F}$ be the family of all $r$-uniform hypergraphs with $k$ vertices\nand $s$ edges. Determine\n$$\\mathrm{ex}_r(n,\\mathcal{F}).$$",
+   "url": "https://github.com/google-deepmind/formal-conjectures/blob/86a2f58a4d7a3a0637d15d5b2ce627592b54b956/FormalConjectures/ErdosProblems/1157.lean#L43"
+  },
+  {
+   "number": 18,
+   "name": "Erdos14.erdos_14.parts.i",
+   "source": "ErdosProblems",
+   "statement": "theorem erdos_14.parts.i :\n    ∀ A, ∀ ε > 0, nonUniqueSumCount A ≫ almostSquareRoot ε",
+   "docstring": "Let $A ⊆ \\mathbb{N}$. Let $B ⊆ \\mathbb{N}$ be the set of integers which are representable\nin exactly one way as the sum of two elements from $A$. Is it true that for all\n$\\epsilon > 0$ and large $N$, $|\\{1,\\ldots,N\\} \\setminus B| \\gg_\\epsilon N^{1/2 - \\epsilon}$?",
+   "url": "https://github.com/google-deepmind/formal-conjectures/blob/86a2f58a4d7a3a0637d15d5b2ce627592b54b956/FormalConjectures/ErdosProblems/14.lean#L54"
+  },
+  {
+   "number": 19,
+   "name": "Erdos668.erdos_668.parts.i",
+   "source": "ErdosProblems",
+   "statement": "theorem erdos_668.parts.i :\n    ∀ m : ℕ, ∀ᶠ n in atTop, ∃ A : Fin m → Finset ℝ²,\n      (∀ i, (A i).card = n ∧ unitDistNum (A i) = maxUnitDistances n) ∧\n      ∀ i j, i ≠ j → ¬ ∃ f : ℝ² ≃ᵢ ℝ², f '' A i = A j",
+   "docstring": "Is it true that the number of incongruent sets of $n$ points in $\\mathbb{R}^2$ which maximise the\nnumber of unit distances tends to infinity as $n\\to\\infty$?\n\nThe actual maximal number of unit distances is the subject of\n[Erdős Problem 90](https://www.erdosproblems.com/90).\n\nTwo sets of points are congruent if an isometry of the plane maps one onto the other.",
+   "url": "https://github.com/google-deepmind/formal-conjectures/blob/86a2f58a4d7a3a0637d15d5b2ce627592b54b956/FormalConjectures/ErdosProblems/668.lean#L54"
+  },
+  {
+   "number": 20,
+   "name": "OpenQuantumProblem13.mutuallyUnbiasedBases_dim14",
+   "source": "OpenQuantumProblems",
+   "statement": "theorem mutuallyUnbiasedBases_dim14 :\n    IsMaxMUBCount 14 (mutuallyUnbiasedBases_dim14.answer)",
+   "docstring": "Special case in dimension $14$ (not a prime power): determine the maximal number of\nmutually unbiased orthonormal bases in $\\mathbb{C}^{14}$.",
+   "url": "https://github.com/google-deepmind/formal-conjectures/blob/86a2f58a4d7a3a0637d15d5b2ce627592b54b956/FormalConjectures/OpenQuantumProblems/13.lean#L583"
+  },
+  {
+   "number": 21,
+   "name": "Erdos452.erdos_452",
+   "source": "ErdosProblems",
+   "statement": "theorem erdos_452 : largeOmegaIntervalLength = erdos_452.answer",
+   "docstring": "Determine the largest length of an interval in $[x,2x]$ on which\n$\\omega(n) > \\log\\log n$ everywhere.",
+   "url": "https://github.com/google-deepmind/formal-conjectures/blob/86a2f58a4d7a3a0637d15d5b2ce627592b54b956/FormalConjectures/ErdosProblems/452.lean#L47"
+  },
+  {
+   "number": 22,
+   "name": "OpenQuantumProblem23.hasSICPOVM_58",
+   "source": "OpenQuantumProblems",
+   "statement": "theorem hasSICPOVM_58 : HasSICPOVM 58",
+   "docstring": "Benchmark open subproblem: existence of a SIC-POVM in dimension $58$.",
+   "url": "https://github.com/google-deepmind/formal-conjectures/blob/86a2f58a4d7a3a0637d15d5b2ce627592b54b956/FormalConjectures/OpenQuantumProblems/23.lean#L324"
+  },
+  {
+   "number": 23,
+   "name": "Arxiv.«0805.3777».isMaxRank_cube",
+   "source": "Arxiv",
+   "statement": "theorem isMaxRank_cube {n : ℕ} (hn : 1 ≤ n) :\n    IsMaxRank [n, n, n] (isMaxRank_cube.answer n)",
+   "docstring": "**Open problem.** Determine the maximal rank of a complex $n \\times n \\times n$ tensor. No formula\nis known: for $n = 1, 2, 3$ the values are `1`, `3` and `5`, while for $4 \\leq n \\leq 7$ only\nthe bounds in `isMaxRank_cube_bounds`, such as $7 \\leq \\operatorname{mrank}(4,4,4) \\leq 10$,\nare available [BFZ24, (4.25)-(4.28)].",
+   "url": "https://github.com/google-deepmind/formal-conjectures/blob/86a2f58a4d7a3a0637d15d5b2ce627592b54b956/FormalConjectures/Arxiv/0805.3777/TensorRank.lean#L361"
+  },
+  {
+   "number": 24,
+   "name": "Erdos143.erdos_143.parts.ii",
+   "source": "ErdosProblems",
+   "statement": "theorem erdos_143.parts.ii (A : Set ℝ) (h : WellSeparatedSet A) :\n    Summable fun (x : A) ↦ 1 / (x * Real.log x)",
+   "docstring": "Or\n$$\n\\sum_{x \\in A} \\frac{1}{x \\log x} < \\infty,\n$$",
+   "url": "https://github.com/google-deepmind/formal-conjectures/blob/86a2f58a4d7a3a0637d15d5b2ce627592b54b956/FormalConjectures/ErdosProblems/143.lean#L64"
+  },
+  {
+   "number": 25,
+   "name": "Mathoverflow75792.complexity_two_pow",
+   "source": "Mathoverflow",
+   "statement": "theorem complexity_two_pow : ∀ n : ℕ, 0 < n → complexity (2 ^ n) = 2 * n",
+   "docstring": "Is `2n` the complexity of `2^n` for `0 < n`?",
+   "url": "https://github.com/google-deepmind/formal-conjectures/blob/86a2f58a4d7a3a0637d15d5b2ce627592b54b956/FormalConjectures/Mathoverflow/75792.lean#L218"
+  },
+  {
+   "number": 26,
+   "name": "Arxiv.«1601.03081».crystals_components_unique",
+   "source": "Arxiv",
+   "statement": "theorem crystals_components_unique (n a b c d : ℕ)\n    (hab : IsCrystalWithComponents n a b) (hcd : IsCrystalWithComponents n c d) :\n    ({a, b} : Finset ℕ) = {c, d}",
+   "docstring": "If $n = ab$ is a crystal, then there are no other pairs of\npositive integers $c, d > 1$, different from the couple $a, b$, such that $n = cd$ and\n$B(c, d) ∈ ℕ$, i.e., the components of the crystals are unique.",
+   "url": "https://github.com/google-deepmind/formal-conjectures/blob/86a2f58a4d7a3a0637d15d5b2ce627592b54b956/FormalConjectures/Arxiv/1601.03081/UniqueCrystalComponents.lean#L122"
+  },
+  {
+   "number": 27,
+   "name": "VaughtConjecture.vaught_conjecture",
+   "source": "Wikipedia",
+   "statement": "theorem vaught_conjecture {L : FirstOrder.Language} (hL : Countable L.Symbols)\n                          {T : L.Theory} (hT : T.IsComplete) :\n  numberOfCountableModels T ≤ Cardinal.aleph0 ∨ numberOfCountableModels T = Cardinal.continuum",
+   "docstring": "The Vaught conjecture states that for a countable language L and a complete L-Theory T\nthe number of countable models of T (up to isomorphism) is finite, $\\aleph_0$ or $2^{\\aleph_0}$.",
+   "url": "https://github.com/google-deepmind/formal-conjectures/blob/86a2f58a4d7a3a0637d15d5b2ce627592b54b956/FormalConjectures/Wikipedia/VaughtConjecture.lean#L44"
+  },
+  {
+   "number": 28,
+   "name": "OeisA153330.conjecture2",
+   "source": "OEIS",
+   "statement": "theorem conjecture2 :\n    indices 1 = {1} ∧\n    indices 6 = {2} ∧\n    indices 16 = {8} ∧\n    indices 3 = {4, 5}",
+   "docstring": "Conjecture 2: 1, 6 and 16 appear only once and 3 appears twice in the sequence,\ni.e., $a(1) = 1$, $a(2) = 6$, $a(4) = a(5) = 3$, and $a(8) = 16$.\n- _Ya-Ping Lu_, May 04 2024",
+   "url": "https://github.com/google-deepmind/formal-conjectures/blob/86a2f58a4d7a3a0637d15d5b2ce627592b54b956/FormalConjectures/OEIS/153330.lean#L156"
+  },
+  {
+   "number": 29,
+   "name": "Green72.NoKInLine",
+   "source": "GreensOpenProblems",
+   "statement": "theorem NoKInLine : NoKInLine.answer = {k | 2 < k ∧ ∀ N, k ≤ N → NoKInLineFor k N}",
+   "docstring": "The **no-k-in-line problem**:\nFor which $k > 2$ does every $N \\times N$ grid with $N \\geq k$ contain a set of $(k - 1) N$ points\nwith no $k$ on a line, so that `AllowedSetSize k N` is the pigeonhole bound $(k - 1) N$?\n\n[GK2025] proves that every $k > 10^{37}$ has this property, which is `no_k_in_line_big` below,\nand does not optimise this constant. At $k = 3$ it is the property that Green expects to fail\nfor large $N$, see `green_72`.",
+   "url": "https://github.com/google-deepmind/formal-conjectures/blob/86a2f58a4d7a3a0637d15d5b2ce627592b54b956/FormalConjectures/GreensOpenProblems/72.lean#L98"
+  },
+  {
+   "number": 30,
+   "name": "Erdos197.erdos_197",
+   "source": "ErdosProblems",
+   "statement": "theorem erdos_197 :\n    ∃ A B : Set ℕ, IsCompl A B ∧\n      (∃ f : ℕ ≃ A, ¬HasMonotoneAP (Subtype.val ∘ f) 3) ∧\n      (∃ g : ℕ ≃ B, ¬HasMonotoneAP (Subtype.val ∘ g) 3)",
+   "docstring": "Can $\\mathbb{N}$ be partitioned into two sets, each of which can be permuted to avoid monotone\n3-term arithmetic progressions?",
+   "url": "https://github.com/google-deepmind/formal-conjectures/blob/86a2f58a4d7a3a0637d15d5b2ce627592b54b956/FormalConjectures/ErdosProblems/197.lean#L37"
+  },
+  {
+   "number": 31,
+   "name": "AlgebraicGeometry.Scheme.harthshorne_conjecture",
+   "source": "Paper",
+   "statement": "theorem harthshorne_conjecture (n : ℕ) (hn : 7 ≤ n)\n    (𝓕 : VectorBundles ℙ(Fin (n + 1); Spec (.of ℂ)))\n    (h𝓕 : 𝓕.rank = 2) :\n    Nonempty (𝓕.Splitting (Fin 2))",
+   "docstring": "There are no indecomposable vector bundles of rank 2 on $\\mathbb{P}^n$ for $n \\ge 7$.\nThis is Conjecture 6.3 in [Har1974].",
+   "url": "https://github.com/google-deepmind/formal-conjectures/blob/86a2f58a4d7a3a0637d15d5b2ce627592b54b956/FormalConjectures/Paper/HartshorneConjecture.lean#L85"
+  },
+  {
+   "number": 32,
+   "name": "Erdos396.erdos_396",
+   "source": "ErdosProblems",
+   "statement": "theorem erdos_396 : ∀ k : ℕ, ∃ n : ℕ, descFactorial n (k + 1) ∣ centralBinom n",
+   "docstring": "Is it true that for every $k$ there exists $n$ such that\n$$\\prod_{0\\leq i\\leq k}(n-i) \\mid \\binom{2n}{n}?$$",
+   "url": "https://github.com/google-deepmind/formal-conjectures/blob/86a2f58a4d7a3a0637d15d5b2ce627592b54b956/FormalConjectures/ErdosProblems/396.lean#L37"
+  },
+  {
+   "number": 33,
+   "name": "Erdos352.erdos_352",
+   "source": "ErdosProblems",
+   "statement": "theorem erdos_352 :\n    ∃ c > (0: ℝ), ∀ A : Set ℝ², MeasurableSet A → ℙ A ≥ c.toEReal\n       → (∃ t : Affine.Triangle ℝ ℝ²,\n           (∀ p : Fin 3, t.points p ∈ A) ∧\n           EuclideanGeometry.triangle_area (t.points 0) (t.points 1) (t.points 2) = 1)",
+   "docstring": "Is there some $c > 0$ such that every measurable $A \\subseteq \\mathbb{R}^2$ of measure $\\geq c$\n contains the vertices of a triangle of area 1?",
+   "url": "https://github.com/google-deepmind/formal-conjectures/blob/86a2f58a4d7a3a0637d15d5b2ce627592b54b956/FormalConjectures/ErdosProblems/352.lean#L38"
+  },
+  {
+   "number": 34,
+   "name": "DedekindNumber.M_eq",
+   "source": "Wikipedia",
+   "statement": "theorem M_eq : M = M_eq.answer",
+   "docstring": "No closed-form expression that allows efficient computation of Dedekind numbers is\n  currently known.",
+   "url": "https://github.com/google-deepmind/formal-conjectures/blob/86a2f58a4d7a3a0637d15d5b2ce627592b54b956/FormalConjectures/Wikipedia/DedekindNumber.lean#L269"
+  },
+  {
+   "number": 35,
+   "name": "OeisA262824.conjecture_1",
+   "source": "OEIS",
+   "statement": "theorem conjecture_1 (m : ℕ) (hm : m ∈ ({3, 4, 5, 6} : Finset ℕ)) (n : ℕ) :\n    ∃ w x y z : ℕ, n = w ^ 2 + x ^ 3 + 2 * y ^ 3 + m * z ^ 3",
+   "docstring": "Conjecture (i): For any $m \\in \\{3, 4, 5, 6\\}$ and $n \\ge 0$, there are nonnegative integers\n$w, x, y, z$ such that $n = w^2 + x^3 + 2y^3 + mz^3$.",
+   "url": "https://github.com/google-deepmind/formal-conjectures/blob/86a2f58a4d7a3a0637d15d5b2ce627592b54b956/FormalConjectures/OEIS/262824.lean#L65"
+  },
+  {
+   "number": 36,
+   "name": "Toronto.DiscreteTopology.of_t2_of_torontoSpace",
+   "source": "Wikipedia",
+   "statement": "theorem DiscreteTopology.of_t2_of_torontoSpace [T2Space X] [TorontoSpace X] :\n    DiscreteTopology X",
+   "docstring": "Any T2, Toronto space is discrete.",
+   "url": "https://github.com/google-deepmind/formal-conjectures/blob/86a2f58a4d7a3a0637d15d5b2ce627592b54b956/FormalConjectures/Wikipedia/Toronto.lean#L66"
+  },
+  {
+   "number": 37,
+   "name": "Erdos243.erdos_243",
+   "source": "ErdosProblems",
+   "statement": "theorem erdos_243 (a : ℕ → ℕ) (ha₀ : StrictMono a)\n    (ha₁ : Tendsto (fun n ↦ (a n : ℝ) / a (n - 1) ^ 2) atTop (𝓝 1))\n    (ha₂ : Summable ((1 : ℚ) / a ·)) :\n      ∀ᶠ n in atTop, a n = a (n - 1) ^ 2 - a (n - 1) + 1",
+   "docstring": "Let $a_1 < a_2 < \\dots$ be a sequence of integers such that\n$\\lim_{n\\to\\infty} \\frac{a_n}{a_{n-1}^2} = 1$ and $\\sum \\frac{1}{a_n} \\in \\mathbb{Q}$.\n\nThen, for all sufficiently large $n \\ge 1$, $a_n = a_{n-1}^2 - a_{n-1} + 1$.",
+   "url": "https://github.com/google-deepmind/formal-conjectures/blob/86a2f58a4d7a3a0637d15d5b2ce627592b54b956/FormalConjectures/ErdosProblems/243.lean#L41"
+  },
+  {
+   "number": 38,
+   "name": "Erdos60.erdos_60",
+   "source": "ErdosProblems",
+   "statement": "theorem erdos_60 :\n    ∃ c : ℝ, c > 0 ∧\n      ∀ᶠ n : ℕ in atTop,\n        ∀ (G : SimpleGraph (Fin n)) [DecidableRel G.Adj],\n          (extremalNumber n (cycleGraph 4) < G.edgeFinset.card) →\n          (c * Real.sqrt (n : ℝ) ≤ ({ H' : G.Subgraph | Nonempty (H'.coe ≃g cycleGraph 4) }.ncard : ℝ))",
+   "docstring": "Does every graph on $n$ vertices with $>\\mathrm{ex}(n;C_4)$ edges contain $\\gg n^{1/2}$ many\ncopies of $C_4$?",
+   "url": "https://github.com/google-deepmind/formal-conjectures/blob/86a2f58a4d7a3a0637d15d5b2ce627592b54b956/FormalConjectures/ErdosProblems/60.lean#L41"
+  },
+  {
+   "number": 39,
+   "name": "KummerVandiver.kummer_vandiver",
+   "source": "Wikipedia",
+   "statement": "theorem kummer_vandiver (p : ℕ+) (hp : p.Prime) :\n    ¬ ↑p ∣ (classNumber (maximalRealSubfield (CyclotomicField p ℚ)))",
+   "docstring": "Kummer–Vandiver conjecture states that for every prime $p$, the class number of the maximal\nreal subfield of $\\mathbb{Q}(\\zeta_p)$ is not divisible by $p$.\n-",
+   "url": "https://github.com/google-deepmind/formal-conjectures/blob/86a2f58a4d7a3a0637d15d5b2ce627592b54b956/FormalConjectures/Wikipedia/KummerVandiver.lean#L39"
+  },
+  {
+   "number": 40,
+   "name": "DirichletDivisorProblem.dirichlet_divisor_problem",
+   "source": "Wikipedia",
+   "statement": "theorem dirichlet_divisor_problem :\n    ∀ ε > (0 : ℝ), divisorError =O[atTop] fun x => x ^ ((1 : ℝ) / 4 + ε)",
+   "docstring": "The Dirichlet divisor problem: is it true that $\\Delta(x) = O(x^{1/4 + \\varepsilon})$ for every\n$\\varepsilon > 0$? (Equivalently, is the infimum of admissible exponents equal to $1/4$?)",
+   "url": "https://github.com/google-deepmind/formal-conjectures/blob/86a2f58a4d7a3a0637d15d5b2ce627592b54b956/FormalConjectures/Wikipedia/DirichletDivisorProblem.lean#L79"
+  },
+  {
+   "number": 41,
+   "name": "Bugeaud08.problem_10_8",
+   "source": "Books",
+   "statement": "theorem problem_10_8 (ξ : ℝ) (p : ℕ) (hp : p.Prime) :\n    sInf {x : ℝ | ∃ q : ℕ, 1 ≤ q ∧\n      x = q * padicNorm p q * distToNearestInt (q * ξ)} = 0",
+   "docstring": "Problem 10.8 ($p$-adic Littlewood conjecture). For every real number $\\xi$ and\nevery prime number $p$,\n$$\\inf_{q \\ge 1} q \\cdot \\lVert q \\xi \\rVert \\cdot |q|_p = 0,$$\nwhere $\\lVert \\cdot \\rVert$ denotes the distance to the nearest integer and\n$|\\cdot|_p$ denotes the $p$-adic absolute value. Posed by de Mathan and\nTeulié [dMT04].",
+   "url": "https://github.com/google-deepmind/formal-conjectures/blob/86a2f58a4d7a3a0637d15d5b2ce627592b54b956/FormalConjectures/Books/BugeaudDistributionModuloOne/Problem10_8.lean#L49"
+  },
+  {
+   "number": 42,
+   "name": "Green14.W_3_22_eq",
+   "source": "GreensOpenProblems",
+   "statement": "theorem W_3_22_eq : W 3 22 = 464",
+   "docstring": "[AKS14, Table 2] conjectures that $W(3, 22) = 464$.",
+   "url": "https://github.com/google-deepmind/formal-conjectures/blob/86a2f58a4d7a3a0637d15d5b2ce627592b54b956/FormalConjectures/GreensOpenProblems/14.lean#L260"
+  },
+  {
+   "number": 43,
+   "name": "OeisA38771.conjecture2",
+   "source": "OEIS",
+   "statement": "theorem conjecture2 (n : ℕ) : (a n).IsSemiprime",
+   "docstring": "All the terms in this sequence have exactly two prime factors.\nThis conjecture is true for the first 133 terms.\n- [Dmitry Kamenetsky](https://oeis.org/wiki/User:Dmitry_Kamenetsky), Jan 06 2019",
+   "url": "https://github.com/google-deepmind/formal-conjectures/blob/86a2f58a4d7a3a0637d15d5b2ce627592b54b956/FormalConjectures/OEIS/38771.lean#L151"
+  },
+  {
+   "number": 44,
+   "name": "PudlakFiniteDomain.np_inter_conp_no_complete_language",
+   "source": "Paper",
+   "statement": "theorem np_inter_conp_no_complete_language :\n    ¬∃ L : DecisionProblem, IsCompleteFor (NP ∩ coNP) L",
+   "docstring": "**NP ∩ coNP has no complete language** (Pudlák's conjecture `NP ∩ coNP` [Pu17]).\n\nNo language in `NP ∩ coNP` is complete for that class under polynomial-time many-one\nreductions.",
+   "url": "https://github.com/google-deepmind/formal-conjectures/blob/86a2f58a4d7a3a0637d15d5b2ce627592b54b956/FormalConjectures/Paper/PudlakFiniteDomainConjectures.lean#L172"
+  },
+  {
+   "number": 45,
+   "name": "Erdos141.erdos_141",
+   "source": "ErdosProblems",
+   "statement": "theorem erdos_141 :\n    ∀ k ≥ 3, ∃ (s : Set ℕ), s.IsAPAndPrimeProgressionOfLength k",
+   "docstring": "Let $k≥3$. Are there $k$ consecutive primes in arithmetic progression?",
+   "url": "https://github.com/google-deepmind/formal-conjectures/blob/86a2f58a4d7a3a0637d15d5b2ce627592b54b956/FormalConjectures/ErdosProblems/141.lean#L78"
+  },
+  {
+   "number": 46,
+   "name": "SymbolLengthMilnorKTheory.symbol_length_problem",
+   "source": "Other",
+   "statement": "theorem symbol_length_problem :\n    ∀ m n p : ℕ, p.Prime → ∀ k : ℕ,\n      k ∈ symbolLengthBounds (MvRatFunc (Fin m) ℂ) p n ↔ symbol_length_problem.answer m n p ≤ k",
+   "docstring": "**The symbol length problem** for complex rational function fields [Krashen2024, Problem 2.1.3.12\nand §2.1.3.4]: determine, as a function of $m$, $n$ and the prime $p$, the symbol length of\n$K^M_n(\\mathbb{C}(x_1, \\dots, x_m))/p$, that is the least $k$ such that every class is a sum of at\nmost $k$ symbols, or $\\infty$ if there is no such $k$. The answer `sl m n p : ℕ∞` is\ncharacterised by: `k` is such a bound if and only if `sl m n p ≤ k`.",
+   "url": "https://github.com/google-deepmind/formal-conjectures/blob/86a2f58a4d7a3a0637d15d5b2ce627592b54b956/FormalConjectures/Other/SymbolLengthMilnorKTheory.lean#L122"
+  },
+  {
+   "number": 47,
+   "name": "Erdos7.erdos_7",
+   "source": "ErdosProblems",
+   "statement": "theorem erdos_7 :\n    ∃ (C : StrictCoveringSystem ℤ), ∀ i,\n      ¬ C.moduli i ≤ Ideal.span {2} ∧ C.moduli i ≠ ⊤",
+   "docstring": "Is there a covering system all of whose moduli are odd (and greater than 1)?",
+   "url": "https://github.com/google-deepmind/formal-conjectures/blob/86a2f58a4d7a3a0637d15d5b2ce627592b54b956/FormalConjectures/ErdosProblems/7.lean#L36"
+  },
+  {
+   "number": 48,
+   "name": "Erdos643.erdos_643.parts.i",
+   "source": "ErdosProblems",
+   "statement": "theorem erdos_643.parts.i :\n    ∀ t : ℕ, 1 ≤ t →\n      (fun n ↦ (forcingThreshold n t : ℝ)) ~[atTop] erdos_643.parts.i.answer t",
+   "docstring": "Let $f(n;t)$ be minimal such that if a $t$-uniform hypergraph on $n$ vertices contains at least\n$f(n;t)$ edges then there must be four edges $A,B,C,D$ such that\n$$A\\cup B= C\\cup D$$\nand\n$$A\\cap B=C\\cap D=\\emptyset.$$\nEstimate $f(n;t)$ - in particular, is it true that for $t\\geq 3$\n$$f(n;t)=(1+o(1))\\binom{n}{t-1}?$$",
+   "url": "https://github.com/google-deepmind/formal-conjectures/blob/86a2f58a4d7a3a0637d15d5b2ce627592b54b956/FormalConjectures/ErdosProblems/643.lean#L56"
+  },
+  {
+   "number": 49,
+   "name": "OeisA55487.conjecture",
+   "source": "OEIS",
+   "statement": "theorem conjecture (n : ℕ) (hn : 1 ≤ n) (h_not_prime : ¬ isFactorialPrime n) :\n    (p n).Prime ∧ a n = p n * q n",
+   "docstring": "Conjecture: unless $n! + 1$ is prime (i.e., $n \\in \\text{A002981}$), $a(n) = p q$ where $p$ is the\nleast prime $> \\sqrt{n!}$ such that $(p - 1) \\mid n!$ and $q = \\frac{n!}{p - 1} + 1$ is prime.\n- M. F. Hasler, Oct 04 2009\n\nThe conclusion $(p(n)).\\text{Prime}$ asserts that such a prime $p$ exists: if no prime satisfies\nthe search conditions then `p n` is `sInf ∅ = 0`, which is not prime.",
+   "url": "https://github.com/google-deepmind/formal-conjectures/blob/86a2f58a4d7a3a0637d15d5b2ce627592b54b956/FormalConjectures/OEIS/55487.lean#L72"
+  },
+  {
+   "number": 50,
+   "name": "RiemannZetaMoments.moment_isEquiv₄",
+   "source": "Paper",
+   "statement": "theorem moment_isEquiv₄ :\n    moment 4 ~[atTop] fun T ↦ 24024 * arithmeticFactor 4 / 16 ! * T.log ^ 16",
+   "docstring": "The constant in the asymptotic formula for the 4th zeta moment is conjectured to\nbe $24024a_4/16!$ [CGo01].",
+   "url": "https://github.com/google-deepmind/formal-conjectures/blob/86a2f58a4d7a3a0637d15d5b2ce627592b54b956/FormalConjectures/Paper/RiemannZetaMoments.lean#L115"
+  }
+ ]
+}

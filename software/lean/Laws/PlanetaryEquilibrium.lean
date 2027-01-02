@@ -54,4 +54,10 @@ theorem broken1_2 : ∀ albedo ∈ Set.Icc (0.07228 : ℝ) 0.9, ¬ Rule1 albedo 
       (whole_real whole_nil)
       (by decide +kernel)
 
+theorem exactly1 : ∀ albedo ∈ Set.Icc (0 : ℝ) 0.9, (Rule1 albedo ↔ albedo ≤ 1 - 5.670374419184429e-8 * 273.15^4 * 4 / 1361) := by
+  intro albedo ⟨mem_lo1, mem_hi1⟩
+  simp only [Rule1, abs_le, abs_lt, gt_iff_lt, ge_iff_le]
+  try norm_num only at *
+  constructor <;> intro told <;> (try casesm* _ ∧ _) <;> (repeat' apply And.intro) <;> first | linarith | norm_num
+
 end Aporia.PlanetaryEquilibrium

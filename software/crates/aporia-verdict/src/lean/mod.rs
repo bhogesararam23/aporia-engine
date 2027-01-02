@@ -10,6 +10,7 @@
 //! broken, and only what a trial run says it can confirm (`trial`). Elsewhere the statement stands
 //! alone, as a definition, and is not called a theorem.
 
+mod exactly;
 mod formula;
 mod proof;
 mod rounds;
@@ -236,6 +237,10 @@ pub fn write(loaded: &Loaded, proofs: &[Proof]) -> Result<Written, String> {
             out.theorems += shows.theorems.len();
             out.text.push_str(&shows.before);
             for theorem in shows.theorems {
+                let _ = write!(out.text, "\n{theorem}");
+            }
+            if let Some(theorem) = exactly::theorem(loaded, &model, &wanted, proof, number)? {
+                out.theorems += 1;
                 let _ = write!(out.text, "\n{theorem}");
             }
         }

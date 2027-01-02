@@ -14,4 +14,5 @@ mod rational;
 pub use bernstein::{Side, Sign, sign};
 pub use budget::{spend, with_budget};
 pub use form::{Form, Monomial, Variable, Written};
+pub(crate) use natural::Natural;
 pub use rational::{Rational, simplest_between};

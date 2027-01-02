@@ -51,4 +51,10 @@ theorem broken1_2 : ∀ height ∈ Set.Icc (2.0497 : ℝ) 4, ¬ Rule1 height := 
       (whole_real whole_nil)
       (by decide +kernel)
 
+theorem exactly1 : ∀ height ∈ Set.Icc (0 : ℝ) 4, (Rule1 height ↔ height ≤ 20100 / 9.80665 / 1000) := by
+  intro height ⟨mem_lo1, mem_hi1⟩
+  simp only [Rule1, abs_le, abs_lt, gt_iff_lt, ge_iff_le]
+  try norm_num only at *
+  constructor <;> intro told <;> (try casesm* _ ∧ _) <;> (repeat' apply And.intro) <;> first | linarith | norm_num
+
 end Aporia.DryAdiabaticLapse

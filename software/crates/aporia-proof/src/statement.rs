@@ -279,19 +279,44 @@ pub fn uses_of(model: &Model, rule: usize) -> std::collections::BTreeSet<u32> {
 
 /// The inputs and the instructions that a rule is made of.
 fn reached(model: &Model, rule: usize) -> (Vec<bool>, std::collections::BTreeSet<u32>) {
-    let mut used = vec![false; model.params.len()];
-    let mut nodes = std::collections::BTreeSet::new();
     let mut waiting: Vec<aporia_ir::Operand> = Vec::new();
     match model.constraints.get(rule).map(|c| &c.kind) {
         Some(kind) => waiting.extend(kind.operands().into_iter().copied()),
-        None => return (vec![true; model.params.len()], nodes),
+        None => {
+            return (
+                vec![true; model.params.len()],
+                std::collections::BTreeSet::default(),
+            );
+        }
     }
     // What an assumption is about makes a difference to every rule.
     for assumption in &model.assumptions {
         waiting.extend(assumption.claim.operands().into_iter().copied());
     }
-    // What an operand is made of. A slot is made of everything that is ever written to it, and what is
-    // written inside a loop also hangs on how often it runs.
+    walk(model, waiting)
+}
+
+/// The instructions that these operands are made of.
+pub(crate) fn nodes_of(
+    model: &Model,
+    operands: &[aporia_ir::Operand],
+) -> std::collections::BTreeSet<u32> {
+    walk(model, operands.to_vec()).1
+}
+
+/// The inputs that these operands are made of.
+pub(crate) fn inputs_of(model: &Model, operands: &[aporia_ir::Operand]) -> Vec<bool> {
+    walk(model, operands.to_vec()).0
+}
+
+/// What an operand is made of. A slot is made of everything that is ever written to it, and what is written inside a
+/// loop also hangs on how often it runs.
+fn walk(
+    model: &Model,
+    mut waiting: Vec<aporia_ir::Operand>,
+) -> (Vec<bool>, std::collections::BTreeSet<u32>) {
+    let mut used = vec![false; model.params.len()];
+    let mut nodes = std::collections::BTreeSet::new();
     let mut seen = std::collections::HashSet::new();
     while let Some(operand) = waiting.pop() {
         match operand {

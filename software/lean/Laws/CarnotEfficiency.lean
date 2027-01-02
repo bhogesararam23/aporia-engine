@@ -56,4 +56,10 @@ theorem broken1_2 : ∀ efficiency ∈ Set.Icc (0.40001 : ℝ) 0.6, ¬ Rule1 eff
       (whole_real whole_nil)
       (by decide +kernel)
 
+theorem exactly1 : ∀ efficiency ∈ Set.Icc (0 : ℝ) 0.6, (Rule1 efficiency ↔ efficiency ≤ 0.4) := by
+  intro efficiency ⟨mem_lo1, mem_hi1⟩
+  simp only [Rule1, abs_le, abs_lt, gt_iff_lt, ge_iff_le]
+  try norm_num only at *
+  constructor <;> intro told <;> (try casesm* _ ∧ _) <;> (repeat' apply And.intro) <;> first | linarith | norm_num
+
 end Aporia.CarnotEfficiency

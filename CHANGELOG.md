@@ -9,6 +9,13 @@ those are read later, possibly by another build.
 
 ### Changed behaviour you can see
 
+- **`aporia prove` says exactly when a rule holds** (#247) where it is broken for some input: `exactly when  step <= 0.04`. With
+  `--lean`, 13 laws of the catalogue now have that as a theorem in both directions ([from a guess to a theorem](documentation/discovery.md)).
+- **`aporia decide`** (#248) takes a model whose inputs have few values each and finds values at which every rule holds, or proves
+  with a checked LRAT refutation that there are none.
+- **Fifty open problems drawn at random** (#251), [none settled](software/research/open-problems/results.md).
+- **`aporia recognise`** (#249) names the constants a number is made of: 1.6449340668482264365 is `pi^2 / 6`.
+- **`aporia antiderivative`** (#250) checks a closed form, and says where it breaks or differs.
 - **`aporia compile`** (#289) writes a model as a C function that gives the same bits, and with `--check` builds it and compares the two.
   All 151 laws give the same bits with GCC and Clang, on x86-64 and on AArch64.
 - **`aporia flags`** (#290) builds that C, or a C or C++ program of yours, with one set of compiler flags after another and names the
@@ -775,6 +782,10 @@ those are read later, possibly by another build.
 
 ## Record schemas
 
+- `aporia prove --json` gains for each rule `holds_exactly_when` (`condition`, `shown_by`: `solving` or `every value`), `null` when no
+  condition was found or none is needed.
+- New: `aporia.recognition/1` (`aporia recognise --json`), `aporia.antiderivative/1` (`aporia antiderivative --json`) and
+  `aporia.decision/1` (`aporia decide --json`).
 - `aporia prove --json` (`aporia.proof/1`) gains for each rule `counterexample`, `explanation` (`kind`, `because`, `next`, `line`) and `proven_on`
   (`input`, `lo`, `hi`), each `null` when there is nothing to say.
 - `session.started` gains `notes`, what the model was told about the copy and the installed dependencies before

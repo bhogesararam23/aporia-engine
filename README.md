@@ -44,7 +44,9 @@ model stop "a car that reacts in one second stops within 50 m" {
 ```
 
 `aporia prove` answers for every speed and every grip between these ends, and not for samples: it is false, for example at 108 km/h, and
-from 10 to 68 km/h it is proven. [The language is on one page](documentation/language.md).
+from 10 to 68 km/h it is proven. It also says exactly when the rule holds, here as the grip that is needed at each speed:
+`grip >= (speed * 5 / 18)^2 / (50 - speed * 5 / 18) / 9.81 / 2` ([from a guess to a theorem](documentation/discovery.md)).
+[The language is on one page](documentation/language.md).
 
 **You can try this without installing anything**: [one file, in your browser](documentation/browser.md), from which nothing is sent.
 

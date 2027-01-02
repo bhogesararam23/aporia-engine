@@ -55,4 +55,10 @@ theorem broken1_2 : ∀ step ∈ Set.Icc (0.5001 : ℝ) 1, ¬ Rule1 step := by
       (whole_real whole_nil)
       (by decide +kernel)
 
+theorem exactly1 : ∀ step ∈ Set.Icc (0 : ℝ) 1, (Rule1 step ↔ step ≤ 0.5 * 0.01^2 / 0.0001) := by
+  intro step ⟨mem_lo1, mem_hi1⟩
+  simp only [Rule1, abs_le, abs_lt, gt_iff_lt, ge_iff_le]
+  try norm_num only at *
+  constructor <;> intro told <;> (try casesm* _ ∧ _) <;> (repeat' apply And.intro) <;> first | linarith | norm_num
+
 end Aporia.HeatEquationStep

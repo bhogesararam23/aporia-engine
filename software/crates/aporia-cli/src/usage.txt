@@ -43,6 +43,15 @@ Measure where a computation can be trusted; no model involved
       the protocol of `run --program`)
       build with one set of compiler flags after another, and say which is the first to change a
       verdict of a rule, and at which inputs
+  recognise <number> [--with pi,e,...] [--degree N] [--together N] [--confirm DIGITS] [--json]
+      name the constants a number is made of: 1.6449340668482264365 is pi^2 / 6. What it finds is
+      a conjecture, and it says how many of the digits are left over once it is written down
+  antiderivative <formula> --of <integrand> --from A --to B [--variable x] [--json]
+      check a closed form: is it defined over the whole range, and is its derivative the integrand?
+      It says where it breaks or differs, and on which parts it is right
+  decide <model.ap> [--proof FILE] [--cnf FILE] [--check FILE] [--json]
+      a model whose inputs have few values each: find values at which every rule holds, or prove with a
+      checked refutation (LRAT) that there are none
 
   replay <archive-dir>        check an archive's integrity and reproduce its run
   report <archive-dir>        print a stored run without executing anything

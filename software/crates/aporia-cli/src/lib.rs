@@ -21,16 +21,19 @@
 //! `report` or `compare` requires a corpus to exist.
 
 pub mod agent;
+pub mod antiderivative;
 mod approval;
 pub mod archive;
 pub mod bench;
 pub mod compare;
 pub mod compile;
+pub mod decide;
 pub mod demo;
 pub mod doctor;
 pub mod flags;
 pub mod investigate;
 pub mod language_server;
+pub mod recognise;
 mod records;
 pub mod replay;
 pub mod report;
