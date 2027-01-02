@@ -40,8 +40,8 @@ use aporia_bench::{out, outln};
 use aporia_cli::refuse::{did_you_mean, unknown_flag};
 use aporia_cli::run::Exit;
 use aporia_cli::{
-    agent, antiderivative, bench, check, compare, compile, demo, doctor, domains, examine, fmt,
-    investigate, language_server, new, prove, recognise, replay, report, run, sandbox,
+    agent, antiderivative, bench, check, compare, compile, decide, demo, doctor, domains, examine,
+    fmt, investigate, language_server, new, prove, recognise, replay, report, run, sandbox,
 };
 use aporia_search::Config;
 use std::path::PathBuf;
@@ -71,7 +71,7 @@ const RUN_FLAGS: &str =
     "--budget --program --timeout --archive --numerical-every --differential-every";
 
 /// The words `aporia` answers to.
-const COMMANDS: [&str; 23] = [
+const COMMANDS: [&str; 24] = [
     "doctor",
     "demo",
     "sandbox",
@@ -88,6 +88,7 @@ const COMMANDS: [&str; 23] = [
     "flags",
     "recognise",
     "antiderivative",
+    "decide",
     "replay",
     "report",
     "compare",
@@ -129,11 +130,11 @@ fn main() {
         }
         Some(
             "new" | "check" | "fmt" | "prove" | "examine" | "domains" | "compile" | "flags"
-            | "recognise" | "antiderivative" | "language-server",
+            | "recognise" | "antiderivative" | "decide" | "language-server",
         ) if help_requested(&args[1..]) => show_help(),
         Some(
             word @ ("new" | "check" | "fmt" | "prove" | "examine" | "domains" | "compile" | "flags"
-            | "recognise" | "antiderivative"),
+            | "recognise" | "antiderivative" | "decide"),
         ) => {
             let command = match word {
                 "new" => new::command,
@@ -145,6 +146,7 @@ fn main() {
                 "flags" => compile::flags_command,
                 "recognise" => recognise::command,
                 "antiderivative" => antiderivative::command,
+                "decide" => decide::command,
                 _ => domains::command,
             };
             let (mut out, mut err) = (std::io::stdout().lock(), std::io::stderr().lock());

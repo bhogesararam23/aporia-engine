@@ -27,6 +27,7 @@ pub mod archive;
 pub mod bench;
 pub mod compare;
 pub mod compile;
+pub mod decide;
 pub mod demo;
 pub mod doctor;
 pub mod flags;

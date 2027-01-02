@@ -49,6 +49,9 @@ Measure where a computation can be trusted; no model involved
   antiderivative <formula> --of <integrand> --from A --to B [--variable x] [--json]
       check a closed form: is it defined over the whole range, and is its derivative the integrand?
       It says where it breaks or differs, and on which parts it is right
+  decide <model.ap> [--proof FILE] [--cnf FILE] [--check FILE] [--json]
+      a model whose inputs have few values each: find values at which every rule holds, or prove with a
+      checked refutation (LRAT) that there are none
 
   replay <archive-dir>        check an archive's integrity and reproduce its run
   report <archive-dir>        print a stored run without executing anything
