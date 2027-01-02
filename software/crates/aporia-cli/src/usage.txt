@@ -34,6 +34,16 @@ Measure where a computation can be trusted; no model involved
                               sides come closest, and where beyond its range it stops being true
   domains [show|prove] [NAME] laws with a name, from number theory to economics, as models: list them,
                               print one, or decide them for every input
+  compile <model.ap> [-o FILE] [--check] [--cc "COMMAND"]... [--run "PREFIX"] [--samples N]
+      write the model as a C function that gives the same bits as `aporia` calculates. `--check`
+      builds it with gcc and clang, or with each --cc, and compares the two at N inputs (default
+      3000), bit for bit. `--run` starts what was built, e.g. with qemu for another processor
+  flags <model.ap> [--cc "COMMAND"]... [--run "PREFIX"] [--samples N]
+  flags <solver.cpp> --model M.ap   (the same for a program of your own, C or C++, that speaks
+      the protocol of `run --program`)
+      build with one set of compiler flags after another, and say which is the first to change a
+      verdict of a rule, and at which inputs
+
   replay <archive-dir>        check an archive's integrity and reproduce its run
   report <archive-dir>        print a stored run without executing anything
   compare <dir-a> <dir-b>     say what differs between two stored runs

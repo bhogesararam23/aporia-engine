@@ -9,12 +9,15 @@
 //! - [`interp`] — the scalar interpreter, which is the reference for what a model means
 //! - [`exec`] — the execution boundary a campaign is actually given, with the interpreter as one
 //!   implementation of it
+//! - [`c`] — a model written out as C that gives the same bits as the interpreter
 //!
 //! The Differential channel compares the scalar runtime against `aporia_numerics::reference`, the
 //! independent double-double evaluator, because that comparison exists at the point where it costs an
 //! evaluation. (A lane-major batch evaluator once lived here for a vector or GPU backend. It had no
 //! caller, zero-seeded the nodes it never computed and padded lanes with a literal NaN, so it was
 //! removed rather than kept as a path nothing exercised; #88.)
+pub mod c;
+mod cube;
 pub mod exec;
 pub mod interp;
 pub mod observe;

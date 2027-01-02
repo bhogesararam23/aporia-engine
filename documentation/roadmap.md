@@ -196,15 +196,18 @@ language can call.
 - [x] **Interval kernels in assembly** (#288), for x86-64 and AArch64, compared bit for bit with the Rust. They are used where a
       differential equation is enclosed.
 - [ ] **A prover that spends its time on arithmetic** (#291). It takes [between half and three quarters of the time](performance.md#the-prover-and-a-kernel-in-assembly-december-2026)
-      it took; a quarter of what is left goes into asking for memory.
-- [ ] **From a model to C, and the proof still holds** (#289): `aporia compile`, and the compiled program compared bit for bit with
-      the model, for each compiler on the machine.
-- [ ] **Which compiler flag changes the answer** (#290): one source, a matrix of compilers and flags, and the region of the
-      inputs in which the verdict changes.
+      it took, and [a sixth less again](performance.md#memory-the-prover-did-not-need-to-ask-for-january-2027); about a quarter of its
+      instructions still go into asking for memory, most of them for fractions and polynomials.
+- [x] **From a model to C, with the same bits** (#289): [`aporia compile`](compile.md), and the compiled program compared bit for bit
+      with the model, for each compiler on the machine. That the proof carries over is tested on all 151 laws, and not proven.
+- [x] **Which compiler flag changes the answer** (#290): [`aporia flags`](compile.md#which-flag-changes-the-answer), seven sets of flags,
+      and the inputs at which a verdict changes.
 - [ ] **Kernels on a graphics processor as programs under test** (#292). A question first; nobody here has the hardware.
 
 **Finished when** a law of the catalogue is proven, written out as C, compiled by two compilers for two processors, and gives
-the same bits as the model everywhere it was tried; and the page shows one flag that breaks it, and where.
+the same bits as the model everywhere it was tried; and the page shows one flag that breaks it, and where. **Both are true
+now**, for [Young's inequality](compile.md#what-this-one-shows) and for every other law. The prover's speed and the graphics
+processor stay open.
 
 ## 7. From a guess to a theorem
 

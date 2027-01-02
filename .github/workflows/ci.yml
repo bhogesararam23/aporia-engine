@@ -333,6 +333,25 @@ jobs:
           done
       - run: ./target/release/aporia bench audit
 
+  compiled:
+    name: the models as C (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # Two processors. GCC uses a fused multiply-add on one of them without being asked.
+        os: [ubuntu-24.04, ubuntu-24.04-arm]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: software
+      - run: cargo build --release -p aporia-cli
+      # Every law of the catalogue as C, built by gcc and clang, against the model bit for bit (#289), and the
+      # flag that breaks Young's inequality (#290).
+      - run: scripts/check-c.sh
+
   commits:
     name: every commit builds
     if: github.event_name == 'pull_request'

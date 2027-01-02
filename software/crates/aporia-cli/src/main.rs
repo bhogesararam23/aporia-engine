@@ -40,7 +40,7 @@ use aporia_bench::{out, outln};
 use aporia_cli::refuse::{did_you_mean, unknown_flag};
 use aporia_cli::run::Exit;
 use aporia_cli::{
-    agent, bench, check, compare, demo, doctor, domains, examine, fmt, investigate,
+    agent, bench, check, compare, compile, demo, doctor, domains, examine, fmt, investigate,
     language_server, new, prove, replay, report, run, sandbox,
 };
 use aporia_search::Config;
@@ -71,7 +71,7 @@ const RUN_FLAGS: &str =
     "--budget --program --timeout --archive --numerical-every --differential-every";
 
 /// The words `aporia` answers to.
-const COMMANDS: [&str; 19] = [
+const COMMANDS: [&str; 21] = [
     "doctor",
     "demo",
     "sandbox",
@@ -84,6 +84,8 @@ const COMMANDS: [&str; 19] = [
     "prove",
     "examine",
     "domains",
+    "compile",
+    "flags",
     "replay",
     "report",
     "compare",
@@ -123,18 +125,22 @@ fn main() {
             // It writes from a thread of its own, so nobody may hold the streams.
             language_server::command(&args[1..], &mut std::io::sink(), &mut std::io::stderr())
         }
-        Some("new" | "check" | "fmt" | "prove" | "examine" | "domains" | "language-server")
-            if help_requested(&args[1..]) =>
-        {
-            show_help()
-        }
-        Some(word @ ("new" | "check" | "fmt" | "prove" | "examine" | "domains")) => {
+        Some(
+            "new" | "check" | "fmt" | "prove" | "examine" | "domains" | "compile" | "flags"
+            | "language-server",
+        ) if help_requested(&args[1..]) => show_help(),
+        Some(
+            word
+            @ ("new" | "check" | "fmt" | "prove" | "examine" | "domains" | "compile" | "flags"),
+        ) => {
             let command = match word {
                 "new" => new::command,
                 "check" => check::command,
                 "fmt" => fmt::command,
                 "prove" => prove::command,
                 "examine" => examine::command,
+                "compile" => compile::command,
+                "flags" => compile::flags_command,
                 _ => domains::command,
             };
             let (mut out, mut err) = (std::io::stdout().lock(), std::io::stderr().lock());

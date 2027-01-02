@@ -4,6 +4,9 @@
 //! "scalar and vector disagree" can only ever mean a real numerical finding, never two copies of
 //! the same arithmetic that drifted apart during development.
 
+use crate::cube::cube_root;
+#[cfg(test)]
+use crate::cube::nearest_cube_root;
 use crate::value::{Flags, FpMode};
 use aporia_ir::{Binop, Builtin, NumType, Unop};
 
@@ -33,8 +36,8 @@ fn apply_f64(op: Binop, a: f64, b: f64) -> f64 {
         Binop::Div => a / b,
         Binop::Rem => a.rem_euclid(b),
         Binop::Pow => a.powf(b),
-        Binop::Min => a.min(b),
-        Binop::Max => a.max(b),
+        Binop::Min => smaller(a, b),
+        Binop::Max => larger(a, b),
         other => compare_f64(other, a, b).0,
     }
 }
@@ -47,9 +50,28 @@ fn apply_f32(op: Binop, a: f32, b: f32) -> f32 {
         Binop::Div => a / b,
         Binop::Rem => a.rem_euclid(b),
         Binop::Pow => a.powf(b),
-        Binop::Min => a.min(b),
-        Binop::Max => a.max(b),
+        Binop::Min => smaller(f64::from(a), f64::from(b)) as f32,
+        Binop::Max => larger(f64::from(a), f64::from(b)) as f32,
         other => compare_f64(other, f64::from(a), f64::from(b)).0 as f32,
+    }
+}
+
+/// The smaller of two, or the one that is a number. Of `-0` and `+0` the first is the smaller, as IEEE 754-2019 has
+/// it: Rust's `min` may return either of them, and x86-64 and `AArch64` do return different ones (#312).
+fn smaller(a: f64, b: f64) -> f64 {
+    if a == 0.0 && b == 0.0 {
+        if a.is_sign_negative() { a } else { b }
+    } else {
+        a.min(b)
+    }
+}
+
+/// The larger of two, as [`smaller`].
+fn larger(a: f64, b: f64) -> f64 {
+    if a == 0.0 && b == 0.0 {
+        if a.is_sign_negative() { b } else { a }
+    } else {
+        a.max(b)
     }
 }
 
@@ -125,7 +147,7 @@ pub fn un_f64(op: Unop, a: f64, mode: FpMode) -> (f64, Flags) {
                 ..Default::default()
             },
         ),
-        Unop::Cbrt => (a.cbrt(), Flags::default()),
+        Unop::Cbrt => (cube_root(a), Flags::default()),
         Unop::Exp => (a.exp(), Flags::default()),
         Unop::Ln => (
             a.ln(),
@@ -200,13 +222,21 @@ pub fn call_f64(builtin: Builtin, args: &[f64], mode: FpMode) -> (f64, Flags) {
         // `fma` is one rounding instead of two. That difference is the point: it is an independent
         // path to the same answer, not merely a faster one.
         Builtin::Fma => (args[0].mul_add(args[1], args[2]), Flags::default()),
-        Builtin::Clamp => (
-            args[0].clamp(args[1], args[2]),
-            Flags {
-                invalid_domain: args[1] > args[2],
-                ..Default::default()
-            },
-        ),
+        // With the ends in the wrong order, or no number for one, there is no value.
+        Builtin::Clamp => {
+            let ordered = args[1] <= args[2];
+            (
+                if ordered {
+                    args[0].clamp(args[1], args[2])
+                } else {
+                    f64::NAN
+                },
+                Flags {
+                    invalid_domain: !ordered,
+                    ..Default::default()
+                },
+            )
+        }
         Builtin::Lerp => (args[0] + (args[1] - args[0]) * args[2], Flags::default()),
         Builtin::Select => (
             if args[0] == 0.0 { args[2] } else { args[1] },
@@ -396,6 +426,69 @@ mod tests {
             let (rest, flags) = call_f64(Builtin::ModPow, &[a, n, m], FpMode::F64);
             assert!(rest.is_nan() && flags.invalid_domain);
         }
+    }
+
+    #[test]
+    fn a_clamp_whose_bounds_cross_has_no_value() {
+        let of = |v, low, high| call_f64(Builtin::Clamp, &[v, low, high], FpMode::F64);
+        assert_eq!(of(0.5, 0.0, 1.0).0, 0.5);
+        assert_eq!(of(2.0, 0.0, 1.0).0, 1.0);
+        for (low, high) in [(2.0, 1.0), (f64::NAN, 1.0), (0.0, f64::NAN)] {
+            let (value, flags) = of(0.5, low, high);
+            assert!(value.is_nan() && flags.invalid_domain, "{low} {high}");
+        }
+    }
+
+    #[test]
+    fn of_two_zeros_the_negative_one_is_the_smaller_on_every_processor() {
+        let of = |op, a, b| bin_f64(op, a, b, FpMode::F64).0.to_bits();
+        let (minus, plus) = ((-0.0_f64).to_bits(), 0.0_f64.to_bits());
+        for (a, b) in [(-0.0, 0.0), (0.0, -0.0)] {
+            let (a, b) = (std::hint::black_box(a), std::hint::black_box(b));
+            assert_eq!(of(Binop::Min, a, b), minus);
+            assert_eq!(of(Binop::Max, a, b), plus);
+        }
+        // Else as they were: no number is passed over.
+        assert_eq!(of(Binop::Min, f64::NAN, 1.0), 1.0_f64.to_bits());
+        assert_eq!(of(Binop::Max, 1.0, f64::NAN), 1.0_f64.to_bits());
+        assert_eq!(of(Binop::Min, 2.0, 1.0), 1.0_f64.to_bits());
+        assert_eq!(of(Binop::Max, 2.0, 1.0), 2.0_f64.to_bits());
+    }
+
+    #[test]
+    fn a_cube_root_is_the_nearest_number_on_every_machine() {
+        // Calculated with mpmath at 200 bits. Among them arguments where glibc is two units off.
+        for (x, root) in [
+            (0x4007_c8ad_b6aa_d2b2_u64, 0x3ff7_01ab_9505_e4eb_u64),
+            (0xc007_c8ad_b6aa_d2b2, 0xbff7_01ab_9505_e4eb),
+            (0x4020_0000_0000_0000, 0x4000_0000_0000_0000),
+            (0xc03b_0000_0000_0000, 0xc008_0000_0000_0000),
+            (0x7fe1_ccf3_85eb_c8a0, 0x5540_9438_d5a3_85e9),
+            (0x0000_0000_0000_0001, 0x2990_0000_0000_0000),
+            (0x0000_2e05_5c9a_3f6c, 0x2a82_0f67_4b6d_d24c),
+            (0x3ff0_0000_0000_0001, 0x3ff0_0000_0000_0000),
+            (0x3fef_ffff_ffff_ffff, 0x3ff0_0000_0000_0000),
+            (0x401f_ffff_ffff_ffff, 0x4000_0000_0000_0000),
+            (0x4008_0000_0000_0000, 0x3ff7_1374_4912_3ef6),
+            (0x4024_0000_0000_0000, 0x4001_3c48_4138_704f),
+        ] {
+            assert_eq!(cube_root(f64::from_bits(x)).to_bits(), root, "{x:#x}");
+            // Also from a first guess that is a few numbers off, as another library's may be.
+            let (x, root) = (f64::from_bits(x).abs(), f64::from_bits(root).abs());
+            for off in [root.next_down().next_down(), root.next_up().next_up()] {
+                assert_eq!(nearest_cube_root(x, off).to_bits(), root.to_bits(), "{x:e}");
+            }
+        }
+        for kept in [0.0, -0.0, f64::INFINITY, f64::NEG_INFINITY] {
+            assert_eq!(cube_root(kept).to_bits(), kept.to_bits());
+        }
+        assert!(cube_root(f64::NAN).is_nan());
+        assert_eq!(
+            un_f64(Unop::Cbrt, 2.972_987_582_290_749_7, FpMode::F64)
+                .0
+                .to_bits(),
+            0x3ff7_01ab_9505_e4eb
+        );
     }
 
     #[test]

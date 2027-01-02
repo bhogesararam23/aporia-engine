@@ -189,6 +189,20 @@ differential equation does, and it bounds the rounding errors of the machine. `a
 Nobody has to believe this prover: a second program checks its proofs, and [Lean's kernel](software/lean/README.md) has
 confirmed 148 of the 151 laws. [Mathematics and proofs](documentation/mathematics.md) says how far this goes.
 
+What runs in the end is C or C++ after a compiler. `aporia compile` writes a model as C that gives the same bits, and
+`aporia flags` says which compiler flag breaks a rule. Young's inequality, proven for every real number of its range, is false
+at one point once `a * b` is fused with a subtraction, which GCC does on AArch64 with nothing more than `-O2`:
+
+```console
+$ aporia domains show young-inequality > young.ap
+$ aporia flags young.ap
+First to change a verdict: gcc -O2 -ffp-contract=fast -march=native
+  `gap >= 0` holds in the model and not in this build, at 1 of 2926 inputs
+    for example a = 1.9999999999999998, b = 3.9999999999999996
+```
+
+[From a model to C](documentation/compile.md) has the whole table and what it does not show.
+
 The computation can also be a program of yours, in any language, that answers one JSON line per question. The
 agent uses the instrument as one of its tools. Measured against simpler searches it is **not** better at finding
 bad regions on this repository's corpus; what it offers is the evidence attached to each one.

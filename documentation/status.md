@@ -40,6 +40,10 @@ evidence, so that it can be checked against the code in the same commit. What co
   missing, and other models as functions. Proofs of 700 random models with such conditions are tried at a hundred thousand points.
 - **The arithmetic under it** (#282, #288): the four rounded operations are [proven or tried](../software/verification/README.md) outside of Rust, and
   sums of products of intervals run in assembly on Intel and ARM, with the same bits as the reference.
+- **From a model to C** (#289, #290): [`aporia compile` and `aporia flags`](compile.md). All 151 laws give the same bits as C with GCC and
+  Clang on x86-64 and on AArch64; CI does it on both processors at every change. Young's inequality is the law that a fused
+  multiply-add breaks. Writing it found three results that depended on the machine (#311, #312, `cbrt`) and a rule about a
+  program's output that was never judged (#313).
 - **Why a rule is not proven** (#281): one of eight reasons, with its place in the text and a next step, and a range of one input on which
   it is proven as it stands. 9,000 random models: 1,296 counterexamples and 4,243 such ranges were tried at points, and none was contradicted;
   449 of the counterexamples were too close to a tie to be judged that way (`software/checker/random_models.py`).

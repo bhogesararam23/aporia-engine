@@ -15,6 +15,8 @@ the same in the terminal.
 | [`aporia prove MODEL`](#aporia-prove) | decides a model's rules for every input | no |
 | [`aporia examine MODEL`](#aporia-examine) | says a model's statement back, and where it stops being true | no |
 | [`aporia domains`](#aporia-domains) | laws with a name, as models: list, print or prove them | no |
+| [`aporia compile MODEL`](#aporia-compile) | writes a model as C, and compares the two bit for bit | no |
+| [`aporia flags FILE`](#aporia-flags) | which compiler flag changes what a rule says, and where | no |
 | [`aporia replay, report, compare`](#archives) | works with the archive of a run | no |
 | [`aporia bench`](#aporia-bench) | the measurement harness of this repository | no |
 | [`aporia investigate`](#aporia-investigate) | the earlier, one-pass form of `agent` | **yes** |
@@ -267,6 +269,47 @@ The [catalogue of laws](domains.md): textbook laws from number theory to economi
 | `aporia domains show NAME` | prints one as a model |
 | `aporia domains prove [NAME]` | decides them for every input, and compares with what is known. Status `1` if one does not agree |
 
+## `aporia compile`
+
+```sh
+aporia compile model.ap -o model.c
+aporia compile model.ap --check
+```
+
+Writes the model as a C function that gives the same bits as `aporia` calculates; `--check` builds it and compares the two.
+[From a model to C](compile.md) says what the function is and why it gives the same bits.
+
+| flag | meaning | default |
+|---|---|---|
+| `-o FILE` | write the C to this file | printed, unless `--check` is given |
+| `--check` | build the C with each compiler and compare it with the model | off |
+| `--cc "COMMAND"` | a compiler for `--check`; may be repeated | `gcc` and `clang`, else `cc` |
+| `--run "PREFIX"` | what starts the built program, for example `qemu-aarch64` | none |
+| `--samples N` | how many inputs to draw for `--check` | 3000 |
+
+Status `0`: written, or the same bits in every build. `1`: a build gives other bits. `3`: the model cannot be written as C.
+`4`: a build failed, or what was built did not answer.
+
+## `aporia flags`
+
+```sh
+aporia flags model.ap
+aporia flags solver.cpp --model model.ap
+```
+
+Builds the model's C, without what keeps a compiler from changing it, or [a C or C++ program of your own](compile.md#a-program-of-your-own),
+with one set of compiler flags after another, and names the first that changes what a rule says, with the inputs at which it does.
+
+| flag | meaning | default |
+|---|---|---|
+| `--model M.ap` | the rules to judge a program of your own by | |
+| `--cc "COMMAND"` | a compiler; may be repeated | `gcc` and `clang` (`g++` and `clang++` for C++), else `cc` (`c++`) |
+| `--run "PREFIX"` | what starts the built program, for example `qemu-aarch64` | none |
+| `--samples N` | how many inputs to draw | 3000 |
+
+Status `0`: no build changes a verdict at the inputs that were tried. `1`: one does. `4`: no build answers. A program of your
+own runs as you, outside any sandbox.
+
 ## Archives
 
 | command | what it does |
@@ -327,9 +370,11 @@ flags above `--objective`, `--allow-exec`, `--workdir`, the model flags but `--c
 | | `prove` | a rule is proven to be broken for some inputs |
 | | `agent`, `demo` | finished with a critical or high finding, or with a change whose last check failed |
 | | `bench` | nothing was measured, because a declared region did not hold |
+| | `compile`, `flags` | a build gives other bits than the model, or a flag changes a verdict |
 | 2 | all | the command line was not understood |
 | 3 | all | the model, project or workspace cannot be used, or, for `doctor`, something is missing |
 | 4 | `run` | the external program stopped answering; the map is incomplete |
+| | `compile`, `flags` | a build failed, or what was built did not answer |
 | 5 | `replay`, `compare`, `agent` | a record or archive is not the one that was written |
 | 6 | `replay` | the archive is intact and its run did not reproduce |
 | 7 | `run` | the run finished and its archive could not be written |

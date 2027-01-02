@@ -25,6 +25,8 @@ impl Rng {
 
 const COMMANDS: &[&str] = &[
     "run",
+    "compile",
+    "flags",
     "replay",
     "report",
     "compare",
@@ -51,6 +53,10 @@ const FLAGS: &[&str] = &[
     "--numerical-every",
     "--differential-every",
     "--json",
+    "--check",
+    "--cc",
+    "--run",
+    "--samples",
     "--objective",
     "--provider",
     "--model",

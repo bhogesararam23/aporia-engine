@@ -220,13 +220,14 @@ impl Rounding {
         let (x, y) = (hull(a), hull(b));
         let both = exact.binary(op, x, y);
         let one = Interval::ONE;
-        let da: Gradient = Some(vec![one, Interval::ZERO]);
+        let da: Gradient = Some([one, Interval::ZERO].into_iter().collect());
         // An exponent that is one number leaves the power defined for a negative base.
         let fixed = op == Binop::Pow && y.range.is_point();
-        let db: Gradient = Some(vec![
-            Interval::ZERO,
-            if fixed { Interval::ZERO } else { one },
-        ]);
+        let db: Gradient = Some(
+            [Interval::ZERO, if fixed { Interval::ZERO } else { one }]
+                .into_iter()
+                .collect(),
+        );
         let Some(slopes) = gradient::binary(op, (&x, &da), (&y, &db), &both) else {
             return Rounded {
                 value: computed,
@@ -284,7 +285,11 @@ impl Rounding {
         let mut exact = Arithmetic::new(Exact);
         let x = hull(a);
         let both = exact.unary(op, x);
-        let slope = gradient::unary(op, (&x, &Some(vec![Interval::ONE])), &both);
+        let slope = gradient::unary(
+            op,
+            (&x, &Some([Interval::ONE].into_iter().collect())),
+            &both,
+        );
         let size = exact.unary(op, a.1.value).range.magnitude();
         let own = match op {
             Unop::Neg | Unop::Abs => 0.0,
@@ -368,8 +373,11 @@ impl Rounding {
                 error: None,
             };
         };
-        let parts: Vec<(&Rounded, Interval)> =
-            args.iter().zip(slopes).map(|(a, s)| (a.1, s)).collect();
+        let parts: Vec<(&Rounded, Interval)> = args
+            .iter()
+            .zip(slopes.iter())
+            .map(|(a, s)| (a.1, *s))
+            .collect();
         self.through(computed, real, own, &parts)
     }
 }

@@ -109,6 +109,9 @@ every labelled region, a minimised case re-executed at its own witnesses, and ho
   inequality whose two sides are equal somewhere is decided in the real numbers if it comes down to a polynomial of up to
   four variables and degree six, or if a derivative says at which end to look. Otherwise it stays undecided there. As
   binary64 calculates it stays undecided in any case, and is often false for single numbers.
+- **The compiler is tried, not proven.** `aporia compile --check` compares at the inputs it draws, with GCC and Clang on x86-64 and
+  AArch64 under Linux and Apple's Clang on a Mac; no compiler on Windows is claimed. `aporia flags` tries seven sets of flags
+  ([what it does not show](compile.md#what-this-is-not)).
 - **A condition helps where an input can be written out of it.** `assume a <= b + c` becomes `a = b + c - d`. One in which every input is
   squared, or under a root, only leaves out the parts of the domain where it is false, and what lies along its border stays undecided.
 - **Of a range without an end no share can be told,** and nothing can be sampled from it. In binary64 such a range ends at the largest

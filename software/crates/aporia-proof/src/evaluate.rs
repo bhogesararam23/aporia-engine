@@ -7,9 +7,10 @@
 
 use crate::elementary;
 use crate::flow;
-use crate::gradient::{self, Gradient};
+use crate::gradient::{self, Gradient, Slopes};
 use crate::interval::{Interval, Reading};
 use crate::polynomial::Polynomial;
+use crate::quick::Map;
 use crate::rounding::{self, Rounded, Rounding};
 use crate::series::{Node, System};
 use crate::value::{Arithmetic, Defined, Value, is_finite, truth_of};
@@ -17,7 +18,7 @@ use aporia_ir::{
     Binop, BlockId, Builtin, Claim, CmpOp, ConstraintKind, Id, Instr, InstrKind, Lit, Meaning,
     Model, NumType, Operand, SlotId, Unop,
 };
-use std::collections::{BTreeSet, HashMap};
+use std::collections::BTreeSet;
 use std::rc::Rc;
 
 /// What makes two values the same number: the same operation on the same numbers.
@@ -229,7 +230,7 @@ pub fn residual(
     *slopes.last_mut()? = Interval::ONE;
     machine.slots[*unknown as usize] = Dual {
         value: Value::of(x),
-        gradient: Some(slopes),
+        gradient: Some(slopes.into_iter().collect()),
         // The numbers below this are taken by the inputs.
         identity: u64::MAX - inputs.len() as u64,
         ..Dual::unknown()
@@ -239,7 +240,7 @@ pub fn residual(
     if machine.lost || out.value.defined != Defined::Everywhere {
         return None;
     }
-    Some((out.value.range, out.gradient?))
+    Some((out.value.range, out.gradient?.to_vec()))
 }
 
 /// A system of differential equations while it is put together.
@@ -425,13 +426,13 @@ struct Machine<'a> {
     arithmetic: Arithmetic,
     rounding: Option<Rounding>,
     /// The machine's number for each value that was made before, so that its error is one error.
-    known: HashMap<u64, Rc<Rounded>>,
+    known: Map<u64, Rc<Rounded>>,
     steps: u64,
     /// How many identities were given out.
     identities: u64,
-    origins: HashMap<Origin, u64>,
+    origins: Map<Origin, u64>,
     /// The values that occur as variables of a polynomial.
-    variables: HashMap<u64, (Interval, Vec<Interval>)>,
+    variables: Map<u64, (Interval, Vec<Interval>)>,
     most_steps: u64,
     /// The program could not be followed to its end, so no value of it means anything.
     lost: bool,
@@ -457,11 +458,11 @@ impl<'a> Machine<'a> {
             slots: Vec::new(),
             arithmetic: Arithmetic::new(reading),
             rounding: (follow == Follow::Rounding).then(Rounding::new),
-            known: HashMap::new(),
+            known: Map::default(),
             steps: 0,
             identities: 0,
-            origins: HashMap::new(),
-            variables: HashMap::new(),
+            origins: Map::default(),
+            variables: Map::default(),
             most_steps,
             lost: false,
             reasons: BTreeSet::new(),
@@ -536,7 +537,7 @@ impl<'a> Machine<'a> {
         });
         let gap = self.combine(Binop::Sub, &lhs, &rhs);
         let difference = match gap.gradient {
-            Some(slopes) if !slopes.is_empty() => Some((gap.value.range, slopes)),
+            Some(slopes) if !slopes.is_empty() => Some((gap.value.range, slopes.to_vec())),
             _ => None,
         };
         Seen {
@@ -652,7 +653,7 @@ impl<'a> Machine<'a> {
             let known = self.operand(&side).value;
             // On `x >= 1` only the x from 1 on matter for the first side.
             match self.where_it(&args[0], holds) {
-                Some((input, range)) => self.within(&side, input, range, &mut HashMap::new()),
+                Some((input, range)) => self.within(&side, input, range, &mut Map::default()),
                 None => known,
             }
         });
@@ -704,7 +705,7 @@ impl<'a> Machine<'a> {
         operand: &Operand,
         input: usize,
         range: Interval,
-        seen: &mut HashMap<Id, Value>,
+        seen: &mut Map<Id, Value>,
     ) -> Value {
         let id = match operand {
             Operand::Param(i) if *i as usize == input => {
@@ -862,7 +863,12 @@ impl<'a> Machine<'a> {
             let next = match &end {
                 Some(end) => {
                     let slopes = end.slopes.get(at).cloned().unwrap_or_default();
-                    self.dual(Value::of(end.states[at]), Some(slopes), false, None)
+                    self.dual(
+                        Value::of(end.states[at]),
+                        Some(slopes.into_iter().collect()),
+                        false,
+                        None,
+                    )
                 }
                 None => Dual::unknown(),
             };
@@ -900,7 +906,10 @@ impl<'a> Machine<'a> {
             return None;
         }
         let ranges: Vec<Interval> = given.iter().map(|d| d.value.range).collect();
-        let slopes = given.into_iter().filter_map(|d| d.gradient).collect();
+        let slopes = given
+            .into_iter()
+            .filter_map(|d| d.gradient.map(|g| g.to_vec()))
+            .collect();
         let end = flow::follow(&gather.system, &ranges, &slopes)?;
         self.steps += end.work;
         Some(end)
@@ -1063,7 +1072,9 @@ impl<'a> Machine<'a> {
                 }
                 plain.value = plain.value.within(&factored.value.range);
                 plain.gradient = match (plain.gradient, factored.gradient) {
-                    (Some(p), Some(f)) => Some(p.iter().zip(&f).map(|(p, f)| p.meet(f)).collect()),
+                    (Some(p), Some(f)) => {
+                        Some(p.iter().zip(f.iter()).map(|(p, f)| p.meet(f)).collect())
+                    }
                     (p, f) => p.or(f),
                 };
                 // The chain is cut here: what follows is a new value, and the next step of a loop
@@ -1087,7 +1098,7 @@ impl<'a> Machine<'a> {
             return None;
         }
         self.variables
-            .insert(d.identity, (d.value.range, slopes.clone()));
+            .insert(d.identity, (d.value.range, slopes.to_vec()));
         Some(Rc::new(Polynomial::variable(d.identity)))
     }
 
@@ -1103,7 +1114,7 @@ impl<'a> Machine<'a> {
             let larger = a.value.range.magnitude() > b.value.range.magnitude();
             let larger = if larger { a } else { b };
             if let (Some(slopes), true) = (&larger.gradient, larger.identity != 0) {
-                let known = (larger.value.range, slopes.clone());
+                let known = (larger.value.range, slopes.to_vec());
                 self.variables.insert(larger.identity, known);
             }
         }
@@ -1194,7 +1205,7 @@ impl<'a> Machine<'a> {
     fn shared(&mut self, a: &Dual, b: &Dual) -> Option<(Dual, Dual, Dual)> {
         let one = Dual {
             value: Value::point(1.0),
-            gradient: Some(vec![Interval::ZERO; self.directions]),
+            gradient: Some(Slopes::zeros(self.directions)),
             whole: false,
             identity: 0,
             product: None,
@@ -1311,7 +1322,7 @@ impl<'a> Machine<'a> {
             Operand::Lit(Lit::F32(_)) => self.give_up(SINGLE),
             Operand::Lit(literal) => {
                 let value = Value::point(literal.as_f64().unwrap_or(f64::NAN));
-                let slopes = Some(vec![Interval::ZERO; self.directions]);
+                let slopes = Some(Slopes::zeros(self.directions));
                 let bits = value.range.lo.to_bits();
                 self.dual(
                     value,
@@ -1326,7 +1337,7 @@ impl<'a> Machine<'a> {
                 else {
                     return Dual::unknown();
                 };
-                let mut slopes = vec![Interval::ZERO; self.directions];
+                let mut slopes = Slopes::zeros(self.directions);
                 if let Some(own) = slopes.get_mut(i) {
                     *own = Interval::ONE;
                 }

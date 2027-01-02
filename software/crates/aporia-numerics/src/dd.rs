@@ -32,7 +32,12 @@ impl Dd {
 
     #[must_use]
     pub fn to_f64(self) -> f64 {
-        self.hi + self.lo
+        // Without the test `-0.0` would come back as `+0.0`.
+        if self.lo == 0.0 {
+            self.hi
+        } else {
+            self.hi + self.lo
+        }
     }
 
     /// Named `neg` rather than implementing [`std::ops::Neg`]: the operators would invite writing
