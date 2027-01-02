@@ -143,3 +143,29 @@ fn what_is_not_finite_is_said() {
     let real = model("model m \"x\" {\n  input x in [0, 1]\n  require x >= 0\n}");
     assert!(decide(&real).unwrap_err().contains("`x`"));
 }
+
+/// One `or` that names every input, and a rule for some of them that says it is not that one.
+fn one_of(inputs: u32, shut: u32) -> Model {
+    let mut text = "model one_of \"x\" {\n".to_string();
+    for i in 0..inputs {
+        let _ = writeln!(text, "  input x{i} : count in [0, 1]");
+    }
+    let all: Vec<String> = (0..inputs).map(|i| format!("x{i} >= 1")).collect();
+    let _ = writeln!(text, "  require {}", all.join(" or "));
+    for i in 0..shut {
+        let _ = writeln!(text, "  require x{i} == 0");
+    }
+    text.push('}');
+    model(&text)
+}
+
+#[test]
+fn an_or_over_more_inputs_than_can_be_tried_together() {
+    let (problem, answer) = decide(&one_of(40, 39)).expect("finite");
+    let values = found(&problem, answer);
+    assert_eq!(values.len(), 40);
+    assert_eq!(values[39], 1.0);
+    let (problem, answer) = decide(&one_of(40, 40)).expect("finite");
+    let proof = refutation(answer);
+    check(&problem, &proof).expect("right");
+}

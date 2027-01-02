@@ -222,26 +222,78 @@ pub fn encode(model: &Model) -> Result<Problem, String> {
     Ok(problem)
 }
 
-/// A clause for every combination of values at which the demand is not met.
-fn forbid(model: &Model, demand: &Demand, problem: &mut Problem) -> Result<(), String> {
-    let used = crate::statement::inputs_of(model, &demand.operands);
+/// The inputs that these operands are made of, and how many combinations of values they have.
+fn support(model: &Model, operands: &[Operand], problem: &Problem) -> (Vec<usize>, Option<usize>) {
+    let used = crate::statement::inputs_of(model, operands);
     let on: Vec<usize> = (0..used.len()).filter(|&i| used[i]).collect();
     let combinations = on
         .iter()
         .try_fold(1_usize, |n, &i| {
             n.checked_mul(problem.inputs[i].values.len())
         })
-        .filter(|&n| n <= MOST_COMBINATIONS)
-        .ok_or_else(|| {
-            format!(
-                "`{}` depends on too many inputs at once: split it into rules about fewer",
-                demand.name
-            )
-        })?;
+        .filter(|&n| n <= MOST_COMBINATIONS);
+    (on, combinations)
+}
+
+/// The clauses of one demand. One that says `or` about more inputs than can be tried together gets a variable for
+/// each of its alternatives: the variable being true forbids what makes the alternative false, and one of the
+/// variables has to be true.
+fn forbid(model: &Model, demand: &Demand, problem: &mut Problem) -> Result<(), String> {
+    let (on, combinations) = support(model, &demand.operands, problem);
+    if let Some(combinations) = combinations {
+        return table(model, demand, (&on, combinations), None, problem);
+    }
+    let too_many = || {
+        format!(
+            "`{}` depends on too many inputs at once: split it into rules about fewer",
+            demand.name
+        )
+    };
+    if demand.goals.len() < 2 {
+        return Err(too_many());
+    }
+    let mut one_of = Vec::with_capacity(demand.goals.len());
+    for goal in &demand.goals {
+        let operands = match goal {
+            Goal::Finite(value) => vec![*value],
+            Goal::Claim(claim) | Goal::Outside(claim) => {
+                claim.operands().into_iter().copied().collect()
+            }
+        };
+        let (on, combinations) = support(model, &operands, problem);
+        let combinations = combinations.ok_or_else(too_many)?;
+        problem.variables += 1;
+        let holds = problem.variables.cast_signed();
+        let alternative = Demand {
+            name: demand.name.clone(),
+            goals: vec![*goal],
+            operands,
+        };
+        table(
+            model,
+            &alternative,
+            (&on, combinations),
+            Some(-holds),
+            problem,
+        )?;
+        one_of.push(holds);
+    }
+    problem.clauses.push(one_of);
+    Ok(())
+}
+
+/// A clause for every combination of values at which the demand is not met, each with `unless` added.
+fn table(
+    model: &Model,
+    demand: &Demand,
+    (on, combinations): (&[usize], usize),
+    unless: Option<i32>,
+    problem: &mut Problem,
+) -> Result<(), String> {
     let mut point: Vec<f64> = problem.inputs.iter().map(|i| i.values[0]).collect();
     for number in 0..combinations {
         let mut left = number;
-        let mut clause = Vec::with_capacity(on.len());
+        let mut clause = Vec::with_capacity(on.len() + 1);
         for &i in on.iter().rev() {
             let input = &problem.inputs[i];
             let at = left % input.values.len();
@@ -250,12 +302,13 @@ fn forbid(model: &Model, demand: &Demand, problem: &mut Problem) -> Result<(), S
             clause.extend(input.not(at));
         }
         if !met(model, demand, &point)? {
+            clause.extend(unless);
             clause.reverse();
             problem.clauses.push(clause);
+            if problem.clauses.len() > MOST_CLAUSES {
+                return Err(format!("more than {MOST_CLAUSES} clauses"));
+            }
         }
-    }
-    if problem.clauses.len() > MOST_CLAUSES {
-        return Err(format!("more than {MOST_CLAUSES} clauses"));
     }
     Ok(())
 }
