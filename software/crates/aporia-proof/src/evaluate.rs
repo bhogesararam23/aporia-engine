@@ -38,6 +38,8 @@ pub const PASSES: &str = "how often a loop runs depends on an input that was not
 pub const STEPS: &str = "the model takes more steps than one evaluation may";
 pub const FLOW: &str = "the solution of a differential equation was not enclosed on so wide a box";
 pub const WHOLE: &str = "a whole number is divided, or grows beyond 2^53";
+pub const SOLUTION: &str =
+    "a solution of an equation is followed in the real numbers only, and where it is the only one";
 
 #[derive(Clone, Debug)]
 struct Dual {
@@ -421,6 +423,8 @@ struct Machine<'a> {
     ends: Vec<[bool; 2]>,
     /// Whether values are also followed as polynomials.
     algebra: bool,
+    /// Inputs that are read as what the solution of an equation makes them.
+    substituted: Vec<(u16, Dual)>,
     environment: Vec<Option<Dual>>,
     slots: Vec<Dual>,
     arithmetic: Arithmetic,
@@ -454,6 +458,7 @@ impl<'a> Machine<'a> {
             directions: if derivatives { inputs.len() } else { 0 },
             ends: vec![[false, false]; inputs.len()],
             algebra: derivatives && reading == Reading::Exact,
+            substituted: Vec::new(),
             environment: vec![None; model.instrs.len()],
             slots: Vec::new(),
             arithmetic: Arithmetic::new(reading),
@@ -535,7 +540,12 @@ impl<'a> Machine<'a> {
             let (lhs, rhs) = (lhs.rounded.as_ref()?, rhs.rounded.as_ref()?);
             Some(lhs.error.as_ref()?.minus(rhs.error.as_ref()?).size())
         });
-        let gap = self.combine(Binop::Sub, &lhs, &rhs);
+        // With an input read in terms of a solution, the two sides share more than their names.
+        let gap = if self.substituted.is_empty() {
+            self.combine(Binop::Sub, &lhs, &rhs)
+        } else {
+            self.combine_exactly(Binop::Sub, &lhs, &rhs)
+        };
         let difference = match gap.gradient {
             Some(slopes) if !slopes.is_empty() => Some((gap.value.range, slopes.to_vec())),
             _ => None,
@@ -575,6 +585,57 @@ impl<'a> Machine<'a> {
         Dual::unknown()
     }
 
+    /// The one solution of an equation: an enclosure of it for every input of the box, and by the implicit function
+    /// theorem how it moves with each of them.
+    fn solution(&mut self, equation: &Meaning, id: Id) -> Dual {
+        if self.arithmetic.reading != Reading::Exact || self.rounding.is_some() {
+            return self.give_up(SOLUTION);
+        }
+        let Some((range, slopes)) =
+            crate::solutions::value(self.model, equation, self.inputs, &mut self.steps)
+        else {
+            return self.give_up(SOLUTION);
+        };
+        let gradient = slopes.map(|own| {
+            let rest = std::iter::repeat(Interval::ZERO);
+            own.into_iter().chain(rest).take(self.directions).collect()
+        });
+        let origin = Some(("solution", u64::from(id), 0));
+        let out = self.dual(Value::of(range), gradient, false, origin);
+        self.in_terms_of_the_solution(equation, &out);
+        out
+    }
+
+    /// Where one side of the equation is an input, as in `x - sin(x) = p`, that input *is* the other side at the
+    /// solution. Reading it so lets `x - p` become `sin(x)`, which no enclosure of `x` and `p` apart would show.
+    fn in_terms_of_the_solution(&mut self, equation: &Meaning, solution: &Dual) {
+        let model = self.model;
+        let Meaning::Equation {
+            unknown, residual, ..
+        } = equation
+        else {
+            return;
+        };
+        let Some((input, other)) = input_side(model, residual) else {
+            return;
+        };
+        if !self.algebra || self.substituted.iter().any(|(i, _)| *i == input) {
+            return;
+        }
+        let Some(place) = self.slots.get_mut(*unknown as usize) else {
+            return;
+        };
+        let before = std::mem::replace(place, solution.clone());
+        let there = self.operand(&other);
+        self.slots[*unknown as usize] = before;
+        let mut as_input = self.read(&Operand::Param(input));
+        as_input.value = as_input.value.within(&there.value.range);
+        as_input.identity = there.identity;
+        as_input.polynomial = there.polynomial;
+        as_input.product = there.product;
+        self.substituted.push((input, as_input));
+    }
+
     fn instruction(&mut self, id: Id) -> Dual {
         self.steps += 1;
         if self.steps > self.most_steps {
@@ -585,6 +646,12 @@ impl<'a> Machine<'a> {
         let Some(instruction) = model.instrs.get(id as usize) else {
             return Dual::unknown();
         };
+        // The value that the program reaches by halving is, in the real numbers, the solution itself.
+        if let Some(equation) = model.solution(id) {
+            let out = self.solution(equation, id);
+            self.environment[id as usize] = Some(out.clone());
+            return out;
+        }
         let mut out = match &instruction.kind {
             InstrKind::For { trip, body } => {
                 match model.meaning(*body) {
@@ -1332,6 +1399,9 @@ impl<'a> Machine<'a> {
                 )
             }
             Operand::Param(i) => {
+                if let Some((_, known)) = self.substituted.iter().find(|(s, _)| s == i) {
+                    return known.clone();
+                }
                 let i = *i as usize;
                 let (Some(range), Some(input)) = (self.inputs.get(i), self.model.params.get(i))
                 else {
@@ -1367,4 +1437,43 @@ impl<'a> Machine<'a> {
 
 fn constant(d: &Dual) -> bool {
     d.value.range.is_point()
+}
+
+/// The input that one side of `residual = left - right` is, with the other side, where that side does not read
+/// the input itself.
+fn input_side(model: &Model, residual: &Operand) -> Option<(u16, Operand)> {
+    let Operand::Node(id) = residual else {
+        return None;
+    };
+    let InstrKind::Bin {
+        op: Binop::Sub,
+        a,
+        b,
+    } = &model.instrs.get(*id as usize)?.kind
+    else {
+        return None;
+    };
+    for (side, other) in [(a, b), (b, a)] {
+        if let Operand::Param(input) = side
+            && !reads(model, other, *input)
+        {
+            return Some((*input, *other));
+        }
+    }
+    None
+}
+
+fn reads(model: &Model, operand: &Operand, input: u16) -> bool {
+    let mut pending = vec![*operand];
+    let mut seen = std::collections::BTreeSet::new();
+    while let Some(operand) = pending.pop() {
+        match operand {
+            Operand::Param(p) if p == input => return true,
+            Operand::Node(id) if (id as usize) < model.instrs.len() && seen.insert(id) => {
+                pending.extend(crate::statement::operands(model, id));
+            }
+            _ => {}
+        }
+    }
+    false
 }

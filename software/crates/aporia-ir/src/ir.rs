@@ -667,6 +667,9 @@ pub enum Meaning {
         residual: Operand,
         count: u32,
         constraint: ConstraintId,
+        /// The instruction after the loop whose result is the solution, where a later line uses it. It has a
+        /// value only where there is exactly one solution.
+        value: Option<Id>,
     },
     /// The loop over `body` follows the solution of a differential equation for `duration` with a numerical
     /// method: each slot changes at the rate beside it, which `body` calculates from the slots as they
@@ -810,6 +813,14 @@ impl Model {
     #[must_use]
     pub fn meaning(&self, body: BlockId) -> Option<&Meaning> {
         self.meanings.iter().find(|m| m.body() == body)
+    }
+
+    /// The equation whose one solution this instruction is, if it is one.
+    #[must_use]
+    pub fn solution(&self, id: Id) -> Option<&Meaning> {
+        self.meanings
+            .iter()
+            .find(|m| matches!(m, Meaning::Equation { value, .. } if *value == Some(id)))
     }
 
     /// The equation a rule counts the solutions of, if it is a rule of that kind.

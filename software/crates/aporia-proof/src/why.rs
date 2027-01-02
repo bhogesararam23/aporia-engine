@@ -169,6 +169,7 @@ fn undefined(model: &Model, rule: usize, ranges: &[Interval]) -> Option<Id> {
             return false;
         };
         needed.contains(id)
+            && model.solution(*id).is_none()
             && value.defined != Defined::Everywhere
             && operands(model, *id).iter().all(exists)
     })

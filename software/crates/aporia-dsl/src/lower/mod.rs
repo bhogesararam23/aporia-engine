@@ -111,6 +111,8 @@ fn lower_with(mut ast: AstModel, mixed_scales_allowed: bool) -> Compiled {
         in_loop: false,
         states_will_change: false,
         refused: HashSet::new(),
+        read_names: HashSet::new(),
+        several: HashMap::new(),
         written: written::Written::default(),
         rule_units: Vec::new(),
         rule_places: Vec::new(),
@@ -161,6 +163,10 @@ struct Binder {
     rule_places: Vec<Span>,
     /// Names whose declaration was refused.
     refused: HashSet<String>,
+    /// Every name that some formula reads, so that the solution of an equation is only worked out where it is used.
+    read_names: HashSet<String>,
+    /// The unknowns of equations that are said to have another number of solutions than one.
+    several: HashMap<String, u32>,
     /// Report two scales of one dimension as a warning, as it was before #266.
     mixed_scales_allowed: bool,
 }

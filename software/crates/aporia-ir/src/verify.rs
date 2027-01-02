@@ -94,8 +94,12 @@ fn check_meanings(model: &Model, scope: &Scope, report: &mut Report) {
                 hi,
                 residual,
                 constraint,
+                value,
                 ..
             } => {
+                if value.is_some_and(|id| scope.def_block.get(id as usize) != Some(&0)) {
+                    wrong("has a solution that the first block does not calculate");
+                }
                 if *unknown as usize >= model.slots.len() {
                     wrong("names a slot that does not exist");
                 }

@@ -422,14 +422,19 @@ pub fn to_text(model: &Model) -> String {
                 residual,
                 count,
                 constraint,
+                value,
             } => {
-                let _ = writeln!(
+                let _ = write!(
                     s,
                     "equation {body} s{unknown} {} {} {} {count} {constraint}",
                     hexf(*lo),
                     hexf(*hi),
                     residual.to_canonical()
                 );
+                if let Some(value) = value {
+                    let _ = write!(s, " n{value}");
+                }
+                s.push('\n');
             }
             Meaning::Flow {
                 body,
@@ -448,8 +453,24 @@ pub fn to_text(model: &Model) -> String {
 }
 
 fn parse_equation(fs: &[String]) -> Option<Meaning> {
-    let [_, body, unknown, lo, hi, residual, count, constraint] = fs else {
+    let [
+        _,
+        body,
+        unknown,
+        lo,
+        hi,
+        residual,
+        count,
+        constraint,
+        rest @ ..,
+    ] = fs
+    else {
         return None;
+    };
+    let value = match rest {
+        [] => None,
+        [value] => Some(value.strip_prefix('n')?.parse().ok()?),
+        _ => return None,
     };
     Some(Meaning::Equation {
         body: body.parse().ok()?,
@@ -459,6 +480,7 @@ fn parse_equation(fs: &[String]) -> Option<Meaning> {
         residual: parse_operand(residual).ok()?,
         count: count.parse().ok()?,
         constraint: constraint.parse().ok()?,
+        value,
     })
 }
 

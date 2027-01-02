@@ -999,3 +999,27 @@ fn a_line_goes_on_in_brackets_and_around_an_operator() {
     let end = text.find("\n require").unwrap();
     assert_eq!(place as usize, end, "{:?}", open.diagnostics.items);
 }
+
+#[test]
+fn a_solution_can_be_used_only_where_there_is_one() {
+    let text = "model t \"\" {\n input a in [1, 2]\n solve x in [-3, 3] : x * x = a has 2 solutions\n \
+                require x > 0\n}\n";
+    let told = compile("t.ap", text).diagnostics.to_string();
+    assert!(
+        told.contains("`x` has no one value: its equation is said to have 2 solutions"),
+        "{told}"
+    );
+    // With one, the value is kept in the text form and read back.
+    let one = text
+        .replace("[-3, 3]", "[0, 3]")
+        .replace(" has 2 solutions", "");
+    let m = ok(&one);
+    assert!(matches!(
+        m.meanings[..],
+        [aporia_ir::Meaning::Equation { value: Some(_), .. }]
+    ));
+    assert_eq!(
+        aporia_ir::from_text(&aporia_ir::to_text(&m)).as_ref(),
+        Ok(&m)
+    );
+}

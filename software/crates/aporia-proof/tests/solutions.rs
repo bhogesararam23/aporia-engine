@@ -15,11 +15,15 @@ fn model(text: &str) -> Model {
 }
 
 fn proof(text: &str) -> Proof {
+    rule(text, 0)
+}
+
+fn rule(text: &str, rule: usize) -> Proof {
     let limits = Limits {
         boxes: 1500,
         ..Limits::default()
     };
-    prove(&model(text), 0, Reading::Exact, limits).expect("the domain is bounded")
+    prove(&model(text), rule, Reading::Exact, limits).expect("the domain is bounded")
 }
 
 #[test]
@@ -157,4 +161,55 @@ fn no_count_differs_from_the_roots_that_were_put_in() {
         known += usize::from(p.undecided < 0.1);
     }
     assert!(known > 30 && parts > 60, "{known} {parts}");
+}
+
+#[test]
+fn the_one_solution_has_a_name_and_the_interpreter_finds_its_value() {
+    let m = model("input p in [1, 4]\n solve x in [0, 3] : x * x = p\n let root = x");
+    for p in [1.0, 2.0, 2.25, 3.7, 4.0] {
+        let found = interp::run(&m, &[p], ExecConfig::default()).outputs[0];
+        assert!(
+            (found - p.sqrt()).abs() <= 2.0 * f64::EPSILON * p.sqrt(),
+            "{p}: {found}"
+        );
+    }
+    // Without exactly one solution there is no value.
+    let none = model("input p in [1, 4]\n solve x in [0, 1] : x * x = p + 1\n let root = x");
+    assert!(interp::run(&none, &[2.0], ExecConfig::default()).outputs[0].is_nan());
+}
+
+#[test]
+fn a_rule_about_the_solution_is_proven_for_every_input() {
+    let square_root = "input p in [1, 4]\n solve x in [0, 3] : x * x = p\n ";
+    for holds in [
+        "x >= 0.9",
+        "x < 2.1",
+        "x * x <= p + 0.001",
+        "x in [0.9, 2.1]",
+    ] {
+        let p = rule(&format!("{square_root}require {holds}"), 1);
+        assert!(p.everywhere(), "{holds}: {} {}", p.holds, p.undecided);
+    }
+    let p = rule(&format!("{square_root}require x <= 1.5"), 1);
+    assert!(p.broken > 0.5 && p.holds > 0.3, "{} {}", p.holds, p.broken);
+    // Where it is not shown that there is one solution, nothing is said about it.
+    let two = "input p in [1, 4]\n solve x in [-3, 3] : x * x = p\n require x <= 5";
+    let p = rule(two, 1);
+    assert!(
+        p.holds == 0.0 && p.broken == 0.0,
+        "{} {}",
+        p.holds,
+        p.broken
+    );
+}
+
+#[test]
+fn the_eccentric_anomaly_is_never_behind_the_mean_anomaly() {
+    let p = rule(
+        "input mean : rad in [0, 3.14159265]\n input e in [0, 0.99]\n \
+         solve anomaly : rad in [0, 3.141592653589793] : anomaly - e * sin(anomaly) = mean\n \
+         require anomaly >= mean",
+        1,
+    );
+    assert!(p.everywhere(), "{} {}", p.holds, p.undecided);
 }
