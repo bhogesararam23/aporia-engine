@@ -6,34 +6,34 @@ use std::rc::Rc;
 
 /// An expression of the inputs. The number after the last input stands for a part that is solved on its own.
 #[derive(Debug, PartialEq)]
-pub(super) enum E {
+pub(crate) enum E {
     Num(f64),
     Var(usize),
     Un(Unop, Rc<E>),
     Bin(Binop, Rc<E>, Rc<E>),
 }
 
-pub(super) type Expr = Rc<E>;
+pub(crate) type Expr = Rc<E>;
 
-pub(super) fn num(v: f64) -> Expr {
+pub(crate) fn num(v: f64) -> Expr {
     Rc::new(E::Num(v))
 }
 
-pub(super) fn un(op: Unop, a: Expr) -> Expr {
+pub(crate) fn un(op: Unop, a: Expr) -> Expr {
     Rc::new(E::Un(op, a))
 }
 
-pub(super) fn bin(op: Binop, a: Expr, b: Expr) -> Expr {
+pub(crate) fn bin(op: Binop, a: Expr, b: Expr) -> Expr {
     Rc::new(E::Bin(op, a, b))
 }
 
-pub(super) fn is(e: &Expr, v: f64) -> bool {
+pub(crate) fn is(e: &Expr, v: f64) -> bool {
     matches!(**e, E::Num(n) if n == v)
 }
 
 // The four operations, without the noughts and ones that solving would leave behind.
 
-pub(super) fn neg(a: Expr) -> Expr {
+pub(crate) fn neg(a: Expr) -> Expr {
     match &*a {
         E::Num(v) => num(-v),
         E::Un(Unop::Neg, inner) => inner.clone(),
@@ -41,7 +41,7 @@ pub(super) fn neg(a: Expr) -> Expr {
     }
 }
 
-pub(super) fn add(a: Expr, b: Expr) -> Expr {
+pub(crate) fn add(a: Expr, b: Expr) -> Expr {
     if is(&a, 0.0) {
         b
     } else if is(&b, 0.0) {
@@ -51,7 +51,7 @@ pub(super) fn add(a: Expr, b: Expr) -> Expr {
     }
 }
 
-pub(super) fn sub(a: Expr, b: Expr) -> Expr {
+pub(crate) fn sub(a: Expr, b: Expr) -> Expr {
     if is(&b, 0.0) {
         a
     } else if is(&a, 0.0) {
@@ -64,7 +64,7 @@ pub(super) fn sub(a: Expr, b: Expr) -> Expr {
     }
 }
 
-pub(super) fn mul(a: Expr, b: Expr) -> Expr {
+pub(crate) fn mul(a: Expr, b: Expr) -> Expr {
     if is(&a, 1.0) {
         b
     } else if is(&b, 1.0) {
@@ -76,7 +76,7 @@ pub(super) fn mul(a: Expr, b: Expr) -> Expr {
     }
 }
 
-pub(super) fn div(a: Expr, b: Expr) -> Expr {
+pub(crate) fn div(a: Expr, b: Expr) -> Expr {
     if is(&b, 1.0) || is(&a, 0.0) {
         a
     } else {
@@ -84,7 +84,7 @@ pub(super) fn div(a: Expr, b: Expr) -> Expr {
     }
 }
 
-pub(super) fn has(e: &E, x: usize) -> bool {
+pub(crate) fn has(e: &E, x: usize) -> bool {
     match e {
         E::Num(_) => false,
         E::Var(v) => *v == x,
@@ -93,7 +93,7 @@ pub(super) fn has(e: &E, x: usize) -> bool {
     }
 }
 
-pub(super) fn inputs_of(e: &E, out: &mut Vec<usize>) {
+pub(crate) fn inputs_of(e: &E, out: &mut Vec<usize>) {
     match e {
         E::Num(_) => {}
         E::Var(v) => {
@@ -111,7 +111,7 @@ pub(super) fn inputs_of(e: &E, out: &mut Vec<usize>) {
 
 /// The expression of an operand, or `None` where it is not one of inputs and numbers: a loop, a state, a value
 /// from outside.
-pub(super) fn expression(
+pub(crate) fn expression(
     model: &Model,
     o: &Operand,
     known: &mut HashMap<Id, Expr>,
@@ -178,7 +178,7 @@ pub(super) fn expression(
 }
 
 /// What is left of `limit` after the nodes of the tree, and zero if that is not enough.
-pub(super) fn size(e: &E, limit: usize) -> usize {
+pub(crate) fn size(e: &E, limit: usize) -> usize {
     if limit == 0 {
         return 0;
     }
@@ -190,7 +190,7 @@ pub(super) fn size(e: &E, limit: usize) -> usize {
 }
 
 /// The coefficients of `1`, `x` and `x^2`, none of which contains `x`, if `e` is such a polynomial in `x`.
-pub(super) fn polynomial(e: &Expr, x: usize) -> Option<[Expr; 3]> {
+pub(crate) fn polynomial(e: &Expr, x: usize) -> Option<[Expr; 3]> {
     let zero = || num(0.0);
     if !has(e, x) {
         return Some([e.clone(), zero(), zero()]);
@@ -213,7 +213,7 @@ pub(super) fn polynomial(e: &Expr, x: usize) -> Option<[Expr; 3]> {
     })
 }
 
-pub(super) fn product(a: &[Expr; 3], b: &[Expr; 3]) -> Option<[Expr; 3]> {
+pub(crate) fn product(a: &[Expr; 3], b: &[Expr; 3]) -> Option<[Expr; 3]> {
     let degree = |p: &[Expr; 3]| (0..3).rev().find(|&i| !is(&p[i], 0.0)).unwrap_or(0);
     if degree(a) + degree(b) > 2 {
         return None;
@@ -227,7 +227,7 @@ pub(super) fn product(a: &[Expr; 3], b: &[Expr; 3]) -> Option<[Expr; 3]> {
 }
 
 /// `e` as one numerator over factors that contain `x`. What is divided out of both goes into `cancelled`.
-pub(super) fn fraction(e: &Expr, x: usize, cancelled: &mut Vec<Expr>) -> (Expr, Vec<Expr>) {
+pub(crate) fn fraction(e: &Expr, x: usize, cancelled: &mut Vec<Expr>) -> (Expr, Vec<Expr>) {
     if !has(e, x) {
         return (e.clone(), Vec::new());
     }
@@ -292,7 +292,7 @@ pub(super) fn fraction(e: &Expr, x: usize, cancelled: &mut Vec<Expr>) -> (Expr, 
 }
 
 /// Every part of `e` that contains `x`, the larger ones first.
-pub(super) fn parts_holding<'a>(e: &'a Expr, x: usize, out: &mut Vec<&'a Expr>) {
+pub(crate) fn parts_holding<'a>(e: &'a Expr, x: usize, out: &mut Vec<&'a Expr>) {
     if !has(e, x) {
         return;
     }
@@ -307,7 +307,7 @@ pub(super) fn parts_holding<'a>(e: &'a Expr, x: usize, out: &mut Vec<&'a Expr>) 
     }
 }
 
-pub(super) fn occurrences(e: &E, part: &E) -> usize {
+pub(crate) fn occurrences(e: &E, part: &E) -> usize {
     if e == part {
         return 1;
     }
@@ -318,7 +318,7 @@ pub(super) fn occurrences(e: &E, part: &E) -> usize {
     }
 }
 
-pub(super) fn replace(e: &Expr, part: &E, with: &Expr) -> Expr {
+pub(crate) fn replace(e: &Expr, part: &E, with: &Expr) -> Expr {
     if **e == *part {
         return with.clone();
     }

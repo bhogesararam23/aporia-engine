@@ -11,7 +11,7 @@ use aporia_ir::{Binop, Unop};
 use std::rc::Rc;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum Cmp {
+pub(crate) enum Cmp {
     Lt,
     Le,
     Gt,
@@ -20,7 +20,7 @@ pub(super) enum Cmp {
 
 impl Cmp {
     /// With both sides multiplied by a negative number.
-    pub(super) fn turned(self) -> Self {
+    pub(crate) fn turned(self) -> Self {
         match self {
             Self::Lt => Self::Gt,
             Self::Le => Self::Ge,
@@ -30,7 +30,7 @@ impl Cmp {
     }
 
     /// What is true exactly when this is not, for numbers that exist.
-    pub(super) fn opposite(self) -> Self {
+    pub(crate) fn opposite(self) -> Self {
         match self {
             Self::Lt => Self::Ge,
             Self::Le => Self::Gt,
@@ -39,11 +39,11 @@ impl Cmp {
         }
     }
 
-    pub(super) fn below(self) -> bool {
+    pub(crate) fn below(self) -> bool {
         matches!(self, Self::Lt | Self::Le)
     }
 
-    pub(super) fn sign(self) -> &'static str {
+    pub(crate) fn sign(self) -> &'static str {
         match self {
             Self::Lt => "<",
             Self::Le => "<=",
@@ -53,7 +53,7 @@ impl Cmp {
     }
 
     /// `Some` when the comparison has this value for every number of `difference`, left minus right.
-    pub(super) fn on(self, difference: Interval) -> Option<bool> {
+    pub(crate) fn on(self, difference: Interval) -> Option<bool> {
         let Interval { lo, hi } = difference;
         let (all, none) = match self {
             Self::Lt => (hi < 0.0, lo >= 0.0),
@@ -66,7 +66,7 @@ impl Cmp {
 }
 
 #[derive(Debug)]
-pub(super) enum Condition {
+pub(crate) enum Condition {
     Known(bool),
     Is(Expr, Cmp, Expr),
     All(Vec<Condition>),
@@ -74,7 +74,7 @@ pub(super) enum Condition {
 }
 
 /// All of these, or any of them, with what is known taken out.
-pub(super) fn joined(all: bool, parts: Vec<Condition>) -> Condition {
+pub(crate) fn joined(all: bool, parts: Vec<Condition>) -> Condition {
     let mut out = Vec::new();
     for part in parts {
         match part {
@@ -94,13 +94,13 @@ pub(super) fn joined(all: bool, parts: Vec<Condition>) -> Condition {
 }
 
 /// What is solved: the ranges of the variables.
-pub(super) struct Solver {
+pub(crate) struct Solver {
     /// The inputs, and after them the parts that are solved on their own.
-    pub(super) ranges: Vec<Interval>,
+    pub(crate) ranges: Vec<Interval>,
 }
 
 impl Solver {
-    pub(super) fn value(e: &E, sides: &[Interval], arithmetic: &mut Arithmetic) -> Value {
+    pub(crate) fn value(e: &E, sides: &[Interval], arithmetic: &mut Arithmetic) -> Value {
         match e {
             E::Num(v) => Value::of(Interval::point(*v)),
             E::Var(i) => Value::of(sides[*i]),
@@ -117,7 +117,7 @@ impl Solver {
     }
 
     /// An enclosure of what `e` takes over the whole domain, if it exists everywhere there.
-    pub(super) fn over(&self, e: &E) -> Option<Interval> {
+    pub(crate) fn over(&self, e: &E) -> Option<Interval> {
         let mut used = Vec::new();
         inputs_of(e, &mut used);
         let pieces: u32 = match used.len() {
@@ -159,24 +159,24 @@ impl Solver {
         out
     }
 
-    pub(super) fn positive(&self, e: &E) -> bool {
+    pub(crate) fn positive(&self, e: &E) -> bool {
         self.over(e).is_some_and(|v| v.lo > 0.0)
     }
 
-    pub(super) fn negative(&self, e: &E) -> bool {
+    pub(crate) fn negative(&self, e: &E) -> bool {
         self.over(e).is_some_and(|v| v.hi < 0.0)
     }
 
-    pub(super) fn not_negative(&self, e: &E) -> bool {
+    pub(crate) fn not_negative(&self, e: &E) -> bool {
         self.over(e).is_some_and(|v| v.lo >= 0.0)
     }
 
-    pub(super) fn not_positive(&self, e: &E) -> bool {
+    pub(crate) fn not_positive(&self, e: &E) -> bool {
         self.over(e).is_some_and(|v| v.hi <= 0.0)
     }
 
     /// `f cmp g` as a condition on the input `x`, which `g` does not contain.
-    pub(super) fn solve(
+    pub(crate) fn solve(
         &mut self,
         f: &Expr,
         cmp: Cmp,
@@ -205,7 +205,7 @@ impl Solver {
     }
 
     /// An atom, decided where the domain decides it.
-    pub(super) fn atom(&self, left: Expr, cmp: Cmp, right: Expr) -> Condition {
+    pub(crate) fn atom(&self, left: Expr, cmp: Cmp, right: Expr) -> Condition {
         let known = match (&*left, self.over(&right)) {
             // The ends of a range are met exactly: no difference is rounded.
             (E::Var(i), Some(bound)) => {
@@ -231,7 +231,7 @@ impl Solver {
     }
 
     /// Take a function of one value back.
-    pub(super) fn one(
+    pub(crate) fn one(
         &mut self,
         op: Unop,
         a: &Expr,
@@ -307,7 +307,7 @@ impl Solver {
 
     /// Take a sum, difference, product, quotient, power, minimum or maximum apart.
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn two(
+    pub(crate) fn two(
         &mut self,
         op: Binop,
         a: &Expr,
@@ -362,7 +362,7 @@ impl Solver {
     }
 
     /// A quotient with the input above the line only.
-    pub(super) fn quotient(
+    pub(crate) fn quotient(
         &mut self,
         a: &Expr,
         b: &Expr,
@@ -385,7 +385,7 @@ impl Solver {
     }
 
     /// Several fractions with the input below the line: multiplied out by what they share.
-    pub(super) fn over_one_denominator(
+    pub(crate) fn over_one_denominator(
         &mut self,
         f: &Expr,
         cmp: Cmp,
@@ -417,7 +417,7 @@ impl Solver {
         self.solve(&numerator, cmp, &num(0.0), x, depth)
     }
 
-    pub(super) fn power(
+    pub(crate) fn power(
         &mut self,
         a: &Expr,
         b: &Expr,
@@ -481,7 +481,7 @@ impl Solver {
     }
 
     /// An input that occurs more than once, but only to the first power.
-    pub(super) fn linear(&mut self, f: &Expr, cmp: Cmp, g: &Expr, x: usize) -> Option<Condition> {
+    pub(crate) fn linear(&mut self, f: &Expr, cmp: Cmp, g: &Expr, x: usize) -> Option<Condition> {
         let [rest, slope, square] = polynomial(f, x)?;
         if !is(&square, 0.0) {
             return None;
@@ -498,7 +498,7 @@ impl Solver {
     }
 
     /// `a x^2 + b x + c` against zero, by the two roots, where there are always two.
-    pub(super) fn quadratic(
+    pub(crate) fn quadratic(
         &mut self,
         f: &Expr,
         cmp: Cmp,
@@ -526,7 +526,7 @@ impl Solver {
     }
 
     /// The two roots of `a x^2 + b x + c` for `a > 0`, the smaller first, where there are always two.
-    pub(super) fn roots(&self, a: Expr, b: Expr, c: Expr) -> Option<(Expr, Expr)> {
+    pub(crate) fn roots(&self, a: Expr, b: Expr, c: Expr) -> Option<(Expr, Expr)> {
         // With no constant term they are zero and `-b / a`, and no square root is needed.
         if is(&c, 0.0) {
             let other = div(neg(b.clone()), a.clone());
@@ -548,7 +548,7 @@ impl Solver {
     }
 
     /// Where every occurrence of the input is inside the same part: solve for the part, and then for the input.
-    pub(super) fn through_a_part(
+    pub(crate) fn through_a_part(
         &mut self,
         f: &Expr,
         cmp: Cmp,
@@ -577,7 +577,7 @@ impl Solver {
     }
 
     /// Conditions on the stand-in, as conditions on the input.
-    pub(super) fn put_back(
+    pub(crate) fn put_back(
         &mut self,
         c: Condition,
         part: &Expr,
@@ -613,7 +613,7 @@ impl Solver {
 
 impl Solver {
     /// Whether the condition is true at a point, or `None` too close to its border to tell.
-    pub(super) fn at(c: &Condition, point: &[Interval]) -> Option<bool> {
+    pub(crate) fn at(c: &Condition, point: &[Interval]) -> Option<bool> {
         match c {
             Condition::Known(v) => Some(*v),
             Condition::Is(left, cmp, right) => {

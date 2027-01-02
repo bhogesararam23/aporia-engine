@@ -7,6 +7,7 @@
 //! It asks nothing of a computer but memory, and files only where a path was given. So the command line, the editor
 //! and a page in a browser say the same, because they call the same.
 
+pub mod antiderivative;
 mod certificate;
 pub mod check;
 pub mod domains;

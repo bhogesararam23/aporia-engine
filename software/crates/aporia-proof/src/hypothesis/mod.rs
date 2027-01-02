@@ -9,10 +9,10 @@
 //! As a last guard the condition is tried against the rule at points of the domain, and dropped if the two ever
 //! disagree.
 
-mod expression;
-mod solve;
+pub(crate) mod expression;
+pub(crate) mod solve;
 mod values;
-mod write;
+pub(crate) mod write;
 
 use crate::interval::Interval;
 use aporia_ir::{Claim, CmpOp, ConstraintKind, Domain, Model, NumType, Unop};
@@ -81,7 +81,7 @@ fn counted(input: &aporia_ir::Param) -> bool {
 }
 
 /// The claims of a rule, one of which has to hold, as expressions.
-fn claims(model: &Model, rule: usize) -> Option<Vec<(Expr, Cmp, Expr)>> {
+pub(crate) fn claims(model: &Model, rule: usize) -> Option<Vec<(Expr, Cmp, Expr)>> {
     let claims: Vec<Claim> = match &model.constraints[rule].kind {
         ConstraintKind::Finite { .. } => return None,
         ConstraintKind::Cmp {

@@ -7,7 +7,7 @@ use aporia_ir::{Binop, Unop};
 use std::fmt::Write as _;
 
 /// The value of an expression of numbers, if it is a fraction.
-pub(super) fn exact(e: &E) -> Option<Rational> {
+pub(crate) fn exact(e: &E) -> Option<Rational> {
     let value = match e {
         E::Num(v) => Rational::of(*v)?,
         E::Un(Unop::Neg, a) => exact(a)?.neg(),
@@ -62,7 +62,7 @@ fn names_a_constant(e: &E) -> bool {
 }
 
 /// A sum of inputs, each taken a fixed number of times, and of numbers.
-pub(super) fn is_linear(e: &E) -> bool {
+pub(crate) fn is_linear(e: &E) -> bool {
     match e {
         E::Var(_) => true,
         E::Un(Unop::Neg, a) => is_linear(a),
@@ -74,7 +74,7 @@ pub(super) fn is_linear(e: &E) -> bool {
 }
 
 /// A fraction as a decimal, when it ends within twelve places.
-pub(super) fn decimal(value: &Rational) -> Option<String> {
+pub(crate) fn decimal(value: &Rational) -> Option<String> {
     let mut scale = 1_i64;
     for places in 0..=12 {
         let scaled = value.times(&Rational::whole(scale));
@@ -95,14 +95,14 @@ pub(super) fn decimal(value: &Rational) -> Option<String> {
 }
 
 /// The number a constant expression is, if a double holds it exactly.
-pub(super) fn folded(e: &E) -> Option<f64> {
+pub(crate) fn folded(e: &E) -> Option<f64> {
     let value = exact(e)?;
     let v: f64 = decimal(&value)?.parse().ok()?;
     (Rational::of(v)? == value).then_some(v)
 }
 
 /// A function of a value, without what undoes itself.
-pub(super) fn function(op: Unop, a: Expr) -> Expr {
+pub(crate) fn function(op: Unop, a: Expr) -> Expr {
     let root = |v: f64, r: f64, degree: u32| {
         let back = Rational::of(r)?.power(degree);
         (back == Rational::of(v)?).then(|| num(r))
@@ -137,7 +137,7 @@ pub(super) fn function(op: Unop, a: Expr) -> Expr {
     un(op, a)
 }
 
-pub(super) fn operation(op: Binop, a: Expr, b: Expr) -> Expr {
+pub(crate) fn operation(op: Binop, a: Expr, b: Expr) -> Expr {
     // The same with its sign taken off, if it is a negative number or a fraction with one above.
     let below_zero = |e: &Expr| match &**e {
         E::Num(v) if *v < 0.0 => Some(num(-v)),
@@ -185,7 +185,14 @@ pub(super) fn operation(op: Binop, a: Expr, b: Expr) -> Expr {
             .or_else(|| into_fraction(&b, &a))
             .or_else(|| together(&a, &b))
             .unwrap_or_else(|| mul(a, b)),
+        // `(c * u) / c` is `u`.
         Binop::Div => match &*b {
+            E::Num(c) if *c != 0.0 && matches!(&*a, E::Bin(Binop::Mul, k, _) if is(k, *c)) => {
+                match &*a {
+                    E::Bin(_, _, u) => u.clone(),
+                    _ => div(a, b),
+                }
+            }
             // Dividing by a fraction is multiplying by it upside down.
             E::Bin(Binop::Div, top, under) if matches!(**top, E::Num(_)) => {
                 div(mul(a, under.clone()), top.clone())
@@ -210,7 +217,7 @@ pub(super) fn operation(op: Binop, a: Expr, b: Expr) -> Expr {
 }
 
 /// The same number, written more simply.
-pub(super) fn tidy(e: &Expr) -> Expr {
+pub(crate) fn tidy(e: &Expr) -> Expr {
     let simpler = match &**e {
         E::Num(_) | E::Var(_) => return e.clone(),
         E::Un(op, a) => match folded(e) {
@@ -226,7 +233,7 @@ pub(super) fn tidy(e: &Expr) -> Expr {
 }
 
 /// A number as it is written in a model.
-pub(super) fn numeral(v: f64) -> String {
+pub(crate) fn numeral(v: f64) -> String {
     let size = v.abs();
     if let Some(name) = name_of(v) {
         name.to_string()
@@ -237,7 +244,7 @@ pub(super) fn numeral(v: f64) -> String {
     }
 }
 
-pub(super) fn strength(op: Binop) -> u8 {
+pub(crate) fn strength(op: Binop) -> u8 {
     match op {
         Binop::Add | Binop::Sub => 1,
         Binop::Mul | Binop::Div => 2,
@@ -247,7 +254,7 @@ pub(super) fn strength(op: Binop) -> u8 {
 }
 
 /// An expression as it is written in a model. `outer` is how strongly what is around it binds.
-pub(super) fn written(e: &E, names: &[String], outer: u8, out: &mut String) {
+pub(crate) fn written(e: &E, names: &[String], outer: u8, out: &mut String) {
     match e {
         E::Num(v) => {
             if *v < 0.0 && outer > 2 {
@@ -304,7 +311,7 @@ pub(super) fn written(e: &E, names: &[String], outer: u8, out: &mut String) {
 
 impl Solver {
     /// The side of a comparison as text: a number where it is one, with how it comes about where that is more.
-    pub(super) fn side(&self, e: &Expr, names: &[String]) -> String {
+    pub(crate) fn side(&self, e: &Expr, names: &[String]) -> String {
         let simpler = tidy(e);
         let e = &*simpler;
         let mut used = Vec::new();
@@ -327,7 +334,7 @@ impl Solver {
     }
 
     /// The comparisons of a conjunction of linear ones, as Lean writes them.
-    pub(super) fn atoms(c: &Condition, names: &[String]) -> Option<Vec<String>> {
+    pub(crate) fn atoms(c: &Condition, names: &[String]) -> Option<Vec<String>> {
         match c {
             Condition::Is(left, cmp, right) => {
                 let (left, right) = (tidy(left), tidy(right));
@@ -358,7 +365,7 @@ impl Solver {
         }
     }
 
-    pub(super) fn text(&self, c: &Condition, names: &[String], inside_and: bool) -> String {
+    pub(crate) fn text(&self, c: &Condition, names: &[String], inside_and: bool) -> String {
         match c {
             Condition::Known(v) => v.to_string(),
             Condition::Is(left, cmp, right) => format!(

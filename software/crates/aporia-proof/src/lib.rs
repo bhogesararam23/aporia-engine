@@ -15,6 +15,7 @@
 //! reading and be broken in the other. [`Reading`] says which one a proof is about.
 
 mod algebra;
+pub mod antiderivative;
 pub mod elementary;
 mod evaluate;
 mod exact;
