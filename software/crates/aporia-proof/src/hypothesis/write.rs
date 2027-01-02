@@ -36,19 +36,28 @@ pub(super) fn exact(e: &E) -> Option<Rational> {
     (value.digits() < 200).then_some(value)
 }
 
+/// The name that the language has for a number that no decimal is.
+fn name_of(v: f64) -> Option<&'static str> {
+    use std::f64::consts::{E, PI, SQRT_2, TAU};
+    [(PI, "pi"), (TAU, "tau"), (E, "e"), (SQRT_2, "sqrt2")]
+        .into_iter()
+        .find_map(|(value, name)| (v == value).then_some(name))
+}
+
 /// A number that is a fraction, so that both this crate and Lean can calculate with it.
 fn constant(e: &E) -> bool {
     let mut used = Vec::new();
     inputs_of(e, &mut used);
-    used.is_empty() && !has_pi(e) && exact(e).is_some()
+    used.is_empty() && !names_a_constant(e) && exact(e).is_some()
 }
 
-fn has_pi(e: &E) -> bool {
+/// Whether `pi`, a root of two or the like stands in it, which Lean does not read as a fraction.
+fn names_a_constant(e: &E) -> bool {
     match e {
-        E::Num(v) => v.abs() == std::f64::consts::PI,
+        E::Num(v) => name_of(v.abs()).is_some(),
         E::Var(_) => false,
-        E::Un(_, a) => has_pi(a),
-        E::Bin(_, a, b) => has_pi(a) || has_pi(b),
+        E::Un(_, a) => names_a_constant(a),
+        E::Bin(_, a, b) => names_a_constant(a) || names_a_constant(b),
     }
 }
 
@@ -149,6 +158,17 @@ pub(super) fn operation(op: Binop, a: Expr, b: Expr) -> Expr {
         let above = folded(&bin(Binop::Mul, n.clone(), top.clone()))?;
         Some(div(num(above), under.clone()))
     };
+    // `(u * c) * d` as `u * (c d)`.
+    let together = |a: &Expr, b: &Expr| {
+        let E::Bin(Binop::Mul, u, c) = &**a else {
+            return None;
+        };
+        let (E::Num(_), E::Num(_)) = (&**c, &**b) else {
+            return None;
+        };
+        let factor = folded(&bin(Binop::Mul, c.clone(), b.clone()))?;
+        Some(mul(u.clone(), num(factor)))
+    };
     match op {
         Binop::Mul if is(&b, -1.0) => neg(a),
         Binop::Add => match (below_zero(&b), &*b) {
@@ -163,6 +183,7 @@ pub(super) fn operation(op: Binop, a: Expr, b: Expr) -> Expr {
         Binop::Mul if a == b && !matches!(*a, E::Num(_)) => bin(Binop::Pow, a, num(2.0)),
         Binop::Mul => into_fraction(&a, &b)
             .or_else(|| into_fraction(&b, &a))
+            .or_else(|| together(&a, &b))
             .unwrap_or_else(|| mul(a, b)),
         Binop::Div => match &*b {
             // Dividing by a fraction is multiplying by it upside down.
@@ -207,8 +228,8 @@ pub(super) fn tidy(e: &Expr) -> Expr {
 /// A number as it is written in a model.
 pub(super) fn numeral(v: f64) -> String {
     let size = v.abs();
-    if v == std::f64::consts::PI {
-        "pi".to_string()
+    if let Some(name) = name_of(v) {
+        name.to_string()
     } else if size >= 1e16 || (v != 0.0 && size < 1e-4) {
         format!("{v:e}")
     } else {

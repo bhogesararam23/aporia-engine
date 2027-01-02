@@ -226,3 +226,16 @@ fn what_linear_arithmetic_can_check_is_said_to_be_so() {
     assert_eq!(atoms("input x in [-3, 3]", "require abs(x) >= 1"), None);
     assert_eq!(atoms("input x in [0, 3]", "require x <= 1 or x >= 2"), None);
 }
+
+#[test]
+fn factors_that_cancel_are_taken_together() {
+    let inputs = "input speed in [0, 10]\n input gap in [0, 5]";
+    let rule = "let half = (speed - 1) / 2\n require half <= gap * 0.5";
+    assert_eq!(said(inputs, rule), "speed <= gap + 1");
+}
+
+#[test]
+fn a_mathematical_constant_is_not_for_linear_arithmetic() {
+    // Lean keeps `sqrt2` as the root it is, and linear arithmetic cannot take it for a number.
+    assert_eq!(atoms("input x in [0, 3]", "require x * sqrt2 <= 2"), None);
+}
