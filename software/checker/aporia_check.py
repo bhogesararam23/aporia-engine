@@ -1031,7 +1031,7 @@ class Meaning:
         own, entries = self.spread(value)
         if own != shape:
             raise ValueError(f"`{name}` and its new value have different shapes")
-        given = []
+        given: list[tuple[str, tuple]] = []
         for place, (re_, im) in zip(places, entries):
             given.extend(zip(place, (re_, ZERO_ if im is None else im)))
         if not any(earlier in names_of(x) for at, (_, x) in enumerate(given) for earlier, _ in given[:at]):
@@ -1039,14 +1039,14 @@ class Meaning:
         kept, out = [], []
         for part, x in given:
             self.temporaries += 1
-            own = f"{part}_new"
-            while own in self.taken:
+            spare = f"{part}_new"
+            while spare in self.taken:
                 self.temporaries += 1
-                own = f"{part}_new{self.temporaries}"
-            self.taken.add(own)
-            out.append(self.let(own, None, x, True))
-            kept.append((part, own))
-        return out + [self.advance(part, ("name", own)) for part, own in kept]
+                spare = f"{part}_new{self.temporaries}"
+            self.taken.add(spare)
+            out.append(self.let(spare, None, x, True))
+            kept.append((part, spare))
+        return out + [self.advance(part, ("name", spare)) for part, spare in kept]
 
     def flow(self, line):
         _, duration, rows = line
@@ -1183,7 +1183,7 @@ class Meaning:
                 return ("compare", sign, a[0][0], b[0][0])
             if a_shape != b_shape or sign not in ("==", "!=", "~"):
                 raise ValueError("two shapes that cannot be compared so")
-            parts = []
+            parts: list[tuple] = []
             for x, y in zip(a, b):
                 parts.append(("compare", sign, x[0], y[0]))
                 if complex_:
@@ -1277,10 +1277,10 @@ class Meaning:
             return (), [total([times(conjugate(x), y) for x, y in zip(a, values[1][1])])]
         if name == "norm":
             squares = [("*", x, x) for entry in a for x in entry if x is not None]
-            out = squares[0]
-            for x in squares[1:]:
-                out = ("+", out, x)
-            return (), [(("call", "sqrt", [out]), None)]
+            added_up = squares[0]
+            for square in squares[1:]:
+                added_up = ("+", added_up, square)
+            return (), [(("call", "sqrt", [added_up]), None)]
         if name == "cross":
             b = values[1][1]
             return (3,), [added("-", times(a[i], b[j]), times(a[j], b[i])) for i, j in ((1, 2), (2, 0), (0, 1))]
