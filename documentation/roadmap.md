@@ -50,7 +50,7 @@ milestone may come sooner. There are no dates: this has one maintainer.
 
 - [x] **A rule is decided for every input**, by interval arithmetic, the mean value theorem, and branch and bound, for the real
       numbers and for what IEEE 754 binary64 calculates. The answer is a region ([how](instrument.md#proofs-instead-of-samples)).
-- [x] **[152 laws with their proper names](domains.md) in 54 fields**, 15 of the fields in mathematics, each with an answer worked
+- [x] **[153 laws with their proper names](domains.md) in 54 fields**, 15 of the fields in mathematics, each with an answer worked
       out by hand that a test compares.
 - [x] **The units of the SI**, all seven base units and 22 named ones, and the constants that are exact by definition, from the
       ninth SI Brochure.
@@ -87,11 +87,11 @@ catalogue, and `aporia domains prove` shows it.
 
 - [x] **A proof somebody else can check** (#241): [a certificate](instrument.md#a-proof-somebody-else-can-check) with the tree of
       regions and a reason for each leaf, and a second program in another language that shares no code with the first. It
-      accepts the proofs of all 152 laws and refuses every damaged one.
+      accepts the proofs of all 153 laws and refuses every damaged one.
 - [x] **A model as a statement in Lean** (#242): [`aporia prove --lean`](instrument.md#in-lean), with Mathlib's real numbers, and with
-      the conditions that Lean's total functions hide (`x / 0 = 0`, `log 0 = 0`). All 152 laws are stated.
+      the conditions that Lean's total functions hide (`x / 0 = 0`, `log 0 = 0`). All 153 laws are stated.
 - [x] **Lean checks it** (#243), in the kernel, with the three standard axioms and no other: a checker that is written and proven in
-      Lean decides 119 laws, and 30 have a proof by hand. Three are stated and not proven.
+      Lean decides 119 laws, and 31 have a proof by hand. Three are stated and not proven.
 - [x] **A Lean tool for the agent** (#244): [`check_proof`](agent-workbench.md#proofs-in-lean) says what a proof rests on: `sorry`, new
       axioms, the compiler, and whether the statement is still that of the original files.
 - [x] **A statement is checked before it is proven** (#245): [`aporia examine`](instrument.md#is-it-the-statement-that-was-meant)
@@ -199,7 +199,7 @@ language can call.
       it took, and [a sixth less again](performance.md#memory-the-prover-did-not-need-to-ask-for-january-2027); about a quarter of its
       instructions still go into asking for memory, most of them for fractions and polynomials.
 - [x] **From a model to C, with the same bits** (#289): [`aporia compile`](compile.md), and the compiled program compared bit for bit
-      with the model, for each compiler on the machine. That the proof carries over is tested on all 152 laws, and not proven.
+      with the model, for each compiler on the machine. That the proof carries over is tested on all 153 laws, and not proven.
 - [x] **Which compiler flag changes the answer** (#290): [`aporia flags`](compile.md#which-flag-changes-the-answer), seven sets of flags,
       and the inputs at which a verdict changes.
 - [ ] **Kernels on a graphics processor as programs under test** (#292). A question first; nobody here has the hardware.
@@ -237,7 +237,7 @@ that Lean's kernel accepts; and when a run on fifty open problems is in the repo
 *7 of the 54 fields have one law. That shows that it can be written down, and not that the language is enough.*
 
 - [ ] **Vectors, matrices and complex numbers** (#252), for linear algebra, quantum mechanics, control and statistics.
-- [ ] **Systems of equations, and the solution as a value** (#261): several unknowns by the Krawczyk operator and Brouwer's
+- [x] **Systems of equations, and the solution as a value** (#261): several unknowns by the Krawczyk operator and Brouwer's
       fixed-point theorem, for chemical equilibria and steady states.
 - [ ] **Probability distributions as inputs** (#253), with proven bounds of a probability, for statistics, epidemiology and
       reliability.
@@ -246,7 +246,7 @@ that Lean's kernel accepts; and when a run on fifty open problems is in the repo
 - [ ] **Conservation laws and symmetries** (#255) as rules of one line, after Noether's theorem: energy, momentum, mass, charge.
 - [ ] **Reference values from the institutes that keep them** (#256): the CODATA constants with their uncertainties, and
       NIST's datasets with certified results.
-- [ ] **200 laws, each accepted by Lean, and at least three in every field** (#257). There are 152, and 149 of them are proven
+- [ ] **200 laws, each accepted by Lean, and at least three in every field** (#257). There are 153, and 150 of them are proven
       in Lean. The fields that are missing, mathematics first: complex and functional
       analysis, topology, group theory, partial differential equations, stochastic processes; then statistical mechanics,
       plasma and particle physics, astrophysics, materials science, pharmacology, neuroscience, oceanography, hydrology,

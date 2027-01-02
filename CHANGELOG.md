@@ -9,8 +9,13 @@ those are read later, possibly by another build.
 
 ### Changed behaviour you can see
 
+- **Systems of equations** (#261): `solve x in [..], y in [..] : f = 0, g = 0` counts the solutions of up to three
+  equations in as many unknowns. `aporia prove` shuts each into a box by Krawczyk's operator and shows the rest of the range
+  to have none; the second checker verifies the boxes; `run` counts by Newton's method from a grid of starts. Equations may
+  go on to the next line after `:` and `,`.
 - **The solution of an equation has a name** (#261): where `solve` finds exactly one, later rules can use it, as in "the
   eccentric anomaly is never behind the mean anomaly", which is proven and is in the catalogue with a proof in Lean.
+- **Catalogue**: Euclid's diameter is new: a line through the centre of a circle meets it twice.
 - **[Vectors, matrices and complex numbers](documentation/language.md#vectors-matrices-and-complex-numbers)** (#252):
   `input A : symmetric 3`, `let y = A * x`, `det`, `dot`, `norm`, `positive_definite`, `z : complex`. Each is written out
   into its entries, so a report and a proof name `x_1`, `A_1_2` and `z_re`. The second checker reads them on its own.
@@ -792,6 +797,8 @@ those are read later, possibly by another build.
 
 ## Record schemas
 
+- A certificate (`aporia.certificate/1`) may hold parts shown `by` `boxes`, with `boxes`: for each solution of a system of
+  equations the range of every unknown. Certificates of models without a system are written as before.
 - `aporia prove --json` gains for each rule `holds_exactly_when` (`condition`, `shown_by`: `solving` or `every value`), `null` when no
   condition was found or none is needed.
 - New: `aporia.recognition/1` (`aporia recognise --json`), `aporia.antiderivative/1` (`aporia antiderivative --json`) and

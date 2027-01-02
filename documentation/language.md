@@ -56,7 +56,7 @@ model stop "a car that reacts in one second stops within 50 m" {
 ```
 
 **Something was not accepted?** The message says what to write instead. More models to start from: `aporia domains` lists
-[152 laws](domains.md), and `aporia domains show NAME` prints one.
+[153 laws](domains.md), and `aporia domains show NAME` prints one.
 
 ## Quantities
 
@@ -466,7 +466,33 @@ require anomaly >= mean
 is about the solution itself: an enclosure of it (Newton's method with intervals), and how it moves with each input (the
 implicit function theorem). Where one side of the equation is an input, as `mean` is here, that input is read as the other
 side, and `anomaly - mean` is `e * sin(anomaly)`. In Lean such a rule is about every number of the range that solves the
-equation. Under `--reading binary64` it stays undecided: how far the halving is from the solution is not bounded yet.
+equation. Under `--reading binary64` such a rule is not asked about: how far the halving is from the solution is not bounded
+yet.
+
+Several unknowns, up to three, take as many equations. A line through the centre of a circle meets it twice:
+
+```aporia proven
+input slope in [-10, 10]
+solve x in [-2, 2], y in [-2, 2] : x^2 + y^2 = 1, y = slope * x has 2 solutions
+```
+
+The names can be used below where there is one solution, as here for a chemical equilibrium of three species:
+
+```aporia proven
+input k in [1, 10]
+input total_a in [0.5, 1]
+input total_b in [0.5, 1]
+solve a in [0, 1], b in [0, 1], ab in [0, 1] :
+    a + ab = total_a,
+    b + ab = total_b,
+    ab = k * a * b
+require ab <= total_a
+```
+
+`run` looks for the solutions by Newton's method from a grid of starting points, so it can miss one that no start leads to.
+A proof does not: each solution is shut into a box that Krawczyk's operator maps into itself, which shows that there is
+exactly one in it (Brouwer's fixed point theorem), and the rest of the range is cut until each piece is shown to have none.
+Where two solutions meet, as for a line that touches the circle, that is not decided, and the report says for which inputs.
 
 `flow` lets states follow a differential equation for a time. A proof is about the solution of the equation itself, and not about the
 method that samples it:
@@ -530,8 +556,9 @@ LINE      = use NAME | use TEXT
           | loop [ NAME in EXPR .. ] EXPR "{" { STEP }* "}"
           | flow EXPR [ in NUMBER steps ] "{" { let NAME = EXPR | NAME ' = EXPR }* "}"
           | ( require | assume ) RULE [ in ENDS ] [ within EXPR ] [TEXT]
-          | solve NAME [: UNIT] in "[" EXPR , EXPR "]" : EXPR = EXPR [ has NUMBER solutions ] [TEXT]
+          | solve UNKNOWN { , UNKNOWN }* : EXPR = EXPR { , EXPR = EXPR }* [ has NUMBER solutions ] [TEXT]
           | check NAME ( NAME [ wrt NAME | wrt "(" NAME , NAME ")" ] [ , EXPR ] ) [TEXT]
+UNKNOWN   = NAME [: UNIT] in "[" EXPR , EXPR "]"
 STEP      = let NAME [: TYPE] = EXPR | advance NAME = EXPR | watch [ NAME = ] EXPR | loop ...
 TYPE      = UNIT | SHAPE [ of UNIT ]
 SHAPE     = [ complex ] vector SIZE | [ complex ] matrix SIZE by SIZE | [ complex ] symmetric SIZE | complex

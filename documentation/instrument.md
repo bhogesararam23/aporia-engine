@@ -301,8 +301,13 @@ Without a number it means exactly one, for every input of the model. `aporia run
 the changes of sign, which can miss two solutions that lie close together. `aporia prove` cuts the range into stretches on
 which the two sides are never equal, or on which their difference only rises or only falls. In the second case there is at
 most one solution (Rolle's theorem), and there is one exactly if the signs at the ends differ (Bolzano's intermediate value
-theorem). Where two solutions meet, as at the border of the cubic's discriminant, it stays undecided. The solution itself has
-no name in the rest of the model.
+theorem). Where two solutions meet, as at the border of the cubic's discriminant, it stays undecided. Where there is one
+solution, [the lines below can use its name](language.md#equations-and-differential-equations).
+
+Several equations in as many unknowns, up to three, are counted in another way, since a change of sign says nothing there.
+Krawczyk's operator takes a box of the unknowns to a box that holds every solution in it; where that lies inside the box,
+there is exactly one (Brouwer, and Moore for the "no second one"). Each solution is shut in like that, and the rest of the
+range is halved until every piece is shown to have none.
 
 **Differential equations.** `flow` lets the state follow an equation for some time. This is a pendulum of one metre, let go at
 90 degrees:
@@ -409,7 +414,7 @@ accepted
 
 The certificate holds the text of the model, how its domain was cut, what is claimed for each part, and what was hard to
 find: how a polynomial is a square times something or a sum of squares, the closed form of a state, the stretches between the
-solutions of an equation. It contains nothing that has to be believed. The [checker](../software/checker/README.md) shows
+solutions of an equation, the boxes that hold one solution each of a system. It contains nothing that has to be believed. The [checker](../software/checker/README.md) shows
 every claim again. It is a single file in Python, which uses nothing outside the standard library and shares no code with
 APORIA: it reads the model from its text, calculates with 77 digits and with fractions, and has its own bounds of `exp`,
 `sin` and the others. With the model as the second file it also makes sure that the proof is about that model.
@@ -417,7 +422,7 @@ APORIA: it reads the model from its text, calculates with 77 digits and with fra
 It reads conditions, rules with `or` and ranges without an end as well, and other models that are used, whose text is in the
 certificate.
 
-On every push, it has to accept the proofs of all 152 laws and of 42 models of the benchmark corpus, and to refuse 200
+On every push, it has to accept the proofs of all 153 laws and of 42 models of the benchmark corpus, and to refuse 200
 certificates that were damaged so that each claims something false. What it covers is the reading in the real numbers. The
 binary64 half of `aporia prove` has no certificate, and the units are checked by APORIA alone.
 
@@ -462,7 +467,7 @@ The theorems are not APORIA's word. They call a checker that is [written in Lean
 Lean's kernel carries it out. Before a theorem is written, the same steps are tried in Rust, so that a file with theorems is one
 that builds. Where bounds are not enough, because the two sides meet, the statement stands alone and is not called a theorem.
 
-All 152 laws of the catalogue are stated that way, and [149 of them are proven](../software/lean/LAWS.md): 119 by the checker and 30 by
+All 153 laws of the catalogue are stated that way, and [150 of them are proven](../software/lean/LAWS.md): 119 by the checker and 31 by
 hand. CI builds them and makes sure that they rest on Lean's own three axioms and nothing else.
 
 ## The research question
