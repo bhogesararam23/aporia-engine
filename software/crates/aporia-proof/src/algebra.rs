@@ -552,7 +552,10 @@ impl<'a> Algebra<'a> {
         let out = match &instruction.kind {
             InstrKind::For { body, .. } if model.meaning(*body).is_some() => {
                 // The solution of a differential equation is hardly ever a polynomial.
-                let samples = matches!(model.meaning(*body), Some(Meaning::Equation { .. }));
+                let samples = matches!(
+                    model.meaning(*body),
+                    Some(Meaning::Equation { .. } | Meaning::System { .. })
+                );
                 return samples.then(|| Quotient::of(Form::zero()));
             }
             InstrKind::For { trip, body } => {

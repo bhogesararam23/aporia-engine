@@ -6,7 +6,7 @@
 //! `aporia prove` works from that.
 
 use super::{Binder, Bound};
-use crate::ast::{Expr, FlowLine, Member, RequireKind, SolveStmt};
+use crate::ast::{Expr, FlowLine, Member, RequireKind, SolveStmt, Unknown};
 use crate::units::Unit;
 use aporia_ir::{
     Binop, BlockId, Builtin, CmpOp, ConstraintId, ConstraintKind, InstrKind, Lit, Meaning, NumType,
@@ -46,32 +46,36 @@ impl Binder {
             self.error("an equation cannot be asked about inside a loop", s.span);
             return;
         }
-        if self.lookup(&s.name).is_some() && self.scope.contains_key(&s.name) {
-            self.error(format!("`{}` is already defined", s.name), s.name_span);
+        let ([u], [(lhs, rhs)]) = (&s.unknowns[..], &s.equations[..]) else {
+            self.system(s);
+            return;
+        };
+        if self.lookup(&u.name).is_some() && self.scope.contains_key(&u.name) {
+            self.error(format!("`{}` is already defined", u.name), u.name_span);
             return;
         }
-        let unit = self.unit_expr(s.unit.as_ref(), s.span).unwrap_or_default();
+        let unit = self.unit_expr(u.unit.as_ref(), s.span).unwrap_or_default();
         let (Some(lo), Some(hi)) = (
-            self.constant_in(&s.lo, "a bound", unit),
-            self.constant_in(&s.hi, "a bound", unit),
+            self.constant_in(&u.lo, "a bound", unit),
+            self.constant_in(&u.hi, "a bound", unit),
         ) else {
             return;
         };
         if lo >= hi {
-            let message = format!("the range of `{}` is empty: {lo} to {hi}", s.name);
+            let message = format!("the range of `{}` is empty: {lo} to {hi}", u.name);
             self.error(message, s.span);
             return;
         }
-        let used = s.count == 1 && self.read_names.contains(&s.name);
+        let used = s.count == 1 && self.read_names.contains(&u.name);
         if s.count != 1 {
-            self.several.insert(s.name.clone(), s.count);
+            self.several.insert(u.name.clone(), s.count);
         }
         let Tried {
             body,
             unknown,
             found,
             residual,
-        } = self.tried(s, unit, (lo, hi), used);
+        } = self.tried(u, (lhs, rhs), unit, (lo, hi), used);
         let Some(residual) = residual else { return };
         let halvings = if used { HALVINGS } else { 0 };
         self.emit(
@@ -81,7 +85,7 @@ impl Binder {
                 body,
             },
         );
-        let value = used.then(|| self.solution(&s.name, unit, found));
+        let value = used.then(|| self.solution(&u.name, unit, found));
         let counted = self.emit(
             Ty::dimensionless_f64(),
             InstrKind::Un {
@@ -93,7 +97,7 @@ impl Binder {
         let name = s.doc.clone().unwrap_or_else(|| {
             format!(
                 "{} solution{plural} for {} in [{lo}, {hi}]",
-                s.count, s.name
+                s.count, u.name
             )
         });
         let constraint = self.m.constraints.len() as ConstraintId;
@@ -121,8 +125,15 @@ impl Binder {
 
     /// The body of the loop: the unknown takes its next value, the difference of the two sides is calculated there, and
     /// its changes of sign are counted. Where the solution is used, the stretch with the change is kept and halved.
-    fn tried(&mut self, s: &SolveStmt, unit: Unit, (lo, hi): (f64, f64), used: bool) -> Tried {
-        let unknown = self.hidden(&s.name, unit, lo);
+    fn tried(
+        &mut self,
+        u: &Unknown,
+        (lhs, rhs): (&Expr, &Expr),
+        unit: Unit,
+        (lo, hi): (f64, f64),
+        used: bool,
+    ) -> Tried {
+        let unknown = self.hidden(&u.name, unit, lo);
         let step = self.hidden("step", Unit::dimensionless(), 0.0);
         let found = self.hidden("found", Unit::dimensionless(), 0.0);
         // Their slots follow `found`, which `solution` relies on.
@@ -154,9 +165,9 @@ impl Binder {
             num: NumType::F64,
             unit,
         };
-        self.scope.insert(s.name.clone(), bound);
-        let residual = self.residual(&s.lhs, &s.rhs);
-        self.scope.remove(&s.name);
+        self.scope.insert(u.name.clone(), bound);
+        let residual = self.residual(lhs, rhs);
+        self.scope.remove(&u.name);
         if let Some(residual) = residual {
             let sampled = ends.zip(sampling);
             self.count(residual, step, found, unknown, sampled);
@@ -213,7 +224,7 @@ impl Binder {
         self.number(unit, Binop::Add, left, right)
     }
 
-    fn truth(&mut self, op: Binop, a: Operand, b: Operand) -> Operand {
+    pub(super) fn truth(&mut self, op: Binop, a: Operand, b: Operand) -> Operand {
         self.emit(Ty::boolean(), InstrKind::Bin { op, a, b })
     }
 
@@ -273,7 +284,7 @@ impl Binder {
     }
 
     /// The left side minus the right side, as a real number.
-    fn residual(&mut self, lhs: &Expr, rhs: &Expr) -> Option<Bound> {
+    pub(super) fn residual(&mut self, lhs: &Expr, rhs: &Expr) -> Option<Bound> {
         let mut l = self.expr(lhs)?;
         let mut r = self.expr(rhs)?;
         self.adopt_units(lhs, &mut l, rhs, &mut r);
@@ -346,16 +357,16 @@ impl Binder {
         self.write(step, next);
     }
 
-    fn number(&mut self, unit: Unit, op: Binop, a: Operand, b: Operand) -> Operand {
+    pub(super) fn number(&mut self, unit: Unit, op: Binop, a: Operand, b: Operand) -> Operand {
         self.emit(Ty::float(unit.dim), InstrKind::Bin { op, a, b })
     }
 
-    fn write(&mut self, slot: SlotId, value: Operand) {
+    pub(super) fn write(&mut self, slot: SlotId, value: Operand) {
         self.emit(Ty::unit(), InstrKind::Write { slot, value });
     }
 
     /// A slot that is no state of the model, so it is neither an output nor a name.
-    fn hidden(&mut self, name: &str, unit: Unit, start: f64) -> SlotId {
+    pub(super) fn hidden(&mut self, name: &str, unit: Unit, start: f64) -> SlotId {
         let id = self.m.slots.len() as SlotId;
         self.m.slots.push(Slot {
             name: format!("{name}#solve{id}"),
@@ -376,7 +387,9 @@ pub(super) fn read_names(members: &[Member]) -> HashSet<String> {
             names(e, &mut own);
         }
         if let Member::Solve(s) = member {
-            own.remove(&s.name);
+            for u in &s.unknowns {
+                own.remove(&u.name);
+            }
         }
         out.extend(own);
     }
@@ -395,7 +408,7 @@ fn formulas(member: &Member) -> Vec<&Expr> {
             }
             RequireKind::InRange { value, lo, hi, .. } => vec![value, lo, hi],
         },
-        Member::Solve(s) => vec![&s.lo, &s.hi, &s.lhs, &s.rhs],
+        Member::Solve(s) => s.formulas().collect(),
         Member::Loop(l) => std::iter::once(&l.trip)
             .chain(l.body.iter().flat_map(formulas))
             .collect(),

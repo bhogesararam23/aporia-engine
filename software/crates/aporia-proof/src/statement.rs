@@ -325,13 +325,23 @@ fn walk(
             aporia_ir::Operand::Node(id) => {
                 nodes.insert(id);
                 // A solution is made of its equation, and not of the steps that halve towards it.
-                if let Some(aporia_ir::Meaning::Equation {
-                    unknown, residual, ..
-                }) = model.solution(id)
-                {
-                    seen.insert(u64::from(*unknown) | 1 << 40);
+                let equations = match model.solution(id).map(|s| s.0) {
+                    Some(aporia_ir::Meaning::Equation {
+                        unknown, residual, ..
+                    }) => Some((vec![*unknown], vec![*residual])),
+                    Some(aporia_ir::Meaning::System {
+                        unknowns,
+                        residuals,
+                        ..
+                    }) => Some((unknowns.iter().map(|u| u.0).collect(), residuals.clone())),
+                    _ => None,
+                };
+                if let Some((unknowns, residuals)) = equations {
+                    for unknown in unknowns {
+                        seen.insert(u64::from(unknown) | 1 << 40);
+                    }
                     if seen.insert(u64::from(id)) {
-                        waiting.push(*residual);
+                        waiting.extend(residuals);
                     }
                 } else if seen.insert(u64::from(id)) {
                     waiting.extend(operands(model, id));

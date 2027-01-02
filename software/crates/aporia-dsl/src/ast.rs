@@ -623,19 +623,42 @@ pub struct RequireStmt {
 }
 
 /// `solve x : unit in [lo, hi] : lhs = rhs [has N solutions]`: how many numbers in the range solve the
-/// equation. Without a number it is one.
+/// equation. Without a number it is one. Several unknowns take as many equations:
+/// `solve x in [..], y in [..] : f = 0, g = 0`.
 #[derive(Clone, Debug, PartialEq)]
 pub struct SolveStmt {
+    pub unknowns: Vec<Unknown>,
+    /// As many as there are unknowns: the two sides of each.
+    pub equations: Vec<(Expr, Expr)>,
+    pub count: u32,
+    pub doc: Option<String>,
+    pub span: Span,
+}
+
+/// `x : unit in [lo, hi]`, what an equation is solved for and where it is looked for.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Unknown {
     pub name: String,
     pub name_span: Span,
     pub unit: Option<Expr>,
     pub lo: Expr,
     pub hi: Expr,
-    pub lhs: Expr,
-    pub rhs: Expr,
-    pub count: u32,
-    pub doc: Option<String>,
-    pub span: Span,
+}
+
+impl SolveStmt {
+    /// Every formula of the line, in the order it is written.
+    pub fn formulas(&self) -> impl Iterator<Item = &Expr> {
+        let ranges = self.unknowns.iter().flat_map(|u| [&u.lo, &u.hi]);
+        ranges.chain(self.equations.iter().flat_map(|(l, r)| [l, r]))
+    }
+
+    pub fn formulas_mut(&mut self) -> impl Iterator<Item = &mut Expr> {
+        let ranges = self
+            .unknowns
+            .iter_mut()
+            .flat_map(|u| [&mut u.lo, &mut u.hi]);
+        ranges.chain(self.equations.iter_mut().flat_map(|(l, r)| [l, r]))
+    }
 }
 
 /// `flow 10 s in 1000 steps { x' = v ... }`: the state follows a differential equation for that long.

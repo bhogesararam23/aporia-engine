@@ -1023,3 +1023,23 @@ fn a_solution_can_be_used_only_where_there_is_one() {
         Ok(&m)
     );
 }
+
+#[test]
+fn a_system_of_equations_is_kept_in_the_text_form_and_read_back() {
+    let text = "model t \"\" {\n input a in [1, 2]\n solve x in [0, 3], y in [0, 3] :\n x * x = a,\n y = x\n \
+                let s = x + y\n require s > 0\n}\n";
+    let m = ok(text);
+    let [
+        aporia_ir::Meaning::System {
+            unknowns, values, ..
+        },
+    ] = &m.meanings[..]
+    else {
+        panic!("{:?}", m.meanings);
+    };
+    assert_eq!((unknowns.len(), values.len()), (2, 2));
+    assert_eq!(
+        aporia_ir::from_text(&aporia_ir::to_text(&m)).as_ref(),
+        Ok(&m)
+    );
+}

@@ -53,9 +53,19 @@ pub fn count(
 pub(crate) fn value(
     model: &Model,
     equation: &Meaning,
+    which: usize,
     inputs: &[Interval],
     steps: &mut u64,
 ) -> Option<(Interval, Option<Vec<Interval>>)> {
+    if matches!(equation, Meaning::System { .. }) {
+        let solved = crate::system::solve(model, equation, inputs, steps)?;
+        let [root] = &solved.roots[..] else {
+            return None;
+        };
+        let moves = crate::system::moves(model, equation, inputs, root, steps);
+        let own = moves.and_then(|mut all| (which < all.len()).then(|| all.swap_remove(which)));
+        return Some((*root.get(which)?, own));
+    }
     let (roots, _) = find(model, equation, inputs, steps)?;
     let [(stretch, rises)] = roots[..] else {
         return None;
@@ -205,7 +215,7 @@ impl Look<'_> {
     fn range(&self) -> Interval {
         match self.equation {
             Meaning::Equation { lo, hi, .. } => Interval::new(*lo, *hi),
-            Meaning::Flow { .. } => Interval::ZERO,
+            Meaning::System { .. } | Meaning::Flow { .. } => Interval::ZERO,
         }
     }
 

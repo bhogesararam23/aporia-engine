@@ -98,13 +98,15 @@ fn before(member: &Member, live: &mut HashSet<String>) -> bool {
         }
         // A later line speaks of the solution: it is about every number of the range that solves the equation.
         Member::Solve(s) => {
-            if s.count != 1 || !live.contains(&s.name) {
+            if s.count != 1 || !s.unknowns.iter().any(|u| live.contains(&u.name)) {
                 return false;
             }
-            for e in [&s.lhs, &s.rhs, &s.lo, &s.hi] {
+            for e in s.formulas() {
                 names(e, live);
             }
-            live.remove(&s.name);
+            for u in &s.unknowns {
+                live.remove(&u.name);
+            }
             true
         }
         _ => false,
@@ -130,7 +132,10 @@ fn declared(body: &[Member], known: &mut HashSet<String>) {
         match member {
             Member::Let(l) => known.insert(l.name.clone()),
             Member::State(s) => known.insert(s.name.clone()),
-            Member::Solve(s) => known.insert(s.name.clone()),
+            Member::Solve(s) => {
+                known.extend(s.unknowns.iter().map(|u| u.name.clone()));
+                false
+            }
             Member::Loop(l) => {
                 declared(&l.body, known);
                 false
@@ -164,14 +169,17 @@ pub fn needed(model: &AstModel, lines: usize, says: &Says) -> Result<Needed, Str
             }
         }
         Says::Solutions {
-            unknown,
-            left,
-            right,
+            unknowns,
+            equations,
             ..
         } => {
-            names(left, &mut live);
-            names(right, &mut live);
-            live.remove(unknown);
+            for (left, right) in equations {
+                names(left, &mut live);
+                names(right, &mut live);
+            }
+            for (unknown, ..) in unknowns {
+                live.remove(unknown);
+            }
         }
     }
     let mut out = Needed::default();
@@ -559,30 +567,28 @@ fn one_line(
 }
 
 /// `∀ x ∈ Set.Icc lo hi, lhs = rhs →`: what follows is said of every solution in the range. That there is one, and no
-/// second one, is what the rule of the `solve` line says.
+/// second one, is what the rule of the `solve` line says. Several unknowns are bound one after the other.
 fn solved(writer: &Writer, s: &SolveStmt, out: &mut Vec<Line>) -> Result<(), String> {
-    let mut needs = Vec::new();
-    let lo = writer.formula(&s.lo, &mut needs)?;
-    let hi = writer.formula(&s.hi, &mut needs)?;
-    out.extend(needs.into_iter().map(Line::And));
-    let mut inside = Vec::new();
-    let left = writer.formula(&s.lhs, &mut inside)?;
-    let right = writer.formula(&s.rhs, &mut inside)?;
-    let mut line = format!(
-        "∀ {} ∈ Set.Icc {} {},",
-        escaped(&s.name),
-        real(&lo),
-        hi.at(100)
-    );
-    for premise in inside {
-        use std::fmt::Write as _;
-        let _ = write!(line, " {premise} →");
+    use std::fmt::Write as _;
+    let mut line = String::new();
+    for u in &s.unknowns {
+        let mut needs = Vec::new();
+        let lo = writer.formula(&u.lo, &mut needs)?;
+        let hi = writer.formula(&u.hi, &mut needs)?;
+        out.extend(needs.into_iter().map(Line::And));
+        let name = escaped(&u.name);
+        let _ = write!(line, "∀ {name} ∈ Set.Icc {} {}, ", real(&lo), hi.at(100));
     }
-    out.push(Line::Let(format!(
-        "{line} {} = {} →",
-        left.at(51),
-        right.at(51)
-    )));
+    for (lhs, rhs) in &s.equations {
+        let mut inside = Vec::new();
+        let left = writer.formula(lhs, &mut inside)?;
+        let right = writer.formula(rhs, &mut inside)?;
+        for premise in inside {
+            let _ = write!(line, "{premise} → ");
+        }
+        let _ = write!(line, "{} = {} → ", left.at(51), right.at(51));
+    }
+    out.push(Line::Let(line.trim_end().to_string()));
     Ok(())
 }
 
@@ -665,33 +671,64 @@ pub fn rule(
                 .fold(end, |text, p| format!("({p} → {text})"))
         }
         Says::Solutions {
-            unknown,
-            range,
-            left,
-            right,
+            unknowns,
+            equations,
             count,
-        } => {
-            let ends = (
-                writer.formula(&range.0, &mut needs)?,
-                writer.formula(&range.1, &mut needs)?,
-            );
-            let mut inside = Vec::new();
-            let left = writer.formula(left, &mut inside)?;
-            let right = writer.formula(right, &mut inside)?;
-            let name = escaped(unknown);
-            let within = format!("Set.Icc {} {}", real(&ends.0), ends.1.at(100));
-            if !inside.is_empty() {
-                needs.push(format!("(∀ {name} ∈ {within}, {})", inside.join(" ∧ ")));
-            }
-            format!(
-                "{{{name} : ℝ | {name} ∈ {within} ∧ {} = {}}}.ncard = {count}",
-                left.at(51),
-                right.at(51)
-            )
-        }
+        } => solutions(writer, unknowns, equations, *count, &mut needs)?,
     };
     out.extend(needs.into_iter().map(Line::And));
     Ok(indented(&joined(&out, &last), 2))
+}
+
+/// `{x : ℝ | x ∈ Set.Icc 0 1 ∧ lhs = rhs}.ncard = n`, and for several unknowns a set of tuples of them.
+fn solutions(
+    writer: &Writer,
+    unknowns: &[(String, Expr, Expr)],
+    equations: &[(Expr, Expr)],
+    count: u32,
+    needs: &mut Vec<String>,
+) -> Result<String, String> {
+    let mut within = Vec::new();
+    let mut bound = Vec::new();
+    for (name, lo, hi) in unknowns {
+        let (lo, hi) = (writer.formula(lo, needs)?, writer.formula(hi, needs)?);
+        let name = escaped(name);
+        let range = format!("Set.Icc {} {}", real(&lo), hi.at(100));
+        bound.push(format!("∀ {name} ∈ {range}, "));
+        within.push(format!("{name} ∈ {range}"));
+    }
+    let mut inside = Vec::new();
+    let mut equal = Vec::new();
+    for (left, right) in equations {
+        let left = writer.formula(left, &mut inside)?;
+        let right = writer.formula(right, &mut inside)?;
+        equal.push(format!("{} = {}", left.at(51), right.at(51)));
+    }
+    if !inside.is_empty() {
+        needs.push(format!("({}{})", bound.concat(), inside.join(" ∧ ")));
+    }
+    within.extend(equal);
+    let within = within.join(" ∧ ");
+    if let [(name, ..)] = unknowns {
+        let name = escaped(name);
+        return Ok(format!("{{{name} : ℝ | {within}}}.ncard = {count}"));
+    }
+    // A point of the box is a tuple, and its parts have the names of the unknowns.
+    let last = unknowns.len() - 1;
+    let lets: Vec<String> = unknowns
+        .iter()
+        .enumerate()
+        .map(|(i, (name, ..))| {
+            let path = ".2".repeat(i);
+            let path = if i < last { format!("{path}.1") } else { path };
+            format!("let {} : ℝ := point{path}; ", escaped(name))
+        })
+        .collect();
+    let kind = vec!["ℝ"; unknowns.len()].join(" × ");
+    Ok(format!(
+        "{{point : {kind} | {}{within}}}.ncard = {count}",
+        lets.concat()
+    ))
 }
 
 /// `(20 : ℝ)`

@@ -15,7 +15,8 @@ use crate::ast::ShapeSyntax;
 use crate::ast::{
     AdvanceStmt, AstModel, BinOp, CheckStmt, CmpSyntax, DomainSyntax, Expr, FlowLine, FlowStmt,
     FnDecl, FnParam, InputDecl, LetDecl, LitValue, LoopIndex, LoopStmt, Member, MonotoneDir,
-    RelationSyntax, RequireKind, RequireStmt, SolveStmt, StateDecl, UnOp, UseStmt, WatchStmt,
+    RelationSyntax, RequireKind, RequireStmt, SolveStmt, StateDecl, UnOp, Unknown, UseStmt,
+    WatchStmt,
 };
 use crate::builtins;
 use crate::span::{Diagnostic, Diagnostics, Span};
@@ -93,6 +94,9 @@ fn direction(cmp: CmpSyntax) -> Option<std::cmp::Ordering> {
         CmpSyntax::Ne | CmpSyntax::Approx => None,
     }
 }
+
+/// Equations that are solved together.
+const MOST_UNKNOWNS: usize = 3;
 
 struct Parser<'a> {
     toks: &'a [Token],
@@ -920,6 +924,64 @@ impl Parser<'_> {
 
     fn solve(&mut self) -> Parsed<SolveStmt> {
         let start = self.bump().span;
+        let mut unknowns = vec![self.unknown()?];
+        while self.at_punct(Punct::Comma) {
+            if unknowns.len() >= MOST_UNKNOWNS {
+                return Err(
+                    self.unexpected("`:` and the equations: at most three unknowns are solved for")
+                );
+            }
+            self.bump();
+            unknowns.push(self.unknown()?);
+        }
+        self.expect_punct(Punct::Colon)?;
+        let mut equations = Vec::with_capacity(unknowns.len());
+        loop {
+            let lhs = self.expr()?;
+            self.expect_punct(Punct::Equals)?;
+            equations.push((lhs, self.expr()?));
+            if equations.len() >= unknowns.len() {
+                break;
+            }
+            if !self.at_punct(Punct::Comma) {
+                return Err(
+                    self.unexpected("`,` and another equation: there are as many as unknowns")
+                );
+            }
+            self.bump();
+        }
+        let mut span = start;
+        if let Some((_, rhs)) = equations.last() {
+            span = start.merge(rhs.span());
+        }
+        let mut count = 1;
+        if self.at_word("has") {
+            self.bump();
+            let most = if unknowns.len() > 1 { 8.0 } else { 100.0 };
+            count = match *self.peek_kind() {
+                TokenKind::Number { value, int: true } if value <= most => value as u32,
+                _ if unknowns.len() > 1 => {
+                    return Err(self.unexpected("how many solutions there are, up to 8"));
+                }
+                _ => return Err(self.unexpected("how many solutions there are, up to 100")),
+            };
+            self.bump();
+            if !(self.at_word("solutions") || self.at_word("solution")) {
+                return Err(self.unexpected("`solutions`"));
+            }
+            self.bump();
+        }
+        let doc = self.optional_string();
+        Ok(SolveStmt {
+            unknowns,
+            equations,
+            count,
+            doc,
+            span,
+        })
+    }
+
+    fn unknown(&mut self) -> Parsed<Unknown> {
         let (name, name_span) = self.expect_ident()?;
         let unit = self.annotated_unit()?;
         if !self.at_keyword(Keyword::In) {
@@ -934,36 +996,12 @@ impl Parser<'_> {
         else {
             return Err(self.unexpected("a range `[low, high]` to look in, with both ends in it"));
         };
-        self.expect_punct(Punct::Colon)?;
-        let lhs = self.expr()?;
-        self.expect_punct(Punct::Equals)?;
-        let rhs = self.expr()?;
-        let mut count = 1;
-        if self.at_word("has") {
-            self.bump();
-            count = match *self.peek_kind() {
-                TokenKind::Number { value, int: true } if value <= 100.0 => value as u32,
-                _ => return Err(self.unexpected("how many solutions there are, up to 100")),
-            };
-            self.bump();
-            if !(self.at_word("solutions") || self.at_word("solution")) {
-                return Err(self.unexpected("`solutions`"));
-            }
-            self.bump();
-        }
-        let span = start.merge(rhs.span());
-        let doc = self.optional_string();
-        Ok(SolveStmt {
+        Ok(Unknown {
             name,
             name_span,
             unit,
             lo,
             hi,
-            lhs,
-            rhs,
-            count,
-            doc,
-            span,
         })
     }
 
@@ -1998,7 +2036,7 @@ mod tests {
         let Member::Solve(s) = one("solve x : m in [0, 2] : x ^ 2 = 2") else {
             panic!()
         };
-        assert_eq!((s.name.as_str(), s.count), ("x", 1));
+        assert_eq!((s.unknowns[0].name.as_str(), s.count), ("x", 1));
         let Member::Solve(s) = one("solve x in [0, 2] : x ^ 2 = 2 has 0 solutions \"none\"") else {
             panic!()
         };

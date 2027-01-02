@@ -35,6 +35,7 @@ mod series;
 mod solutions;
 mod squares;
 mod statement;
+mod system;
 mod value;
 mod why;
 

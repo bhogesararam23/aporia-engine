@@ -135,9 +135,7 @@ pub(crate) fn used(members: &[Member]) -> bool {
             FlowLine::Let(d) => d.shape.is_some() || mentions(&d.value, &HashMap::new()),
             FlowLine::Rate { value, .. } => mentions(value, &HashMap::new()),
         }),
-        Member::Solve(s) => [&s.lhs, &s.rhs]
-            .into_iter()
-            .any(|e| mentions(e, &HashMap::new())),
+        Member::Solve(s) => s.formulas().any(|e| mentions(e, &HashMap::new())),
         _ => false,
     })
 }
@@ -251,10 +249,9 @@ impl Shapes<'_, '_> {
                 out.push(Member::Flow(f));
             }
             Member::Solve(mut s) => {
-                s.lo = self.scalar(&s.lo);
-                s.hi = self.scalar(&s.hi);
-                s.lhs = self.scalar(&s.lhs);
-                s.rhs = self.scalar(&s.rhs);
+                for e in s.formulas_mut() {
+                    *e = self.scalar(e);
+                }
                 out.push(Member::Solve(s));
             }
             Member::Check(c) => {
