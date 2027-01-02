@@ -395,8 +395,9 @@ with a line taken out is refused.
 Status `0`: found, or the proof checks. `1`: there are none, or the proof is refused. `9`: not decided: too hard for this
 solver, which gives up after a million conflicts, or a rule that cannot be told at some values.
 
-An input may have 256 values, and one rule may use inputs with 65 536 combinations between them: a rule about a hundred
-inputs has to be written as several about few.
+An input may have 256 values. One comparison may use inputs with 65 536 combinations between them. A rule that is an `or`
+of comparisons may use many more, since each alternative is then encoded by itself; any other rule about a hundred inputs has
+to be written as several about few.
 
 ## Archives
 

@@ -12,7 +12,7 @@ mod solver;
 
 use crate::evaluate::{Follow, Goal, judge, together};
 use crate::interval::{Interval, Reading};
-use aporia_ir::{Claim, ConstraintKind, Domain, Model, NumType, Operand};
+use aporia_ir::{Claim, ConstraintKind, Domain, InstrKind, Model, NumType, Operand};
 
 pub use check::check;
 
@@ -235,6 +235,77 @@ fn support(model: &Model, operands: &[Operand], problem: &Problem) -> (Vec<usize
     (on, combinations)
 }
 
+/// The part of the model that a demand is made of, and the demand about it: evaluating it then costs what the rule
+/// is, and not what the whole model is. Only for a model that runs straight through; `None` otherwise.
+fn part(model: &Model, demand: &Demand) -> Option<(Model, Demand)> {
+    if model.blocks.len() != 1 || !model.slots.is_empty() || !model.meanings.is_empty() {
+        return None;
+    }
+    let nodes: Vec<u32> = crate::statement::nodes_of(model, &demand.operands)
+        .into_iter()
+        .collect();
+    let moved = |operand: Operand| match operand {
+        Operand::Node(id) => nodes
+            .binary_search(&id)
+            .ok()
+            .and_then(|at| u32::try_from(at).ok())
+            .map(Operand::Node),
+        other => Some(other),
+    };
+    let mut small = Model::new(model.name.clone());
+    small.params.clone_from(&model.params);
+    for &id in &nodes {
+        let mut instr = model.instrs.get(id as usize)?.clone();
+        match &mut instr.kind {
+            InstrKind::Bin { a, b, .. } => {
+                *a = moved(*a)?;
+                *b = moved(*b)?;
+            }
+            InstrKind::Un { a, .. } => *a = moved(*a)?,
+            InstrKind::Call { args, .. } => {
+                for arg in args {
+                    *arg = moved(*arg)?;
+                }
+            }
+            InstrKind::Opaque => {}
+            InstrKind::For { .. } | InstrKind::Write { .. } => return None,
+        }
+        small.blocks[0]
+            .instrs
+            .push(u32::try_from(small.instrs.len()).ok()?);
+        small.instrs.push(instr);
+    }
+    let goals = demand
+        .goals
+        .iter()
+        .map(|goal| {
+            let claim = |c: &Claim| {
+                Some(Claim {
+                    lhs: moved(c.lhs)?,
+                    rhs: moved(c.rhs)?,
+                    ..*c
+                })
+            };
+            Some(match goal {
+                Goal::Finite(value) => Goal::Finite(moved(*value)?),
+                Goal::Claim(c) => Goal::Claim(claim(c)?),
+                Goal::Outside(c) => Goal::Outside(claim(c)?),
+            })
+        })
+        .collect::<Option<Vec<_>>>()?;
+    let operands = demand
+        .operands
+        .iter()
+        .map(|&o| moved(o))
+        .collect::<Option<_>>()?;
+    let demand = Demand {
+        name: demand.name.clone(),
+        goals,
+        operands,
+    };
+    Some((small, demand))
+}
+
 /// The clauses of one demand. One that says `or` about more inputs than can be tried together gets a variable for
 /// each of its alternatives: the variable being true forbids what makes the alternative false, and one of the
 /// variables has to be true.
@@ -290,6 +361,10 @@ fn table(
     unless: Option<i32>,
     problem: &mut Problem,
 ) -> Result<(), String> {
+    let small = part(model, demand);
+    let (model, demand) = small
+        .as_ref()
+        .map_or((model, demand), |(model, demand)| (model, demand));
     let mut point: Vec<f64> = problem.inputs.iter().map(|i| i.values[0]).collect();
     for number in 0..combinations {
         let mut left = number;

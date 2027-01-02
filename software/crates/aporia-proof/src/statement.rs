@@ -296,6 +296,14 @@ fn reached(model: &Model, rule: usize) -> (Vec<bool>, std::collections::BTreeSet
     walk(model, waiting)
 }
 
+/// The instructions that these operands are made of.
+pub(crate) fn nodes_of(
+    model: &Model,
+    operands: &[aporia_ir::Operand],
+) -> std::collections::BTreeSet<u32> {
+    walk(model, operands.to_vec()).1
+}
+
 /// The inputs that these operands are made of.
 pub(crate) fn inputs_of(model: &Model, operands: &[aporia_ir::Operand]) -> Vec<bool> {
     walk(model, operands.to_vec()).0

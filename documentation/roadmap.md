@@ -213,16 +213,18 @@ processor stay open.
 
 *"Counterexample: x = 0.51" ends a conversation. "True up to 1/2" is a theorem.*
 
-- [x] **A false statement comes back with the region where it is true** (#247), as a hypothesis in a form that a person would
-      write, and proven: 78 of the 92 rules of the catalogue with a border in one or two inputs, and in Lean where it is linear
-      ([how, and what it does not do](discovery.md#exactly-when)).
+- [ ] **A false statement comes back with the region where it is true** (#247), as a hypothesis in a form that a person would
+      write, and proven. Built: a condition for 78 of the 92 rules of the catalogue with a border in one or two inputs, and a Lean
+      theorem where it is linear ([how](discovery.md#exactly-when)). Missing: nobody has compared them with a textbook's form, and
+      Lean checks 13 of them.
 - [x] **Finite problems decided completely** (#248): graphs, codes, schedules, Ramsey numbers. A solver for Boolean
       satisfiability finds the example or writes a refutation in the LRAT format, which is checked. The solver is our own and
       small: it reaches R(3,4) and not R(3,5) ([how far](discovery.md#a-finite-problem-decided-completely)); no Lean theorem yet.
 - [x] **A number is recognised** (#249): 1.6449340668… is π²/6. Integer relations by lattice reduction (the LLL algorithm,
       where PSLQ was planned), with a measure of how surprising the relation is, and more digits as the test when you have them.
-- [x] **A closed form is checked** (#250), whoever found it: by differentiating, and by enclosures of both sides. The answer is
-      the intervals on which it is right. Antiderivatives; not yet sums or limits in closed form.
+- [ ] **A closed form is checked** (#250), whoever found it: by differentiating, and by enclosures of both sides. The answer is
+      the intervals on which it is right. Built for antiderivatives ([how](cli.md#aporia-antiderivative)). Missing: ten *published*
+      wrong ones as the test (ours are the usual traps, written for it), and sums and limits in closed form.
 - [ ] **Open problems as the measure** (#251): drawn at random, with the prediction written down first, and every attempt
       published.
 
