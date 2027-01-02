@@ -52,6 +52,8 @@ pub struct Help {
     pub squares: Vec<(Written, Written)>,
     /// A polynomial that is never negative, the variables it has, and a decomposition of it.
     pub sums: Vec<(Written, Vec<Variable>, Vec<Summand>)>,
+    /// Where a sum holds everywhere: what is squared in it, in the variables of the polynomial. For Lean.
+    pub squared: Vec<Written>,
 }
 
 /// A quotient whose divisor was shown to be positive on the box.
@@ -1491,10 +1493,11 @@ impl<'a> Algebra<'a> {
                 .all(|v| self.ranges[*v].is_bounded());
             if let Some(truth) = judge(Some(wanted))
                 && bounded
-                && let Some(summands) = squares::never_negative(&form, &self.sides)
+                && let Some(found) = squares::never_negative(&form, &self.sides)
             {
-                let sum = (form.written(), form.variables(), summands);
+                let sum = (form.written(), form.variables(), found.summands);
                 self.help.sums.push(sum);
+                self.help.squared.extend(found.squared);
                 return Some((truth, Method::SumOfSquares));
             }
         }

@@ -9,6 +9,8 @@ those are read later, possibly by another build.
 
 ### Changed behaviour you can see
 
+- **Sums of squares with up to ten inputs** (#252): a polynomial rule that holds everywhere, such as Cauchy-Schwarz in three
+  dimensions, is proven, and `--lean` writes it as a theorem.
 - **`aporia prove` says exactly when a rule holds** (#247) where it is broken for some input: `exactly when  step <= 0.04`. With
   `--lean`, 13 laws of the catalogue now have that as a theorem in both directions ([from a guess to a theorem](documentation/discovery.md)).
 - **`aporia decide`** (#248) takes a model whose inputs have few values each and finds values at which every rule holds, or proves

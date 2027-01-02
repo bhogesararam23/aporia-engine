@@ -264,6 +264,7 @@ becomes a question about the sign of one polynomial. What decided it is named un
 | the sign of a polynomial on a box | its Bernstein coefficients, with de Casteljau's algorithm for the halves |
 | `x^3 - 3 * x * y^2 + 2 * y^3` is `(x - y)^2 * (x + 2 * y)` | a factor that occurs twice is one the polynomial shares with its derivative (Euclid's algorithm); a square is never negative |
 | never negative, and no square to be seen | a sum of squares, by Putinar's Positivstellensatz. A numerical method (Douglas and Rachford's) proposes it; only an exact check of the identity and of each matrix counts |
+| the same with five to ten inputs, as Cauchy-Schwarz in three dimensions | a sum of squares that holds everywhere, over only the monomials that can take part (the Newton polytope). `--lean` hands the squares to `nlinarith` |
 | `sqrt(x)`, `sin(x)`, `abs(x)` in a formula | a variable of its own, with `sqrt(x)^2 = x` and `sin^2 + cos^2 = 1` |
 | `-p * log2(p) - (1 - p) * log2(1 - p) <= 1` at p = 1/2 | the derivative as a formula, in which terms cancel; if it has one sign, an end decides |
 

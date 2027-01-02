@@ -12,7 +12,7 @@ use super::trial::Trial;
 use aporia_dsl::ast::{
     AstModel, BinOp, CmpSyntax, DomainSyntax, Expr, InputDecl, LitValue, Member, UnOp,
 };
-use aporia_proof::{Interval, Method, Part, Proof};
+use aporia_proof::{Interval, Method, Part, Proof, Written};
 use std::collections::HashMap;
 use std::fmt::Write as _;
 use std::rc::Rc;
@@ -900,8 +900,76 @@ fn all(
     Some(Shows { before, theorems })
 }
 
+/// Where the rule was shown by a sum of squares that holds everywhere, Lean is given the squares. That is
+/// Positivstellensatz work for the search and linear arithmetic for Lean: the factors are for it to find.
+fn by_squares(told: &Told, proof: &Proof, domain: &[(f64, f64)]) -> Option<String> {
+    let [part] = &proof.parts[..] else {
+        return None;
+    };
+    let help = &part.help;
+    let plain = told.followed.is_none() && !told.finite && !told.strict && told.ways.is_empty();
+    if !plain
+        || part.verdict != Some(true)
+        || part.by != Some(Method::SumOfSquares)
+        || !help.squares.is_empty()
+        || help.sums.len() != 1
+        || help.squared.is_empty()
+    {
+        return None;
+    }
+    let squares: Vec<String> = help
+        .squared
+        .iter()
+        .map(|square| Some(format!("sq_nonneg ({})", polynomial(told, square)?)))
+        .collect::<Option<_>>()?;
+    let name = format!("claim{}", told.number);
+    Some(format!(
+        "{} := by\n  intro{}\n  simp only [Rule{}]\n  nlinarith [{}]\n",
+        told.header(&name, true, domain, false)?,
+        told.placed(domain, false).intro + &told.unused(false),
+        told.number,
+        squares.join(", ")
+    ))
+}
+
+/// A polynomial in the inputs of the model.
+fn polynomial(told: &Told, terms: &Written) -> Option<String> {
+    let mut out = Vec::with_capacity(terms.len());
+    for (factor, monomial) in terms {
+        let mut term = match factor.split_once('/') {
+            Some((top, bottom)) => format!("({top} / {bottom} : ℝ)"),
+            None => format!("({factor} : ℝ)"),
+        };
+        for (variable, power) in monomial {
+            // A variable beyond the inputs stands for a function of them, and is not written here.
+            if !told.wanted.inputs.contains(variable) {
+                return None;
+            }
+            let (decl, whole) = input(told.model, *variable);
+            let name = escaped(&decl.name);
+            let name = if whole {
+                format!("({name} : ℝ)")
+            } else {
+                name
+            };
+            if *power == 1 {
+                let _ = write!(term, " * {name}");
+            } else {
+                let _ = write!(term, " * {name} ^ {power}");
+            }
+        }
+        out.push(term);
+    }
+    (!out.is_empty()).then(|| out.join(" + "))
+}
+
 fn about(told: &Told, proof: &Proof, domain: &[(f64, f64)]) -> Option<Vec<String>> {
     let number = told.number;
+    if proof.starts == 1
+        && let Some(claim) = by_squares(told, proof, domain)
+    {
+        return Some(vec![claim]);
+    }
     if proof.everywhere()
         && proof.starts == 1
         && let Some(claim) = told.theorem(&format!("claim{number}"), true, domain, false)

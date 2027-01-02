@@ -11,6 +11,11 @@
 //! decomposed in fractions, which shows whether it has a negative eigenvalue. Only that last part
 //! counts as proof. When nothing is found, nothing is said: there are polynomials that are
 //! never negative and are no sum of squares (Motzkin, 1967).
+//!
+//! With more variables than that a certificate without the box is looked for, `form = m' Q m`, which
+//! shows the polynomial never negative anywhere. Most monomials cannot take part in one, and leaving
+//! them out keeps the matrix small: Cauchy-Schwarz in three dimensions has six variables and a matrix
+//! of three rows, which is Lagrange's identity.
 
 use crate::exact::{Form, Monomial, Rational, Side, Written, simplest_between, spend};
 use std::collections::BTreeMap;
@@ -19,6 +24,9 @@ use std::collections::BTreeMap;
 const MOST_VARIABLES: usize = 4;
 const HIGHEST_DEGREE: u32 = 6;
 const LARGEST_MATRIX: usize = 20;
+/// Without the box: more variables, the basis being cut down first.
+const MOST_EVERYWHERE: usize = 10;
+const MOST_BEFORE_ZEROS: usize = 40;
 /// Rounds of the numerical method, and after how many the proposal is looked at.
 const ROUNDS: usize = 1200;
 const LOOK_EVERY: usize = 50;
@@ -53,18 +61,29 @@ pub struct Summand {
     pub matrix: Vec<String>,
 }
 
+/// What was found.
+pub struct Found {
+    pub summands: Vec<Summand>,
+    /// Where it holds everywhere: polynomials in the variables of the form, whose squares with factors that
+    /// are not negative add up to it.
+    pub squared: Vec<Written>,
+}
+
 /// A decomposition that shows that `form` is never negative while its variables stay in `sides`.
-pub fn never_negative(form: &Form, sides: &[Side]) -> Option<Vec<Summand>> {
+pub fn never_negative(form: &Form, sides: &[Side]) -> Option<Found> {
     let old = form.variables();
     let half = form.degree().div_ceil(2);
-    if old.is_empty() || old.len() > MOST_VARIABLES || form.degree() > HIGHEST_DEGREE {
+    if old.is_empty() || form.degree() > HIGHEST_DEGREE {
         return None;
+    }
+    if old.len() > MOST_VARIABLES {
+        return everywhere(form, &old, sides);
     }
     let form = centred(form, &old, sides)?;
     let n = old.len();
     // From each start some twenty steps, each with the form, its slopes and its curvatures.
     spend((3usize.pow(n as u32) + 40) * 10 * (1 + n + n * n) * form.terms().count())?;
-    let zeros = zeros(&form, n)?;
+    let zeros = zeros(&form, n, 3usize.pow(n as u32))?;
     let mut weights = vec![(Form::one(), half)];
     for v in 0..n {
         let t = Form::variable(v);
@@ -80,30 +99,231 @@ pub fn never_negative(form: &Form, sides: &[Side]) -> Option<Vec<Summand>> {
         if basis.len() > LARGEST_MATRIX {
             return None;
         }
-        let mut block = Block {
-            weight,
-            basis,
-            products: Vec::new(),
-        };
-        for (i, j) in block.pairs().collect::<Vec<_>>() {
-            let product = block
-                .weight
-                .times(&block.basis[i])?
-                .times(&block.basis[j])?;
-            let entry = product.terms().map(|(m, f)| {
-                let next = monomials.len();
-                (*monomials.entry(m.clone()).or_insert(next), f.clone())
-            });
-            block.products.push(entry.collect());
-        }
-        blocks.push(block);
+        blocks.push(block_of(weight, basis, &mut monomials)?);
     }
-    let mut wanted = vec![Rational::zero(); monomials.len()];
+    let (summands, _) = propose(&blocks, &wanted(&form, &monomials)?)?;
+    Some(Found {
+        summands,
+        squared: Vec::new(),
+    })
+}
+
+/// A block, and in `monomials` a number for each monomial its products have.
+fn block_of(
+    weight: Form,
+    basis: Vec<Form>,
+    monomials: &mut BTreeMap<Monomial, usize>,
+) -> Option<Block> {
+    let mut block = Block {
+        weight,
+        basis,
+        products: Vec::new(),
+    };
+    for (i, j) in block.pairs().collect::<Vec<_>>() {
+        let product = block
+            .weight
+            .times(&block.basis[i])?
+            .times(&block.basis[j])?;
+        let entry = product.terms().map(|(m, f)| {
+            let next = monomials.len();
+            (*monomials.entry(m.clone()).or_insert(next), f.clone())
+        });
+        block.products.push(entry.collect());
+    }
+    Some(block)
+}
+
+/// The form as a number for each monomial. A term no product has cannot be made.
+fn wanted(form: &Form, monomials: &BTreeMap<Monomial, usize>) -> Option<Vec<Rational>> {
+    let mut out = vec![Rational::zero(); monomials.len()];
     for (monomial, factor) in form.terms() {
-        // A term no product has cannot be made.
-        wanted[*monomials.get(monomial)?] = factor.clone();
+        out[*monomials.get(monomial)?] = factor.clone();
     }
-    propose(&blocks, &wanted)
+    Some(out)
+}
+
+/// `form = m' Q m`, with no box. The matrix is written in the variables of the box all the same, where
+/// the second checker reads it.
+fn everywhere(form: &Form, old: &[usize], sides: &[Side]) -> Option<Found> {
+    let n = old.len();
+    if form.degree() % 2 == 1 || n > MOST_EVERYWHERE {
+        return None;
+    }
+    // The variables numbered from 0, with nothing else changed.
+    let unit = vec![(Rational::whole(-1), Rational::one()); n];
+    let shift = form.variables().last()? + 1;
+    let mut own = form.clone();
+    for (new, v) in old.iter().enumerate() {
+        own = own.with(*v, &Form::variable(shift + new))?;
+    }
+    for new in 0..n {
+        own = own.with(shift + new, &Form::variable(new))?;
+    }
+    let basis = possible(&own, n)?;
+    if basis.is_empty() || basis.len() > MOST_BEFORE_ZEROS {
+        return None;
+    }
+    let zeros = zeros(&own, n, 1)?;
+    let basis = vanishing(&basis, &Form::one(), &zeros, n)?;
+    if basis.is_empty() || basis.len() > LARGEST_MATRIX {
+        return None;
+    }
+    let mut monomials = BTreeMap::new();
+    let blocks = [block_of(Form::one(), basis, &mut monomials)?];
+    let (mut summands, matrices) = propose(&blocks, &wanted(&own, &monomials)?)?;
+    let ([block], [summand], [entries]) = (&blocks, &mut summands[..], &matrices[..]) else {
+        return None;
+    };
+    let squared = completed(block, entries)?
+        .into_iter()
+        .map(|square| {
+            let mut back = square;
+            for new in 0..n {
+                back = back.with(new, &Form::variable(shift + new))?;
+            }
+            for (new, v) in old.iter().enumerate() {
+                back = back.with(shift + new, &Form::variable(*v))?;
+            }
+            Some(back.written())
+        })
+        .collect::<Option<_>>()?;
+    // The same matrix, with its basis as polynomials in the variables of the box.
+    summand.basis = block
+        .basis
+        .iter()
+        .map(|b| moved(b, sides, old, &unit).map(|f| f.written()))
+        .collect::<Option<_>>()?;
+    Some(Found { summands, squared })
+}
+
+/// `form`, whose variable `new` is the input `old[new]`, in the variables that run from -1 to 1.
+fn moved(form: &Form, sides: &[Side], old: &[usize], unit: &[Side]) -> Option<Form> {
+    let half = Rational::of(0.5)?;
+    let shift = unit.len();
+    let mut out = form.clone();
+    for (new, v) in old.iter().enumerate() {
+        let (lo, hi) = sides.get(*v)?;
+        let centre = lo.plus(hi).times(&half);
+        let radius = hi.minus(lo).times(&half);
+        let line = Form::variable(shift + new)
+            .scaled(&radius)
+            .plus(&Form::number(&centre));
+        out = out.with(new, &line)?;
+    }
+    for new in 0..old.len() {
+        out = out.with(shift + new, &Form::variable(new))?;
+    }
+    Some(out)
+}
+
+/// The monomials that can take part in `form = m' Q m`: twice each lies in the Newton polytope of the
+/// form (Reznick, 1978), which its sums over sets of variables bound, and one whose square no term and no
+/// other pair gives has a zero on the diagonal, and then a zero row (diagonal inconsistency).
+fn possible(form: &Form, n: usize) -> Option<Vec<Form>> {
+    let exponents = |m: &Monomial| {
+        let mut out = vec![0u32; n];
+        for (v, power) in m {
+            out[*v] += power;
+        }
+        out
+    };
+    let terms: Vec<Vec<u32>> = form.terms().map(|(m, _)| exponents(m)).collect();
+    spend((1usize << n) * (terms.len() + 1))?;
+    let sum =
+        |e: &[u32], set: usize| -> u32 { (0..n).filter(|v| set >> v & 1 == 1).map(|v| e[v]).sum() };
+    let bounds: Vec<(u32, u32)> = (1..1usize << n)
+        .map(|set| {
+            let of = terms.iter().map(|t| sum(t, set));
+            Some((of.clone().min()?, of.max()?))
+        })
+        .collect::<Option<_>>()?;
+    let mut out: Vec<Vec<u32>> = vec![vec![0; n]];
+    let mut last = vec![(vec![0u32; n], 0)];
+    for _ in 0..form.degree() / 2 {
+        let mut next = Vec::new();
+        for (monomial, first) in &last {
+            for v in *first..n {
+                let mut more: Vec<u32> = monomial.clone();
+                more[v] += 1;
+                next.push((more, v));
+            }
+        }
+        spend(next.len() * n)?;
+        out.extend(next.iter().map(|(m, _)| m.clone()));
+        last = next;
+    }
+    spend(out.len() * bounds.len())?;
+    out.retain(|m| {
+        bounds
+            .iter()
+            .enumerate()
+            .all(|(at, (lo, hi))| (*lo..=*hi).contains(&(2 * sum(m, at + 1))))
+    });
+    loop {
+        spend(out.len() * out.len() * n + 1)?;
+        let keep: Vec<bool> = out
+            .iter()
+            .enumerate()
+            .map(|(i, m)| {
+                let twice: Vec<u32> = m.iter().map(|e| 2 * e).collect();
+                let other_pair = || {
+                    out.iter().enumerate().any(|(j, a)| {
+                        j != i
+                            && out.iter().enumerate().any(|(k, b)| {
+                                k != i
+                                    && k != j
+                                    && a.iter().zip(b).zip(&twice).all(|((a, b), t)| a + b == *t)
+                            })
+                    })
+                };
+                terms.contains(&twice) || other_pair()
+            })
+            .collect();
+        if keep.iter().all(|k| *k) {
+            break;
+        }
+        let mut keep = keep.into_iter();
+        out.retain(|_| keep.next() == Some(true));
+    }
+    out.iter()
+        .map(|exponents| {
+            let mut monomial = Form::one();
+            for (v, power) in exponents.iter().enumerate() {
+                for _ in 0..*power {
+                    monomial = monomial.times(&Form::variable(v))?;
+                }
+            }
+            Some(monomial)
+        })
+        .collect()
+}
+
+/// The squares that `m' Q m` is made of, by the same elimination that shows the matrix has no negative
+/// eigenvalue: `Q = L D L'`, and each column of `L` with a positive entry of `D` is one.
+fn completed(block: &Block, entries: &[Rational]) -> Option<Vec<Form>> {
+    let n = block.size();
+    let mut q = vec![vec![Rational::zero(); n]; n];
+    for ((i, j), value) in block.pairs().zip(entries) {
+        q[i][j] = value.clone();
+        q[j][i] = value.clone();
+    }
+    let mut out = Vec::new();
+    for k in 0..n {
+        if q[k][k].is_zero() {
+            continue;
+        }
+        let pivot = q[k].clone();
+        let mut square = block.basis[k].clone();
+        for i in k + 1..n {
+            let factor = q[i][k].over(&pivot[k])?;
+            square = square.plus(&block.basis[i].scaled(&factor));
+            for j in k + 1..n {
+                q[i][j] = q[i][j].minus(&factor.times(&pivot[j]));
+            }
+        }
+        out.push(square);
+    }
+    Some(out)
 }
 
 /// The polynomial on the box from -1 to 1, with its variables numbered from 0.
@@ -169,8 +389,8 @@ fn order(form: &Form, at: &[f64], n: usize, scale: f64) -> usize {
 /// Every summand of a decomposition has to vanish there, and to the same order at least, and a search
 /// that does not know this has no room to move: the matrices it looks for all have an eigenvalue zero.
 ///
-/// `None` when a point is found where it is negative.
-fn zeros(form: &Form, n: usize) -> Option<Vec<Zero>> {
+/// `None` when a point is found where it is negative. The first `regular` starts are corners and middles.
+fn zeros(form: &Form, n: usize, regular: usize) -> Option<Vec<Zero>> {
     let slopes: Vec<Form> = (0..n).map(|v| form.derivative(v)).collect();
     let curves: Vec<Vec<Form>> = slopes
         .iter()
@@ -180,7 +400,6 @@ fn zeros(form: &Form, n: usize) -> Option<Vec<Zero>> {
     let mut out: Vec<Vec<f64>> = Vec::new();
     let mut seed = 1u64;
     // The corners and the middles of the sides first, and then points at random.
-    let regular = 3usize.pow(n as u32);
     for start in 0..regular + 40 {
         let mut at: Vec<f64> = (0..n)
             .map(|v| {
@@ -425,9 +644,12 @@ impl<'a> Conditions<'a> {
     }
 }
 
+/// The summands, and their matrices as the numbers they are.
+type Proven = (Vec<Summand>, Vec<Vec<Rational>>);
+
 /// The Douglas-Rachford method: between the matrices that meet the conditions and those whose
 /// eigenvalues are at least a little above zero. From time to time what it has is tried as a proof.
-fn propose(blocks: &[Block], wanted: &[Rational]) -> Option<Vec<Summand>> {
+fn propose(blocks: &[Block], wanted: &[Rational]) -> Option<Proven> {
     // The numbers here are rounded and quick, but there are many. A round costs about what this many
     // products of two digits do: the cube of the size of each matrix, and the square of the conditions.
     let cubes: usize = blocks.iter().map(|b| b.size().pow(3)).sum();
@@ -537,7 +759,7 @@ fn proven(
     wanted: &[Rational],
     correction: &Correction,
     matrices: &[Matrix],
-) -> Option<Vec<Summand>> {
+) -> Option<Proven> {
     let grid = 2f64.powi(24);
     let mut exact: Vec<Vec<Rational>> = Vec::new();
     for (block, q) in blocks.iter().zip(matrices) {
@@ -573,7 +795,8 @@ fn proven(
                 basis: block.basis.iter().map(Form::written).collect(),
                 matrix: q.iter().map(Rational::to_string).collect(),
             };
-            blocks.iter().zip(&exact).map(summand).collect()
+            let summands = blocks.iter().zip(&exact).map(summand).collect();
+            (summands, exact)
         })
 }
 
@@ -761,6 +984,35 @@ mod tests {
         };
         assert!(judge([1, 1, 1]) && judge([2, 1, 1]) && judge([0, 0, 3]) && judge([0, 0, 0]));
         assert!(!judge([1, 2, 1]) && !judge([-1, 0, 1]) && !judge([1, 0, -1]) && !judge([0, 1, 5]));
+    }
+
+    /// `(a^2 + b^2 + c^2)(x^2 + y^2 + z^2) - (a x + b y + c z)^2`, multiplied out.
+    fn cauchy_schwarz(n: usize) -> Form {
+        let mut out = Form::zero();
+        for i in 0..n {
+            for j in 0..n {
+                if i != j {
+                    out.gain(vec![(i, 2), (n + j, 2)], &Rational::one());
+                }
+                if i < j {
+                    out.gain(
+                        vec![(i, 1), (j, 1), (n + i, 1), (n + j, 1)],
+                        &Rational::whole(-2),
+                    );
+                }
+            }
+        }
+        out
+    }
+
+    #[test]
+    fn cauchy_and_schwarz_in_three_dimensions() {
+        assert!(never_negative(&cauchy_schwarz(3), &cube(6, -1, 1)));
+        // The sides need not be centred at zero: the certificate holds everywhere.
+        assert!(never_negative(&cauchy_schwarz(3), &cube(6, 2, 7)));
+        let mut less = cauchy_schwarz(3);
+        less.gain(vec![(0, 2), (3, 2)], &Rational::ratio(-1, 1000));
+        assert!(!never_negative(&less, &cube(6, -1, 1)));
     }
 
     #[test]
