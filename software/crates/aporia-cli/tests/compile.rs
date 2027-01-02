@@ -135,6 +135,13 @@ fn the_flag_that_changes_a_verdict_is_named_and_where() {
     assert!(said.contains("k in [1, 1000]"), "{said}");
 }
 
+fn is_clang(compiler: &str) -> bool {
+    Command::new(compiler)
+        .arg("--version")
+        .output()
+        .is_ok_and(|out| String::from_utf8_lossy(&out.stdout).contains("clang"))
+}
+
 /// The example of a program of one's own: fused, `(1 + e) * (1 - e) - 1` is below zero.
 #[test]
 fn a_program_of_ones_own_is_built_both_ways() {
@@ -150,9 +157,16 @@ fn a_program_of_ones_own_is_built_both_ways() {
     let out = aporia(&["flags", &solver, "--model", &model, "--cc", "g++"]);
     let said = text(&out.stdout);
     assert_eq!(out.status.code(), Some(1), "{said}{}", text(&out.stderr));
-    assert!(said.contains("`y >= 0` holds with g++ -O0"), "{said}");
+    // Clang on AArch64, which is what `g++` is on a Mac, fuses within an expression even unoptimised: the
+    // first build, which the others are set against, is then a fused one.
+    let (reference, forbidding) = if cfg!(target_arch = "aarch64") && is_clang("g++") {
+        ("`y >= 0` does not hold with g++ -O0", "differ  differ")
+    } else {
+        ("`y >= 0` holds with g++ -O0", "same    same  ")
+    };
+    assert!(said.contains(reference), "{said}");
     assert!(
-        said.contains("same    same      g++ -O2 -ffp-contract=off"),
+        said.contains(&format!("{forbidding}    g++ -O2 -ffp-contract=off")),
         "{said}"
     );
     // Without a model there is nothing to judge the program by.
